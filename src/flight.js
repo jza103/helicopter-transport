@@ -1,0 +1,91 @@
+// Flight model. No rendering and no browser APIs, so tests can fly it.
+import { TUNE as T } from './tuning.js';
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+export const DISC = Math.PI * T.rotorRadius ** 2;
+
+export function newHeli(x, y, z, yaw = 0) {
+  return {
+    x, y, z, vx: 0, vy: 0, vz: 0,
+    yaw, pitch: 0, roll: 0, yawV: 0, pitchV: 0, rollV: 0,
+    lever: 0, rpm: 1, vrs: 0, fuel: T.fuelMax, health: 100, grounded: true,
+    power: 0, powerLimit: T.enginePower, thrust: 0, airspeed: 0, induced: 0, agl: 0,
+  };
+}
+
+// Downwash speed through the disc, from momentum theory.
+export function inducedVelocity(thrust, horizontal) {
+  const k = Math.max(0, thrust) / (2 * T.airDensity * DISC);
+  const h2 = horizontal ** 2;
+  return Math.sqrt((-h2 + Math.sqrt(h2 * h2 + 4 * k * k)) / 2);
+}
+
+export const engineLimit = (y, fuel) => (fuel > 0 ? T.enginePower * clamp(1 - Math.max(0, y) / T.altitudeLoss, 0.3, 1) : 0);
+
+export function powerNeeded(thrust, horizontal, climb, agl) {
+  const vi = inducedVelocity(thrust, horizontal);
+  const cushion = 1 - 0.22 * Math.exp(-(agl + T.rotorHeight) / (0.75 * T.rotorRadius));
+  return Math.max(20e3,
+    thrust * vi * T.inducedLoss * cushion +
+    T.profilePower * (1 + (horizontal / 60) ** 2) +
+    0.5 * T.airDensity * T.flatPlateArea * horizontal ** 3 +
+    thrust * climb * (climb > 0 ? 1 : 0.6));
+}
+
+/** c: { fwd, right, yaw } in -1..1. pull: line force on the hook point. wind: {x,y,z}. */
+export function stepHeli(h, c, dt, ground, pull, wind, time) {
+  const mass = T.emptyMass + h.fuel;
+  h.agl = Math.max(0, h.y - ground);
+  const ax = h.vx - wind.x, ay = h.vy - wind.y, az = h.vz - wind.z;
+  const flat = Math.hypot(ax, az);
+  h.airspeed = flat;
+
+  // Attitude: the stick asks for a tilt and the machine leans into it.
+  const shake = h.vrs * 0.9;
+  const wantP = -c.fwd * T.maxTilt, wantR = -c.right * T.maxTilt;
+  const w2 = T.tiltResponse ** 2 * 0.5;
+  h.pitchV += ((wantP - h.pitch) * w2 - h.pitchV * T.tiltDamping + shake * Math.sin(time * 19)) * dt;
+  h.rollV += ((wantR - h.roll) * w2 - h.rollV * T.tiltDamping + shake * Math.sin(time * 23 + 1)) * dt;
+  const cruise = smooth(8, 20, flat);
+  const turn = cruise * clamp(T.gravity * Math.tan(h.roll) / Math.max(flat, 8), -0.7, 0.7);
+  h.yawV += (-c.yaw * T.yawRate * (1 - 0.4 * cruise) + turn - h.yawV) * Math.min(1, 3.5 * dt);
+  h.pitch += h.pitchV * dt; h.roll += h.rollV * dt; h.yaw += h.yawV * dt;
+
+  const sy = Math.sin(h.yaw), cy = Math.cos(h.yaw);
+  const bx = -Math.sin(h.roll), by = Math.cos(h.roll) * Math.cos(h.pitch), bz = Math.cos(h.roll) * Math.sin(h.pitch);
+  const ux = bx * cy + bz * sy, uz = -bx * sy + bz * cy;
+
+  // Thrust, and the engine's struggle to keep the rotor turning.
+  const axial = ax * ux + ay * by + az * uz;
+  const groundLift = 1 + 0.13 * Math.exp(-(h.agl + T.rotorHeight) / (0.75 * T.rotorRadius)) * (1 - cruise);
+  const raw = Math.max(0, h.lever * T.fullThrust * groundLift);
+  const vi = inducedVelocity(raw * h.rpm ** 2, flat);
+  h.induced = vi;
+  const needed = powerNeeded(raw, flat, ay, h.agl);
+  h.powerLimit = engineLimit(h.y, h.fuel);
+  const rpmGoal = needed <= h.powerLimit ? 1 : clamp((h.powerLimit / needed) ** (1 / 3), 0.55, 1);
+  h.rpm += (rpmGoal - h.rpm) * Math.min(1, dt * (rpmGoal < h.rpm ? 0.9 : 1.6));
+  h.power = needed;
+
+  // Vortex ring state: sinking into your own downwash with little airspeed.
+  const hoverVi = inducedVelocity(Math.max(raw, mass * T.gravity), 0);
+  const sink = -ay / hoverVi;
+  h.sinkRatio = sink;
+  const inside = !h.grounded && h.lever > 0.2 && flat < T.vrsMaxAirspeed && sink > T.vrsEnter && sink < T.vrsLeave;
+  h.vrs = clamp(h.vrs + (inside ? T.vrsBuild : -T.vrsClear) * dt, 0, 1);
+
+  const loss = h.vrs * (0.25 + 0.6 * h.lever);
+  h.thrust = Math.max(0, raw * h.rpm ** 2 * (1 - loss) - T.heaveDamping * axial * (1 - 0.75 * h.vrs) * h.rpm);
+
+  // Fuselage drag, plus side force that makes banked turns carve instead of skid.
+  const drag = T.linearDrag + 0.5 * T.airDensity * T.flatPlateArea * flat;
+  const side = (ax * cy - az * sy) * 0.55 * mass * cruise;
+  const fx = h.thrust * ux - drag * ax - side * cy + pull.x;
+  const fz = h.thrust * uz - drag * az + side * sy + pull.z;
+  const fy = h.thrust * by - T.gravity * mass - 40 * ay + pull.y;
+  h.vx += fx / mass * dt; h.vy += fy / mass * dt; h.vz += fz / mass * dt;
+  h.x += h.vx * dt; h.y += h.vy * dt; h.z += h.vz * dt;
+  h.fuel = Math.max(0, h.fuel - Math.min(needed, h.powerLimit) * T.fuelPerJoule * dt);
+  return { fy, mass };
+}

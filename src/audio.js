@@ -1,0 +1,49 @@
+// All sound is synthesised: blade slap, turbine whine, warning tones.
+export class Sound {
+  constructor() { this.muted = false; }
+
+  start() {
+    if (this.ctx) return this.ctx.resume();
+    const C = window.AudioContext ?? window.webkitAudioContext;
+    if (!C) return;
+    const c = (this.ctx = new C());
+    this.out = c.createGain(); this.out.gain.value = this.muted ? 0 : 0.5; this.out.connect(c.destination);
+    const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const noise = (type, freq) => {
+      const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+      s.buffer = buf; s.loop = true; f.type = type; f.frequency.value = freq; g.gain.value = 0;
+      s.connect(f).connect(g).connect(this.out); s.start();
+      return { f, g };
+    };
+    this.wind = noise('bandpass', 500);
+    this.slap = noise('lowpass', 240);
+    this.lfo = c.createOscillator(); this.lfo.type = 'sawtooth'; this.lfo.frequency.value = 11;
+    this.depth = c.createGain(); this.depth.gain.value = 0; this.lfo.connect(this.depth).connect(this.slap.g.gain); this.lfo.start();
+    this.whine = c.createOscillator(); this.whine.type = 'triangle';
+    this.whineGain = c.createGain(); this.whineGain.gain.value = 0; this.whine.connect(this.whineGain).connect(this.out); this.whine.start();
+    this.beepAt = 0;
+  }
+
+  mute(m) { this.muted = m; if (this.ctx) this.out.gain.setTargetAtTime(m ? 0 : 0.5, this.ctx.currentTime, 0.05); }
+
+  tone(freq, len = 0.12, vol = 0.12, type = 'square', to = freq) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(to, t + len);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+    o.connect(g).connect(this.out); o.start(t); o.stop(t + len);
+  }
+
+  update(h, alive, warn) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, set = (p, v) => p.setTargetAtTime(v, t, 0.08), on = alive ? 1 : 0;
+    const load = 0.25 + h.lever * 0.75;
+    set(this.lfo.frequency, 11 * h.rpm);
+    set(this.slap.g.gain, on * load * 0.55); set(this.depth.gain, on * load * 0.5);
+    set(this.slap.f.frequency, 180 + h.lever * 260 + h.vrs * 300);
+    set(this.whine.frequency, 620 * h.rpm); set(this.whineGain.gain, on * 0.018);
+    set(this.wind.g.gain, on * Math.min(0.3, h.airspeed * 0.007));
+    if (warn && t > this.beepAt) { this.beepAt = t + 0.34; this.tone(warn === 'vrs' ? 520 : 880, 0.14, 0.07); }
+  }
+}

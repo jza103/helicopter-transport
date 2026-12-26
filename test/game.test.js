@@ -1,0 +1,134 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { TUNE as T } from '../src/tuning.js';
+import { newHeli, stepHeli, powerNeeded, engineLimit } from '../src/flight.js';
+import { Game, STEP } from '../src/game.js';
+import { BASE, RIDGE, groundHeight } from '../src/terrain.js';
+
+const still = { x: 0, y: 0, z: 0 };
+const centred = { fwd: 0, right: 0, yaw: 0 };
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+function airborne(lever) {
+  const h = newHeli(0, 300, 0);
+  h.grounded = false; h.lever = lever;
+  return h;
+}
+const fly = (h, secs, c = centred, each = () => {}) => {
+  for (let t = 0; t < secs; t += STEP) { each(h, t); stepHeli(h, c, STEP, 0, still, still, t); }
+  return h;
+};
+
+test('forward flight needs less power than hovering', () => {
+  const w = 2000 * 9.81;
+  assert.ok(powerNeeded(w, 20, 0, 100) < 0.8 * powerNeeded(w, 0, 0, 100));
+});
+
+test('hovering low needs less power than hovering high', () => {
+  const w = 2000 * 9.81;
+  assert.ok(powerNeeded(w, 0, 0, 1) < 0.95 * powerNeeded(w, 0, 0, 100));
+});
+
+test('the fuel drums can be hovered at the ridge, but only just', () => {
+  const w = (T.emptyMass + 200 + T.hookMass + 760) * 9.81;
+  const share = powerNeeded(w, 0, 0, 20) / engineLimit(RIDGE.y + 20, 1);
+  assert.ok(share > 0.85 && share < 1, `uses ${(share * 100).toFixed(0)}% of the engine`);
+});
+
+test('letting go of the stick levels the helicopter but it keeps drifting', () => {
+  const h = airborne(0.44);
+  fly(h, 3, { fwd: 0.5, right: 0, yaw: 0 });
+  const v = Math.hypot(h.vx, h.vz);
+  fly(h, 2);
+  assert.ok(Math.abs(h.pitch) < 0.03);
+  assert.ok(Math.hypot(h.vx, h.vz) > 0.7 * v && v > 4);
+});
+
+test('a fast vertical descent enters vortex ring state; more power alone does not fix it; airspeed does', () => {
+  const start = () => { const h = airborne(0.28); fly(h, 5); assert.ok(h.vrs > 0.8, 'vrs ' + h.vrs + ' vy ' + h.vy); return h; };
+  const pull = start(); pull.lever = 0.6; fly(pull, 3);
+  assert.ok(pull.vrs > 0.8 && pull.vy < -5, `still sinking at ${pull.vy}`);
+  const tilt = start(); tilt.lever = 0.45; fly(tilt, 5, { fwd: 1, right: 0, yaw: 0 }); tilt.lever = 0.55; fly(tilt, 3);
+  assert.ok(tilt.vrs < 0.05 && tilt.vy > -3, `vrs ${tilt.vrs}, vy ${tilt.vy}`);
+});
+
+test('a gentle vertical descent stays out of vortex ring state', () => {
+  const h = airborne(0.42);
+  fly(h, 10, centred, h => { h.lever = clamp(0.42 + (-2.5 - h.vy) * 0.05, 0, 1); });
+  assert.equal(h.vrs, 0);
+});
+
+test('asking for more than the engine has slows the rotor', () => {
+  const h = airborne(1);
+  fly(h, 3);
+  assert.ok(h.rpm < 0.93);
+});
+
+// A simple autopilot, using only the controls a player has.
+function pilot(g, goal, height, maxSpeed = 24) {
+  const h = g.heli, dx = goal.x - h.x, dz = goal.z - h.z, d = Math.hypot(dx, dz) || 1;
+  const v = Math.min(maxSpeed, d * 0.13);
+  const ax = clamp((dx / d * v - h.vx) * 0.085, -0.7, 0.7), az = clamp((dz / d * v - h.vz) * 0.085, -0.7, 0.7);
+  // Slowly learn the lean that holds position against the wind.
+  g.trim ??= { x: 0, z: 0 };
+  if (d < 12) { g.trim.x = clamp(g.trim.x + dx * 0.002 * STEP, -0.1, 0.1); g.trim.z = clamp(g.trim.z + dz * 0.002 * STEP, -0.1, 0.1); }
+  return steer(g, h, ax + g.trim.x, az + g.trim.z, height);
+}
+function steer(g, h, ax, az, height) {
+  const s = Math.sin(h.yaw), c = Math.cos(h.yaw);
+  const climb = clamp((height - h.y) * 0.4, -2.5, 3.5);
+  const mass = T.emptyMass + h.fuel + (g.lineTaut ? T.hookMass + (g.carry?.mass ?? 0) : 0);
+  return { fwd: -ax * s - az * c, right: ax * c - az * s, yaw: 0, lever: mass * 9.81 / T.fullThrust + (climb - h.vy) * 0.06 };
+}
+function flyTo(g, goal, height, until, limit = 200, speed) {
+  for (let t = 0; t < limit; t += STEP) {
+    g.step(pilot(g, goal, height(), speed));
+    assert.equal(g.crashed, 0, 'crashed: ' + g.events.findLast(e => e.type === 'crash')?.text);
+    if (until()) return;
+  }
+  assert.fail(`never arrived: heli ${g.heli.x.toFixed(0)},${g.heli.y.toFixed(0)},${g.heli.z.toFixed(0)}`);
+}
+
+test('both jobs can be flown from start to finish and unlock in order', () => {
+  const g = new Game();
+  const ground = p => groundHeight(p.x, p.z);
+  let trips = 0;
+  while (g.current) {
+    const c = g.cargo.find(c => !c.delivered), drop = g.current.drop, h = g.heli;
+    const near = p => Math.hypot(p.x - g.hook.x, p.z - g.hook.z);
+    const high = () => h.z > BASE.z - 80 && Math.hypot(h.x - c.x, h.z - c.z) < 60 ? ground(c) + 45 : 165;
+    flyTo(g, c, high, () => near(c) < 2 && Math.hypot(h.vx, h.vz) < 1.5);
+    flyTo(g, c, () => ground(c) + 15.6, () => g.hookable());
+    g.toggleHook();
+    assert.ok(g.carry);
+    flyTo(g, c, () => ground(c) + 70, () => h.y > ground(c) + 60);
+    flyTo(g, drop, () => 165, () => near(drop) < 3 && Math.hypot(h.vx, h.vz) < 1.5);
+    flyTo(g, drop, () => ground(drop) + 14, () => g.carry.onGround && near(drop) < 4);
+    g.toggleHook();
+    flyTo(g, drop, () => RIDGE.y + 40, () => h.y > RIDGE.y + 35);
+    // Top up between trips the way a player would.
+    if (g.current) { h.fuel = T.fuelMax; }
+    trips++;
+  }
+  assert.equal(trips, 3);
+  assert.equal(g.heli.health, 100);
+});
+
+test('a crash returns you to the last pad and leaves the cargo where it fell', () => {
+  const g = new Game();
+  const c = g.cargo[0];
+  Object.assign(c, { x: BASE.x + 60, z: BASE.z - 60, y: 60 });
+  Object.assign(g.heli, { x: c.x, z: c.z, y: 75, grounded: false });
+  g.carry = c;
+  for (let t = 0; t < 12; t += STEP) g.step({ ...centred, lever: 0 });
+  assert.equal(g.crashes, 1);
+  assert.ok(Math.hypot(g.heli.x - BASE.x, g.heli.z - BASE.z) < 1);
+  assert.ok(Math.hypot(c.x - BASE.x - 60, c.z - BASE.z + 60) < 25 && c.y - groundHeight(c.x, c.z) < 0.5);
+});
+
+test('progress survives saving and loading', () => {
+  const g = new Game(); g.job = 1; g.lastPad = 'ridge'; g.loadCargo(); g.cargo[0].x = 5;
+  const n = new Game(JSON.parse(JSON.stringify(g.save())));
+  assert.equal(n.job, 1); assert.equal(n.cargo[0].x, 5);
+  assert.ok(Math.abs(n.heli.x - RIDGE.x) < 1);
+});

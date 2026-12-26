@@ -1,0 +1,172 @@
+import { TUNE as T } from './tuning.js';
+import { Game, JOBS, STEP } from './game.js';
+import { Input } from './input.js';
+import { Sound } from './audio.js';
+import { View } from './view.js';
+
+const $ = id => document.getElementById(id);
+const KEY = 'helicopter-transport';
+const store = {
+  get() { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } },
+  set(v) { try { v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); } catch {} },
+};
+
+let game = new Game(store.get());
+const input = new Input($('surface'), $('stickL'), $('stickR'));
+const sound = new Sound();
+let view;
+try { view = new View($('scene')); } catch (e) {
+  $('start').querySelector('p').textContent = 'This browser could not start 3D graphics. Try Chrome, Safari or Firefox with hardware acceleration on.';
+  $('go').hidden = true;
+  throw e;
+}
+
+let running = false, last = 0, bank = 0, saveIn = 5, toastFor = 0;
+const flying = () => running && !document.hidden;
+
+function toast(text, long) { $('toast').textContent = text; $('toast').classList.add('on'); toastFor = long ? 6 : 2.6; }
+
+function setView(mode) {
+  view.mode = mode;
+  $('camera').textContent = mode === 'down' ? 'Chase view' : 'Look down';
+}
+function pause(on) {
+  running = !on;
+  $('pause').hidden = !on;
+  document.body.classList.toggle('playing', running);
+  if (on) { store.set(game.save()); input.release(); $('padNote').textContent = padText(); $('resume').focus({ preventScroll: true }); sound.ctx?.suspend(); } else { sound.start(); last = 0; }
+}
+const padText = () => ({
+  connected: 'Controller connected.',
+  blocked: 'This viewer blocks controllers. Open the standalone file instead.',
+  none: 'No controller seen yet. Plug it in and press any button on it.',
+})[input.padState];
+
+$('go').onclick = () => { $('start').hidden = true; pause(false); };
+$('menu').onclick = () => pause(true);
+$('resume').onclick = () => pause(false);
+$('camera').onclick = () => setView(view.mode === 'down' ? 'chase' : 'down');
+$('hook').onclick = () => game.toggleHook();
+$('restart').onclick = () => { game.placeAtPad(); input.setLever(0); pause(false); };
+$('cargoBack').onclick = () => { game.returnCargo(); pause(false); toast('Cargo is back at base'); };
+$('mute').onclick = () => { sound.mute(!sound.muted); $('mute').textContent = sound.muted ? 'Turn sound on' : 'Turn sound off'; };
+$('wipe').onclick = () => {
+  if ($('wipe').dataset.sure) { store.set(null); game = new Game(); view.grow = null; input.setLever(0); pause(false); delete $('wipe').dataset.sure; $('wipe').textContent = 'Start over'; } else { $('wipe').dataset.sure = 1; $('wipe').textContent = 'Erase all progress?'; }
+};
+addEventListener('resize', () => view.resize());
+document.addEventListener('visibilitychange', () => { if (document.hidden && running) pause(true); });
+document.addEventListener('contextmenu', e => e.preventDefault());
+
+const HINTS = {
+  touch: ['Slide your left thumb up to add power. It stays where you leave it.', 'Hold your right thumb and lean it to tilt. Let go to level out.'],
+  keyboard: ['Hold W to add power. It stays where you leave it.', 'Use the arrow keys to tilt and A and D to turn.'],
+  gamepad: ['Push the left stick up to add power. It stays where you leave it.', 'Tilt with the right stick and turn with the left.'],
+};
+
+function handleEvents() {
+  for (const e of game.events.splice(0)) {
+    if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'respawn'].includes(e.type));
+    if (e.type === 'hit') { toast(`${e.text}. Helicopter at ${Math.max(0, Math.round(game.heli.health))}%`); input.rumble(0.8, 250); sound.tone(90, 0.25, 0.4, 'sawtooth', 40); }
+    if (e.type === 'crash') { input.rumble(1, 600); sound.tone(120, 0.7, 0.6, 'sawtooth', 28); }
+    if (e.type === 'respawn') input.setLever(0);
+    if (e.type === 'attach' || e.type === 'release') { sound.tone(e.type === 'attach' ? 300 : 420, 0.1, 0.18, 'triangle', e.type === 'attach' ? 520 : 240); input.rumble(0.4, 90); }
+    if (e.type === 'job') [523, 659, 784].forEach((f, i) => setTimeout(() => sound.tone(f, 0.4, 0.12, 'triangle'), i * 140));
+    if (['job', 'delivered', 'pad'].includes(e.type)) store.set(game.save());
+  }
+}
+
+const num = (id, v) => { if ($(id).textContent !== v) $(id).textContent = v; };
+function hud(dt) {
+  const h = game.heli, j = game.current;
+  num('job', j ? j.title : 'Both jobs done');
+  const left = game.cargo.filter(c => !c.delivered).length;
+  let line = j ? j.brief : 'Fly free, or start over from the menu.';
+  if (game.servicing) line = game.servicing + '…';
+  else if (h.grounded && h.lever < 0.3 && game.flown < 5) line = HINTS[input.device][0];
+  else if (game.flown > 1 && game.flown < 14) line = HINTS[input.device][1];
+  else if (j && game.carry) line = 'Lower the load into the red ring, then release it.';
+  else if (j && !h.grounded && game.hookable()) line = 'The hook is in reach. Hook up now.';
+  else if (j && left < game.cargo.length) line = `${left} more ${left > 1 ? 'loads' : 'load'} to deliver.`;
+  num('brief', line);
+
+  num('height', Math.round(h.agl) + ' m');
+  num('speed', Math.round(Math.hypot(h.vx, h.vz) * 3.6) + ' km/h');
+  num('climb', (h.vy > 0.05 ? '+' : h.vy < -0.05 ? '−' : '') + Math.abs(h.vy).toFixed(1) + ' m/s');
+  num('fuel', Math.round(h.fuel / T.fuelMax * 100) + '%');
+  $('fuel').parentNode.classList.toggle('bad', h.fuel < T.fuelMax * 0.2);
+  const risk = !h.grounded && h.airspeed < T.vrsMaxAirspeed && h.sinkRatio > T.vrsEnter * 0.75;
+  $('climb').parentNode.classList.toggle('bad', risk);
+  num('health', Math.ceil(h.health) + '%');
+  $('health').parentNode.hidden = h.health >= 99.5;
+
+  const used = h.power / Math.max(1, h.powerLimit);
+  $('needle').style.height = Math.min(100, used / 1.25 * 100) + '%';
+  $('needle').className = used > 1 ? 'over' : used > 0.88 ? 'high' : '';
+  $('lever').style.bottom = h.lever * 100 + '%';
+  num('used', Math.min(199, Math.round(used * 100)) + '%');
+
+  // Drift: where momentum is carrying you, relative to the nose.
+  const s = Math.sin(h.yaw), c = Math.cos(h.yaw), f = 34 / 12;
+  let dx = (h.vx * c - h.vz * s) * f, dy = (h.vx * s + h.vz * c) * f;
+  const m = Math.hypot(dx, dy); if (m > 34) { dx *= 34 / m; dy *= 34 / m; }
+  $('dot').setAttribute('cx', dx); $('dot').setAttribute('cy', dy); $('trail').setAttribute('x2', dx); $('trail').setAttribute('y2', dy);
+
+  let warn = '', text = '';
+  if (h.vrs > 0.3) { warn = 'vrs'; text = 'Vortex ring: lean forward, ease off the power'; }
+  else if (h.rpm < 0.94 && !h.grounded) { warn = 'rpm'; text = 'Rotor slowing: lower the power'; }
+  else if (h.fuel < T.fuelMax * 0.1 && !h.grounded) text = 'Fuel low: land at a pad';
+  else if (risk && h.sinkRatio > T.vrsEnter) text = 'Sinking too fast';
+  else if (game.outside) text = 'Leaving the valley: turn back';
+  if (game.crashed) warn = text = '';
+  num('warn', text); $('warn').classList.toggle('on', !!text);
+  if (warn === 'vrs' && (hud.buzz = (hud.buzz ?? 0) - dt) < 0) { hud.buzz = 0.25; input.rumble(0.3 + 0.5 * h.vrs, 220); }
+  sound.update(h, !game.crashed, warn);
+
+  const reach = game.hookable();
+  $('hook').textContent = game.carry ? 'Release' : 'Hook up';
+  $('hook').classList.toggle('ready', !!reach || !!game.carry);
+
+  const t = game.target(), mk = $('marker');
+  mk.hidden = !t || !!game.crashed;
+  if (t) {
+    const p = view.project({ x: t.x, y: t.y + 3, z: t.z });
+    // Keep the marker clear of the readouts and the buttons.
+    const top = $('top').getBoundingClientRect().bottom + 54, buttons = $('actions').getBoundingClientRect(), half = mk.offsetWidth / 2 + 8;
+    const tall = innerHeight > innerWidth, right = (tall ? innerWidth : buttons.left) - half, low = tall ? buttons.top - 8 : innerHeight * 0.75;
+    const x = Math.min(right, Math.max(half, p.x)), y = Math.min(low, Math.max(top, p.y));
+    mk.style.translate = `${x}px ${y}px`;
+    num('markText', t.label); num('markDist', Math.round(Math.hypot(t.x - h.x, t.z - h.z)) + ' m');
+  }
+  if ((toastFor -= dt) < 0) $('toast').classList.remove('on');
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, last ? (now - last) / 1000 : 0.016);
+  last = now;
+  input.update(flying() ? dt : 0);
+  for (const a of input.take()) {
+    if (!$('start').hidden) { if (a === 'hook' || a === 'pause') $('go').click(); }
+    else if (a === 'pause') pause(running);
+    else if (!running) { if (a === 'hook') pause(false); }
+    else if (a === 'hook') game.toggleHook();
+    else if (a === 'camera') $('camera').click();
+  }
+  if (flying()) {
+    bank += dt;
+    while (bank >= STEP) { game.step(input, STEP); bank -= STEP; }
+    handleEvents();
+    if ((saveIn -= dt) < 0) { saveIn = 5; store.set(game.save()); }
+  }
+  view.update(game, flying() ? dt : 0);
+  hud(flying() ? dt : 0);
+}
+
+document.body.dataset.device = input.device;
+setInterval(() => { document.body.dataset.device = input.device; }, 300);
+$('go').textContent = store.get()?.flown > 5 ? 'Continue flying' : 'Start flying';
+$('go').disabled = false;
+self.claude?.hot?.snapshot?.(() => { store.set(game.save()); return {}; });
+// For the browser console and the automated checks.
+self.heliGame = { get game() { return game; }, input, view, JOBS };
+requestAnimationFrame(frame);

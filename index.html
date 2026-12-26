@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Helicopter Transport</title>
+<meta name="claude:search" content="A 3D helicopter flying game in a low-poly autumn mountain valley. The player sling-loads lumber and fuel drums from a base to a ridge, and each finished job changes the map. Hovering, swinging loads, limited engine power and vortex ring state are the challenge. Plays with touch, a controller or a keyboard. Similar in spirit to SnowRunner, as a flight sim.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="surface"></div>
+
+<div id="top">
+  <div id="task"><strong id="job"></strong><span id="brief"></span></div>
+  <button id="menu" aria-label="Pause">Pause</button>
+  <dl>
+    <div><dt>Height</dt><dd id="height">0 m</dd></div>
+    <div><dt>Speed</dt><dd id="speed">0 km/h</dd></div>
+    <div><dt>Climb</dt><dd id="climb">0.0 m/s</dd></div>
+    <div><dt>Fuel</dt><dd id="fuel">100%</dd></div>
+    <div hidden><dt>Condition</dt><dd id="health">100%</dd></div>
+  </dl>
+</div>
+
+<div id="warn" role="status"></div>
+<div id="toast" role="status"></div>
+<div id="marker" hidden><span id="markText"></span> <b id="markDist"></b><i></i></div>
+
+<div id="gauge">
+  <div id="bar"><div id="needle"></div><div id="limit"></div><div id="lever"></div></div>
+  <span>Power</span><b id="used">0%</b>
+</div>
+<svg id="drift" viewBox="-44 -44 88 88" role="img" aria-label="Drift direction">
+  <circle r="42" class="disc"/><circle r="34" class="ring"/><circle r="8" class="ring"/>
+  <path d="M0-41l4 7h-8z" class="nose"/><line id="trail" x1="0" y1="0" x2="0" y2="0"/><circle id="dot" r="5"/>
+</svg>
+<div id="actions"><button id="camera">Look down</button><button id="hook">Hook up</button></div>
+<div id="stickL" class="stick lever"><i></i></div>
+<div id="stickR" class="stick"><i></i></div>
+
+<section id="start" class="sheet">
+  <h1>Helicopter Transport</h1>
+  <p>Haul lumber up to the ridge and build a helipad. Then keep it stocked.</p>
+  <div class="how touch"><p><b>Left thumb</b> Slide up or down for power, sideways to turn.</p><p><b>Right thumb</b> Lean to tilt. Letting go levels you, but you keep drifting.</p></div>
+  <div class="how keys"><p><b>Controller</b> Left stick for power and turning, right stick to tilt, A to hook, Y for the view.</p><p><b>Keyboard</b> W and S for power, A and D to turn, arrows to tilt, Space to hook, C for the view.</p></div>
+  <button id="go" class="main" disabled>Loading the valley…</button>
+</section>
+
+<section id="pause" class="sheet" hidden>
+  <h2>Paused</h2>
+  <button id="resume" class="main">Resume</button>
+  <button id="restart">Back to the last pad</button>
+  <button id="cargoBack">Return cargo to base</button>
+  <button id="mute">Turn sound off</button>
+  <button id="wipe">Start over</button>
+  <p id="padNote"></p>
+</section>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

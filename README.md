@@ -1,0 +1,19 @@
+# Helicopter Transport
+
+A browser prototype: SnowRunner's job loop, with the difficulty in flying a helicopter and its sling load.
+
+- `npm start` serves the game at http://localhost:8080. A phone on the same network can open it at your computer's address.
+- `npm test` flies the helicopter headlessly, including both jobs from start to finish.
+- `npm install && npm run build` writes `dist/helicopter-transport.html`, one file that runs by double-clicking.
+
+Every number that changes how it feels is in `src/tuning.js`.
+
+| File | What it holds |
+| --- | --- |
+| `src/flight.js` | Power, tilt, ground effect, vortex ring state |
+| `src/game.js` | Contact, sling line, jobs, pads, saving |
+| `src/terrain.js` | The valley and its trees |
+| `src/input.js` | Touch, controller, keyboard |
+| `src/view.js`, `src/audio.js`, `src/main.js` | Drawing, sound, readouts |
+
+`vendor/three.min.js` is three.js 0.186.1, minified with `npm run vendor`.
