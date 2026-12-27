@@ -76,6 +76,7 @@ export const GROUPS = [
     p('winchSpeed', 'Winch speed', 0.4, 3, 0.1, 'm/s', 'How fast the rescue winch winds with someone in the basket. An empty basket moves half as fast again.'),
     p('rescueRope', 'Rescue rope length', 18, 50, 1, 'm', 'The fixed rope that carries a patient below the helicopter. Longer is calmer under the rotor but harder to place.'),
     p('discomfort', 'Patient sensitivity', 0, 3, 0.1, '×', 'How quickly spinning, swinging and rough flying wear the patient down.'),
+    p('patientDrain', 'Patient worsens', 0, 2, 0.05, '%/s', 'On hospital flights: how fast the patient gets worse on their own. Rough flying adds to it.'),
     p('passengerNerves', 'Tourist sensitivity', 0, 3, 0.1, '×', 'How quickly steep leans, bumps and fast drops upset passengers on tours.'),
   ] },
   { id: 'pad', set: 'feel', name: 'Controller feel', curves: [['Cyclic', 'padCyclic'], ['Tail rotor speed', 'padPedalStay'], ['Tail rotor, spring back', 'padPedal'], ['Collective', 'padLever']], items: [

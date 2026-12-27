@@ -17,8 +17,9 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | `src/flight.js` | Power, tilt, ground effect, vortex ring state |
 | `src/aircraft.js` | The three helicopters, as multipliers on `tuning.js` |
 | `src/wind.js` | Mountain wind: shelter, rising and sinking air, the canyon |
-| `src/tours.js` | Passenger flights and comfort |
-| `src/game.js` | Contact, sling line, jobs, pads, saving |
+| `src/tours.js` | Passenger and hospital flights, and comfort |
+| `src/game.js` | Contact, sling line, pads, saving |
+| `src/jobs.js` | The jobs, their branches, medals and old saves |
 | `src/missions.js` | Water bucket, fire, rescue by winch or on a rope |
 | `src/version.js` | The version on screen |
 | `src/terrain.js` | The valley, the canyon and the trees |

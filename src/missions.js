@@ -11,9 +11,9 @@ const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t
 export const RIGS = {
   hook: { name: 'cargo hook' },
   bucket: { name: 'water bucket', after: 'fuel', mass: 60, top: 0.9, area: 1.4 },
-  hoist: { name: 'rescue basket', after: 'fire', mass: 45, top: 0.7, area: 0.9 },
+  hoist: { name: 'rescue basket', after: 'fuel', mass: 45, top: 0.7, area: 0.9 },
   // For helicopters without a winch: the patient flies below, on a fixed rope.
-  rope: { name: 'rescue rope', after: 'fire', mass: 45, top: 0.7, area: 0.9 },
+  rope: { name: 'rescue rope', after: 'fuel', mass: 45, top: 0.7, area: 0.9 },
 };
 export const PATIENT = 160; // kg, the hiker and a paramedic
 const WINCH = { stowed: 1.4, door: 3, longest: 26, loading: 4 };
@@ -108,12 +108,14 @@ function report(g) {
   const { kg, heat, miss } = g.drop;
   g.drop = null;
   if (g.current?.kind !== 'fire' || kg < 30) return;
+  if (heat < 3) g.run.missed++;
   if (heat < 3) return g.emit('missed', `Missed. The water landed ${Math.round(miss)} m from the nearest flames.`);
   g.emit('doused', `${heat > kg * T.waterPower * 0.45 ? 'Direct hit' : 'Partial hit'}. Fire down to ${Math.ceil(fireLeft(g))}%.`);
 }
 
 function burn(g, dt) {
   const h = g.heli;
+  if (g.fanning) g.run.fanned += dt;
   g.fanning = false;
   for (const f of g.fires) {
     f.steam = Math.max(0, (f.steam ?? 0) - dt);
@@ -216,6 +218,6 @@ export function rigDone(g) {
   const j = g.current;
   if (j.kind === 'fire') return g.fires.every(f => f.heat <= 0);
   if (!g.aboard) return false;
-  const h = g.heli, parked = h.grounded && h.lever < 0.3 && (g.pad?.id === 'base' || Math.hypot(h.x - AMBULANCE.x, h.z - AMBULANCE.z) < AMBULANCE.r + 2);
+  const h = g.heli, parked = h.grounded && h.lever < 0.3 && (g.pad?.id === 'base' || g.pad?.id === 'hospital' || Math.hypot(h.x - AMBULANCE.x, h.z - AMBULANCE.z) < AMBULANCE.r + 2);
   return stowed(g) ? parked : g.handed >= HANDOVER;
 }

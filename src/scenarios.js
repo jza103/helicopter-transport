@@ -3,9 +3,10 @@ import { TUNE as T } from './tuning.js';
 import { massOf, powerNeeded } from './flight.js';
 import { specOf } from './aircraft.js';
 import { board } from './tours.js';
-import { Game, JOBS, jobIndex } from './game.js';
+import { Game } from './game.js';
+import { BRANCHES, JOBS } from './jobs.js';
 import { fit, rigLine } from './missions.js';
-import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, WATER, riverX, canyonZ, groundHeight } from './terrain.js';
+import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, riverX, canyonZ, groundHeight } from './terrain.js';
 
 const facingRidge = Math.atan2(BASE.x - RIDGE.x, BASE.z - RIDGE.z);
 // Towards the ridge from the valley, the last stretch of the usual route.
@@ -47,6 +48,13 @@ const JOB_FLIGHTS = {
     { id: 'scenic', name: 'From the pad, in the Wren', craft: 'small' },
     { id: 'photo', name: 'Photo stop: put the spires on one side', craft: 'small', tour: 'river', stop: 2, at: { x: riverX(-330), z: -330, up: 50 }, turn: 0 },
   ],
+  peaks: [
+    { id: 'peaks', name: 'From the pad, in the Wren', craft: 'small' },
+  ],
+  transport: [
+    { id: 'transport', name: 'From the canyon camp', pad: 'camp' },
+    { id: 'ward', name: 'Approach the hospital with the patient', tour: 'patient', mood: 80, speed: 20, turn: Math.PI / 2, at: { x: HOSPITAL.x + 260, z: HOSPITAL.z, up: 60, over: 60 } },
+  ],
   canyon: [
     { id: 'canyon', name: 'From the pad' },
     { id: 'slot', name: 'Fly the canyon with passengers', tour: 'canyon', turn: -Math.PI / 2, at: { x: 330, z: canyonZ(330), up: 45 } },
@@ -66,7 +74,7 @@ const SKILLS = [
 
 /** The list on the Test flights screen: every job in order, then things that belong to no job. */
 export const SCENARIO_GROUPS = [
-  ...JOBS.map((j, i) => ({ job: j.id, name: `Job ${i + 1}: ${j.title}`, items: JOB_FLIGHTS[j.id].map(s => ({ ...s, job: j.id })) })),
+  ...JOBS.map((j, i) => ({ job: j.id, name: j.branch === 'start' ? `Job ${i + 1}: ${j.title}` : `${BRANCHES[j.branch]}: ${j.title}`, items: JOB_FLIGHTS[j.id].map(s => ({ ...s, job: j.id })) })),
   { name: 'Flying skills', items: SKILLS },
   { name: 'Free flight', items: [{ id: 'free', name: 'Everything unlocked, no job', job: 'end' }] },
 ];
@@ -75,7 +83,7 @@ export const SCENARIOS = SCENARIO_GROUPS.flatMap(g => g.items);
 export function startScenario(id, options) {
   const s = SCENARIOS.find(s => s.id === id), g = new Game();
   g.test = id; g.options = s.wind ? { ...options, wind: s.wind } : options;
-  g.job = jobIndex(s.job); g.craft = s.craft ?? 'medium'; g.loadCargo(); g.flown = 30; g.placeAtPad('base');
+  g.skipTo(s.job); g.craft = s.craft ?? 'medium'; g.flown = 30; g.placeAtPad(s.pad ?? 'base');
   const h = g.heli, T = specOf(g.craft);
   if (!s.at) return g;
   h.x = s.at.x; h.z = s.at.z; h.y = (s.at.over ?? groundHeight(h.x, h.z)) + s.at.up; h.yaw = s.turn ?? (s.face ? Math.atan2(h.x - s.face.x, h.z - s.face.z) : facingRidge);
@@ -91,7 +99,7 @@ export function startScenario(id, options) {
     Object.assign(g.carry, below, { y: h.y + 0.3 - T.lineLength - 1.28 });
     Object.assign(g.hook, below, { y: g.carry.y + 1.2 });
   } else Object.assign(g.hook, below, { y: h.y - 0.6 - (s.rig ? rigLine(g) : T.lineLength) });
-  if (s.tour) { board(g, s.tour); g.stop = s.stop ?? 0; g.events = []; }
+  if (s.tour) { board(g, s.tour); g.mood = s.mood ?? 100; g.stop = s.stop ?? 0; g.events = []; }
   h.wear = s.wear ?? 0;
   if (s.dead) h.engineOut = true;
   if (s.sway) g.carry.vx += s.sway;

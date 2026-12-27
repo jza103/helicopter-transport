@@ -1,4 +1,4 @@
-// The fleet. Each helicopter is a set of multipliers on tuning.js, so the sliders
+// The fleet. `after` is the job that unlocks it, or 'branches' for enough branch jobs. Each helicopter is a set of multipliers on tuning.js, so the sliders
 // on the Tune screen shift all of them together.
 import { TUNE } from './tuning.js';
 
@@ -15,7 +15,7 @@ export const AIRCRAFT = {
     k: {}, look: { scale: 1, body: 0xd9412b, blades: 3 },
   },
   heavy: {
-    name: 'Atlas', kind: 'Heavy', after: 'canyon', seats: 12, lift: 2300, hoist: true,
+    name: 'Atlas', kind: 'Heavy', after: 'branches', seats: 12, lift: 2300, hoist: true,
     about: 'Lifts more than twice as much as the Mule. Slow to answer the controls, thirsty, and needs room.',
     k: { emptyMass: 2.2, fuelMax: 2, rotorRadius: 1.45, fullThrust: 2.7, heaveDamping: 2.4, tiltResponse: 0.78, tiltDamping: 0.9, yawRate: 0.72, linearDrag: 1.5, flatPlateArea: 1.9, enginePower: 2.45, profilePower: 2.2, bucketSize: 2.2, fillRate: 2 },
     look: { scale: 1.42, body: 0x3c7a86, blades: 5 },

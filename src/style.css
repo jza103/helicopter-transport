@@ -79,12 +79,13 @@ dl .bad { background: var(--red); }
 .sheet p { margin: 0; font-weight: 500; }
 button.focus { outline: 3px solid var(--gold); outline-offset: 2px; }
 .rows .card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; text-align: left; padding: 11px 14px; line-height: 1.25; }
-#hangarList { grid-auto-rows: max-content; }
+#hangarList, #jobsList { grid-auto-rows: max-content; }
 .card strong { font-size: 21px; }
+.medal { display: inline-block; width: 18px; height: 18px; margin-right: 8px; border-radius: 50%; vertical-align: -2px; border: 3px solid #0003; } .m1 { background: #c98147; } .m2 { background: #d5dbe0; } .m3 { background: var(--gold); }
 .rows .card b { text-align: right; max-width: 170px; }
 .card span { grid-column: 1 / -1; font-weight: 500; }
 .card:disabled { opacity: .75; cursor: default; }
-#controlsPanel, #testPanel, #hangar { grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }
+#controlsPanel, #testPanel, #hangar, #jobsPanel { grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }
 #tunePanel { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; width: min(620px, calc(100% - 24px)); }
 .pair { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
 .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px; }
@@ -129,7 +130,7 @@ body:not(.playing) :is(#trims, #top, #actions, #marker, #gauge, #drift, #windBox
   #gauge { bottom: auto; top: 96px; } #bar { height: 92px; }
   #brief { font-size: 16px; line-height: 1.15; display: block; }
   h1, h2 { font-size: 32px; } .sheet { padding: 16px; font-size: 17px; gap: 8px; width: min(600px, calc(100% - 32px)); }
-  #tunePanel, #controlsPanel, #testPanel, #hangar { height: calc(100% - 16px); max-height: none; }
+  #tunePanel, #controlsPanel, #testPanel, #hangar, #jobsPanel { height: calc(100% - 16px); max-height: none; }
   #pause { grid-template-columns: 1fr 1fr; } #pause :is(h2, .main, p) { grid-column: 1 / -1; }
 }
 @media (pointer: fine) and (min-height: 560px) and (min-width: 700px) { #gauge, #actions { bottom: 20px; } #gauge { left: 20px; } #trims { left: 88px; bottom: 20px; } #actions { right: 20px; } }

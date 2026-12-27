@@ -4,7 +4,7 @@ import { AIRCRAFT, specOf } from './aircraft.js';
 import { windAt } from './wind.js';
 import { TOURS } from './tours.js';
 import { aim, onTarget, stowed, rigLine } from './missions.js';
-import { HIKER, AMBULANCE, COLS, ROWS, WATER, BASE, RIDGE, CAMP, WORKSHOP, LANDMARKS, gridHeight, gridX, gridZ, inCanyon, groundHeight, groundSlope, trees } from './terrain.js';
+import { HIKER, AMBULANCE, HOSPITAL, COLS, ROWS, WATER, BASE, RIDGE, CAMP, WORKSHOP, LANDMARKS, gridHeight, gridX, gridZ, inCanyon, groundHeight, groundSlope, trees } from './terrain.js';
 
 const C = { haze: 0xf3c9a5, zenith: 0x6fa3bd, sun: 0xffdcae, red: 0xd9412b, cream: 0xf7ecd8, dark: 0x2a2f36, wood: 0xd59a55 };
 const mat = (color, more) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...more });
@@ -202,7 +202,7 @@ export class View {
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(1024, 1024); this.sun.shadow.bias = -0.002;
     Object.assign(this.sun.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, near: 10, far: 300 });
     this.s.add(this.sun, this.sun.target);
-    this.sky(); this.s.add(terrain(), forest()); this.river(); this.socks = []; this.base(); this.ridge(); this.camp(); this.landmarks();
+    this.sky(); this.s.add(terrain(), forest()); this.river(); this.socks = []; this.base(); this.ridge(); this.camp(); this.hospital(); this.landmarks();
 
     this.hook = new THREE.Group();
     put(this.hook, cyl(0.28, 0.28, 0.4, mat(C.red), 8), 0, 0.45, 0);
@@ -322,6 +322,21 @@ export class View {
     this.s.add(cast(g)); this.sock(-13, -13, CAMP);
   }
 
+  hospital() {
+    const g = new THREE.Group(), white = mat(0xf4f1ea), red = mat(C.red), glass = mat(0x24404d); g.position.set(HOSPITAL.x, HOSPITAL.y, HOSPITAL.z);
+    put(g, padDecal(), 0, 0.08, 0);
+    put(g, box(12, 9, 22, white), 23, 4.5, 0); put(g, box(9, 5, 9, white), 23, 2.5, 15);
+    for (const y of [2.6, 5.2, 7.8]) put(g, box(0.1, 1.2, 19, glass), 16.96, y, 0);
+    put(g, box(0.3, 4.4, 1.4, red), 16.9, 6.6, 0); put(g, box(0.3, 1.4, 4.4, red), 16.9, 6.6, 0); put(g, box(12.4, 0.5, 22.4, red), 23, 9.1, 0);
+    put(g, box(7, 0.1, 3, mat(0xa8946f)), 12.6, 0.06, 0);
+    this.medics = new THREE.Group(); g.add(this.medics);
+    [-1, 1].forEach(s => { put(this.medics, person(0x2f7e94), 11.5, 0.05, s * 1.2).rotation.y = -1.6; });
+    this.s.add(cast(g)); this.sock(-12, -12, HOSPITAL);
+    // The patient and a medic wait beside the camp pad.
+    this.sick = new THREE.Group(); put(this.s, this.sick, CAMP.x + 10.5, CAMP.y, CAMP.z + 3);
+    put(this.sick, basketModel(), 0, 0, 0); put(this.sick, person(0xd9412b), 1.4, 0, 0.6).rotation.y = -1.6; cast(this.sick);
+  }
+
   // Specks in the air that ride the local wind, so rising and sinking air can be seen.
   blowMotes(game, dt) {
     const h = game.heli, level = game.options.wind;
@@ -370,8 +385,8 @@ export class View {
     const h = game.heli, t = game.time;
     if (this.craft !== h.craft) { if (this.heli) this.s.remove(this.heli.g); this.craft = h.craft; this.heli = helicopter(h.craft); this.s.add(this.heli.g); }
     const { g, rotor, tail, band } = this.heli;
-    // Three stars on any tour earns the operator a gold stripe.
-    band.material.color.set(Object.values(game.stars).includes(3) ? 0xffc02e : C.cream);
+    // A gold medal on any passenger flight earns the operator a gold stripe.
+    band.material.color.set(['scenic', 'peaks', 'canyon'].some(id => game.medals[id] === 3) ? 0xffc02e : C.cream);
     g.visible = !game.crashed || Math.floor(t * 8) % 2 === 0;
     g.position.set(h.x, h.y, h.z); g.rotation.set(h.pitch, h.yaw, h.roll, 'YXZ');
     if (game.crashed) g.rotation.z += 0.9;
@@ -412,8 +427,8 @@ export class View {
     const zone = game.zone;
     this.zone.visible = !!zone;
     if (zone) { this.zone.position.set(zone.x, groundHeight(zone.x, zone.z) + 0.3, zone.z); this.zoneRing.scale.setScalar(zone.r); this.beam.scale.set(zone.r, 1, zone.r); }
-    this.before.visible = !game.did('lumber'); this.built.visible = game.did('lumber'); this.depot.visible = game.did('fuel'); this.lights.visible = game.did('power');
-    const party = game.tour ? 0 : TOURS[game.current?.tour]?.people ?? 0;
+    this.before.visible = !game.did('lumber'); this.built.visible = game.did('lumber'); this.depot.visible = game.did('fuel') && game.current?.id !== 'fuel'; this.sick.visible = game.current?.tour === 'patient' && !game.tour; this.lights.visible = game.did('power') && game.current?.id !== 'power';
+    const party = game.tour || TOURS[game.current?.tour]?.from ? 0 : TOURS[game.current?.tour]?.people ?? 0;
     this.waiting.children.forEach((p, i) => { p.visible = i < party; });
     // New buildings rise out of the ground.
     this.grow ??= { built: this.built.visible ? 1 : 0, depot: this.depot.visible ? 1 : 0 };

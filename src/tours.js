@@ -3,7 +3,7 @@
 import { TUNE as T } from './tuning.js';
 import { AIRCRAFT } from './aircraft.js';
 import { massOf } from './flight.js';
-import { groundHeight, riverX, canyonZ, BASE, RIDGE, FIRE, CAMP, LANDMARKS } from './terrain.js';
+import { groundHeight, riverX, canyonZ, BASE, RIDGE, FIRE, CAMP, HOSPITAL, LANDMARKS } from './terrain.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const PERSON = 85; // kg with a bag
@@ -35,15 +35,17 @@ export const TOURS = {
     // Below the rim, so nobody skips the hard part.
     stops: [stop('the canyon mouth', 390, canyonZ(390), 45, 90), stop('the second bend', 690, canyonZ(690), 45, 90)],
   },
+  // Condition instead of comfort: it drains all the time, and never comes back.
+  patient: { name: 'Hospital flight', people: 2, from: CAMP, end: HOSPITAL, patient: true, stops: [] },
 };
 
-export const starsFor = comfort => (comfort >= 85 ? 3 : comfort >= 60 ? 2 : 1);
+const LOADING = 5; // s
 export const seated = g => TOURS[g.tour] ?? null;
 
 /** Which tour could board right now, on the base pad. */
 export function tourWaiting(g) {
   const id = g.current?.tour;
-  return id && !g.tour && g.pad?.id === 'base' && g.heli.lever < 0.25 ? id : null;
+  return id && !TOURS[id].from && !g.tour && g.pad?.id === 'base' && g.heli.lever < 0.25 ? id : null;
 }
 export function board(g, id) {
   const t = TOURS[id], h = g.heli;
@@ -51,7 +53,7 @@ export function board(g, id) {
   if (AIRCRAFT[h.craft].seats < t.people) return g.emit('miss', `The ${AIRCRAFT[h.craft].name} has ${AIRCRAFT[h.craft].seats} seats. ${t.people} people are waiting.`);
   g.tour = id; g.stop = 0; g.sides = t.stops.map(s => (s.side === 'either' ? (Math.random() < 0.5 ? 'left' : 'right') : s.side ?? null)); g.seen = 0; g.mood = 100; g.gripe = ''; g.felt = 1;
   h.cabin = t.people * PERSON;
-  g.emit('attach', `${t.people} passengers on board. Fly gently.`);
+  g.emit('attach', t.patient ? 'Patient on board with a medic. Quick, but smooth.' : `${t.people} passengers on board. Fly gently.`);
 }
 /** Where the landmark is from the pilot's seat: 0 ahead, positive to the right. */
 export function bearing(h, at) {
@@ -75,27 +77,34 @@ export function photoStop(g) {
 export function endTour(g) { g.tour = null; g.heli.cabin = 0; g.gripe = ''; }
 
 export function stepTour(g, dt) {
-  const t = seated(g);
-  if (!t) return;
-  const h = g.heli, lean = Math.max(Math.abs(h.pitch), Math.abs(h.roll));
+  const t = seated(g), wait = TOURS[g.current?.tour];
+  if (!t) {
+    // The medics carry the patient over once you are down and the collective is low.
+    if (wait?.patient) { g.loaded = atPickup(g, wait) && AIRCRAFT[g.craft].seats >= wait.people ? (g.loaded ?? 0) + dt : 0; if (g.loaded >= LOADING) { g.loaded = 0; board(g, g.current.tour); } }
+    return;
+  }
+  const h = g.heli, sick = t.patient, lean = Math.max(Math.abs(h.pitch), Math.abs(h.roll));
 
   // What a passenger notices, worst first in the message.
   if (!h.grounded) g.felt += (h.thrust / (T.gravity * massOf(h)) - g.felt) * Math.min(1, dt / 0.25);
   const bothers = h.grounded ? [] : [
     ['That was a steep lean', Math.max(0, lean - 0.3) * 40],
-    ['Too much bouncing', Math.max(0, Math.abs(g.felt - 1) - 0.14) * 28],
+    ['Too much bouncing', Math.max(0, Math.abs(g.felt - 1) - 0.14) * (sick ? 42 : 28)],
     ['Too much spinning', Math.max(0, Math.abs(h.yawV) - 0.55) * 14],
     ['Dropping too fast', Math.max(0, -h.vy - 5) * 1.6],
-    ['The shaking is scary', h.vrs * 12],
+    [sick ? 'The shaking hurts' : 'The shaking is scary', h.vrs * (sick ? 18 : 12)],
   ];
   let worst = null, cost = 0;
   for (const b of bothers) { cost += b[1]; if (b[1] > 0.4 && b[1] > (worst?.[1] ?? 0)) worst = b; }
   // Calm flying slowly wins them back.
-  g.mood = clamp(g.mood + (cost > 0 ? -cost * T.passengerNerves : h.grounded ? 0 : 0.35) * dt, 0, 100);
+  g.mood = clamp(g.mood + ((cost > 0 ? -cost * T.passengerNerves : h.grounded || sick ? 0 : 0.35) - (sick ? T.patientDrain : 0)) * dt, 0, 100);
+  if (sick && g.bump > 1) g.mood = Math.max(0, g.mood - (g.bump - 1) * 12);
+  g.bump = 0;
   if (worst) { g.gripe = worst[0]; g.gripeFor = 1.6; } else if ((g.gripeFor = (g.gripeFor ?? 0) - dt) < 0) g.gripe = '';
 
   if (g.mood <= 0) {
-    endTour(g); g.placeAtPad('base');
+    endTour(g); g.placeAtPad(sick ? 'camp' : 'base');
+    if (sick) return g.emit('job-failed', 'The patient was getting worse, so a ground crew took over. They will be fine. You can fly it again.');
     return g.emit('job-failed', 'Your passengers had enough and asked to go back. Take the next group more gently.');
   }
 
@@ -113,18 +122,18 @@ export function stepTour(g, dt) {
     return;
   }
   if (h.grounded && h.lever < 0.25 && Math.hypot(h.x - t.end.x, h.z - t.end.z) < 9) {
-    const stars = starsFor(g.mood), id = g.tour, felt = Math.round(g.mood);
-    g.stars[id] = Math.max(g.stars[id] ?? 0, stars);
+    const felt = Math.round(g.mood);
     endTour(g);
-    const text = `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)} Comfort ${felt}%. ${stars === 3 ? 'They will tell their friends.' : stars === 2 ? 'A good flight.' : 'They are glad to be on the ground.'}`;
-    if (g.current?.tour === id) g.finishJob(`${text} ${g.current.done}`); else g.emit('job', text);
+    g.finishJob(`${sick ? 'Patient' : 'Comfort'} at ${felt}%.`, felt);
   }
 }
 
+const atPickup = (g, t) => g.heli.grounded && g.heli.lever < 0.25 && Math.hypot(g.heli.x - t.from.x, g.heli.z - t.from.z) < 9;
 const upper = t => t.replace(/^the /, '').replace(/^./, c => c.toUpperCase());
 export function tourTarget(g) {
   const t = seated(g);
-  if (!t) return { x: BASE.x, z: BASE.z, y: BASE.y, label: 'Pick up passengers' };
+  const from = TOURS[g.current?.tour]?.from;
+  if (!t) return from ? { x: from.x, z: from.z, y: from.y, label: 'Pick up the patient' } : { x: BASE.x, z: BASE.z, y: BASE.y, label: 'Pick up passengers' };
   const s = t.stops[g.stop];
   // Once in place, point at the landmark so the pilot knows what to line up.
   const p = photoStop(g);
@@ -137,10 +146,12 @@ export function tourBrief(g) {
   const t = seated(g), job = TOURS[g.current?.tour];
   if (!t) {
     if (AIRCRAFT[g.heli.craft].seats < job.people) return `${job.people} passengers need more seats. Switch helicopter at a pad.`;
+    if (job.patient) return g.loaded > 0 ? 'Stay down while the medics load the patient.' : 'Land at the canyon camp to pick up the patient. The clock starts once they are on board.';
     return tourWaiting(g) ? 'Press the button on the right to board them.' : job.look + ' They board at the base pad.';
   }
   if (g.gripe) return `“${g.gripe}!”`;
   const s = t.stops[g.stop];
+  if (t.patient) return Math.hypot(g.heli.x - t.end.x, g.heli.z - t.end.z) < 150 ? 'Land softly on the hospital pad. A bump costs the patient.' : 'Fly to the hospital. Time and rough flying both wear the patient down.';
   if (!s) return 'Bring them down softly.';
   const p = photoStop(g);
   if (p?.here) {

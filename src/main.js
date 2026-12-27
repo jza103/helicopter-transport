@@ -1,5 +1,6 @@
 import { TUNE as T } from './tuning.js';
 import { Game, JOBS, STEP } from './game.js';
+import { BRANCHES, MEDALS, ATLAS_AFTER, isOpen, jobOf, lockedBy } from './jobs.js';
 import { AIRCRAFT } from './aircraft.js';
 import { WEATHER } from './wind.js';
 import { TOURS, photoStop } from './tours.js';
@@ -92,7 +93,41 @@ const nextWind = () => { setWind(WEATHER[(WEATHER.findIndex(w => w.id === option
 $('wind').onclick = nextWind;
 setWind(weather.get());
 
-// The hangar: choose a helicopter or a tour while parked on a pad.
+const cardsIn = list => (title, lines, tag, click, medal) => {
+  const b = document.createElement('button'), h = document.createElement('strong'), v = document.createElement('b');
+  h.textContent = title; v.textContent = tag; b.className = 'card'; b.append(h, v);
+  if (medal) { const m = document.createElement('i'); m.className = 'medal m' + medal; h.prepend(m); }
+  for (const l of lines) { const p = document.createElement('span'); p.textContent = l; b.append(p); }
+  b.disabled = !click; b.onclick = click; list.append(b);
+};
+
+// The job board: start a job, or fly one again for a better medal.
+let jobsFrom = null;
+const clock = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+function openJobs(from) {
+  jobsFrom = from; if (from) $(from).hidden = true; else { pause(true); $('pause').hidden = true; }
+  $('jobsPanel').hidden = false;
+  const list = $('jobsList'), can = !game.test && game.canPick, card = cardsIn(list), won = n => Object.values(game.medals).filter(m => m === n).length;
+  list.textContent = '';
+  $('jobsNote').textContent = game.test ? 'This is a test flight. Go back to your saved game to pick a job.' : can ? `Medals: ${won(3)} gold, ${won(2)} silver, ${won(1)} bronze. Gold also needs wind switched on and no crash.` : 'Put down your load or passengers before you pick another job.';
+  // Finished starter jobs move to the end, so the open branches come first.
+  const { start, ...rest } = BRANCHES, order = isOpen(game, jobOf('fire')) ? { ...rest, start } : BRANCHES;
+  for (const [branch, name] of Object.entries(order)) {
+    const h = document.createElement('h3'); h.textContent = name; list.append(h);
+    for (const j of JOBS.filter(j => j.branch === branch)) {
+      const medal = game.medals[j.id] ?? 0, open = isOpen(game, j), here = game.current === j, best = game.best[j.id];
+      const lines = !open ? [lockedBy(game, j)] : medal ? [`${MEDALS[medal]} medal${best ? `, ${clock(best)} in the air` : ''}.`] : [j.about ?? j.brief];
+      if (open && medal < 3) lines.push(...(medal < 2 ? [`Silver: ${j.medal.silver}.`] : []), `Gold: ${j.medal.gold}.`);
+      card(j.title, lines, !open ? 'Locked' : here ? 'Start over' : medal ? 'Fly again' : 'Start', open && can ? () => { if (game.pick(j.id)) { saveGame(); closeJobs(true); toast(j.title); } } : null, medal);
+    }
+  }
+  list.scrollTop = 0;
+}
+function closeJobs(flyNow) { $('jobsPanel').hidden = true; if (flyNow || !jobsFrom) pause(false); else $(jobsFrom).hidden = false; }
+$('jobsBtn').onclick = () => openJobs('pause');
+$('jobsDone').onclick = () => closeJobs(false);
+
+// The hangar: choose a helicopter while parked on a pad.
 let hangarFrom = null;
 function openHangar(from) {
   hangarFrom = from; if (from) $(from).hidden = true; else { pause(true); $('pause').hidden = true; }
@@ -100,27 +135,13 @@ function openHangar(from) {
   const list = $('hangarList'), ready = game.canSwitch;
   list.textContent = '';
   $('hangarNote').textContent = ready ? 'Switch to the right helicopter for the job.' : 'Land on a pad with a fuel crew and lower the collective to switch. Put down any load first.';
-  const card = (title, lines, tag, click) => {
-    const b = document.createElement('button'), h = document.createElement('strong'), v = document.createElement('b');
-    h.textContent = title; v.textContent = tag; b.className = 'card'; b.append(h, v);
-    for (const l of lines) { const p = document.createElement('span'); p.textContent = l; b.append(p); }
-    b.disabled = !click; b.onclick = click; list.append(b);
-  };
-  const head = t => { const h = document.createElement('h3'); h.textContent = t; list.append(h); };
+  const card = cardsIn(list);
   game.stable();
   for (const [id, a] of Object.entries(AIRCRAFT)) {
     const own = game.owns(id), here = game.craft === id, s = game.fleet[id], worn = s && [s.health < 99.5 && `condition ${Math.ceil(s.health)}%`, s.wear >= 1 && `gearbox ${Math.round(100 - s.wear)}%`].filter(Boolean).join(', ');
     card(`${a.name}, ${a.kind.toLowerCase()}`, [a.about, `Lifts ${a.lift} kg comfortably. ${a.seats} seats.${a.hoist ? '' : ' No winch, so a rescued patient flies on a rope below.'}`, ...(worn ? [`Needs the workshop: ${worn}.`] : [])],
-      here ? 'Flying now' : own ? (ready ? 'Switch' : 'Parked') : 'Locked: finish “' + JOBS.find(j => j.id === a.after).title + '”',
+      here ? 'Flying now' : own ? (ready ? 'Switch' : 'Parked') : 'Locked: finish ' + (a.after === 'branches' ? `any ${ATLAS_AFTER} branch jobs` : `“${jobOf(a.after).title}”`),
       own && !here && ready ? () => { if (game.switchTo(id)) { input.setLever(0); input.clearTrim(); saveGame(); closeHangar(true); } } : null);
-  }
-  if (game.toursOpen.length) {
-    head('Passenger flights');
-    const can = ready && game.pad.id === 'base' && game.current?.kind !== 'tour';
-    for (const id of game.toursOpen) {
-      const t = TOURS[id], n = game.stars[id] ?? 0;
-      card(t.name, [t.look, `${t.people} passengers. Best: ${n ? '★'.repeat(n) + '☆'.repeat(3 - n) : 'not flown yet'}`], can ? 'Board' : 'From the base pad', can ? () => { closeHangar(true); game.startTour(id); } : null);
-    }
   }
 }
 function closeHangar(flyNow) { $('hangar').hidden = true; if (flyNow || !hangarFrom) pause(false); else $(hangarFrom).hidden = false; }
@@ -188,6 +209,7 @@ function hint(step) {
 function handleEvents() {
   for (const e of game.events.splice(0)) {
     if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'job-failed', 'respawn', 'missed', 'cargo-lost'].includes(e.type), e.type === 'crash');
+    if (e.type === 'pick') { openJobs(null); return; }
     if (e.type === 'hit') { toast(`${e.text}. Helicopter at ${Math.max(0, Math.round(game.heli.health))}%`); input.rumble(0.8, 250); sound.tone(90, 0.25, 0.4, 'sawtooth', 40); }
     if (e.type === 'cargo-hit' || e.type === 'cargo-lost') { input.rumble(e.type === 'cargo-hit' ? 0.5 : 0.9, 180); sound.tone(150, 0.18, 0.3, 'square', 60); }
     if (e.type === 'crash') { input.rumble(1, 600); sound.tone(120, 0.7, 0.6, 'sawtooth', 28); }
@@ -205,9 +227,9 @@ function handleEvents() {
 const num = (id, v) => { if ($(id).textContent !== v) $(id).textContent = v; };
 function hud(dt) {
   const h = game.heli, j = game.current;
-  num('job', game.tour ? TOURS[game.tour].name : j ? j.title : 'All jobs done');
+  num('job', j ? j.title : game.choosing ? 'Pick your next job' : 'All jobs done');
   const left = game.cargo.filter(c => !c.delivered).length;
-  let line = j || game.tour ? game.brief : 'Fly free, or pick a tour in the hangar.';
+  let line = j || game.tour ? game.brief : game.choosing ? 'Press the button on the right to see what is open.' : 'Fly free, or pause and pick a job to fly again.';
   if (game.held) line = 'Test flight. Move any control to start.';
   else if (game.servicing) line = game.servicing + '…';
   else if (h.grounded && h.lever < 0.3 && game.flown < 5) line = hint(0);
@@ -304,7 +326,7 @@ function hud(dt) {
   $('switch').hidden = !game.canSwitch;
   const comfort = !!game.tour || game.aboard, mood = game.tour ? game.mood : game.comfort, extra = $('extra').parentNode;
   extra.hidden = !(comfort || game.rig === 'bucket');
-  num('extraName', comfort ? 'Comfort' : 'Water');
+  num('extraName', !comfort ? 'Water' : TOURS[game.tour]?.patient ? 'Patient' : 'Comfort');
   num('extra', comfort ? Math.ceil(mood) + '%' : Math.round(game.water) + ' kg');
   $('fireNow').parentNode.hidden = j?.kind !== 'fire';
   if (j?.kind === 'fire') num('fireNow', Math.ceil(fireLeft(game)) + '%');
@@ -325,7 +347,7 @@ function hud(dt) {
 }
 
 function menus(actions, moves) {
-  const panel = ['start', 'pause', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar'].map($).find(p => !p.hidden);
+  const panel = ['start', 'pause', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel'].map($).find(p => !p.hidden);
   if (panel?.id === 'tunePanel') {
     tuner.tick();
     if (actions.includes('pause')) return $('tuneFly').click();
@@ -335,6 +357,7 @@ function menus(actions, moves) {
     if (menu.seen !== input.padState) { menu.seen = input.padState; menu.show(); }
     if (actions.includes('pause')) return $('controlsDone').click();
   } else if (panel?.id === 'hangar' && actions.includes('pause')) return closeHangar(true);
+  else if (panel?.id === 'jobsPanel' && actions.includes('pause')) return closeJobs(true);
   else if (panel?.id === 'testPanel' && actions.includes('pause')) return $('testDone').click();
   else if (panel && actions.includes('pause')) return (panel.id === 'pause' ? $('resume') : $('go')).click();
   if (panel?.id === 'start' && actions.includes('hook') && !moves.includes('ok')) return $('go').click();
@@ -343,7 +366,7 @@ function menus(actions, moves) {
     if (m === 'down') moveFocus(panel, 1);
     if (m === 'left' || m === 'right') nudge(panel, m === 'right' ? 1 : -1);
     if (m === 'ok') { const b = document.activeElement; (panel.contains(b) && /BUTTON|SUMMARY/.test(b.tagName) ? b : panel.querySelector('.main')).click(); return; }
-    if (m === 'back') { if (panel.id === 'controlsPanel') $('controlsDone').click(); else if (panel.id === 'tunePanel') $('tuneBack').click(); else if (panel.id === 'testPanel') $('testDone').click(); else if (panel.id === 'hangar') $('hangarDone').click(); else if (panel.id === 'pause') $('resume').click(); return; }
+    if (m === 'back') { if (panel.id === 'controlsPanel') $('controlsDone').click(); else if (panel.id === 'tunePanel') $('tuneBack').click(); else if (panel.id === 'testPanel') $('testDone').click(); else if (panel.id === 'hangar') $('hangarDone').click(); else if (panel.id === 'jobsPanel') $('jobsDone').click(); else if (panel.id === 'pause') $('resume').click(); return; }
   }
 }
 

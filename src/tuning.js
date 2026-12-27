@@ -80,6 +80,7 @@ export const TUNE = {
   rescueRope: 30, // m
   discomfort: 1,
   passengerNerves: 1,
+  patientDrain: 0.3, // % per second
 
   // Mistakes
   softTouch: 2.2, // m/s with no damage

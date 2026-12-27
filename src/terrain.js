@@ -15,6 +15,9 @@ export const HIKER = { x: 345, z: -345, y: 86 };
 // Patients are handed over here, beside the ambulance.
 export const AMBULANCE = { x: BASE.x + 28, z: BASE.z + 30, y: BASE.y, r: 7 };
 
+// Across the river from base, a few seconds' flight away.
+export const HOSPITAL = { x: 215, z: 440, y: 6 };
+
 // The workshop has its own pad beside the hangar.
 export const WORKSHOP = { x: BASE.x, z: BASE.z + 31, y: BASE.y };
 
@@ -41,6 +44,7 @@ const flats = [
   { ...RIDGE, inner: 24, outer: 62 },
   { ...HIKER, inner: 5, outer: 30 },
   { ...CAMP, inner: 30, outer: 72 },
+  { ...HOSPITAL, inner: 32, outer: 60 },
 ];
 
 const smooth = (a, b, v) => {

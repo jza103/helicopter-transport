@@ -5,10 +5,11 @@ import { newHeli, stepHeli, massOf, powerNeeded, engineLimit } from '../src/flig
 import { AIRCRAFT, specOf } from '../src/aircraft.js';
 import { windAt } from '../src/wind.js';
 import { fireLeft } from '../src/missions.js';
-import { TOURS, starsFor } from '../src/tours.js';
-import { Game, JOBS, STEP, jobIndex } from '../src/game.js';
+import { TOURS } from '../src/tours.js';
+import { Game, STEP } from '../src/game.js';
+import { JOBS, judge, newRun, openJobs, jobOf } from '../src/jobs.js';
 import { SCENARIOS, SCENARIO_GROUPS, startScenario } from '../src/scenarios.js';
-import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, CAMP, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
+import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, CAMP, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
 
 const still = { x: 0, y: 0, z: 0 };
 const centred = { fwd: 0, right: 0, yaw: 0 };
@@ -146,7 +147,7 @@ test('the sling jobs can be flown from start to finish and unlock in order', () 
   const g = new Game();
   const ground = p => groundHeight(p.x, p.z);
   let trips = 0;
-  while (!g.current.kind) {
+  while (g.current) {
     if (g.did('survey') && g.craft === 'small') { settle(g, 0.5); g.placeAtPad('base'); settle(g, 0.5); assert.ok(g.switchTo('medium')); }
     const c = g.cargo.find(c => !c.delivered), drop = g.current.drop, h = g.heli;
     const near = p => Math.hypot(p.x - g.hook.x, p.z - g.hook.z);
@@ -165,6 +166,7 @@ test('the sling jobs can be flown from start to finish and unlock in order', () 
     trips++;
   }
   assert.equal(trips, 4);
+  assert.deepEqual(openJobs(g).map(j => j.id), ['fire', 'rescue', 'scenic']); assert.ok(g.choosing);
   assert.equal(g.heli.health, 100);
 });
 
@@ -181,9 +183,9 @@ test('a crash returns you to the last pad and leaves the cargo where it fell', (
 });
 
 test('progress survives saving and loading', () => {
-  const g = new Game(); g.job = 2; g.lastPad = 'ridge'; g.loadCargo(); g.cargo[0].x = 5;
+  const g = new Game(); g.skipTo('fuel'); g.lastPad = 'ridge'; g.cargo[0].x = 5;
   const n = new Game(JSON.parse(JSON.stringify(g.save())));
-  assert.equal(n.job, 2); assert.equal(n.cargo[0].x, 5);
+  assert.equal(n.current.id, 'fuel'); assert.ok(n.did('lumber') && !n.did('fuel')); assert.equal(n.cargo[0].x, 5);
   assert.ok(Math.abs(n.heli.x - RIDGE.x) < 1);
 });
 
@@ -234,7 +236,7 @@ test('lifting off with the cyclic hard over rolls the helicopter', () => {
 });
 
 const settle = (g, secs, lever = 0) => { for (let t = 0; t < secs; t += STEP) g.step({ ...centred, lever }); };
-function onPad(job, craft = 'medium') { const g = new Game(); g.job = jobIndex(job); g.craft = craft; g.loadCargo(); g.placeAtPad('base'); settle(g, 0.5); return g; }
+function onPad(job, craft = 'medium') { const g = new Game(); g.skipTo(job); g.craft = craft; g.placeAtPad('base'); settle(g, 0.5); return g; }
 
 test('attachments are swapped on a pad, and only once they are unlocked', () => {
   const g = onPad('lumber'); assert.equal(g.canRefit, false);
@@ -248,7 +250,7 @@ test('the fire can be put out by filling the bucket at the river and dropping it
   const river = { x: riverX(FIRE.z), z: FIRE.z };
   let trips = 0, heaviest = 0;
   flyTo(g, river, () => 90, () => Math.hypot(g.hook.x - river.x, g.hook.z - river.z) < 4 && Math.hypot(h.vx, h.vz) < 2);
-  while (g.current.kind === 'fire') {
+  while (g.current?.kind === 'fire') {
     assert.ok(++trips <= 6, 'too many trips: ' + g.fires.map(f => f.heat.toFixed(0)));
     flyTo(g, river, () => WATER + 14, () => g.water >= T.bucketSize);
     flyTo(g, river, () => 60, () => h.y > 45);
@@ -256,12 +258,12 @@ test('the fire can be put out by filling the bucket at the river and dropping it
     const f = g.fires.reduce((a, b) => (b.heat > a.heat ? b : a));
     flyTo(g, f, () => Math.max(100, f.y + 45), () => Math.hypot(g.hook.x - f.x, g.hook.z - f.z) < 4 && Math.hypot(h.vx, h.vz) < 2);
     g.toggleHook();
-    flyTo(g, f, () => Math.max(100, f.y + 45), () => (g.water === 0 && !g.drop) || g.current.kind !== 'fire');
+    flyTo(g, f, () => Math.max(100, f.y + 45), () => (g.water === 0 && !g.drop) || !g.current);
     h.fuel = T.fuelMax;
-    if (g.current.kind === 'fire') flyTo(g, river, () => 60, () => Math.hypot(g.hook.x - river.x, g.hook.z - river.z) < 4 && Math.hypot(h.vx, h.vz) < 2);
+    if (g.current) flyTo(g, river, () => 60, () => Math.hypot(g.hook.x - river.x, g.hook.z - river.z) < 4 && Math.hypot(h.vx, h.vz) < 2);
   }
   assert.ok(trips >= 2, 'trips ' + trips);
-  assert.equal(g.current.kind, 'rescue');
+  assert.ok(g.did('fire') && g.medals.fire >= 2, 'medal ' + g.medals.fire);
 });
 
 function pickUpHiker(craft = 'medium', high = 20) {
@@ -287,7 +289,7 @@ test('the crew will not wind up a spinning basket; forward flight stops the spin
   flyTo(g, AMBULANCE, () => 60, () => near(g, AMBULANCE), 300, 18);
   flyTo(g, AMBULANCE, () => AMBULANCE.y - 6, () => g.heli.grounded);
   settle(g, 1);
-  assert.equal(g.current.id, 'scenic');
+  assert.ok(g.did('rescue'));
 });
 test('the small helicopter flies the hiker on a fixed rope to the ambulance, in light and breezy wind', () => {
   for (const wind of ['light', 'breezy']) {
@@ -296,7 +298,7 @@ test('the small helicopter flies the hiker on a fixed rope to the ambulance, in 
     assert.equal(g.buttonLabel, '');
     flyTo(g, HIKER, () => HIKER.y + 60, () => h.y > HIKER.y + 45);
     flyTo(g, AMBULANCE, () => 125, () => at() < 3 && Math.hypot(h.vx, h.vz) < 1.2, 300, 16);
-    flyTo(g, AMBULANCE, () => AMBULANCE.y + T.rescueRope - 2, () => g.current.id === 'scenic', 300);
+    flyTo(g, AMBULANCE, () => AMBULANCE.y + T.rescueRope - 2, () => g.did('rescue'), 300);
     assert.ok(g.events.some(e => /Patient comfort: [6-9]\d|Patient comfort: 100/.test(e.text)), g.events.at(-1).text);
   }
 });
@@ -424,7 +426,7 @@ function tour(id, craft, speed = 17) {
   flyTo(g, BASE, () => 45, () => h.y > 40);
   return { g, h, t, speed };
 }
-test('the scenic tour can be flown in the small helicopter, and smooth flying earns stars', () => {
+test('the scenic tour can be flown in the small helicopter, and smooth flying earns medals', () => {
   const { g, h, t, speed } = tour('scenic', 'small');
   while (g.stop < t.stops.length) {
     const s = t.stops[g.stop], n = g.stop, side = g.sides[n];
@@ -434,10 +436,10 @@ test('the scenic tour can be flown in the small helicopter, and smooth flying ea
   }
   g.face = undefined;
   landAt(g, BASE);
-  assert.equal(g.current.id, 'canyon'); assert.ok(g.stars.river >= 2, 'stars ' + g.stars.river);
+  assert.ok(g.did('scenic') && g.medals.scenic >= 2, 'medal ' + g.medals.scenic);
 });
 test('the high tour, with its photo stops, can be flown too', () => {
-  const g = onPad('canyon', 'small'), h = g.heli; g.startTour('peaks'); assert.equal(g.tour, 'peaks');
+  const g = onPad('peaks', 'small'), h = g.heli; g.toggleHook(); assert.equal(g.tour, 'peaks');
   flyTo(g, BASE, () => 200, () => h.y > 180);
   for (const [n, s] of TOURS.peaks.stops.entries()) {
     const side = g.sides[n];
@@ -447,7 +449,7 @@ test('the high tour, with its photo stops, can be flown too', () => {
     flyTo(g, s, () => 270, () => h.y > 250);
   }
   g.face = undefined; flyTo(g, BASE, () => 150, () => near(g, BASE), 300, 17); landAt(g, BASE);
-  assert.ok(g.stars.peaks >= 1); assert.equal(g.current.id, 'canyon');
+  assert.ok(g.did('peaks') && g.medals.peaks >= 1);
 });
 test('a photo stop needs a hover with the landmark out of the chosen side', () => {
   const g = startScenario('photo', { ...all, wind: 'off' }), h = g.heli, s = TOURS.river.stops[2];
@@ -464,22 +466,20 @@ test('five campers do not fit in the small helicopter; the medium one takes them
   // Follow the bends a little ahead of the nose.
   while (h.x < CAMP.x - 40) { const x = h.x; flyTo(g, { x: Math.min(CAMP.x, x + 110), z: canyonZ(Math.min(CAMP.x, x + 45)) }, () => groundHeight(h.x, canyonZ(h.x)) + 50, () => h.x > x + 8, 60, 12); }
   landAt(g, CAMP);
-  assert.equal(g.current.id, 'power', `stop ${g.stop}`); assert.ok(g.stars.canyon >= 1);
+  assert.ok(g.did('canyon') && g.medals.canyon >= 1, `stop ${g.stop}`);
   assert.equal(g.heli.cabin, 0);
 });
 test('rough flying ends the tour', () => {
   const { g } = tour('scenic', 'medium');
   for (let t = 0; t < 60 && g.tour; t += STEP) g.step({ fwd: Math.sin(t * 2), right: Math.sign(Math.sin(t)), yaw: 1, lever: 0.62 + 0.3 * Math.sin(t * 3) });
-  assert.equal(g.tour, null); assert.equal(g.stars.river, undefined);
-  assert.deepEqual([90, 70, 10].map(starsFor), [3, 2, 1]);
+  assert.equal(g.tour, null); assert.equal(g.medals.scenic, undefined);
 });
 test('the heavy helicopter carries the generator to the camp', () => {
   const g = onPad('power', 'heavy'), h = g.heli, c = g.cargo[0], drop = g.current.drop, over = (p, r = 2) => Math.hypot(p.x - g.hook.x, p.z - g.hook.z) < r && Math.hypot(h.vx, h.vz) < 1.5;
   flyTo(g, c, () => 45, () => over(c)); flyTo(g, c, () => BASE.y + 15.6, () => g.hookable()); g.toggleHook();
   flyTo(g, { ...c }, () => 290, () => h.y > 270); flyTo(g, drop, () => 290, () => over(drop, 3), 300);
   flyTo(g, drop, () => CAMP.y + 14, () => g.carry.onGround && over(drop, 5)); g.toggleHook(); settle(g, 0);
-  flyTo(g, drop, () => CAMP.y + 40, () => !g.current);
-  assert.equal(g.current, null);
+  flyTo(g, drop, () => CAMP.y + 40, () => g.did('power'));
 });
 
 function dropFrom(dx, craft = 'medium') {
@@ -526,4 +526,40 @@ test('left pedal pushes, right pedal lets torque turn the nose: load favors righ
   const rate = (yaw, torque) => { const h = airborne(0.6); for (let t = 0; t < 3; t += STEP) { h.torque = torque; h.roll = h.rollV = 0; stepHeli(h, { ...centred, yaw, assist: false }, STEP, 0, still, still, t); h.vx = h.vz = 0; } return Math.abs(h.yawV); };
   assert.ok(rate(1, 0.95) > 1.5 * rate(-1, 0.95), `loaded: right ${rate(1, 0.95)}, left ${rate(-1, 0.95)}`);
   assert.ok(rate(-1, 0.1) > 1.5 * rate(1, 0.1), `idle: right ${rate(1, 0.1)}, left ${rate(-1, 0.1)}`);
+});
+
+test('a patient is flown from the canyon camp to the hospital, and a brisk, smooth flight earns silver or better', () => {
+  const g = new Game(); g.skipTo('transport'); g.craft = 'medium'; g.placeAtPad('camp'); const h = g.heli;
+  settle(g, 3); assert.equal(g.tour, null); settle(g, 3); assert.equal(g.tour, 'patient');
+  flyTo(g, { x: CAMP.x - 60, z: canyonZ(CAMP.x - 60) }, () => CAMP.y + 40, () => h.y > CAMP.y + 25, 60, 8);
+  while (h.x > 260) { const x = h.x, z = h.z; flyTo(g, { x: x - 130, z: z + 3 * (canyonZ(x - 43) - z) }, () => groundHeight(h.x, canyonZ(h.x)) + 50, () => h.x < x - 8, 60, 16); }
+  flyTo(g, HOSPITAL, () => (h.x > 250 && h.z < 380 ? 45 : 28), () => Math.hypot(h.x - HOSPITAL.x, h.z - HOSPITAL.z) < 6 && Math.hypot(h.vx, h.vz) < 2, 200, 24);
+  flyTo(g, HOSPITAL, () => (h.agl > 7 ? HOSPITAL.y - 5 : h.y - 3), () => h.grounded); settle(g, 0.5);
+  assert.ok(g.did('transport'), 'delivered'); assert.ok(g.medals.transport >= 2, g.events.at(-1).text);
+  // Waiting around is what kills the score.
+  const slow = new Game(); slow.skipTo('transport'); slow.craft = 'medium'; slow.placeAtPad('camp'); settle(slow, 65); const left = slow.mood;
+  assert.ok(left > 78 && left < 86, 'patient at ' + left); settle(slow, 200); assert.equal(slow.tour === null || slow.mood < 60, true);
+});
+test('medals: care decides, a crash or no wind rules out gold, and a replay only ever improves them', () => {
+  const run = o => ({ ...newRun(), ...o }), sling = jobOf('lumber'), fire = jobOf('fire'), tour = jobOf('scenic');
+  assert.deepEqual([{}, { inside: false }, { worst: 95 }, { worst: 60 }, { crashes: 1 }, { calm: true }].map(o => judge(sling, run(o))), [3, 2, 2, 1, 2, 2]);
+  assert.deepEqual([{}, { fanned: 4 }, { missed: 1 }, { missed: 3 }].map(o => judge(fire, run(o))), [3, 2, 2, 1]);
+  assert.deepEqual([90, 70, 10].map(c => judge(tour, run(), c)), [3, 2, 1]);
+  const g = new Game(); g.skipTo('scenic'); g.finishJob('', 70); assert.equal(g.medals.scenic, 2);
+  assert.ok(g.pick('scenic')); g.finishJob('', 10); assert.equal(g.medals.scenic, 2);
+  assert.ok(g.pick('scenic')); g.finishJob('', 95); assert.equal(g.medals.scenic, 3);
+  assert.equal(g.done.filter(id => id === 'scenic').length, 1);
+});
+test('branches: any order, crossover jobs need both sides, and the Atlas comes after three', () => {
+  const g = new Game(); g.skipTo('fire');
+  assert.equal(g.pick('canyon'), false); assert.ok(g.pick('scenic')); g.finishJob('', 90);
+  assert.ok(g.pick('canyon')); g.finishJob('', 90); assert.equal(g.pick('transport'), false); assert.equal(g.owns('heavy'), false);
+  assert.ok(g.pick('rescue')); g.finishJob('', 90); assert.ok(g.owns('heavy') && g.pick('power') && g.pick('transport'));
+  const n = new Game(JSON.parse(JSON.stringify(g.save())));
+  assert.equal(n.current.id, 'transport'); assert.deepEqual([n.medals, [...n.done].sort()], [g.medals, [...g.done].sort()]);
+});
+test('a save from the old single line of jobs keeps its jobs, stars and helicopters', () => {
+  const g = new Game({ v: 2, job: 7, craft: 'heavy', fleet: {}, stars: { river: 3, peaks: 2, canyon: 1 }, crashes: 0, flown: 99, lastPad: 'camp', rig: 'hook' });
+  assert.equal(g.current.id, 'power'); assert.equal(g.craft, 'heavy');
+  assert.deepEqual([g.medals.scenic, g.medals.peaks, g.medals.canyon, g.medals.fuel], [3, 2, 1, 1]);
 });

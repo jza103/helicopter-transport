@@ -1,0 +1,93 @@
+// The jobs: what each needs first, which branch it belongs to, and how it earns medals.
+import { BASE, RIDGE, HIKER, CAMP } from './terrain.js';
+
+const beside = z => ({ x: BASE.x + 26, z: BASE.z + z });
+const SLING = { silver: 'cargo at 90% or better', gold: 'not a scratch, set down near the middle of the ring' };
+const comfort = (silver, gold, what = 'comfort') => ({ care: [silver, gold], silver: `${what} at ${silver}% or better`, gold: `${what} at ${gold}% or better` });
+
+export const BRANCHES = { start: 'First jobs', fire: 'Land and fire', rescue: 'Rescue', passengers: 'Passengers', lift: 'Lift' };
+export const ATLAS_AFTER = 3; // branch jobs
+
+// The first three run in order, because each builds what the next one needs. After
+// those, any job whose `needs` are done can be picked.
+export const JOBS = [
+  {
+    id: 'survey', branch: 'start', needs: [], title: 'Survey the ridge', brief: 'Sling the survey gear up to the ridge. It is light enough for the Wren.', medal: SLING,
+    done: 'The ridge can be built on. The Mule is now in the hangar: land on the base pad to switch to it.',
+    cargo: [{ kind: 'crate', name: 'survey gear', mass: 170, ...beside(-12) }],
+    drop: { x: RIDGE.x, z: RIDGE.z, r: 11 },
+  },
+  {
+    id: 'lumber', branch: 'start', needs: ['survey'], title: 'Build the ridge helipad', brief: 'Sling two lumber bundles up to the ridge.', medal: SLING,
+    done: 'The ridge helipad is built. You can land and restart there.',
+    cargo: [{ kind: 'lumber', name: 'lumber', mass: 480, ...beside(-12) }, { kind: 'lumber', name: 'lumber', mass: 480, ...beside(10) }],
+    drop: { x: RIDGE.x, z: RIDGE.z, r: 9 },
+  },
+  {
+    id: 'fuel', branch: 'start', needs: ['lumber'], title: 'Stock the ridge with fuel', brief: 'Sling the fuel drums to the marked spot by the ridge helipad. They are heavy, so keep some speed in the climb.', medal: SLING,
+    done: 'The ridge is now a refuel stop. You can switch helicopters there too.',
+    cargo: [{ kind: 'drums', name: 'fuel drums', mass: 760, ...beside(-12) }],
+    drop: { x: RIDGE.x + 15, z: RIDGE.z + 6, r: 6 },
+  },
+  {
+    id: 'fire', branch: 'fire', needs: ['fuel'], kind: 'fire', rig: 'bucket', title: 'Put out the forest fire', about: 'Fill a bucket in the river and drop it on the flames.', done: 'The fire is out.',
+    medal: { silver: 'no more than one drop off target', gold: 'no drops off target, and no flames fanned by flying low' },
+  },
+  {
+    id: 'rescue', branch: 'rescue', needs: ['fuel'], kind: 'rescue', rig: 'hoist', title: 'Rescue the injured hiker', about: 'Lift a hiker off a ledge, by winch or on a long rope.',
+    done: 'The hiker is safe.', drop: { x: HIKER.x, z: HIKER.z, r: 4 }, medal: comfort(60, 85),
+  },
+  { id: 'transport', branch: 'rescue', needs: ['rescue', 'canyon'], kind: 'tour', tour: 'patient', title: 'Rush a patient to the hospital', about: 'From the canyon camp to the hospital. The patient worsens with time, and faster if the ride is rough.', done: 'The patient is in good hands.', medal: comfort(35, 60, 'patient') },
+  { id: 'scenic', branch: 'passengers', needs: ['fuel'], kind: 'tour', tour: 'river', title: 'Fly a scenic tour', about: 'Two tourists, smooth flying and photo stops.', done: 'Tourists are talking about you.', medal: comfort(60, 85) },
+  { id: 'peaks', branch: 'passengers', needs: ['scenic'], kind: 'tour', tour: 'peaks', title: 'Fly the ridge and rim tour', about: 'A high tour. The wind is stronger up there.', done: 'What a view.', medal: comfort(60, 85) },
+  { id: 'canyon', branch: 'passengers', needs: ['scenic'], kind: 'tour', tour: 'canyon', title: 'Take campers up the canyon', about: 'Five campers, a full cabin and shifting wind. Needs the Mule or larger.', done: 'You can land at the canyon camp now.', medal: comfort(60, 85) },
+  {
+    id: 'power', branch: 'lift', needs: ['fuel'], craft: 'heavy', title: 'Power the canyon camp', brief: 'Sling the generator up the canyon. Only the Atlas can lift it.', about: 'A 1,700 kg generator. Only the Atlas can lift it.', medal: SLING,
+    done: 'The camp has power, so you can land and refuel there.',
+    cargo: [{ kind: 'generator', name: 'generator', mass: 1700, ...beside(-12) }],
+    drop: { x: CAMP.x - 17, z: CAMP.z + 4, r: 7 },
+  },
+];
+export const jobIndex = id => { const i = JOBS.findIndex(j => j.id === id); return i < 0 ? JOBS.length : i; };
+export const jobOf = id => JOBS.find(j => j.id === id);
+
+export const branchJobsDone = g => JOBS.filter(j => j.branch !== 'start' && g.did(j.id)).length;
+/** Open to fly: everything it builds on is finished. */
+export const isOpen = (g, j) => j.needs.every(n => g.did(n)) && (!j.craft || g.owns(j.craft));
+/** Why a job is still locked, in words. */
+export function lockedBy(g, j) {
+  const n = j.needs.filter(n => !g.did(n)).map(n => `“${jobOf(n).title}”`);
+  if (n.length) return 'First finish ' + n.join(' and ') + '.';
+  const left = ATLAS_AFTER - branchJobsDone(g);
+  return `Needs the Atlas, which arrives after ${left} more branch ${left > 1 ? 'jobs' : 'job'}.`;
+}
+/** Unfinished jobs that can be started now. */
+export const openJobs = g => JOBS.filter(j => !g.did(j.id) && isOpen(g, j));
+
+export const MEDALS = ['', 'Bronze', 'Silver', 'Gold'];
+/** What is remembered about one attempt at a job. */
+export const newRun = () => ({ time: 0, crashes: 0, worst: 100, inside: true, missed: 0, fanned: 0, calm: false });
+/** 1 bronze, 2 silver, 3 gold. Finishing is always worth bronze. */
+export function judge(j, run, care) {
+  let silver, gold;
+  if (j.cargo) { silver = run.worst >= 90; gold = run.worst >= 99.5 && run.inside; }
+  else if (j.kind === 'fire') { silver = run.missed <= 1; gold = !run.missed && run.fanned < 1; }
+  else { silver = care >= j.medal.care[0]; gold = care >= j.medal.care[1]; }
+  return silver && gold && !run.crashes && !run.calm ? 3 : silver ? 2 : 1;
+}
+
+const OLD_ORDER = ['survey', 'lumber', 'fuel', 'fire', 'rescue', 'scenic', 'canyon', 'power'];
+/** Brings older saves up to date, or returns null for one that cannot be read. */
+export function upgrade(s) {
+  if (s.v === 1) {
+    const fresh = s.job === 0 && !s.cargo?.some(c => c.delivered);
+    s = fresh ? { ...s, v: 2, job: 0, cargo: [], rig: 'hook' } : { ...s, v: 2, job: s.job + 1, craft: 'medium' };
+  }
+  if (s.v === 2) {
+    // One line of jobs with stars became branches with medals.
+    const done = OLD_ORDER.slice(0, s.job), stars = s.stars ?? {}, medals = Object.fromEntries(done.map(id => [id, 1]));
+    for (const [tour, id] of [['river', 'scenic'], ['canyon', 'canyon'], ['peaks', 'peaks']]) if (stars[tour]) { medals[id] = stars[tour]; if (!done.includes(id)) done.push(id); }
+    s = { ...s, v: 3, done, medals, job: OLD_ORDER[s.job] ?? null };
+  }
+  return s.v === 3 ? s : null;
+}

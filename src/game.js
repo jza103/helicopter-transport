@@ -3,94 +3,80 @@ import { TUNE as T } from './tuning.js';
 import { AIRCRAFT, specOf } from './aircraft.js';
 import { newHeli, stepHeli, massOf } from './flight.js';
 import { windAt } from './wind.js';
-import { TOURS, board, endTour, stepTour, tourWaiting, tourTarget, tourBrief } from './tours.js';
+import { JOBS, MEDALS, ATLAS_AFTER, jobIndex, jobOf, branchJobsDone, isOpen, openJobs, newRun, judge, upgrade } from './jobs.js';
+import { board, endTour, stepTour, tourWaiting, tourTarget, tourBrief } from './tours.js';
 import { RIGS, suits, rigFor, newFires, resetRig, fit, rigsFor, rigLoad, rigLine, rigFloor, rigButton, rigLabel, stepRig, rigTarget, rigBrief, rigDone, stowed } from './missions.js';
-import { groundHeight, groundSlope, treesNear, WATER, BASE, RIDGE, HIKER, AMBULANCE, CAMP, WORKSHOP, LANDMARKS } from './terrain.js';
+import { groundHeight, groundSlope, treesNear, WATER, BASE, RIDGE, AMBULANCE, HOSPITAL, CAMP, WORKSHOP, LANDMARKS } from './terrain.js';
 
+export { JOBS, jobIndex } from './jobs.js';
 export const STEP = 1 / 120;
 const EDGES = { x: [-790, 1240], z: [-790, 790] };
-
-export const JOBS = [
-  {
-    id: 'survey', title: 'Survey the ridge', brief: 'Sling the survey gear up to the ridge. It is light enough for the Wren.',
-    done: 'The ridge can be built on. The Mule is now in the hangar: land on the base pad to switch to it.',
-    cargo: [{ kind: 'crate', name: 'survey gear', mass: 170, x: BASE.x + 26, z: BASE.z - 12 }],
-    drop: { x: RIDGE.x, z: RIDGE.z, r: 11 },
-  },
-  {
-    id: 'lumber', title: 'Build the ridge helipad', brief: 'Sling two lumber bundles up to the ridge.',
-    done: 'The ridge helipad is built. You can land and restart there.',
-    cargo: [
-      { kind: 'lumber', name: 'lumber', mass: 480, x: BASE.x + 26, z: BASE.z - 12 },
-      { kind: 'lumber', name: 'lumber', mass: 480, x: BASE.x + 26, z: BASE.z + 10 },
-    ],
-    drop: { x: RIDGE.x, z: RIDGE.z, r: 9 },
-  },
-  {
-    id: 'fuel', title: 'Stock the ridge with fuel', brief: 'Sling the fuel drums to the marked spot by the ridge helipad. They are heavy, so keep some speed in the climb.',
-    done: 'The ridge is now a refuel stop. You can switch helicopters there too.',
-    cargo: [{ kind: 'drums', name: 'fuel drums', mass: 760, x: BASE.x + 26, z: BASE.z - 12 }],
-    drop: { x: RIDGE.x + 15, z: RIDGE.z + 6, r: 6 },
-  },
-  {
-    id: 'fire', kind: 'fire', rig: 'bucket', title: 'Put out the forest fire',
-    done: 'The fire is out. With the smoke gone, a lost hiker has been spotted.',
-  },
-  {
-    id: 'rescue', kind: 'rescue', rig: 'hoist', title: 'Rescue the injured hiker',
-    done: 'The hiker is safe, and the story made the news. Tourists are asking for rides.', drop: { x: HIKER.x, z: HIKER.z, r: 4 },
-  },
-  { id: 'scenic', kind: 'tour', tour: 'river', title: 'Fly a scenic tour', done: 'Scenic tours are open. Pick more of them in the hangar. Next, campers want to see the canyon.' },
-  { id: 'canyon', kind: 'tour', tour: 'canyon', title: 'Take campers up the canyon', done: 'You can land at the canyon camp now, and the Atlas heavy lifter has arrived in the hangar.' },
-  {
-    id: 'power', title: 'Power the canyon camp', brief: 'Sling the generator up the canyon. Only the Atlas can lift it.',
-    done: 'The camp has power, so it is now a refuel stop.',
-    cargo: [{ kind: 'generator', name: 'generator', mass: 1700, x: BASE.x + 26, z: BASE.z - 12 }],
-    drop: { x: CAMP.x - 17, z: CAMP.z + 4, r: 7 },
-  },
-];
-export const jobIndex = id => { const i = JOBS.findIndex(j => j.id === id); return i < 0 ? JOBS.length : i; };
 
 export const PADS = [
   { id: 'base', name: 'Base', x: BASE.x, z: BASE.z, r: 9, fuel: () => true, open: () => true },
   { id: 'shop', name: 'The workshop', x: WORKSHOP.x, z: WORKSHOP.z, r: 8, fuel: () => false, repair: true, open: () => true },
   { id: 'ridge', name: 'Ridge', x: RIDGE.x, z: RIDGE.z, r: 9, fuel: g => g.did('fuel'), open: g => g.did('lumber') },
-  { id: 'camp', name: 'Canyon camp', x: CAMP.x, z: CAMP.z, r: 9, fuel: g => g.did('power'), open: g => g.did('canyon') },
+  { id: 'camp', name: 'Canyon camp', x: CAMP.x, z: CAMP.z, r: 9, fuel: g => g.did('power'), open: g => g.did('canyon') || g.did('power') },
+  { id: 'hospital', name: 'The hospital', x: HOSPITAL.x, z: HOSPITAL.z, r: 9, fuel: () => false, open: () => true },
 ];
 
-const OBSTACLES = [{ x: BASE.x - 27, z: BASE.z + 4, r: 10, h: 9 }, ...Object.values(LANDMARKS)];
-
-// Saves from before there was a choice of helicopter. Their first job was the lumber.
-function upgrade(s) {
-  if (s.v === 2) return s;
-  if (s.v !== 1) return null;
-  const fresh = s.job === 0 && !s.cargo?.some(c => c.delivered);
-  return fresh ? { ...s, v: 2, job: 0, cargo: [], rig: 'hook' } : { ...s, v: 2, job: s.job + 1, craft: 'medium' };
-}
+const OBSTACLES = [{ x: BASE.x - 27, z: BASE.z + 4, r: 10, h: 9 }, { x: HOSPITAL.x + 21, z: HOSPITAL.z, r: 9, h: 10, name: 'the hospital' }, ...Object.values(LANDMARKS)];
 
 export class Game {
   constructor(saved) {
     this.options = { fuel: true, damage: true, wind: 'light' };
     this.time = 0; this.job = 0; this.crashes = 0; this.flown = 0; this.lastPad = 'base'; this.rig = 'hook'; this.hook = {}; this.fires = newFires();
-    this.craft = 'small'; this.fleet = {}; this.tour = null; this.stars = {}; this.arrived = {};
+    this.craft = 'small'; this.fleet = {}; this.tour = null;
+    this.done = []; this.medals = {}; this.best = {}; this.run = newRun();
     this.events = []; this.crashed = 0; this.carry = null; this.wind = { x: 0, y: 0, z: 0 };
     if (saved) saved = upgrade(saved);
     if (saved) {
-      this.job = saved.job; this.crashes = saved.crashes; this.flown = saved.flown; this.lastPad = saved.lastPad;
+      this.done = JOBS.map(j => j.id).filter(id => saved.done?.includes(id)); this.medals = { ...saved.medals }; this.best = { ...saved.best };
+      const j = jobOf(saved.job);
+      this.job = j && isOpen(this, j) ? jobIndex(j.id) : JOBS.length; Object.assign(this.run, saved.run);
+      this.crashes = saved.crashes; this.flown = saved.flown; this.lastPad = saved.lastPad;
       if (saved.craft in AIRCRAFT && this.owns(saved.craft)) this.craft = saved.craft;
       if (rigsFor(this).includes(saved.rig)) this.rig = saved.rig;
       for (const k in AIRCRAFT) if (saved.fleet?.[k]) this.fleet[k] = saved.fleet[k];
-      this.stars = { ...saved.stars }; this.arrived = { ...saved.arrived };
       this.fires.forEach((f, i) => { f.heat = saved.fires?.[i] ?? f.heat; });
     }
     this.loadCargo();
     if (saved) this.cargo.forEach((c, i) => { if (saved.cargo?.[i]) Object.assign(c, saved.cargo[i]); });
+    const run = this.run;
     this.placeAtPad();
+    this.run = run; // coming back to a save is not a new attempt
+    if (!this.current) this.moveOn();
   }
 
-  /** True once a job is finished. */
-  did(id) { return this.job > jobIndex(id); }
-  owns(craft) { const a = AIRCRAFT[craft].after; return !a || this.did(a); }
+  /** True once a job has been finished at least once. */
+  did(id) { return this.done.includes(id); }
+  owns(craft) { const a = AIRCRAFT[craft].after; return !a || (a === 'branches' ? branchJobsDone(this) >= ATLAS_AFTER : this.did(a)); }
+
+  // Between jobs, the player picks the next one unless only one is left.
+  get choosing() { return !this.current && !this.tour && openJobs(this).length > 0; }
+  get canPick() { return !this.carry && !this.aboard && !this.tour && !this.crashed; }
+  moveOn() {
+    const open = openJobs(this);
+    if (open.length === 1) this.begin(open[0].id); else { this.job = JOBS.length; this.loadCargo(); }
+  }
+  /** Starts a job from the top, whether it is new or a replay for a better medal. */
+  begin(id) {
+    this.job = jobIndex(id); this.run = newRun(); this.loadCargo();
+    if (this.current?.kind === 'fire') this.fires = newFires();
+  }
+  pick(id) {
+    const j = jobOf(id);
+    if (!j || !this.canPick || !isOpen(this, j)) return false;
+    this.begin(id);
+    return true;
+  }
+  /** For test flights: as if everything before this job had been flown. */
+  skipTo(id) {
+    const done = new Set(JOBS.slice(0, jobIndex(id)).map(j => j.id)), add = j => j?.needs.forEach(n => { done.add(n); add(jobOf(n)); });
+    add(jobOf(id));
+    this.done = [...done];
+    if (jobOf(id)) this.begin(id); else { this.job = JOBS.length; this.loadCargo(); }
+  }
   get spec() { return specOf(this.craft); }
   // Each helicopter keeps its own fuel, damage and wear while it is parked.
   stable() { const { fuel, health, wear } = this.heli; this.fleet[this.craft] = { fuel, health, wear }; }
@@ -98,7 +84,7 @@ export class Game {
   save() {
     this.stable();
     return {
-      v: 2, craft: this.craft, fleet: this.fleet, stars: this.stars, arrived: this.arrived, job: this.job, crashes: this.crashes, flown: this.flown, lastPad: this.lastPad, rig: this.rig, fires: this.fires.map(f => f.heat),
+      v: 3, craft: this.craft, fleet: this.fleet, done: this.done, medals: this.medals, best: this.best, run: this.run, job: this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: this.lastPad, rig: this.rig, fires: this.fires.map(f => f.heat),
       cargo: this.cargo.map(({ x, y, z, delivered, health }) => ({ x, y, z, delivered, health })),
     };
   }
@@ -135,11 +121,13 @@ export class Game {
     this.hook = { x: p.x + 3, y, z: p.z - 1, vx: 0, vy: 0, vz: 0 };
     resetRig(this);
     this.crashed = 0;
+    // A patient or passengers start over with you. Cargo and fires do not.
+    if (['tour', 'rescue'].includes(this.current?.kind)) this.run = newRun();
   }
 
   crash(why) {
     if (this.crashed) return;
-    this.crashed = 2.6; this.crashes++; this.carry = null;
+    this.crashed = 2.6; this.crashes++; this.run.crashes++; this.carry = null;
     // A load that goes down with you is battered but can still be collected.
     for (const c of this.cargo) if (c.lost) Object.assign(c, { lost: 0, health: 10 });
     this.emit('crash', why);
@@ -181,15 +169,15 @@ export class Game {
     this.emit('switch', `You are flying the ${AIRCRAFT[craft].name}`);
     return true;
   }
-  get toursOpen() { return Object.keys(TOURS).filter(k => (k === 'canyon' ? this.did('canyon') : this.did('scenic'))); }
-  startTour(id) { if (this.canSwitch && this.pad.id === 'base') board(this, id); }
 
   get buttonLabel() {
+    if (this.choosing && !this.carry) return 'Pick a job';
     if (tourWaiting(this)) return 'Board';
     if (this.canRefit) return 'Fit ' + RIGS[this.nextRig].name.split(' ')[1];
     return this.rig !== 'hook' ? rigLabel(this) : this.carry ? 'Release' : 'Hook up';
   }
   get buttonReady() {
+    if (this.choosing && !this.carry) return true;
     if (tourWaiting(this)) return true;
     if (this.canRefit) return !suits(this);
     return this.rig === 'bucket' ? this.water > 60 : this.rig === 'hoist' ? true : !!(this.carry || this.hookable());
@@ -198,6 +186,7 @@ export class Game {
 
   toggleHook() {
     if (this.crashed) return;
+    if (this.choosing && !this.carry) return this.emit('pick', '');
     const waiting = tourWaiting(this);
     if (waiting) return board(this, waiting);
     if (this.canRefit) return fit(this, this.nextRig);
@@ -283,6 +272,7 @@ export class Game {
     if (!b.kind) { this.comfort -= harm * 2 * T.discomfort; return this.emit('cargo-hit', `The patient hit ${what}`); }
     if (harm * T.cargoFragile < 0.5) return;
     b.health = Math.max(this.crashed ? 10 : 0, b.health - harm * T.cargoFragile);
+    this.run.worst = Math.min(this.run.worst, b.health);
     if (b.health > 0) return this.emit('cargo-hit', `The ${b.name} hit ${what}: ${Math.ceil(b.health)}% left`);
     b.lost = 3;
     if (b === this.carry) this.letGo();
@@ -300,7 +290,8 @@ export class Game {
     }
     this.wind = windAt(h.x, h.y, h.z, t, this.options.wind);
 
-    if (!h.grounded) this.flown += dt;
+    if (!h.grounded) { this.flown += dt; this.run.time += dt; }
+    if (this.options.wind === 'off') this.run.calm = true;
     h.lever = Math.min(1, Math.max(0, input.lever));
     const fuelBefore = h.fuel, wearBefore = h.wear, pull = this.stepLine(dt);
     const ground = groundHeight(h.x, h.z);
@@ -342,6 +333,7 @@ export class Game {
       const into = -(v.y - v.x * s.x - v.z * s.z);
       const tilt = Math.max(Math.abs(h.pitch), Math.abs(h.roll)), slope = Math.atan(Math.hypot(s.x, s.z));
       if (!was) {
+        this.bump = Math.max(into, 0);
         if (into > T.crashSpeed) return this.crash('You hit the ground too fast.');
         if (slope > 0.42 && h.lever < 0.35) return this.crash('The slope was too steep to land on.');
         if (tilt > 0.42 && into > 2) return this.crash('The rotor struck the ground.');
@@ -396,7 +388,7 @@ export class Game {
       if (h.fuel <= 0 && h.grounded) { this.emptyFor = (this.emptyFor ?? 0) + dt; if (this.emptyFor > 3) { this.emptyFor = 0; this.placeAtPad(); this.emit('respawn', 'Out of fuel, so you were towed back to the pad.'); } }
       return;
     }
-    if (this.lastPad !== p.id && p.id !== 'shop') { this.lastPad = p.id; this.emit('pad', p.name + ' is now your restart point'); }
+    if (this.lastPad !== p.id && !['shop', 'hospital'].includes(p.id)) { this.lastPad = p.id; this.emit('pad', p.name + ' is now your restart point'); }
     if (h.lever > 0.25) return;
     const full = this.spec.fuelMax;
     if (p.fuel(this) && h.fuel < full) { h.fuel = Math.min(full, h.fuel + T.refuelRate * full / 300 * dt); if (h.fuel < full - 1) this.servicing = 'Refueling'; }
@@ -410,26 +402,32 @@ export class Game {
   checkJob() {
     const j = this.current;
     if (!j || j.kind === 'tour') return;
-    if (j.kind) { if (rigDone(this)) this.finishJob(j.kind === 'rescue' ? `${j.done} Patient comfort: ${Math.round(this.comfort)}%.` : j.done); return; }
+    if (j.kind) { if (rigDone(this)) this.finishJob(j.kind === 'rescue' ? `Patient comfort: ${Math.round(this.comfort)}%.` : '', this.comfort); return; }
     for (const c of this.cargo) {
       if (c.delivered || c === this.carry || !c.onGround || c.lost) continue;
       if (Math.hypot(c.vx, c.vz) < 0.4 && Math.hypot(c.x - j.drop.x, c.z - j.drop.z) < j.drop.r) {
         c.delivered = true;
+        if (Math.hypot(c.x - j.drop.x, c.z - j.drop.z) > j.drop.r / 2) this.run.inside = false;
         const left = this.cargo.filter(c => !c.delivered).length;
         if (left) this.emit('delivered', `Delivered at ${Math.ceil(c.health)}%. ${left} more to go.`);
       }
     }
     if (this.cargo.every(c => c.delivered)) {
-      const whole = this.arrived[j.id] = Math.ceil(this.cargo.reduce((n, c) => n + c.health, 0) / this.cargo.length);
-      this.finishJob(`${whole > 99 ? 'Not a scratch on it.' : `Cargo arrived at ${whole}%.`} ${j.done}`);
+      const whole = Math.ceil(this.cargo.reduce((n, c) => n + c.health, 0) / this.cargo.length);
+      this.finishJob(`${whole > 99 ? 'Not a scratch on it.' : `Cargo arrived at ${whole}%.`}`);
     }
   }
 
-  finishJob(text) {
-    if (this.current.kind === 'rescue') resetRig(this);
-    this.job++;
-    this.emit('job', text);
-    this.loadCargo();
+  finishJob(text, care) {
+    const j = this.current, first = !this.did(j.id), medal = judge(j, this.run, care), before = new Set(openJobs(this)), atlas = this.owns('heavy'), old = this.medals[j.id] ?? 0;
+    if (j.kind === 'rescue') resetRig(this);
+    if (first) this.done.push(j.id);
+    this.medals[j.id] = Math.max(old, medal);
+    if (medal >= old) this.best[j.id] = Math.min(medal > old ? Infinity : this.best[j.id] ?? Infinity, Math.round(this.run.time));
+    const fresh = openJobs(this).filter(o => !before.has(o)).map(o => o.title);
+    const news = [first ? j.done : medal > old ? 'Your best so far.' : '', !atlas && this.owns('heavy') ? 'The Atlas heavy lifter has arrived in the hangar.' : '', fresh.length ? `New: ${fresh.join(', ')}.` : ''];
+    this.emit('job', [`${MEDALS[medal]} medal.`, text, ...news].filter(Boolean).join(' '));
+    this.moveOn();
   }
 
   get brief() { return this.tour || this.current?.kind === 'tour' ? tourBrief(this) : this.current?.kind ? rigBrief(this) : this.current?.brief; }
