@@ -3,8 +3,8 @@ import { TUNE as T } from './tuning.js';
 import { AIRCRAFT, specOf } from './aircraft.js';
 import { windAt } from './wind.js';
 import { TOURS } from './tours.js';
-import { aim, onTarget, stowed } from './missions.js';
-import { HIKER, COLS, ROWS, WATER, BASE, RIDGE, CAMP, WORKSHOP, LANDMARKS, gridHeight, gridX, gridZ, inCanyon, groundHeight, groundSlope, trees } from './terrain.js';
+import { aim, onTarget, stowed, rigLine } from './missions.js';
+import { HIKER, AMBULANCE, COLS, ROWS, WATER, BASE, RIDGE, CAMP, WORKSHOP, LANDMARKS, gridHeight, gridX, gridZ, inCanyon, groundHeight, groundSlope, trees } from './terrain.js';
 
 const C = { haze: 0xf3c9a5, zenith: 0x6fa3bd, sun: 0xffdcae, red: 0xd9412b, cream: 0xf7ecd8, dark: 0x2a2f36, wood: 0xd59a55 };
 const mat = (color, more) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...more });
@@ -272,10 +272,21 @@ export class View {
     put(g, shopDecal(), WORKSHOP.x - BASE.x, 0.07, WORKSHOP.z - BASE.z);
     put(g, box(7, 0.3, 8, roof), -15, 4.4, 31); for (const x of [-18, -12]) for (const z of [27.5, 34.5]) put(g, cyl(0.12, 0.12, 4.4, dark, 6), x, 2.2, z);
     put(g, box(1, 1.3, 3, mat(0xe0a526)), -16.5, 0.65, 31); put(g, box(1.4, 0.9, 1.4, dark), -13.6, 0.45, 29);
+    this.ambulance(g, AMBULANCE.x - BASE.x, AMBULANCE.z - BASE.z);
     // People waiting for a flight.
     this.waiting = new THREE.Group(); put(g, this.waiting, 11, 0.05, 5);
     [0x2f7e94, 0xf2c230, 0xd9412b, 0x6b8f5a, 0xe8e2d4].forEach((c, i) => { put(this.waiting, person(c), i * 0.9, 0, (i % 2) * 0.8).rotation.y = i; });
     this.s.add(cast(g));
+  }
+
+  ambulance(g, x, z) {
+    const white = mat(0xf4f1ea), red = mat(C.red), dark = mat(C.dark), glass = mat(0x24404d);
+    put(g, box(16, 0.1, 16, mat(0xa8946f)), x, 0.05, z);
+    const van = new THREE.Group(); put(g, van, x + 10, 0, z); van.rotation.y = -0.35;
+    put(van, box(2.3, 2.3, 4.2, white), 0, 1.65, 0.7); put(van, box(2.2, 1.5, 1.7, white), 0, 1.25, -2.1); put(van, box(2.1, 0.75, 0.9, glass), 0, 1.75, -2.2);
+    put(van, box(2.34, 0.4, 5, red), 0, 1.3, 0.3); put(van, box(1.4, 0.25, 0.4, mat(0x4aa3ff, { emissive: 0x1f5fd0 })), 0, 2.95, -1.1);
+    for (const s of [-1, 1]) { put(van, box(0.04, 0.9, 0.3, red), s * 1.16, 2.15, 1); put(van, box(0.04, 0.3, 0.9, red), s * 1.16, 2.15, 1); for (const w of [-1.9, 1.6]) { const c = cyl(0.45, 0.45, 0.3, dark, 10); c.rotation.z = Math.PI / 2; put(van, c, s * 1.05, 0.45, w); } }
+    for (const [a, b] of [[7.2, 2.6], [7.6, -3.4]]) put(g, person(0xd9412b), x + a, 0.05, z + b).rotation.y = -1.6;
   }
 
   /** A windsock on a pole that shows the wind where it stands. */
@@ -377,14 +388,19 @@ export class View {
     });
     this.hook.position.set(game.hook.x, game.hook.y, game.hook.z);
     this.hook.visible = game.rig === 'hook'; this.bucket.visible = game.rig === 'bucket';
-    const inside = stowed(game); this.basket.visible = game.rig === 'hoist' && !inside;
+    const inside = stowed(game), hoist = game.rig === 'hoist'; this.basket.visible = (hoist || game.rig === 'rope') && !inside;
     this.bucket.position.copy(this.hook.position); this.basket.position.copy(this.hook.position); this.basket.rotation.y = game.angle;
+    // The winch sits over the right-hand door, where the crew pulls the basket in.
+    const size = AIRCRAFT[h.craft].look.scale, near = hoist ? Math.min(1, Math.max(0, 1 - (game.winch - 3) / 14)) : 0, load = game.loading, side = 1.75 * size * near - 0.9 * load;
+    const arm = hoist ? { x: Math.cos(h.yaw) * 1.6 * size, y: 2.4 * size, z: -Math.sin(h.yaw) * 1.6 * size } : { x: 0, y: 0, z: 0 };
+    this.basket.position.x += Math.cos(h.yaw) * side; this.basket.position.z -= Math.sin(h.yaw) * side; this.basket.position.y += 2.6 * load;
     const fill = game.water / game.spec.bucketSize; this.bucket.userData.water.visible = fill > 0.02;
     this.bucket.userData.water.position.y = 0.1 + fill * 1.25; this.bucket.userData.water.scale.setScalar(0.8 + fill * 0.24);
     this.basket.userData.patient.visible = game.aboard;
     this.hiker.visible = game.current?.kind === 'rescue' && !game.aboard;
     this.missionEffects(game, dt);
-    this.drawRope(h, game.rig === 'hook' ? game.hook : { ...game.hook, y: game.hook.y + (game.rig === 'bucket' ? 2 : 0.9) }, game.rig === 'hoist' ? game.winch : T.lineLength);
+    const end = this.basket.visible ? this.basket.position : game.hook;
+    this.drawRope({ x: h.x + arm.x, y: h.y + arm.y, z: h.z + arm.z }, { x: end.x, y: end.y + ({ hook: 0, bucket: 2 }[game.rig] ?? 0.9), z: end.z }, rigLine(game) + arm.y);
     this.rope.visible = this.mode !== 'down' && !inside; // it would run straight into the lens
 
     const low = game.carry ?? game.hook, lg = Math.max(WATER, groundHeight(low.x, low.z));

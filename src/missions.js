@@ -3,7 +3,7 @@
 import { TUNE as T } from './tuning.js';
 import { AIRCRAFT } from './aircraft.js';
 import { massOf } from './flight.js';
-import { groundHeight, riverX, WATER, BASE, FIRE, HIKER } from './terrain.js';
+import { groundHeight, riverX, WATER, BASE, FIRE, HIKER, AMBULANCE } from './terrain.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -12,20 +12,26 @@ export const RIGS = {
   hook: { name: 'cargo hook' },
   bucket: { name: 'water bucket', after: 'fuel', mass: 60, top: 0.9, area: 1.4 },
   hoist: { name: 'rescue basket', after: 'fire', mass: 45, top: 0.7, area: 0.9 },
+  // For helicopters without a winch: the patient flies below, on a fixed rope.
+  rope: { name: 'rescue rope', after: 'fire', mass: 45, top: 0.7, area: 0.9 },
 };
 export const PATIENT = 160; // kg, the hiker and a paramedic
-const WINCH = { stowed: 1.4, longest: 26, speed: 2.4 };
+const WINCH = { stowed: 1.4, door: 3, longest: 26, loading: 4 };
+const HANDOVER = 4; // s
 
 export const newFires = () => [[0, 0], [16, -9], [-15, 7], [5, 18], [21, 13], [-6, -19]].map(([x, z]) => ({
   x: FIRE.x + x, z: FIRE.z + z, y: groundHeight(FIRE.x + x, FIRE.z + z), heat: 100,
 }));
 
 export const rigsFor = g => Object.keys(RIGS).filter(k => (!RIGS[k].after || g.did(RIGS[k].after)) && (k !== 'hoist' || AIRCRAFT[g.craft].hoist));
+/** What the current job needs on this helicopter. A rope does the work of a winch. */
+export const rigFor = g => { const r = g.current?.rig ?? 'hook'; return r === 'hoist' && !AIRCRAFT[g.craft].hoist ? 'rope' : r; };
+export const suits = g => g.rig === rigFor(g) || (g.rig === 'rope' && g.current?.rig === 'hoist');
 export const stowed = g => g.rig === 'hoist' && g.winch <= WINCH.stowed + 0.05;
 
 export function resetRig(g) {
   g.water = 0; g.open = false; g.winch = WINCH.stowed; g.winchDir = 0;
-  g.spin = 0; g.angle = 0; g.boarding = 0; g.aboard = false; g.comfort = 100; g.splash = []; g.drop = null;
+  g.spin = 0; g.angle = 0; g.boarding = 0; g.loading = 0; g.handed = 0; g.stalled = false; g.aboard = false; g.comfort = 100; g.splash = []; g.drop = null;
 }
 export function fit(g, rig) {
   const h = g.heli;
@@ -37,19 +43,21 @@ export function fit(g, rig) {
 
 /** The body on the end of the line for these rigs. */
 export const rigLoad = g => ({ ...RIGS[g.rig], mass: RIGS[g.rig].mass + (g.rig === 'bucket' ? g.water : g.aboard ? PATIENT : 0) });
-export const rigLine = g => (g.rig === 'hoist' ? g.winch : T.lineLength);
+export const rigLine = g => (g.rig === 'hoist' ? g.winch : g.rig === 'rope' ? T.rescueRope : T.lineLength);
 // The bucket floats just under the surface instead of sinking to the river bed.
 export const rigFloor = (g, ground) => (ground < WATER ? Math.max(ground, WATER - 1.3) : ground);
 
 export function rigButton(g) {
   if (g.rig === 'bucket') { if (g.water < 5) return g.emit('miss', 'The bucket is empty. Dip it in the river.'); g.open = !g.open; if (g.open) g.emit('release', ''); return; }
+  if (g.rig === 'rope') return;
   g.winchDir = stowed(g) ? 1 : g.winchDir === 0 ? -1 : -g.winchDir;
 }
-export const rigLabel = g => (g.rig === 'bucket' ? (g.open ? 'Close bucket' : 'Drop water') : stowed(g) || g.winchDir < 0 ? 'Lower basket' : 'Raise basket');
+export const rigLabel = g => (g.rig === 'rope' ? '' : g.rig === 'bucket' ? (g.open ? 'Close bucket' : 'Drop water') : stowed(g) || g.winchDir < 0 ? 'Lower basket' : 'Raise basket');
 
 export function stepRig(g, dt) {
   if (g.rig === 'bucket') stepBucket(g, dt);
   if (g.rig === 'hoist') stepHoist(g, dt);
+  if (g.rig === 'rope' || g.rig === 'hoist') stepPatient(g, dt);
   if (g.current?.kind === 'fire') burn(g, dt);
 }
 
@@ -119,12 +127,22 @@ function burn(g, dt) {
 
 function stepHoist(g, dt) {
   const h = g.heli, b = g.hook;
+  const swing = lean(g);
+  g.stalled = false;
   if (g.winchDir) {
-    g.winch = clamp(g.winch + g.winchDir * WINCH.speed * dt, WINCH.stowed, WINCH.longest);
-    const hang = Math.hypot(h.x - b.x, h.y - b.y, h.z - b.z);
+    // The crew only winds a patient up while the basket hangs quietly, and it stops
+    // at the door until they have hold of it.
+    const calm = g.winchDir > 0 || !g.aboard ? 1 : clamp((3.2 - g.spin) / 1.6, 0, 1), top = g.aboard && g.winchDir < 0 ? WINCH.door : WINCH.stowed;
+    g.stalled = calm < 0.05;
+    g.winch = clamp(g.winch + g.winchDir * T.winchSpeed * (g.aboard ? 1 : 1.5) * calm * dt, top, WINCH.longest);
+    const hang = Math.hypot(h.x - b.x, h.y - b.y, h.z - b.z), steady = g.spin < 1.3 && swing < 0.35;
+    if (top === WINCH.door && g.winch === top) {
+      g.loading = clamp(g.loading + (steady ? dt : -dt) / WINCH.loading, 0, 1);
+      if (g.loading >= 1) g.winch = WINCH.stowed;
+    } else g.loading = 0;
     if (g.winch === WINCH.longest || g.winch === WINCH.stowed || (g.winchDir > 0 && b.onGround && g.winch > hang + 2)) {
       if (g.winch === WINCH.stowed) g.emit('secured', g.aboard ? 'Patient secured in the cabin' : '');
-      g.winchDir = 0;
+      g.winchDir = 0; g.loading = 0;
     }
   }
   const inside = stowed(g), hanging = !inside && !b.onGround;
@@ -135,19 +153,26 @@ function stepHoist(g, dt) {
     g.spin = clamp(g.spin, 0, 11);
   } else g.spin *= Math.exp(-5 * dt);
   g.angle += g.spin * dt;
+}
 
-  const job = g.current;
-  if (job?.kind !== 'rescue') return;
+// How far the line leans, as a share of its length. 0.3 is about 17 degrees.
+const lean = g => Math.hypot(g.hook.x - g.heli.x, g.hook.z - g.heli.z) / Math.max(4, rigLine(g));
+
+function stepPatient(g, dt) {
+  const h = g.heli, b = g.hook, inside = stowed(g), hanging = !inside && !b.onGround;
+  if (g.current?.kind !== 'rescue') return;
   if (!g.aboard) {
     const ready = b.onGround && !inside && Math.hypot(b.x - HIKER.x, b.z - HIKER.z) < 4 && Math.hypot(b.vx, b.vz) < 1;
     g.boarding = clamp(g.boarding + (ready ? dt : -dt), 0, 4);
-    if (g.boarding >= 4) { g.aboard = true; g.comfort = 100; g.emit('attach', 'Patient on board. Raise the basket gently.'); }
+    if (g.boarding >= 4) { g.aboard = true; g.comfort = 100; g.emit('attach', g.rig === 'rope' ? 'Patient strapped in, with a medic. Lift them gently.' : 'Patient strapped in, with a medic. Raise the basket gently.'); }
     return;
   }
   // Comfort: spinning is worst, then swinging about, then rough flying.
-  const swing = hanging ? Math.hypot(b.x - h.x, b.z - h.z) / Math.max(4, g.winch) : 0; // 0.3 is about 17 degrees
+  const swing = hanging ? lean(g) : 0;
+  // A hanging patient can also be set down, and the ambulance crew takes over.
+  g.handed = clamp(g.handed + (b.onGround && !inside && Math.hypot(b.x - AMBULANCE.x, b.z - AMBULANCE.z) < AMBULANCE.r && Math.hypot(b.vx, b.vz) < 1 ? dt : -dt), 0, HANDOVER);
   const rough = Math.max(0, Math.abs(h.thrust / (T.gravity * (massOf(h) + g.slungMass)) - 1.03) - 0.25) * 20 + Math.max(0, Math.max(Math.abs(h.pitch), Math.abs(h.roll)) - 0.42) * 20;
-  g.comfort -= T.discomfort * (Math.max(0, g.spin - 0.8) * 6 + Math.max(0, swing - 0.4) * 25 + (h.grounded ? 0 : rough)) * dt;
+  g.comfort -= T.discomfort * (Math.max(0, g.spin - 0.8) * 2 + Math.max(0, swing - 0.4) * 25 + (h.grounded ? 0 : rough)) * dt;
   if (g.comfort <= 0) {
     resetRig(g);
     g.emit('job-failed', 'The patient could not take any more, so the ground team has them back at the pickup spot. Go again, gently.');
@@ -156,34 +181,41 @@ function stepHoist(g, dt) {
 
 export function rigTarget(g) {
   const j = g.current, base = { x: BASE.x, z: BASE.z, y: BASE.y };
-  if (g.rig !== j.rig) return { ...base, label: `Land to fit the ${RIGS[j.rig].name}` };
+  if (!suits(g)) return { ...base, label: `Land to fit the ${RIGS[rigFor(g)].name}` };
   if (j.kind === 'fire') {
     if (g.water < 60) return { x: riverX(FIRE.z), z: FIRE.z, y: WATER, label: 'Fill the bucket' };
     const f = g.fires.reduce((a, b) => (b.heat > a.heat ? b : a));
     return { x: f.x, z: f.z, y: f.y + 6, label: `Drop water, ${Math.ceil(f.heat)}% burning` };
   }
-  if (g.aboard) return { ...base, label: 'Land with the patient' };
+  if (g.aboard) return { x: AMBULANCE.x, z: AMBULANCE.z, y: AMBULANCE.y, label: stowed(g) ? 'Land by the ambulance' : g.rig === 'rope' ? 'Set the patient down here' : 'Ambulance' };
   return { x: HIKER.x, z: HIKER.z, y: groundHeight(HIKER.x, HIKER.z) + 2, label: 'Hiker' };
 }
 
 export function rigBrief(g) {
   const j = g.current;
-  if (j.rig === 'hoist' && !AIRCRAFT[g.craft].hoist) return 'This helicopter has no winch. Switch to the Mule at a pad.';
-  if (g.rig !== j.rig) return g.canRefit ? `Press the button on the right to fit the ${RIGS[j.rig].name}.` : `Land on a pad to swap to the ${RIGS[j.rig].name}.`;
+  if (!suits(g)) { const want = RIGS[rigFor(g)].name; return g.canRefit ? `Press the button on the right to fit the ${want}.` : `Land on a pad to swap to the ${want}.`; }
   if (j.kind === 'fire') {
     if (g.dipped) return g.water < g.spec.bucketSize ? 'Filling. Lift out early for a lighter load.' : 'Full. Add collective slowly, it is heavy.';
     if (g.fanning && !g.open) return 'Too low. Your rotor wash is fanning the flames, so climb.';
     if (g.open) return 'Be ready to lower the collective as the weight goes.';
     return g.water < 60 ? 'Lower the bucket into the river to fill it.' : onTarget(g) ? 'On target. Drop now.' : 'Put the blue ring over the flames. It turns green when the water will hit.';
   }
-  if (!g.aboard) return g.boarding > 0 ? 'Hold it there while the patient is loaded.' : 'Hover above the hiker and lower the basket beside them.';
-  if (stowed(g)) return 'Fly smoothly to base and land gently.';
+  const rope = g.rig === 'rope';
+  if (!g.aboard) return g.boarding > 0 ? 'Hold it there while the medic straps the patient in.' : rope ? 'Hover high above the hiker and set the stretcher down beside them.' : 'Hover above the hiker and lower the basket beside them.';
+  if (g.handed > 0) return 'Hold it there while the ambulance crew takes over.';
+  if (stowed(g)) return 'Fly smoothly to base and land by the ambulance.';
+  if (rope) return 'The patient flies below you. Start and stop slowly, and set them down in the ring by the ambulance.';
+  if (g.stalled) return 'Winch stopped because the basket is spinning. Fly forward at 30 km/h, or lower it.';
+  if (g.loading > 0) return 'The crew is pulling the basket in at the door. Keep it steady.';
+  if (g.winchDir < 0 && g.winch <= WINCH.door + 0.01) return 'The crew cannot reach a spinning basket. Fly forward at 30 km/h.';
   if (g.spin > 1.5) return 'The basket is spinning. Ease into forward flight, or lower it.';
-  return 'Raise the basket. Moving forward keeps it from spinning.';
+  return 'Fly forward at about 30 km/h while you raise the basket, so it does not spin.';
 }
 
 export function rigDone(g) {
   const j = g.current;
   if (j.kind === 'fire') return g.fires.every(f => f.heat <= 0);
-  return g.aboard && stowed(g) && g.pad?.id === 'base' && g.heli.lever < 0.3;
+  if (!g.aboard) return false;
+  const h = g.heli, parked = h.grounded && h.lever < 0.3 && (g.pad?.id === 'base' || Math.hypot(h.x - AMBULANCE.x, h.z - AMBULANCE.z) < AMBULANCE.r + 2);
+  return stowed(g) ? parked : g.handed >= HANDOVER;
 }

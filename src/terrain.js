@@ -12,6 +12,9 @@ export const RIDGE = { x: -300, z: -320, y: 125 };
 export const FIRE = { x: 235, z: -85 };
 export const HIKER = { x: 345, z: -345, y: 86 };
 
+// Patients are handed over here, beside the ambulance.
+export const AMBULANCE = { x: BASE.x + 28, z: BASE.z + 30, y: BASE.y, r: 7 };
+
 // The workshop has its own pad beside the hangar.
 export const WORKSHOP = { x: BASE.x, z: BASE.z + 31, y: BASE.y };
 

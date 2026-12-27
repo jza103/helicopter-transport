@@ -103,6 +103,7 @@ export function stepHeli(h, c, dt, ground, pull, wind, time) {
   const vane = T.weathervane * clamp(slip / 10, -1, 1) * (1 - 0.6 * cruise);
   // On the ground the skids grip, so the nose only turns once they carry almost no weight.
   const free = h.grounded ? smooth(0.65, 0.95, h.thrust / (T.gravity * mass)) : 1;
+  h.loose = free;
   const swing = T.torqueYaw * (steady + 1.3 * jerk) * (1 - 0.65 * cruise) + hands * (vane + h.tailSlip);
   // The tail rotor always pushes against the main rotor's torque. Left pedal asks for
   // more push. Right pedal mostly takes it away and lets the torque do the turning;

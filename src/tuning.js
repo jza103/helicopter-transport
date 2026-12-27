@@ -66,6 +66,8 @@ export const TUNE = {
   lineDamping: 9,
   swingDrag: 0.06, // per second
   hookReach: 3,
+  cargoSoft: 2.5, // m/s a load can hit something without damage
+  cargoFragile: 1,
   loadTilt: 0.5, // how hard the line's sideways pull under the belly tips the body
 
   // Missions
@@ -74,6 +76,8 @@ export const TUNE = {
   waterPower: 0.5, // fire heat put out per kg that lands on it
   fireGrowth: 0.05, // heat per second, out of 100
   basketSpin: 1.6, // rad/s2 close under the rotor
+  winchSpeed: 1.2, // m/s with someone in the basket
+  rescueRope: 30, // m
   discomfort: 1,
   passengerNerves: 1,
 

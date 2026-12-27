@@ -68,3 +68,24 @@ test('new trim buttons fill in on old saves, but never take a button already in 
   assert.equal(s.bind.view, 'b1'); assert.equal(s.bind.trimPedal, ''); assert.equal(s.bind.trimCyclic, 'b10');
   rebind(s, 'trimPedal', 'b3'); assert.equal(load(save(s)).bind.trimPedal, 'b3');
 });
+
+test('trigger pull sets how fast the tail rotor moves, it stays when released, and holding trim centers it', () => {
+  const pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+  Object.defineProperty(globalThis, 'navigator', { value: { getGamepads: () => [pad] }, configurable: true });
+  const i = Object.assign(Object.create(Input.prototype), {
+    settings: defaults(), device: 'gamepad', lever: 0, yaw: 0, fwd: 0, right: 0, keys: new Set(), actions: [], menu: [], prev: {}, prevRaw: new Set(), capture: null,
+    soft: { fwd: 0, right: 0, yaw: 0 }, padYaw: 0, push: 0, padTilt: { x: 0, y: 0 }, trim: { fwd: 0, right: 0, yaw: 0 }, wait: {}, trimHeld: null, analog: t => t === 'b6' || t === 'b7',
+  });
+  const hold = (n, value, secs) => { pad.buttons[n] = { pressed: value > 0, value }; for (let t = 0; t < secs; t += 0.02) i.update(0.02); pad.buttons[n] = { pressed: false, value: 0 }; };
+  hold(6, 0.3, 0.5); const light = i.yaw;
+  assert.ok(light < -0.02 && light > -0.12, 'light pull moved it to ' + light);
+  hold(6, 0, 2); assert.equal(i.yaw, light);
+  hold(6, 1, 0.5); const more = i.yaw; assert.ok(more < light - 0.4, 'full pull moved it to ' + more);
+  hold(1, 1, 0.2); assert.equal(i.yaw, more);
+  hold(1, 1, 1); assert.equal(i.yaw, 0);
+  hold(14, 1, 0.5); assert.ok(i.yaw < -0.05 && i.yaw > -0.12 && !i.trim.right, 'D-pad moved it to ' + i.yaw);
+  hold(12, 1, 0.5); assert.ok(i.trim.fwd > 0.1, 'D-pad up still trims the cyclic');
+  hold(1, 1, 1); i.trim.fwd = 0; i.settings.pedalsStay = false;
+  hold(6, 0.6, 0.2); assert.ok(i.yaw < -0.3); hold(6, 0, 0.1); assert.ok(Math.abs(i.yaw) < 1e-9);
+  hold(15, 1, 0.5); hold(15, 0, 0.5); assert.ok(i.yaw > 0.05 && i.trim.yaw === i.yaw, 'D-pad trims spring-back pedals too');
+});

@@ -3,44 +3,74 @@ import { TUNE as T } from './tuning.js';
 import { massOf, powerNeeded } from './flight.js';
 import { specOf } from './aircraft.js';
 import { board } from './tours.js';
-import { Game, jobIndex } from './game.js';
+import { Game, JOBS, jobIndex } from './game.js';
 import { fit, rigLine } from './missions.js';
-import { BASE, RIDGE, FIRE, HIKER, WATER, riverX, canyonZ, groundHeight } from './terrain.js';
+import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, WATER, riverX, canyonZ, groundHeight } from './terrain.js';
 
 const facingRidge = Math.atan2(BASE.x - RIDGE.x, BASE.z - RIDGE.z);
 // Towards the ridge from the valley, the last stretch of the usual route.
 const back = d => ({ x: RIDGE.x + Math.sin(facingRidge) * d, z: RIDGE.z + Math.cos(facingRidge) * d });
 
-export const SCENARIOS = [
-  { id: 'survey', name: 'Job 1: survey gear in the Wren', job: 'survey', craft: 'small' },
-  { id: 'job1', name: 'Job 2: lumber, from the pad', job: 'lumber' },
-  { id: 'job2', name: 'Job 3: fuel drums, from the pad', job: 'fuel' },
-  { id: 'scenic', name: 'Job 6: scenic tour, from the pad', job: 'scenic', craft: 'small' },
-  { id: 'photo', name: 'Photo stop: put the spires on one side', job: 'scenic', craft: 'small', tour: 'river', stop: 2, at: { x: riverX(-330), z: -330, up: 50 }, turn: 0 },
-  { id: 'canyon', name: 'Job 7: campers to the canyon, from the pad', job: 'canyon' },
-  { id: 'heavy', name: 'Job 8: generator in the Atlas, from the pad', job: 'power', craft: 'heavy' },
-  { id: 'free', name: 'All jobs done, free flight', job: 'end' },
-  { id: 'fire', name: 'Job 4: forest fire, from the pad', job: 'fire' },
-  { id: 'fill', name: 'Fill the bucket at the river', job: 'fire', rig: 'bucket', face: FIRE, at: { x: riverX(FIRE.z), z: FIRE.z, up: 20, over: WATER } },
-  { id: 'douse', name: 'Drop water on the fire', job: 'fire', rig: 'bucket', water: 1, face: FIRE, at: { x: FIRE.x - 60, z: FIRE.z + 30, up: 60, over: 21 } },
-  { id: 'douseSmall', name: 'Drop water on the fire in the Wren', job: 'fire', craft: 'small', rig: 'bucket', water: 1, face: FIRE, at: { x: FIRE.x - 60, z: FIRE.z + 30, up: 60, over: 21 } },
-  { id: 'swing', name: 'Calm a swinging load', job: 'fuel', carry: true, sway: 8, at: { x: BASE.x, z: BASE.z - 160, up: 70 } },
-  { id: 'rescue', name: 'Job 5: mountain rescue, from the pad', job: 'rescue' },
-  { id: 'lower', name: 'Lower the basket to the hiker', job: 'rescue', rig: 'hoist', face: HIKER, at: { x: HIKER.x - 30, z: HIKER.z + 30, up: 30, over: HIKER.y } },
-  { id: 'spin', name: 'Stop a spinning basket', job: 'rescue', rig: 'hoist', aboard: true, face: BASE, at: { x: HIKER.x, z: HIKER.z, up: 40, over: HIKER.y } },
-  { id: 'hover', name: 'Hover practice, no load', job: 'lumber', at: { x: BASE.x, z: BASE.z, up: 18 } },
-  { id: 'pickup', name: 'Hook up the lumber', job: 'lumber', at: { x: BASE.x + 20, z: BASE.z - 2, up: 22 } },
-  { id: 'place1', name: 'Place lumber on the ridge', job: 'lumber', at: { ...back(75), up: 45, over: RIDGE.y }, carry: true, fuel: 0.6 },
-  { id: 'place2', name: 'Place fuel drums on the ridge', job: 'fuel', at: { ...back(75), up: 45, over: RIDGE.y }, carry: true, fuel: 0.6 },
-  { id: 'pad', name: 'Land on the ridge helipad', job: 'fuel', at: { ...back(90), up: 30, over: RIDGE.y } },
-  { id: 'cruise', name: 'Fast flight with lumber', job: 'lumber', at: { x: BASE.x - 40, z: BASE.z - 120, up: 90 }, carry: true, speed: 22 },
+// Situations inside a job have `at` and start in the air; the rest start on the pad.
+const JOB_FLIGHTS = {
+  survey: [
+    { id: 'survey', name: 'From the pad, in the Wren', craft: 'small' },
+  ],
+  lumber: [
+    { id: 'job1', name: 'From the pad' },
+    { id: 'pickup', name: 'Hook up the lumber', at: { x: BASE.x + 20, z: BASE.z - 2, up: 22 } },
+    { id: 'cruise', name: 'Fast flight with lumber', at: { x: BASE.x - 40, z: BASE.z - 120, up: 90 }, carry: true, speed: 22 },
+    { id: 'trees', name: 'Carry lumber low over the forest without hitting it', at: { ...back(230), up: 38 }, carry: true, fuel: 0.7 },
+    { id: 'place1', name: 'Set lumber down on the ridge', at: { ...back(75), up: 45, over: RIDGE.y }, carry: true, fuel: 0.6 },
+  ],
+  fuel: [
+    { id: 'job2', name: 'From the pad' },
+    { id: 'swing', name: 'Calm a swinging load', carry: true, sway: 8, at: { x: BASE.x, z: BASE.z - 160, up: 70 } },
+    { id: 'place2', name: 'Set fuel drums down on the ridge', at: { ...back(75), up: 45, over: RIDGE.y }, carry: true, fuel: 0.6 },
+    { id: 'pad', name: 'Land on the ridge helipad', at: { ...back(90), up: 30, over: RIDGE.y } },
+  ],
+  fire: [
+    { id: 'fire', name: 'From the pad' },
+    { id: 'fill', name: 'Fill the bucket at the river', rig: 'bucket', face: FIRE, at: { x: riverX(FIRE.z), z: FIRE.z, up: 20, over: WATER } },
+    { id: 'douse', name: 'Drop water on the fire', rig: 'bucket', water: 1, face: FIRE, at: { x: FIRE.x - 60, z: FIRE.z + 30, up: 60, over: 21 } },
+    { id: 'douseSmall', name: 'Drop water in the Wren', craft: 'small', rig: 'bucket', water: 1, face: FIRE, at: { x: FIRE.x - 60, z: FIRE.z + 30, up: 60, over: 21 } },
+  ],
+  rescue: [
+    { id: 'rescue', name: 'With the winch, from the pad' },
+    { id: 'lower', name: 'Winch: lower the basket to the hiker', rig: 'hoist', face: HIKER, at: { x: HIKER.x - 30, z: HIKER.z + 30, up: 30, over: HIKER.y } },
+    { id: 'spin', name: 'Winch: stop a spinning basket and bring it in', rig: 'hoist', aboard: true, face: BASE, at: { x: HIKER.x, z: HIKER.z, up: 40, over: HIKER.y } },
+    { id: 'haul', name: 'With a rope in the Wren, from the pad', craft: 'small' },
+    { id: 'reach', name: 'Rope: set the stretcher down by the hiker', craft: 'small', rig: 'rope', face: HIKER, at: { x: HIKER.x - 30, z: HIKER.z + 30, up: 45, over: HIKER.y } },
+    { id: 'handover', name: 'Rope: set the patient down by the ambulance', craft: 'small', rig: 'rope', aboard: true, face: BASE, at: { x: AMBULANCE.x, z: AMBULANCE.z - 90, up: 55 } },
+  ],
+  scenic: [
+    { id: 'scenic', name: 'From the pad, in the Wren', craft: 'small' },
+    { id: 'photo', name: 'Photo stop: put the spires on one side', craft: 'small', tour: 'river', stop: 2, at: { x: riverX(-330), z: -330, up: 50 }, turn: 0 },
+  ],
+  canyon: [
+    { id: 'canyon', name: 'From the pad' },
+    { id: 'slot', name: 'Fly the canyon with passengers', tour: 'canyon', turn: -Math.PI / 2, at: { x: 330, z: canyonZ(330), up: 45 } },
+  ],
+  power: [
+    { id: 'heavy', name: 'From the pad, in the Atlas', craft: 'heavy' },
+  ],
+};
+const SKILLS = [
+  { id: 'hover', name: 'Hover with no load', job: 'lumber', at: { x: BASE.x, z: BASE.z, up: 18 } },
   { id: 'vrs', name: 'Escape vortex ring state', job: 'lumber', at: { x: BASE.x, z: BASE.z - 60, up: 260 }, sinking: true, wind: 'off' },
-  { id: 'slot', name: 'Fly the canyon with passengers', job: 'canyon', tour: 'canyon', turn: -Math.PI / 2, at: { x: 330, z: canyonZ(330), up: 45 } },
   { id: 'lee', name: 'Sinking air behind the ridge', job: 'fuel', turn: Math.PI / 2, wind: 'strong', at: { x: RIDGE.x + 130, z: RIDGE.z, up: 45, over: RIDGE.y } },
-  { id: 'worn', name: 'Worn gearbox, land at the workshop', job: 'fuel', wear: 60, at: { x: BASE.x, z: BASE.z - 60, up: 30 } },
-  { id: 'engine', name: 'Challenge: engine failure, glide to a landing', job: 'end', speed: 26, dead: true, at: { x: BASE.x, z: BASE.z - 330, up: 122 }, turn: Math.PI },
   { id: 'lowfuel', name: 'Low on fuel, far from the pad', job: 'fuel', at: { ...back(60), up: 40, over: RIDGE.y }, fuel: 0.12 },
+  { id: 'worn', name: 'Worn gearbox, land at the workshop', job: 'fuel', wear: 60, at: { x: BASE.x, z: BASE.z - 60, up: 30 } },
+  { id: 'engine', name: 'Engine failure, glide to a landing', job: 'end', speed: 26, dead: true, at: { x: BASE.x, z: BASE.z - 330, up: 122 }, turn: Math.PI },
 ];
+
+/** The list on the Test flights screen: every job in order, then things that belong to no job. */
+export const SCENARIO_GROUPS = [
+  ...JOBS.map((j, i) => ({ job: j.id, name: `Job ${i + 1}: ${j.title}`, items: JOB_FLIGHTS[j.id].map(s => ({ ...s, job: j.id })) })),
+  { name: 'Flying skills', items: SKILLS },
+  { name: 'Free flight', items: [{ id: 'free', name: 'Everything unlocked, no job', job: 'end' }] },
+];
+export const SCENARIOS = SCENARIO_GROUPS.flatMap(g => g.items);
 
 export function startScenario(id, options) {
   const s = SCENARIOS.find(s => s.id === id), g = new Game();
@@ -54,7 +84,7 @@ export function startScenario(id, options) {
   h.vx = -Math.sin(h.yaw) * v; h.vz = -Math.cos(h.yaw) * v;
   if (s.rig) { fit(g, s.rig); g.events = []; }
   if (s.water) g.water = T.bucketSize * s.water;
-  if (s.aboard) { g.aboard = true; g.winch = 9; g.winchDir = -1; g.spin = 5; }
+  if (s.aboard) { g.aboard = true; if (s.rig === 'hoist') { g.winch = 9; g.winchDir = -1; g.spin = 5; } }
   const below = { x: h.x, z: h.z, vx: h.vx, vy: 0, vz: h.vz };
   if (s.carry) {
     g.carry = g.cargo[0];

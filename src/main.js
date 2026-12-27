@@ -7,7 +7,7 @@ import { fireLeft } from './missions.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { View } from './view.js';
-import { SCENARIOS, startScenario } from './scenarios.js';
+import { SCENARIO_GROUPS, startScenario } from './scenarios.js';
 import { TuneMenu } from './tune.js';
 import { VERSION } from './version.js';
 import { load, save as packControls, tokenName } from './controls.js';
@@ -35,7 +35,10 @@ try { view = new View($('scene')); } catch (e) {
 let running = false, last = 0, bank = 0, saveIn = 5, toastFor = 0;
 const flying = () => running && !document.hidden;
 
-function toast(text, long) { $('toast').textContent = text; $('toast').classList.add('on'); toastFor = long ? 6 : 2.6; }
+// Notices take over the task line at the top for a moment, so they never cover the view.
+// Only a crash, when there is nothing left to fly, uses the middle of the screen.
+let notice = '';
+function toast(text, long, middle = false) { notice = text; $('toast').textContent = text; $('toast').classList.toggle('on', middle); toastFor = long ? 6 : 3; }
 
 function setView(mode) {
   if (mode === 'chase' && view.mode === 'cockpit') view.recentre(game.heli.yaw);
@@ -107,7 +110,7 @@ function openHangar(from) {
   game.stable();
   for (const [id, a] of Object.entries(AIRCRAFT)) {
     const own = game.owns(id), here = game.craft === id, s = game.fleet[id], worn = s && [s.health < 99.5 && `condition ${Math.ceil(s.health)}%`, s.wear >= 1 && `gearbox ${Math.round(100 - s.wear)}%`].filter(Boolean).join(', ');
-    card(`${a.name}, ${a.kind.toLowerCase()}`, [a.about, `Lifts ${a.lift} kg comfortably. ${a.seats} seats.${a.hoist ? '' : ' No rescue winch.'}`, ...(worn ? [`Needs the workshop: ${worn}.`] : [])],
+    card(`${a.name}, ${a.kind.toLowerCase()}`, [a.about, `Lifts ${a.lift} kg comfortably. ${a.seats} seats.${a.hoist ? '' : ' No winch, so a rescued patient flies on a rope below.'}`, ...(worn ? [`Needs the workshop: ${worn}.`] : [])],
       here ? 'Flying now' : own ? (ready ? 'Switch' : 'Parked') : 'Locked: finish “' + JOBS.find(j => j.id === a.after).title + '”',
       own && !here && ready ? () => { if (game.switchTo(id)) { input.setLever(0); input.clearTrim(); saveGame(); closeHangar(true); } } : null);
   }
@@ -138,10 +141,13 @@ function showTests() {
   };
   const head = t => { const h = document.createElement('h3'); h.textContent = t; list.append(h); };
   if (game.test) row('Back to my saved game', '', () => { fly(new Game(store.get())); $('testPanel').hidden = true; pause(false); });
-  head('Start from');
-  for (const s of SCENARIOS) row(s.name, game.test === s.id ? 'Restart' : '', () => {
-    fly(startScenario(s.id, options)); $('testPanel').hidden = true; pause(false);
-  });
+  for (const group of SCENARIO_GROUPS) {
+    head(group.name);
+    for (const s of group.items) {
+      const b = row(s.name, game.test === s.id ? 'Restart' : '', () => { fly(startScenario(s.id, options)); $('testPanel').hidden = true; pause(false); });
+      b.classList.toggle('part', !!group.job && !!s.at);
+    }
+  }
   head('In test flights');
   const air = row('Wind', windName(), () => { nextWind(); air.lastChild.textContent = windName(); });
   for (const k in OPTION_NAMES) {
@@ -173,16 +179,17 @@ function hint(step) {
     touch: [`Slide your ${lever} thumb up to raise the collective. It stays where you leave it.`, `Hold your ${stick} thumb and lean it to tilt. Let go to level out.`, 'Tap Trim while leaning to hold that lean. Hold Trim to clear it.'],
     keyboard: ['Hold W to raise the collective. It stays where you leave it.', 'Use the arrow keys to tilt and A and D for the tail rotor.', 'Press T while tilting to hold that tilt. Hold T to clear it.'],
     gamepad: [`Hold ${tokenName(b.colUp)} to raise the collective. It stays where you leave it.`,
-      input.assist ? `Tilt with the ${tokenName(b.cyclic).toLowerCase()}.` : `Torque swings the nose right. Hold ${tokenName(b.pedalL)} to keep it straight.`,
-      b.trim && b.trimPedal ? `${tokenName(b.trim)} trims everything where you hold it, ${tokenName(b.trimPedal)} only the tail rotor. Hold to clear.` : 'Set up trim buttons under Pause, Controls.'],
+      input.assist ? `Tilt with the ${tokenName(b.cyclic).toLowerCase()}.` : input.pedalsStay ? `Torque swings the nose right. Squeeze ${tokenName(b.pedalL)} until it stops. The tail rotor stays there.` : `Torque swings the nose right. Hold ${tokenName(b.pedalL)} to keep it straight.`,
+      input.pedalsStay && b.trim && b.trimPedal ? `${tokenName(b.trim)} trims the cyclic where you hold it. Hold ${tokenName(b.trimPedal)} to center the tail rotor.` : b.trim && b.trimPedal ? `${tokenName(b.trim)} trims everything where you hold it, ${tokenName(b.trimPedal)} only the tail rotor. Hold to clear.` : 'Set up trim buttons under Pause, Controls.'],
   };
   return lines[input.device][step];
 }
 
 function handleEvents() {
   for (const e of game.events.splice(0)) {
-    if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'job-failed', 'respawn', 'missed'].includes(e.type));
+    if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'job-failed', 'respawn', 'missed', 'cargo-lost'].includes(e.type), e.type === 'crash');
     if (e.type === 'hit') { toast(`${e.text}. Helicopter at ${Math.max(0, Math.round(game.heli.health))}%`); input.rumble(0.8, 250); sound.tone(90, 0.25, 0.4, 'sawtooth', 40); }
+    if (e.type === 'cargo-hit' || e.type === 'cargo-lost') { input.rumble(e.type === 'cargo-hit' ? 0.5 : 0.9, 180); sound.tone(150, 0.18, 0.3, 'square', 60); }
     if (e.type === 'crash') { input.rumble(1, 600); sound.tone(120, 0.7, 0.6, 'sawtooth', 28); }
     if (e.type === 'respawn' && game.test) { fly(startScenario(game.test, options)); toast('Test flight restarted'); return; }
     if (e.type === 'respawn') { input.setLever(0); input.clearTrim(); }
@@ -191,7 +198,7 @@ function handleEvents() {
     if (e.type === 'click') { sound.shutter(); $('flash').classList.remove('on'); void $('flash').offsetWidth; $('flash').classList.add('on'); }
     if (e.type === 'missed') sound.tone(240, 0.25, 0.1, 'triangle', 150);
     if (e.type === 'job') [523, 659, 784].forEach((f, i) => setTimeout(() => sound.tone(f, 0.4, 0.12, 'triangle'), i * 140));
-    if (['job', 'delivered', 'doused', 'pad', 'attach', 'switch'].includes(e.type)) saveGame();
+    if (['job', 'delivered', 'doused', 'pad', 'attach', 'switch', 'cargo-hit', 'cargo-lost'].includes(e.type)) saveGame();
   }
 }
 
@@ -210,13 +217,14 @@ function hud(dt) {
   else if (j && game.carry) line = 'Lower the load into the red ring, then release it.';
   else if (j && !h.grounded && game.hookable()) line = 'The hook is in reach. Hook up now.';
   else if (j && left < game.cargo.length) line = `${left} more ${left > 1 ? 'loads' : 'load'} to deliver.`;
-  num('brief', line);
+  num('brief', toastFor > 0 ? notice : line);
+  $('task').classList.toggle('notice', toastFor > 0);
 
   num('height', Math.round(h.agl) + ' m');
   num('speed', Math.round(Math.hypot(h.vx, h.vz) * 3.6) + ' km/h');
   // Green speed: the rotor is in clean air and lifting more for the same collective.
   $('speed').parentNode.classList.toggle('good', !h.grounded && h.lift > 0.5);
-  if (h.lift > 0.9 && Math.hypot(h.vx, h.vz) > 8 && !h.grounded && !hud.told) { hud.told = true; toast('Translational lift: speed is giving you extra lift. You lose it as you slow down.', true); }
+  if (h.lift > 0.9 && Math.hypot(h.vx, h.vz) > 8 && !h.grounded && !hud.told) { hud.told = true; toast('Translational lift: extra lift from speed, until you slow down', true); }
   num('climb', (h.vy > 0.05 ? '+' : h.vy < -0.05 ? '−' : '') + Math.abs(h.vy).toFixed(1) + ' m/s');
   num('fuel', Math.round(h.fuel / game.spec.fuelMax * 100) + '%');
   $('fuel').parentNode.classList.toggle('bad', h.fuel < game.spec.fuelMax * 0.2);
@@ -226,6 +234,9 @@ function hud(dt) {
   $('health').parentNode.hidden = h.health >= 99.5;
   num('gearbox', Math.round(100 - h.wear) + '%');
   $('gearbox').parentNode.hidden = h.wear < 1;
+  const load = options.damage || !game.test ? game.carry : null;
+  $('load').parentNode.hidden = !load;
+  if (load) { num('load', Math.ceil(load.health) + '%'); $('load').parentNode.classList.toggle('bad', load.health < 50); }
   // Wind over the ground, with an arrow for rising or sinking air.
   const w = game.wind, blow = Math.hypot(w.x, w.z);
   num('windNow', game.options.wind === 'off' ? 'Wind off' : Math.round(blow * 3.6) + ' km/h' + (w.y > 0.7 ? ' ▲' : w.y < -0.7 ? ' ▼' : ''));
@@ -259,7 +270,9 @@ function hud(dt) {
 
   // Tail rotor: the white mark is your pedal, the gold box is where it has to be to hold the nose.
   const pedal = h.pedal ?? 0, need = h.pedalNeed ?? 0, at = v => 50 + 47 * Math.max(-1, Math.min(1, v)) + '%';
-  $('pedals').hidden = input.assist || h.grounded;
+  // With the skids holding the nose there is nothing to balance yet, so only your pedal shows.
+  $('pedalNeed').style.opacity = h.loose ?? 0;
+  num('pedalName', input.assist ? 'Tail rotor, assist on' : 'Tail rotor');
   $('pedalNow').style.left = at(pedal); $('pedalNeed').style.left = at(need);
   $('pedals').classList.toggle('short', Math.abs(need) > 0.97);
 
@@ -267,7 +280,7 @@ function hud(dt) {
   $('trimMark').setAttribute('transform', `translate(${input.trim.right * 34} ${-input.trim.fwd * 34})`);
   $('trim').classList.toggle('set', input.cyclicTrimmed);
   $('trimPedal').classList.toggle('set', input.pedalTrimmed); $('trimPedal').hidden = input.assist;
-  num('trim', input.assist ? 'Trim' : 'Trim both');
+  num('trim', input.assist ? 'Trim' : input.pedalsStay ? 'Trim cyclic' : 'Trim both'); num('trimPedal', input.pedalsStay ? 'Center tail' : 'Trim tail');
   $('pedalTrim').hidden = !input.pedalTrimmed; $('pedalTrim').style.left = at(input.trim.yaw);
 
   let warn = '', text = '';
@@ -278,7 +291,7 @@ function hud(dt) {
   else if (h.tailSlip > T.tailSlip * 0.5) text = 'Tail rotor losing grip: left pedal and gain speed';
   else if (h.fuel < game.spec.fuelMax * 0.1 && !h.grounded) text = 'Fuel low: land at a pad';
   else if (risk && h.sinkRatio > T.vrsEnter) text = 'Sinking too fast';
-  else if (game.spin > 2.5 && game.aboard) text = 'Basket spinning: fly forward or lower it';
+  else if (game.spin > 2.5 && game.aboard) text = game.stalled ? 'Basket spinning, winch stopped: fly forward or lower it' : 'Basket spinning: fly forward or lower it';
   else if (game.outside) text = 'Leaving the valley: turn back';
   else if (!input.assist && !h.grounded && h.pedalNeed < -0.97) text = 'Tail rotor at its limit: lower the collective';
   if (game.crashed) warn = text = '';
@@ -286,10 +299,10 @@ function hud(dt) {
   if (warn === 'vrs' && (hud.buzz = (hud.buzz ?? 0) - dt) < 0) { hud.buzz = 0.25; input.rumble(0.3 + 0.5 * h.vrs, 220); }
   sound.update(h, !game.crashed, warn);
 
-  num('hook', game.buttonLabel);
+  num('hook', game.buttonLabel); $('hook').hidden = !game.buttonLabel;
   $('hook').classList.toggle('ready', game.buttonReady);
   $('switch').hidden = !game.canSwitch;
-  const comfort = !!game.tour || (game.rig === 'hoist' && game.aboard), mood = game.tour ? game.mood : game.comfort, extra = $('extra').parentNode;
+  const comfort = !!game.tour || game.aboard, mood = game.tour ? game.mood : game.comfort, extra = $('extra').parentNode;
   extra.hidden = !(comfort || game.rig === 'bucket');
   num('extraName', comfort ? 'Comfort' : 'Water');
   num('extra', comfort ? Math.ceil(mood) + '%' : Math.round(game.water) + ' kg');
@@ -346,9 +359,10 @@ function frame(now) {
       if (a === 'hook') game.toggleHook();
       if (a === 'view') $('camera').click();
       if (a === 'recentre') view.recentre(game.heli.yaw);
-      if (a === 'trimmed') { toast({ trim: input.assist ? 'Trim set' : 'Cyclic and tail rotor trimmed', trimPedal: 'Tail rotor trimmed', trimCyclic: 'Cyclic trimmed' }[input.trimWhich]); sound.tone(700, 0.04, 0.08); }
+      if (a === 'trimmed') { toast({ trim: input.assist ? 'Trim set' : input.pedalsStay ? 'Cyclic trimmed' : 'Cyclic and tail rotor trimmed', trimPedal: 'Tail rotor trimmed', trimCyclic: 'Cyclic trimmed' }[input.trimWhich]); sound.tone(700, 0.04, 0.08); }
+      if (a === 'stays') toast('The tail rotor already stays where you leave it. Hold to center it.');
       if (a === 'assisted') toast('Tail rotor assist is on, so it needs no trim');
-      if (a === 'cleared') { toast({ trim: 'Trim cleared', trimPedal: 'Tail rotor trim cleared', trimCyclic: 'Cyclic trim cleared' }[input.trimWhich]); sound.tone(420, 0.06, 0.08); }
+      if (a === 'cleared') { toast({ trim: 'Trim cleared', trimPedal: input.pedalsStay ? 'Tail rotor centered' : 'Tail rotor trim cleared', trimCyclic: 'Cyclic trim cleared' }[input.trimWhich]); sound.tone(420, 0.06, 0.08); }
     }
   } else menus(actions, moves);
   if (flying()) {

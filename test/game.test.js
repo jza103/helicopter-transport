@@ -6,9 +6,9 @@ import { AIRCRAFT, specOf } from '../src/aircraft.js';
 import { windAt } from '../src/wind.js';
 import { fireLeft } from '../src/missions.js';
 import { TOURS, starsFor } from '../src/tours.js';
-import { Game, STEP, jobIndex } from '../src/game.js';
-import { SCENARIOS, startScenario } from '../src/scenarios.js';
-import { BASE, RIDGE, FIRE, HIKER, CAMP, WORKSHOP, WATER, canyonZ, riverX, groundHeight } from '../src/terrain.js';
+import { Game, JOBS, STEP, jobIndex } from '../src/game.js';
+import { SCENARIOS, SCENARIO_GROUPS, startScenario } from '../src/scenarios.js';
+import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, CAMP, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
 
 const still = { x: 0, y: 0, z: 0 };
 const centred = { fwd: 0, right: 0, yaw: 0 };
@@ -264,32 +264,68 @@ test('the fire can be put out by filling the bucket at the river and dropping it
   assert.equal(g.current.kind, 'rescue');
 });
 
-function pickUpHiker() {
-  const g = onPad('rescue'), h = g.heli, top = groundHeight(HIKER.x, HIKER.z); g.toggleHook();
-  assert.equal(g.rig, 'hoist');
-  flyTo(g, BASE, () => 30, () => h.y > 20);
-  flyTo(g, { x: 150, z: 100 }, () => 170, () => h.y > 120);
-  flyTo(g, HIKER, () => top + 40, () => Math.hypot(h.x - HIKER.x, h.z - HIKER.z) < 2.5 && Math.hypot(h.vx, h.vz) < 1);
-  flyTo(g, HIKER, () => top + 20, () => h.y < top + 21);
-  g.toggleHook();
-  flyTo(g, HIKER, () => top + 20, () => g.aboard);
+function pickUpHiker(craft = 'medium', high = 20) {
+  const g = onPad('rescue', craft), h = g.heli, top = groundHeight(HIKER.x, HIKER.z); g.toggleHook();
+  assert.equal(g.rig, craft === 'small' ? 'rope' : 'hoist');
+  flyTo(g, BASE, () => 40, () => h.y > 30);
+  flyTo(g, { x: 150, z: 100 }, () => 170, () => h.y > 130);
+  flyTo(g, HIKER, () => top + high + 20, () => Math.hypot(h.x - HIKER.x, h.z - HIKER.z) < 2.5 && Math.hypot(h.vx, h.vz) < 1);
+  flyTo(g, HIKER, () => top + high, () => h.y < top + high + 1);
+  if (craft !== 'small') g.toggleHook();
+  flyTo(g, HIKER, () => top + high, () => g.aboard);
   return g;
 }
-test('raising the basket in a hover spins the patient; raising it in forward flight does not', () => {
-  const still = pickUpHiker(), top = groundHeight(HIKER.x, HIKER.z);
-  still.toggleHook(); let worst = 0;
-  flyTo(still, HIKER, () => top + 24, () => { worst = Math.max(worst, still.spin); return still.winch < 1.5 || !still.aboard; });
-  const moving = pickUpHiker(), away = { x: 60, z: 0 };
-  flyTo(moving, away, () => top + 30, () => moving.heli.airspeed > 11, 200, 14);
-  moving.toggleHook(); let calm = 0;
-  flyTo(moving, away, () => top + 30, () => { calm = Math.max(calm, moving.spin); return moving.winch < 1.5; }, 200, 14);
-  assert.ok(worst > 3 && calm < 1, `spin ${worst.toFixed(1)} hovering, ${calm.toFixed(1)} moving`);
-  assert.ok(still.comfort < moving.comfort - 15, `comfort ${still.comfort.toFixed(0)} hovering, ${moving.comfort.toFixed(0)} moving`);
-  // And the smooth one can be flown home.
-  flyTo(moving, BASE, () => 60, () => Math.hypot(moving.heli.x - BASE.x, moving.heli.z - BASE.z) < 3 && Math.hypot(moving.heli.vx, moving.heli.vz) < 1, 300, 18);
-  flyTo(moving, BASE, () => BASE.y - 6, () => moving.heli.grounded);
-  settle(moving, 1);
-  assert.equal(moving.current.id, 'scenic');
+test('the crew will not wind up a spinning basket; forward flight stops the spin and they bring it in', () => {
+  const g = pickUpHiker(), top = groundHeight(HIKER.x, HIKER.z), away = { x: 60, z: 0 };
+  g.toggleHook(); let worst = 0, waited = 0;
+  flyTo(g, HIKER, () => top + 24, () => { worst = Math.max(worst, g.spin); return (waited += STEP) > 18; });
+  assert.ok(worst > 2.5 && g.winch > 5, `spin ${worst.toFixed(1)}, winch at ${g.winch.toFixed(1)} m`);
+  const before = g.comfort; let shortest = 99, held = 0;
+  flyTo(g, away, () => top + 30, () => { shortest = Math.min(shortest, g.winch); if (g.loading) held += STEP; return g.winch < 1.5; }, 200, 11);
+  assert.ok(held > 3.5, `${held.toFixed(1)} s at the door`);
+  assert.ok(g.aboard && before < 95 && g.comfort > before - 32, `comfort ${before.toFixed(0)}, then ${g.comfort.toFixed(0)}`);
+  flyTo(g, AMBULANCE, () => 60, () => near(g, AMBULANCE), 300, 18);
+  flyTo(g, AMBULANCE, () => AMBULANCE.y - 6, () => g.heli.grounded);
+  settle(g, 1);
+  assert.equal(g.current.id, 'scenic');
+});
+test('the small helicopter flies the hiker on a fixed rope to the ambulance, in light and breezy wind', () => {
+  for (const wind of ['light', 'breezy']) {
+    const g = pickUpHiker('small', T.rescueRope - 1.5), h = g.heli, at = () => Math.hypot(g.hook.x - AMBULANCE.x, g.hook.z - AMBULANCE.z);
+    g.options.wind = wind;
+    assert.equal(g.buttonLabel, '');
+    flyTo(g, HIKER, () => HIKER.y + 60, () => h.y > HIKER.y + 45);
+    flyTo(g, AMBULANCE, () => 125, () => at() < 3 && Math.hypot(h.vx, h.vz) < 1.2, 300, 16);
+    flyTo(g, AMBULANCE, () => AMBULANCE.y + T.rescueRope - 2, () => g.current.id === 'scenic', 300);
+    assert.ok(g.events.some(e => /Patient comfort: [6-9]\d|Patient comfort: 100/.test(e.text)), g.events.at(-1).text);
+  }
+});
+test('hard knocks damage a load, soft ones do not, and a wrecked load is replaced at base', () => {
+  const drop = (speed, options = {}) => {
+    const g = new Game(), c = g.cargo[0]; Object.assign(g.options, options);
+    Object.assign(c, { x: BASE.x + 20, z: BASE.z + 20, y: BASE.y + 0.05, vy: -speed }); settle(g, 0.3);
+    return { g, c };
+  };
+  assert.equal(drop(2).c.health, 100);
+  const hurt = drop(6).c.health; assert.ok(hurt > 50 && hurt < 90, 'health ' + hurt);
+  assert.equal(drop(6, { damage: false }).c.health, 100);
+  const { g, c } = drop(20);
+  assert.ok(c.lost && g.events.some(e => e.type === 'cargo-lost'));
+  settle(g, 4);
+  assert.deepEqual([c.x, c.z, c.health], [c.home.x, c.home.z, 100]);
+});
+test('swinging a load into a tree hurts it and bounces it off', () => {
+  const [x, z, height, y] = trees.find(t => t[2] > 12), g = new Game(), c = g.cargo[0];
+  Object.assign(c, { x: x - 4, z, y: y + height * 0.5, vx: 9, vy: 0, vz: 0 });
+  for (let t = 0; t < 0.6; t += STEP) g.moveBody(c, STEP);
+  assert.ok(c.health < 70 && c.vx < 0, `health ${c.health}, speed ${c.vx}`);
+  assert.equal(new Game(JSON.parse(JSON.stringify(g.save()))).cargo[0].health, c.health);
+});
+test('the test flight list follows the job order, with a full start first in every job', () => {
+  const jobs = SCENARIO_GROUPS.filter(g => g.job);
+  assert.deepEqual(jobs.map(g => g.job), JOBS.map(j => j.id));
+  for (const g of jobs) assert.ok(!g.items[0].at && g.items.every(s => s.job === g.job), g.name);
+  assert.equal(new Set(SCENARIOS.map(s => s.id)).size, SCENARIOS.length);
 });
 test('fires and the fitted attachment survive saving', () => {
   const g = onPad('fire'); g.toggleHook(); g.fires[1].heat = 0;

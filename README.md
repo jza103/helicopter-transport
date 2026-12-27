@@ -8,7 +8,7 @@ A browser prototype: SnowRunner's job loop, with the difficulty in flying a heli
 
 Raise the number in `src/version.js` and `package.json` with every update, then build. It is shown on screen, and the build stamps it into `index.html` so browsers never mix two builds.
 
-Pause, then Test flights, jumps straight to a job stage or a practice situation without touching saved progress. The list is in `src/scenarios.js`.
+Pause, then Test flights, jumps straight to a job stage or a practice situation without touching saved progress. The list is in `src/scenarios.js`, grouped by job.
 
 Pause, then Tune the feel, has presets and a slider for almost everything, plus an export. Flight numbers live in `src/tuning.js`; the sliders, control defaults and presets are in `src/feel.js`. To make an export the new default, copy its `tune.flight` values into `tuning.js`, `tune.feel` into `FEEL_DEFAULTS`, and the rest into `defaults()` in `controls.js`.
 
@@ -19,7 +19,7 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | `src/wind.js` | Mountain wind: shelter, rising and sinking air, the canyon |
 | `src/tours.js` | Passenger flights and comfort |
 | `src/game.js` | Contact, sling line, jobs, pads, saving |
-| `src/missions.js` | Water bucket, fire, rescue hoist |
+| `src/missions.js` | Water bucket, fire, rescue by winch or on a rope |
 | `src/version.js` | The version on screen |
 | `src/terrain.js` | The valley, the canyon and the trees |
 | `src/input.js`, `src/controls.js`, `src/menu.js` | Touch, controller, keyboard, trim, remapping |

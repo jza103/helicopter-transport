@@ -4,8 +4,8 @@ import { AIRCRAFT, specOf } from './aircraft.js';
 import { newHeli, stepHeli, massOf } from './flight.js';
 import { windAt } from './wind.js';
 import { TOURS, board, endTour, stepTour, tourWaiting, tourTarget, tourBrief } from './tours.js';
-import { RIGS, newFires, resetRig, fit, rigsFor, rigLoad, rigLine, rigFloor, rigButton, rigLabel, stepRig, rigTarget, rigBrief, rigDone, stowed } from './missions.js';
-import { groundHeight, groundSlope, treesNear, WATER, BASE, RIDGE, HIKER, CAMP, WORKSHOP, LANDMARKS } from './terrain.js';
+import { RIGS, suits, rigFor, newFires, resetRig, fit, rigsFor, rigLoad, rigLine, rigFloor, rigButton, rigLabel, stepRig, rigTarget, rigBrief, rigDone, stowed } from './missions.js';
+import { groundHeight, groundSlope, treesNear, WATER, BASE, RIDGE, HIKER, AMBULANCE, CAMP, WORKSHOP, LANDMARKS } from './terrain.js';
 
 export const STEP = 1 / 120;
 const EDGES = { x: [-790, 1240], z: [-790, 790] };
@@ -72,7 +72,7 @@ export class Game {
   constructor(saved) {
     this.options = { fuel: true, damage: true, wind: 'light' };
     this.time = 0; this.job = 0; this.crashes = 0; this.flown = 0; this.lastPad = 'base'; this.rig = 'hook'; this.hook = {}; this.fires = newFires();
-    this.craft = 'small'; this.fleet = {}; this.tour = null; this.stars = {};
+    this.craft = 'small'; this.fleet = {}; this.tour = null; this.stars = {}; this.arrived = {};
     this.events = []; this.crashed = 0; this.carry = null; this.wind = { x: 0, y: 0, z: 0 };
     if (saved) saved = upgrade(saved);
     if (saved) {
@@ -80,7 +80,7 @@ export class Game {
       if (saved.craft in AIRCRAFT && this.owns(saved.craft)) this.craft = saved.craft;
       if (rigsFor(this).includes(saved.rig)) this.rig = saved.rig;
       for (const k in AIRCRAFT) if (saved.fleet?.[k]) this.fleet[k] = saved.fleet[k];
-      this.stars = { ...saved.stars };
+      this.stars = { ...saved.stars }; this.arrived = { ...saved.arrived };
       this.fires.forEach((f, i) => { f.heat = saved.fires?.[i] ?? f.heat; });
     }
     this.loadCargo();
@@ -98,8 +98,8 @@ export class Game {
   save() {
     this.stable();
     return {
-      v: 2, craft: this.craft, fleet: this.fleet, stars: this.stars, job: this.job, crashes: this.crashes, flown: this.flown, lastPad: this.lastPad, rig: this.rig, fires: this.fires.map(f => f.heat),
-      cargo: this.cargo.map(({ x, y, z, delivered }) => ({ x, y, z, delivered })),
+      v: 2, craft: this.craft, fleet: this.fleet, stars: this.stars, arrived: this.arrived, job: this.job, crashes: this.crashes, flown: this.flown, lastPad: this.lastPad, rig: this.rig, fires: this.fires.map(f => f.heat),
+      cargo: this.cargo.map(({ x, y, z, delivered, health }) => ({ x, y, z, delivered, health })),
     };
   }
 
@@ -108,19 +108,26 @@ export class Game {
 
   loadCargo() {
     this.cargo = (this.current?.cargo ?? []).map(c => ({
-      ...c, home: { x: c.x, z: c.z }, y: groundHeight(c.x, c.z), vx: 0, vy: 0, vz: 0, delivered: false,
+      ...c, home: { x: c.x, z: c.z }, y: groundHeight(c.x, c.z), vx: 0, vy: 0, vz: 0, delivered: false, health: 100, lost: 0,
     }));
   }
 
   returnCargo() {
     this.carry = null;
-    for (const c of this.cargo) if (!c.delivered) Object.assign(c, { x: c.home.x, z: c.home.z, y: groundHeight(c.home.x, c.home.z), vx: 0, vy: 0, vz: 0 });
+    for (const c of this.cargo) if (!c.delivered) this.sendHome(c);
+  }
+  sendHome(c) { Object.assign(c, { x: c.home.x, z: c.home.z, y: groundHeight(c.home.x, c.home.z), vx: 0, vy: 0, vz: 0, health: 100, lost: 0 }); }
+  letGo() {
+    const c = this.carry;
+    this.carry = null;
+    Object.assign(this.hook, { x: c.x, y: c.y + 1.6, z: c.z, vx: c.vx, vy: c.vy, vz: c.vz });
   }
 
   placeAtPad(where = this.lastPad) {
     const p = PADS.find(p => p.id === where && p.open(this)) ?? PADS[0];
     const { health = 100, wear = 0 } = this.heli ?? this.fleet[this.craft] ?? {};
-    const y = groundHeight(p.x, p.z);
+    const y = groundHeight(p.x, p.z), c = this.carry;
+    if (c) Object.assign(c, { y: groundHeight(c.x, c.z), vx: 0, vy: 0, vz: 0 }); // set down where it was, not dropped
     this.carry = null;
     // Crews fill the tank and patch a wreck up enough to fly. Wear stays until the workshop sees it.
     this.heli = Object.assign(newHeli(p.x, y, p.z, 0, this.craft), { health: Math.max(60, health), wear });
@@ -133,6 +140,8 @@ export class Game {
   crash(why) {
     if (this.crashed) return;
     this.crashed = 2.6; this.crashes++; this.carry = null;
+    // A load that goes down with you is battered but can still be collected.
+    for (const c of this.cargo) if (c.lost) Object.assign(c, { lost: 0, health: 10 });
     this.emit('crash', why);
   }
 
@@ -145,7 +154,7 @@ export class Game {
 
   hookable() {
     if (this.carry || this.rig !== 'hook') return null;
-    return this.cargo.find(c => !c.delivered && Math.hypot(c.x - this.hook.x, c.y + 1.2 - this.hook.y, c.z - this.hook.z) < T.hookReach) ?? null;
+    return this.cargo.find(c => !c.delivered && !c.lost && Math.hypot(c.x - this.hook.x, c.y + 1.2 - this.hook.y, c.z - this.hook.z) < T.hookReach) ?? null;
   }
 
   // Parked on a pad with equipment, the hook button swaps what hangs underneath.
@@ -153,7 +162,7 @@ export class Game {
     return !!this.pad?.fuel(this) && this.heli.grounded && this.heli.lever < 0.25 && !this.carry && !this.aboard && !this.tour && rigsFor(this).length > 1;
   }
   get nextRig() {
-    const all = rigsFor(this), want = all.includes(this.current?.rig) ? this.current.rig : 'hook';
+    const all = rigsFor(this), job = rigFor(this), want = all.includes(job) ? job : 'hook';
     return this.rig !== want ? want : all[(all.indexOf(this.rig) + 1) % all.length];
   }
   // Any pad with a fuel crew can also bring out another helicopter.
@@ -182,7 +191,7 @@ export class Game {
   }
   get buttonReady() {
     if (tourWaiting(this)) return true;
-    if (this.canRefit) return this.rig !== (this.current?.rig ?? 'hook');
+    if (this.canRefit) return !suits(this);
     return this.rig === 'bucket' ? this.water > 60 : this.rig === 'hoist' ? true : !!(this.carry || this.hookable());
   }
   get slungMass() { return this.rig === 'hook' ? T.hookMass + (this.carry?.mass ?? 0) : rigLoad(this).mass; }
@@ -194,9 +203,7 @@ export class Game {
     if (this.canRefit) return fit(this, this.nextRig);
     if (this.rig !== 'hook') return rigButton(this);
     if (this.carry) {
-      const c = this.carry;
-      this.carry = null;
-      Object.assign(this.hook, { x: c.x, y: c.y + 1.6, z: c.z, vx: c.vx, vy: c.vy, vz: c.vz });
+      this.letGo();
       this.emit('release', 'Released');
       return;
     }
@@ -243,11 +250,43 @@ export class Game {
     b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
     const bed = groundHeight(b.x, b.z), g = floats ? rigFloor(this, bed) : bed;
     b.onGround = b.y <= g + 0.02;
+    // Only loads and patients can be hurt. An empty hook or bucket shrugs it off.
+    const frail = b.kind || (b === this.hook && this.aboard);
+    b.shaken = Math.max(0, (b.shaken ?? 0) - dt);
+    if (frail && !b.onGround && !b.lost) this.bump(b);
     if (b.y < g) {
+      if (frail) { const s = groundSlope(b.x, b.z); this.knock(b, (b.vx * s.x + b.vz * s.z - b.vy) / Math.hypot(1, s.x, s.z), 'the ground'); }
       if (b.vy < -3 && b.kind) this.emit('thud', '');
       b.y = g; b.vy = Math.max(0, b.vy);
       const f = Math.exp(-7 * dt); b.vx *= f; b.vz *= f;
     }
+  }
+
+  // A load swinging into a tree, a building or a rock.
+  bump(b) {
+    const y = b.y + 0.6, against = (x, z, r, what) => {
+      const dx = b.x - x, dz = b.z - z, d = Math.hypot(dx, dz) || 0.01;
+      if (d > r) return false;
+      const nx = dx / d, nz = dz / d, into = -(b.vx * nx + b.vz * nz);
+      if (into <= 0) return false;
+      b.vx += nx * into * 1.3; b.vz += nz * into * 1.3;
+      this.knock(b, into, what);
+      return true;
+    };
+    for (const [x, z, height, ground] of treesNear(b.x, b.z)) if (y < ground + height && against(x, z, 1.3 + 1.6 * (1 - Math.max(0, y - ground) / height), 'a tree')) return;
+    for (const o of OBSTACLES) if (y < groundHeight(o.x, o.z) + o.h && against(o.x, o.z, o.r + 1, o.name ?? 'the hangar')) return;
+  }
+  knock(b, speed, what) {
+    if (speed <= T.cargoSoft || b.shaken || b.lost || b.delivered || !this.options.damage) return;
+    const harm = (speed - T.cargoSoft) * 9;
+    b.shaken = 0.5;
+    if (!b.kind) { this.comfort -= harm * 2 * T.discomfort; return this.emit('cargo-hit', `The patient hit ${what}`); }
+    if (harm * T.cargoFragile < 0.5) return;
+    b.health = Math.max(this.crashed ? 10 : 0, b.health - harm * T.cargoFragile);
+    if (b.health > 0) return this.emit('cargo-hit', `The ${b.name} hit ${what}: ${Math.ceil(b.health)}% left`);
+    b.lost = 3;
+    if (b === this.carry) this.letGo();
+    this.emit('cargo-lost', `The ${b.name} hit ${what} and ${/s$/.test(b.name) ? 'are' : 'is'} wrecked. A replacement will be waiting at base.`);
   }
 
   step(input, dt = STEP) {
@@ -281,7 +320,11 @@ export class Game {
       if (over > 0) { h['v' + a] += (h[a] < lo ? 1 : -1) * Math.min(12, over * 0.6) * dt; this.outside = true; } else if (over > -40) this.outside = false;
     }
 
-    for (const c of this.cargo) if (c !== this.carry && !c.delivered) { c.vy -= T.gravity * dt; this.moveBody(c, dt); }
+    for (const c of this.cargo) {
+      if (c === this.carry || c.delivered) continue;
+      c.vy -= T.gravity * dt; this.moveBody(c, dt);
+      if (c.lost && (c.lost -= dt) <= 0) this.sendHome(c);
+    }
     this.service(dt);
     stepRig(this, dt);
     stepTour(this, dt);
@@ -369,14 +412,17 @@ export class Game {
     if (!j || j.kind === 'tour') return;
     if (j.kind) { if (rigDone(this)) this.finishJob(j.kind === 'rescue' ? `${j.done} Patient comfort: ${Math.round(this.comfort)}%.` : j.done); return; }
     for (const c of this.cargo) {
-      if (c.delivered || c === this.carry || !c.onGround) continue;
+      if (c.delivered || c === this.carry || !c.onGround || c.lost) continue;
       if (Math.hypot(c.vx, c.vz) < 0.4 && Math.hypot(c.x - j.drop.x, c.z - j.drop.z) < j.drop.r) {
         c.delivered = true;
         const left = this.cargo.filter(c => !c.delivered).length;
-        if (left) this.emit('delivered', `Delivered. ${left} more to go.`);
+        if (left) this.emit('delivered', `Delivered at ${Math.ceil(c.health)}%. ${left} more to go.`);
       }
     }
-    if (this.cargo.every(c => c.delivered)) this.finishJob(j.done);
+    if (this.cargo.every(c => c.delivered)) {
+      const whole = this.arrived[j.id] = Math.ceil(this.cargo.reduce((n, c) => n + c.health, 0) / this.cargo.length);
+      this.finishJob(`${whole > 99 ? 'Not a scratch on it.' : `Cargo arrived at ${whole}%.`} ${j.done}`);
+    }
   }
 
   finishJob(text) {
@@ -391,7 +437,7 @@ export class Game {
   // The ring on the ground, if the job has one right now.
   get zone() {
     if (this.tour) { const t = tourTarget(this), at = t.zone ?? t; return { x: at.x, z: at.z, r: at.r ?? 9 }; }
-    return this.aboard ? null : this.current?.drop ?? null;
+    return this.aboard ? AMBULANCE : this.current?.drop ?? null;
   }
 
   // Where the player should go next.

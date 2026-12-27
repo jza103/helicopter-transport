@@ -2,6 +2,8 @@
 import { ACTIONS, defaults, tokenName, triggersHold, setTriggers } from './controls.js';
 
 const TOGGLES = [
+  ['pedalsStay', 'Controller: tail rotor stays where you leave it'],
+  ['dpadPedals', 'D-pad left and right nudge the tail rotor, not the cyclic'],
   ['invertX', 'Invert camera left and right'],
   ['invertY', 'Invert camera up and down'],
   ['cameraFollows', 'Controller: camera follows the nose by itself'],

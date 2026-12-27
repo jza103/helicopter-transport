@@ -78,6 +78,8 @@ export class Input {
 
   release() { this.keys.clear(); this.leverTouch = this.stickTouch = null; this.trimUp(); this.drawKnobs(); }
   setLever(v) { this.lever = v; }
+  // Pedals that stay put: the trigger sets how fast they move, like feet pushing real ones.
+  get pedalsStay() { return this.device === 'gamepad' && this.settings.pedalsStay && !this.settings.assistPad; }
   get assist() { return this.device === 'gamepad' ? this.settings.assistPad : this.settings.assistOther; }
 
   // Force trim: a press makes the position you are holding the new neutral. Your
@@ -86,6 +88,11 @@ export class Input {
   trimDown(which = 'trim') {
     if (which === 'trimPedal' && this.assist) return this.actions.push('assisted');
     this.trimHeld = 0; this.trimWhich = which;
+    // Nothing to trim when the pedals already stay put. Holding the button still centers them.
+    if (this.pedalsStay) {
+      if (which === 'trimPedal') return this.actions.push('stays');
+      which = 'trimCyclic';
+    }
     if (which !== 'trimPedal') { this.trim.fwd = this.fwd; this.trim.right = this.right; this.wait.cyclic = true; }
     if (which !== 'trimCyclic') { this.trim.yaw = this.assist ? 0 : this.yaw; this.wait.yaw = true; }
     this.actions.push('trimmed');
@@ -93,7 +100,7 @@ export class Input {
   trimUp() { this.trimHeld = null; }
   clearTrim(which = 'trim') {
     if (which !== 'trimPedal') { this.trim.fwd = this.trim.right = 0; this.wait.cyclic = false; }
-    if (which !== 'trimCyclic') { this.trim.yaw = 0; this.wait.yaw = false; }
+    if (which !== 'trimCyclic') { this.trim.yaw = 0; this.wait.yaw = false; if (this.pedalsStay) this.padYaw = 0; }
   }
   get cyclicTrimmed() { return Math.hypot(this.trim.fwd, this.trim.right) > 0.01; }
   get pedalTrimmed() { return Math.abs(this.trim.yaw) > 0.01; }
@@ -210,10 +217,11 @@ export class Input {
       this.lever = clamp(this.lever + (isAnalog ? this.shape('padLever', up) * f.padLeverSens : up * (start + (f.padLeverSens - start) * this.push)) * dt, 0, 1);
 
       const pedal = v('pedalR') - v('pedalL');
-      if (this.analog(bind.pedalR) && this.analog(bind.pedalL)) this.padYaw = this.shape('padPedal', pedal);
+      if (this.settings.pedalsStay && !this.settings.assistPad) this.padYaw = clamp(this.padYaw + this.shape('padPedalStay', pedal) * dt, -1, 1);
+      else if (this.analog(bind.pedalR) && this.analog(bind.pedalL)) this.padYaw = this.shape('padPedal', pedal);
       else this.padYaw += clamp(pedal * f.padPedalSens - this.padYaw, -f.padPedalRamp * dt, f.padPedalRamp * dt);
       yaw += this.padYaw;
-      this.raw = { padCyclic: Math.min(1, Math.hypot(c.x, c.y)), padPedal: Math.min(1, Math.abs(pedal)), padLever: isAnalog ? Math.abs(up) : 0 };
+      this.raw = { padCyclic: Math.min(1, Math.hypot(c.x, c.y)), padPedal: Math.min(1, Math.abs(pedal)), padPedalStay: Math.min(1, Math.abs(pedal)), padLever: isAnalog ? Math.abs(up) : 0 };
 
       for (const id of ['hook', 'view', 'recentre', 'pause', 'trim', 'trimPedal', 'trimCyclic']) {
         const on = v(id) > 0.5;
@@ -223,7 +231,11 @@ export class Input {
       }
       const used = Object.values(bind), nudge = i => (used.includes('b' + i) ? 0 : p.buttons[i]?.pressed ? 1 : 0);
       this.trim.fwd = clamp(this.trim.fwd + (nudge(12) - nudge(13)) * this.feel.padTrimStep * dt, -0.8, 0.8);
-      this.trim.right = clamp(this.trim.right + (nudge(15) - nudge(14)) * this.feel.padTrimStep * dt, -0.8, 0.8);
+      // Sideways nudges the pedals, unless assist is flying them.
+      const side = nudge(15) - nudge(14);
+      if (!this.settings.dpadPedals || this.settings.assistPad) this.trim.right = clamp(this.trim.right + side * f.padTrimStep * dt, -0.8, 0.8);
+      else if (this.settings.pedalsStay) this.padYaw = clamp(this.padYaw + side * f.padPedalStep * dt, -1, 1);
+      else this.trim.yaw = clamp(this.trim.yaw + side * f.padPedalStep * dt, -1, 1);
     } else { this.padYaw = 0; this.padTilt = { x: 0, y: 0 }; this.raw = {}; }
 
     const f = this.feel;

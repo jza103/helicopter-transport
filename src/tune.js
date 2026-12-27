@@ -65,7 +65,7 @@ export class TuneMenu {
     }
     for (const g of this.graphs) {
       let d = '';
-      for (let n = 0; n <= 40; n++) d += `${n ? 'L' : 'M'}${n * 2.5} ${(100 - 100 * respondAs(this.tune.feel, g.key, n / 40)).toFixed(1)}`;
+      for (let n = 0; n <= 40; n++) d += `${n ? 'L' : 'M'}${n * 2.5} ${(100 - 100 * Math.min(1, respondAs(this.tune.feel, g.key, n / 40))).toFixed(1)}`;
       g.line.setAttribute('d', d);
     }
   }
@@ -75,7 +75,7 @@ export class TuneMenu {
     for (const g of this.graphs) {
       const v = this.input.raw[g.key];
       g.dot.style.display = v ? '' : 'none';
-      if (v) { g.dot.setAttribute('cx', v * 100); g.dot.setAttribute('cy', 100 - 100 * respondAs(this.tune.feel, g.key, v)); }
+      if (v) { g.dot.setAttribute('cx', v * 100); g.dot.setAttribute('cy', 100 - 100 * Math.min(1, respondAs(this.tune.feel, g.key, v))); }
     }
   }
 
