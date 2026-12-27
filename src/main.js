@@ -5,6 +5,7 @@ import { AIRCRAFT, specOf } from './aircraft.js';
 import { hoverMass } from './flight.js';
 import { BASE, RIDGE } from './terrain.js';
 import { WEATHER } from './wind.js';
+import { MAPS, MAP_IDS } from './maps.js';
 import { TOURS, photoStop } from './tours.js';
 import { fireLeft } from './missions.js';
 import { Input } from './input.js';
@@ -144,20 +145,23 @@ const cardsIn = list => (title, lines, tag, click, medal) => {
 };
 
 // The job board: start a job, or fly one again for a better medal.
-let jobsFrom = null, schoolFirst = false;
+let jobsFrom = null, schoolFirst = false, jobsMap = null;
 const clock = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
-function openJobs(from, school = game.schooled || game.inLesson) {
-  schoolFirst = school;
+function openJobs(from, school = game.schooled || game.inLesson, map = school ? 'valley' : game.map) {
+  schoolFirst = school; jobsMap = map;
   jobsFrom = from; if (from) $(from).hidden = true; else { pause(true); $('pause').hidden = true; }
   $('jobsPanel').hidden = false;
   const list = $('jobsList'), can = !game.test && game.canPick, card = cardsIn(list), won = n => Object.values(game.medals).filter(m => m === n).length;
   list.textContent = ''; $('openAll').lastChild.textContent = game.openAll ? 'On' : 'Off'; $('openAll').hidden = !!game.test;
   if (game.test) card('Back to my saved game', ['Leave this test flight and pick from your own job list.'], '', () => { fly(new Game(store.get())); openJobs('pause'); });
   $('jobsNote').textContent = game.test ? 'This is a test flight. Go back to your saved game to pick a job.' : can ? `Medals: ${won(3)} gold, ${won(2)} silver, ${won(1)} bronze. Outside flight school, gold also needs wind switched on and no crash.` : 'Put down your load or passengers before you pick another job.';
+  $('jobsMaps').replaceChildren(...MAP_IDS.map(id => { const b = document.createElement('button'); b.textContent = MAPS[id].name; b.setAttribute('aria-pressed', id === jobsMap); b.onclick = () => openJobs(jobsFrom, false, id); return b; }));
+  if (jobsMap !== game.map && can) $('jobsNote').textContent = `Picking a job here takes you to the ${MAPS[jobsMap].name.toLowerCase()}. Your medals come along.`;
   // Finished starter jobs move to the end, so the open branches come first.
   // Flight school leads when that is where the player came from.
   const { start, school: lessons, ...rest } = BRANCHES, order = { ...(schoolFirst && { school: lessons }), ...(isOpen(game, jobOf('fire')) ? { ...rest, start, school: lessons } : { start, school: lessons, ...rest }) };
   for (const [branch, name] of Object.entries(order)) {
+    if (!JOBS.some(j => j.branch === branch && j.map === jobsMap)) continue;
     const h = document.createElement('h3'); h.textContent = name; list.append(h);
     for (const j of JOBS.filter(j => j.branch === branch)) {
       const medal = game.medals[j.id] ?? 0, open = isOpen(game, j), here = game.current === j, best = game.best[j.id];
@@ -169,8 +173,25 @@ function openJobs(from, school = game.schooled || game.inLesson) {
   }
   list.scrollTop = 0;
 }
+
+// The maps: free to pick for now. How players get from one to the next is still to be decided.
+function openMaps() {
+  $('pause').hidden = true; $('mapsPanel').hidden = false;
+  const list = $('mapsList'), card = cardsIn(list), can = !game.test && game.canPick; list.textContent = '';
+  $('mapsNote').textContent = game.test ? 'This is a test flight. Going to a map returns you to your saved game.' : can ? 'Go wherever you like. Jobs, medals and your helicopters stay as they are, but the job you are on starts over.' : 'Put down your load or passengers before you leave.';
+  for (const m of Object.values(MAPS)) {
+    const jobs = JOBS.filter(j => j.map === m.id && j.kind !== 'lesson'), won = n => jobs.filter(j => game.medals[j.id] === n).length, here = !game.test && game.map === m.id;
+    card(m.name, [m.about, `${jobs.filter(j => game.medals[j.id]).length} of ${jobs.length} jobs flown: ${won(3)} gold, ${won(2)} silver, ${won(1)} bronze.`, ...(m.free ? ['Every job and helicopter is open here while the map is new.'] : [])], here ? 'You are here' : 'Fly here', !here && (game.test || can) ? () => {
+      if (game.test) fly(new Game(store.get()));
+      if (game.map !== m.id && !game.travel(m.id)) return openMaps();
+      showResult(null); saveGame(); $('mapsPanel').hidden = true; pause(false); toastFor = 0; toast(m.name);
+    } : null);
+  }
+}
+$('mapsBtn').onclick = openMaps;
+$('mapsDone').onclick = () => { $('mapsPanel').hidden = true; $('pause').hidden = false; };
 function closeJobs(flyNow) { $('jobsPanel').hidden = true; if (flyNow || !jobsFrom) pause(false); else $(jobsFrom).hidden = false; }
-$('openAll').onclick = () => { game.openAll = !game.openAll; saveGame(); openJobs(jobsFrom ?? 'pause'); };
+$('openAll').onclick = () => { game.openAll = !game.openAll; saveGame(); openJobs(jobsFrom ?? 'pause', schoolFirst, jobsMap); };
 $('jobsBtn').onclick = () => openJobs('pause');
 $('schoolBtn').onclick = () => openJobs('pause', true);
 $('jobsDone').onclick = () => closeJobs(false);
@@ -198,7 +219,7 @@ $('hangarBtn').onclick = () => openHangar('pause');
 $('switch').onclick = () => openHangar(null);
 $('hangarDone').onclick = () => closeHangar(false);
 function fly(next) {
-  showResult(null); game = next; if (game.options !== options && !game.test) game.options.wind = options.wind; view.grow = null; view.eye = null; view.recentre(game.heli.yaw);
+  showResult(null); toastFor = 0; game = next; if (game.options !== options && !game.test) game.options.wind = options.wind; view.grow = null; view.eye = null; view.recentre(game.heli.yaw);
   input.clearTrim(); input.setLever(game.heli.lever);
 }
 function showTests() {
@@ -383,7 +404,7 @@ function hud(dt) {
   else if (h.fuel < game.spec.fuelMax * 0.1 && !h.grounded) text = 'Fuel low: land at a pad';
   else if (risk && h.sinkRatio > T.vrsEnter) text = 'Sinking too fast';
   else if (game.spin > 2.5 && game.aboard) text = game.stalled ? 'Basket spinning, winch stopped: fly forward or lower it' : 'Basket spinning: fly forward or lower it';
-  else if (game.outside) text = 'Leaving the valley: turn back';
+  else if (game.outside) text = game.place.leaving;
   else if (!input.assist && !h.grounded && h.pedalNeed < -0.97) text = 'Tail rotor at its limit: lower the collective';
   if (game.crashed) warn = text = '';
   num('warn', text); $('warn').classList.toggle('on', !!text);

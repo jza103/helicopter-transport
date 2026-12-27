@@ -91,6 +91,8 @@ export const TUNE = {
   lampRange: 230, // m
   teamTime: 45, // s of steady light for the ground team to arrive
   carSpeed: 68 / 3.6, // m/s
+  shipSpeed: 5, // m/s, the freighter that needs a harbor pilot
+  shipHeave: 0.7, // m its deck rises and falls
   chaseTime: 85, // s of light on the suspect to finish
   frostChill: 0.04, // °C per second
   washWarm: 1.4, // °C per second right under the rotor

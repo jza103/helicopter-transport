@@ -1,5 +1,7 @@
 // The jobs: what each needs first, which branch it belongs to, and how it earns medals.
 import { BASE, RIDGE, HIKER, CAMP, FARM, LOADING, MILL, powerAt } from './terrain.js';
+import { DOCK, HIGHRISE, RIG_DROP } from './city.js';
+import { MAPS } from './maps.js';
 
 const beside = z => ({ x: BASE.x + 26, z: BASE.z + z });
 /** How much a load can take. soft scales the speed it can hit something without harm, tough the harm after that. */
@@ -8,16 +10,18 @@ const around = (at, ...spots) => spots.map(([x, z]) => [at.x + x, at.z + z]);
 const SLING = { silver: 'cargo at 90% or better', gold: 'not a scratch, set down near the middle of the ring' };
 // Bundles wait in two rows across the cut part of the farm.
 const BUNDLES = Array.from({ length: 8 }, (_, i) => ({ kind: 'trees', name: 'tree bundle', mass: 270, grade: 'sturdy', x: FARM.x - 30 + (i % 4) * 11, z: FARM.z - 16 + Math.floor(i / 4) * 30 }));
+const UNITS = [[-8, -14], [0, -14], [8, -14]].map(([x, z]) => ({ kind: 'aircon', name: 'air unit', mass: 430, x: DOCK.x + x, z: DOCK.z + z }));
 const par = (silver, gold) => ({ par: [silver, gold], silver: `all loads within ${silver / 60} minutes of the first hook-up`, gold: `all loads within ${gold / 60} minutes of the first hook-up` });
 const comfort = (silver, gold, what = 'comfort') => ({ care: [silver, gold], silver: `${what} at ${silver}% or better`, gold: `${what} at ${gold}% or better` });
 
-export const BRANCHES = { start: 'First jobs', fire: 'Land and fire', rescue: 'Rescue', passengers: 'Passengers', lift: 'Lift', school: 'Flight school' };
+export const BRANCHES = { start: 'First jobs', fire: 'Land and fire', rescue: 'Rescue', passengers: 'Passengers', lift: 'Lift', city: 'Harbor city', school: 'Flight school' };
 // `marks` is what earns full marks, shown with the medals.
 const lesson = (id, title, about, marks, done, more) => ({ id, branch: 'school', needs: [], kind: 'lesson', title, about, marks, done, medal: { care: [60, 85], silver: 'score 60 or better', gold: `score 85 or better. Full marks: ${marks}` }, ...more });
 export const ATLAS_AFTER = 3; // branch jobs
 
 // The first three run in order, because each builds what the next one needs. After
-// those, any job whose `needs` are done can be picked.
+// those, any job whose `needs` are done can be picked. A job flies in the valley unless it
+// names another map. Medals belong to the job's id, so a job can move between maps.
 export const JOBS = [
   {
     id: 'survey', branch: 'start', needs: [], title: 'Get the sawmill running', brief: 'Sling the new saw blade to the sawmill on the hillside. It is light enough for the Wren.', medal: SLING,
@@ -53,10 +57,6 @@ export const JOBS = [
     id: 'search', branch: 'rescue', needs: ['rescue'], kind: 'search', title: 'Find the lost hiker at night', about: 'Infrared finds warm shapes in the dark. The searchlight, aimed with the camera, shows the ground team the way.',
     done: 'The ground team has the hiker.', medal: comfort(60, 80, 'light on the hiker'),
   },
-  {
-    id: 'chase', branch: 'rescue', needs: ['search'], kind: 'chase', title: 'Light up a police chase', about: 'Keep the searchlight on a fleeing car, then on the driver, until the officers catch up.',
-    done: 'Suspect in custody.', medal: comfort(50, 70, 'light on the suspect'),
-  },
   { id: 'transport', branch: 'rescue', needs: ['rescue', 'canyon'], kind: 'tour', tour: 'patient', title: 'Rush a patient to the hospital', about: 'From the canyon camp to the hospital. The patient worsens with time, and faster if the ride is rough.', done: 'The patient is in good hands.', medal: comfort(35, 60, 'patient') },
   { id: 'scenic', branch: 'passengers', needs: ['fuel'], kind: 'tour', tour: 'river', title: 'Fly a scenic tour', about: 'Two tourists, smooth flying and photo stops.', done: 'Tourists are talking about you.', medal: comfort(60, 85) },
   { id: 'peaks', branch: 'passengers', needs: ['scenic'], kind: 'tour', tour: 'peaks', title: 'Fly the ridge and rim tour', about: 'A high tour. The wind is stronger up there.', done: 'What a view.', medal: comfort(60, 85) },
@@ -76,6 +76,17 @@ export const JOBS = [
     cargo: [{ kind: 'generator', name: 'generator', mass: 1700, grade: 'fragile', ...beside(-12) }],
     drop: { x: CAMP.x - 17, z: CAMP.z + 4, r: 7 }, guided: true, crew: around(CAMP, [-26, 0], [-25, 9]),
   },
+  {
+    id: 'rooftop', map: 'city', branch: 'city', needs: [], title: 'Air units onto a high-rise', brief: 'Sling three air units from the loading dock to the tallest roof in town. The wind tumbles around the towers.', about: 'Three air units for the tallest roof in town. Needs the Mule or larger.', medal: SLING,
+    done: 'The whole tower is cool again.', cargo: UNITS, drop: { x: HIGHRISE.x + 5, z: HIGHRISE.z + 6, r: 8 }, guided: true, crew: around(HIGHRISE, [-9, 2], [-8, 12]),
+  },
+  { id: 'chase', map: 'city', branch: 'city', needs: [], kind: 'chase', title: 'Light up a police chase', about: 'Keep the searchlight on a car fleeing through the streets, then on the driver, until the officers catch up. Buildings block the light.', done: 'Suspect in custody.', medal: comfort(50, 70, 'light on the suspect') },
+  { id: 'shuttle', map: 'city', branch: 'city', needs: [], kind: 'tour', tour: 'rig', title: 'Change the crew on the oil rig', about: 'Five workers out to the rig and the tired shift home. The landing deck is small, high and windy. Needs the Mule or larger.', done: 'Both shifts are where they should be.', medal: comfort(60, 85) },
+  {
+    id: 'pump', map: 'city', branch: 'city', needs: [], title: 'Keep the oil rig running', brief: 'Sling a new pump from the loading dock out to the rig. Anything dropped at sea is gone.', about: 'A fragile pump from the loading dock to the rig’s work deck, past the crane and the drilling tower.', medal: SLING,
+    done: 'The rig is pumping again.', cargo: [{ kind: 'pump', name: 'pump', mass: 680, grade: 'fragile', x: DOCK.x, z: DOCK.z + 4 }], drop: RIG_DROP, guided: true, crew: around(RIG_DROP, [9, 4], [10, -5]),
+  },
+  { id: 'ship', map: 'city', branch: 'city', needs: [], kind: 'ship', rig: 'hoist', title: 'Put a harbor pilot on a moving ship', about: 'Match speed with a freighter that will not stop, and lower the pilot onto a deck that rises and falls.', done: 'The pilot has the ship.', medal: comfort(60, 85, 'pilot’s comfort') },
   // Flight school (school.js): always open, flown in a borrowed Mule, in this order.
   lesson('liftoff', 'Lift off to a hover', 'Rise gently to 5 m and hold it for 5 seconds.', 'within 2 m of the start, nose within 8°, climbing under 1.5 m/s', 'Small, early corrections beat big, late ones.'),
   lesson('spots', 'Hover over three spots', 'Slide sideways between three rings and hold 6 seconds over each, with the nose still.', 'under 1.5 m off center, height within 1 m, nose within 6°', 'Look far ahead, not straight down, and drift shows sooner.'),
@@ -88,12 +99,13 @@ export const JOBS = [
   lesson('ring', 'Escape a vortex ring', 'You start already sinking in your own downwash. Get out with height to spare.', 'out within 25 m of height', 'Sideways with power is the quickest way out. Not getting in is better.'),
   lesson('glide', 'Land without an engine', 'The engine has failed at 120 m. Glide down, flare and cushion the landing.', 'touchdown under 2.5 m/s, sliding under 15 km/h', 'The turning rotor is all the energy you have. Save it for the last few meters.'),
 ];
+for (const j of JOBS) j.map ??= 'valley';
 export const jobIndex = id => { const i = JOBS.findIndex(j => j.id === id); return i < 0 ? JOBS.length : i; };
 export const jobOf = id => JOBS.find(j => j.id === id);
 
 export const branchJobsDone = g => JOBS.filter(j => !['start', 'school'].includes(j.branch) && g.did(j.id)).length;
 /** Open to fly: everything it builds on is finished. */
-export const isOpen = (g, j) => g.openAll || j.needs.every(n => g.did(n)) && (!j.craft || g.owns(j.craft));
+export const isOpen = (g, j) => g.openAll || MAPS[j.map].free || j.needs.every(n => g.did(n)) && (!j.craft || g.owns(j.craft));
 /** Why a job is still locked, in words. */
 export function lockedBy(g, j) {
   const n = j.needs.filter(n => !g.did(n)).map(n => `“${jobOf(n).title}”`);
@@ -101,8 +113,8 @@ export function lockedBy(g, j) {
   const left = ATLAS_AFTER - branchJobsDone(g);
   return `Needs the Atlas, which arrives after ${left} more branch ${left > 1 ? 'jobs' : 'job'}.`;
 }
-/** Unfinished jobs that can be started now. Lessons are always there, so they do not count. */
-export const openJobs = g => JOBS.filter(j => j.kind !== 'lesson' && !g.did(j.id) && isOpen(g, j));
+/** Unfinished jobs on this map that can be started now. Lessons are always there, so they do not count. */
+export const openJobs = g => JOBS.filter(j => j.map === g.map && j.kind !== 'lesson' && !g.did(j.id) && isOpen(g, j));
 
 export const MEDALS = ['', 'Bronze', 'Silver', 'Gold'];
 /** What is remembered about one attempt at a job. */

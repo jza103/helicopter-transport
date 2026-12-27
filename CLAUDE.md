@@ -7,10 +7,19 @@ The README above has the commands and the file map. Use the map to open only the
 ## How the code fits together
 
 - Plain JavaScript modules, no framework. three.js is the only library.
-- Rules never draw and drawing never decides rules. `flight.js`, `game.js`, `field.js`, `saw.js`, `school.js`, `crew.js`, `missions.js` and `tours.js` run without a browser, which is how the tests fly whole jobs.
+- Rules never draw and drawing never decides rules. `flight.js`, `game.js`, `field.js`, `saw.js`, `school.js`, `crew.js`, `ship.js`, `missions.js` and `tours.js` run without a browser, which is how the tests fly whole jobs.
 - `Game` in `game.js` holds all state. The other rule files are functions that take a `Game`.
 - Jobs flown with nothing on the hook, or with their own state, are entries in `FIELD` in `field.js`.
 - Units are SI. Every flight number belongs in `tuning.js`.
+
+## Maps
+
+- A `Game` is on one map (`g.map`, `g.place`) and calls `useWorld` for it, so `groundHeight` and the rest always measure the map in use. Code that measures the ground while a file loads must call `useWorld` first, as `terrain.js` does.
+- Each job names its map (`map` in `jobs.js`, the valley when left out). Medals are kept by job id, so a job can move between maps.
+- Solids are boxes: you can land on them, hit their sides, and fly under them when they have a `bottom`. Use `floorAt(g, x, z, y)` for what something stands on; it includes moving decks in `g.movers`.
+- Adding a map: a land file like `city.js`, an entry in `maps.js` whose first pad has the id `base`, and a view like `cityview.js`, listed in `VIEWS` in `view.js`.
+- `free: true` opens everything on a map. Jason has not decided how players reach maps in the main game.
+- Jason loves how the autumn valley looks. Leave its look alone.
 
 ## When you add something
 

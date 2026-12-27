@@ -2,7 +2,8 @@
 // it is slower near the ground and faster over crests, rises on the side it hits,
 // sinks and tumbles behind ridges, and follows the river inside the valley.
 import { TUNE as T } from './tuning.js';
-import { groundHeight, riverX, canyonZ, inCanyon } from './terrain.js';
+import { riverX, canyonZ, inCanyon, VALLEY } from './terrain.js';
+import { landHeight, world } from './world.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -21,9 +22,9 @@ const RING = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Mat
 export function windAt(x, y, z, t, level) {
   const base = (WEATHER.find(w => w.id === level) ?? WEATHER[0]).speed * T.windScale;
   if (!base) return { x: 0, y: 0, z: 0, rough: 0 };
-  const g = groundHeight(x, z), agl = Math.max(0, y - g);
+  const g = landHeight(x, z), agl = Math.max(0, y - g);
   let around = 0;
-  for (const [a, b] of RING) around += groundHeight(x + a * 150, z + b * 150) / 8;
+  for (const [a, b] of RING) around += landHeight(x + a * 150, z + b * 150) / 8;
   const stands = clamp((g - around) / 60, -1, 1); // 1 on a crest, -1 in a valley
 
   // The direction swings slowly around a wind from the west.
@@ -37,9 +38,9 @@ export function windAt(x, y, z, t, level) {
     const l = Math.hypot(vx, vz), along = clamp((dx * vx + dz * vz) / l * 4, -1, 1);
     dx += (vx / l * along - dx) * share; dz += (vz / l * along - dz) * share;
   };
-  const slot = inCanyon(x, z);
-  turn((riverX(z + 5) - riverX(z - 5)) / 10, 1, Math.max(0, -stands) * (1 - smooth(40, 170, agl)) * 0.85 * (1 - slot));
-  turn(1, (canyonZ(x + 5) - canyonZ(x - 5)) / 10, slot * (1 - smooth(70, 190, agl)));
+  const valley = world() === VALLEY, slot = valley ? inCanyon(x, z) : 0;
+  if (valley) turn((riverX(z + 5) - riverX(z - 5)) / 10, 1, Math.max(0, -stands) * (1 - smooth(40, 170, agl)) * 0.85 * (1 - slot));
+  if (slot) turn(1, (canyonZ(x + 5) - canyonZ(x - 5)) / 10, slot * (1 - smooth(70, 190, agl)));
 
   // Ground drag, and squeezing over crests.
   const height = 0.4 + 0.6 * smooth(0, 90, agl);
@@ -49,12 +50,16 @@ export function windAt(x, y, z, t, level) {
   const deep = slot * (1 - smooth(70, 190, agl));
   if (deep) speed = base * (0.75 + 0.35 * smooth(0, 40, agl) + 0.45 * Math.sin(t * 0.33 - x / 90) * Math.sin(t * 0.21 + 1)) * deep + speed * (1 - deep);
 
+  // Open sea and tall buildings, on the maps that have them.
+  const local = world().breeze?.(x, z, y);
+  if (local) speed *= local.faster;
+
   // Shelter: is there higher ground upwind?
   let lee = 0;
-  for (const d of [70, 150, 260]) lee = Math.max(lee, clamp(((groundHeight(x - dx * d, z - dz * d) - y - 5) / d - 0.1) / 0.4, 0, 1));
+  for (const d of [70, 150, 260]) lee = Math.max(lee, clamp(((landHeight(x - dx * d, z - dz * d) - y - 5) / d - 0.1) / 0.4, 0, 1));
   // A ridge just behind you upwind also sheds rough, sinking air at its own height.
   // Air smooths over small bumps, so it feels the shape of the hill, not each rock.
-  const reach = 35, climb = (groundHeight(x + dx * reach, z + dz * reach) - groundHeight(x - dx * reach, z - dz * reach)) / (2 * reach);
+  const reach = 35, climb = (landHeight(x + dx * reach, z + dz * reach) - landHeight(x - dx * reach, z - dz * reach)) / (2 * reach);
   const downwind = clamp(-climb * 2 - 0.15, 0, 1) * (1 - smooth(30, 160, agl));
   const rotor = Math.max(lee * 0.8, downwind);
   speed *= 1 - 0.55 * lee;
@@ -64,7 +69,7 @@ export function windAt(x, y, z, t, level) {
   const front = 0.5 * Math.sin(t * 0.42 - ride) + 0.3 * Math.sin(t * 0.97 - ride * 2.3 + 1) + 0.2 * Math.sin(t * 1.9 - ride * 4 + 2);
   // It piles up against the outside of each bend and spills back down the inside.
   const bend = deep * clamp(Math.sin((x - 300) / 125) * (z - canyonZ(x)) / 40, -1, 1);
-  const rough = clamp(0.3 * deep + 0.18 + 0.75 * rotor + 0.25 * Math.max(0, stands), 0, 1) * T.windRough;
+  const rough = clamp(0.3 * deep + 0.18 + 0.75 * rotor + 0.25 * Math.max(0, stands) + (local?.rough ?? 0), 0, 1) * T.windRough;
   speed *= 1 + 0.35 * front * (0.5 + rough);
   const bump = f => Math.sin(t * 2.3 * f + x / 31) * 0.6 + Math.sin(t * 4.1 * f + z / 23 + f) * 0.4;
 

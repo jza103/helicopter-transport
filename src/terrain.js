@@ -1,9 +1,6 @@
-// The valley as a height grid. Rendering and physics share the same triangles,
-// so the skids touch exactly what the player sees.
-const STEP = 10;
-export const WEST = -850, NORTH = -850;
-export const COLS = 215, ROWS = 170; // the canyon country lies east of the valley
-export const WATER = -2.5;
+// The autumn valley: its places and the shape of its ground.
+import { makeWorld, useWorld, groundHeight, groundSlope, hash, noise, smooth } from './world.js';
+export { WATER, groundHeight, groundSlope, treesNear } from './world.js';
 
 export const BASE = { x: 10, z: 430, y: 4 };
 export const RIDGE = { x: -300, z: -320, y: 125 };
@@ -68,21 +65,6 @@ const flats = [
   { ...ORCHARD, inner: 52, outer: 90 },
 ];
 
-const smooth = (a, b, v) => {
-  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-const hash = (x, z) => {
-  const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
-  return s - Math.floor(s);
-};
-function noise(x, z) {
-  const xi = Math.floor(x), zi = Math.floor(z);
-  const u = smooth(0, 1, x - xi), v = smooth(0, 1, z - zi);
-  const a = hash(xi, zi), b = hash(xi + 1, zi), c = hash(xi, zi + 1), d = hash(xi + 1, zi + 1);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-}
-
 export const riverX = z => 80 + 60 * Math.sin(z / 180);
 // The valley road follows the river on its east bank.
 export const ROAD = { to: 545, width: 7 };
@@ -110,30 +92,9 @@ function shape(x, z) {
   return h;
 }
 
-const grid = new Float32Array((COLS + 1) * (ROWS + 1));
-export const gridX = i => WEST + i * STEP;
-export const gridZ = j => NORTH + j * STEP;
-for (let j = 0; j <= ROWS; j++)
-  for (let i = 0; i <= COLS; i++)
-    grid[j * (COLS + 1) + i] = shape(gridX(i), gridZ(j));
-
-export const gridHeight = (i, j) => grid[j * (COLS + 1) + i];
-
-export function groundHeight(x, z) {
-  const gx = Math.min(COLS - 1e-6, Math.max(0, (x - WEST) / STEP));
-  const gz = Math.min(ROWS - 1e-6, Math.max(0, (z - NORTH) / STEP));
-  const i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j;
-  const a = gridHeight(i, j), b = gridHeight(i + 1, j), c = gridHeight(i, j + 1), d = gridHeight(i + 1, j + 1);
-  return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
-}
-
-export function groundSlope(x, z) {
-  const e = 2;
-  return {
-    x: (groundHeight(x + e, z) - groundHeight(x - e, z)) / (2 * e),
-    z: (groundHeight(x, z + e) - groundHeight(x, z - e)) / (2 * e),
-  };
-}
+// Wide enough for the canyon country east of the valley.
+export const VALLEY = makeWorld({ cols: 215, rows: 170, shape });
+useWorld(VALLEY); // what follows measures the ground
 
 const SPANS = 6;
 export const POLES = Array.from({ length: SPANS + 1 }, (_, i) => { const p = powerAt(i * POWER.length / SPANS, 0); return { ...p, y: groundHeight(p.x, p.z) }; });
@@ -143,8 +104,7 @@ export function wireY(s) {
   return POLES[i].y + (POLES[i + 1].y - POLES[i].y) * u + POWER.height - 4 * u * (1 - u);
 }
 
-// Trees: [x, z, height, ground]
-export const trees = [];
+export const trees = VALLEY.trees;
 for (let n = 0; n < 5200 && trees.length < 1300; n++) {
   const x = (hash(n, 1) - 0.5) * 1500, z = (hash(n, 2) - 0.5) * 1500;
   if (Math.abs(x - riverX(z)) < 42 || noise(x / 90 + 40, z / 90) < 0.47 || inCanyon(x, z) > 0) continue;
@@ -154,14 +114,4 @@ for (let n = 0; n < 5200 && trees.length < 1300; n++) {
   const y = groundHeight(x, z), s = groundSlope(x, z);
   if (y > 190 || Math.hypot(s.x, s.z) > 0.95) continue;
   trees.push([x, z, 7 + hash(n, 3) * 8, y]);
-}
-
-const buckets = new Map();
-const key = (x, z) => Math.floor(x / 40) + ',' + Math.floor(z / 40);
-for (const t of trees) {
-  const k = key(t[0], t[1]);
-  buckets.has(k) ? buckets.get(k).push(t) : buckets.set(k, [t]);
-}
-export function* treesNear(x, z) {
-  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) yield* buckets.get(key(x + a * 40, z + b * 40)) ?? [];
 }

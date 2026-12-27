@@ -22,6 +22,7 @@ const between = p => p.s > 0 && p.s < POWER.length;
 
 /** The wires are solid for everybody, whatever the job. */
 export function stepWires(g, dt) {
+  if (g.map !== 'valley') return;
   g.zap = Math.max(0, (g.zap ?? 0) - dt);
   const h = g.heli, p = alongPower(h.x, h.z);
   if (p.s < -30 || p.s > POWER.length + 30 || Math.abs(p.off) > 40 || h.grounded) return;

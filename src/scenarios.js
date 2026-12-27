@@ -6,7 +6,9 @@ import { board } from './tours.js';
 import { Game } from './game.js';
 import { BRANCHES, JOBS } from './jobs.js';
 import { fit, needsNoLine, rigLine } from './missions.js';
-import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, POWER, powerAt, roadX, riverX, canyonZ, groundHeight } from './terrain.js';
+import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, POWER, powerAt, riverX, canyonZ, groundHeight } from './terrain.js';
+import { HIGHRISE, RIG, RIG_DROP, LANE, streetX, streetZ } from './city.js';
+import { floorAt } from './maps.js';
 
 const facingRidge = Math.atan2(BASE.x - RIDGE.x, BASE.z - RIDGE.z);
 // Towards the ridge from the valley, the last stretch of the usual route.
@@ -45,9 +47,25 @@ const JOB_FLIGHTS = {
     { id: 'search', name: 'From the pad' },
     { id: 'infrared', name: 'Search the hills with infrared', face: SEARCH, ir: true, at: { x: SEARCH.x - 95, z: SEARCH.z + 60, up: 70 } },
   ],
+  rooftop: [
+    { id: 'rooftop', name: 'From the heliport' },
+    { id: 'roofdrop', name: 'Set an air unit down on the roof', carry: true, fuel: 0.6, face: HIGHRISE, at: { x: HIGHRISE.x + 90, z: HIGHRISE.z + 60, up: 45, over: HIGHRISE.y } },
+  ],
   chase: [
-    { id: 'chase', name: 'From the pad' },
-    { id: 'pursuit', name: 'Close behind the car', speed: 8, turn: 0, at: { x: roadX(215), z: 215, up: 45 } },
+    { id: 'chase', name: 'From the heliport' },
+    { id: 'pursuit', name: 'Close behind the car', turn: Math.PI / 2, speed: 5, at: { x: streetX(7) + 10, z: streetZ(6), up: 65 } },
+  ],
+  shuttle: [
+    { id: 'shuttle', name: 'From the heliport' },
+    { id: 'rigland', name: 'Land on the rig with the crew', tour: 'rig', speed: 12, face: RIG, at: { x: RIG.x - 220, z: RIG.z + 60, up: 30, over: RIG.y } },
+  ],
+  pump: [
+    { id: 'pump', name: 'From the heliport' },
+    { id: 'rigdrop', name: 'Set the pump down on the rig', carry: true, fuel: 0.6, face: RIG_DROP, at: { x: RIG_DROP.x + 60, z: RIG_DROP.z + 70, up: 40, over: RIG_DROP.y } },
+  ],
+  ship: [
+    { id: 'ship', name: 'From the heliport' },
+    { id: 'shipdeck', name: 'Lower the pilot onto the moving ship', rig: 'hoist', aboard: 'pilot', speed: 5, turn: 0, at: { x: LANE.x, z: LANE.from - 90, up: 22, over: 5 } },
   ],
   harvest: [
     { id: 'harvest', name: 'From the pad' },
@@ -102,14 +120,14 @@ const SKILLS = [
 export const SCENARIO_GROUPS = [
   ...JOBS.map((j, i) => ({ job: j.id, name: j.branch === 'start' ? `Job ${i + 1}: ${j.title}` : `${BRANCHES[j.branch]}: ${j.title}`, items: JOB_FLIGHTS[j.id].map(s => ({ ...s, job: j.id })) })),
   { name: 'Flying skills', items: SKILLS },
-  { name: 'Free flight', items: [{ id: 'free', name: 'Everything unlocked, no job', job: 'end' }] },
+  { name: 'Free flight', items: [{ id: 'free', name: 'Autumn valley, everything unlocked', job: 'end' }, { id: 'freeCity', name: 'Harbor city, everything unlocked', job: 'end', map: 'city' }] },
 ];
 export const SCENARIOS = SCENARIO_GROUPS.flatMap(g => g.items);
 
 export function startScenario(id, options) {
   const s = SCENARIOS.find(s => s.id === id), g = new Game();
   g.test = id; g.options = s.wind ? { ...options, wind: s.wind } : options;
-  g.skipTo(s.job); if (needsNoLine(g)) g.rig = 'none';
+  g.skipTo(s.job); if (s.map) g.travel(s.map); if (needsNoLine(g)) g.rig = 'none';
   g.craft = s.craft ?? 'medium'; g.flown = 30; g.placeAtPad(s.pad ?? 'base');
   const h = g.heli, T = specOf(g.craft);
   if (!s.at) return g;
@@ -120,7 +138,8 @@ export function startScenario(id, options) {
   h.yaw += s.skid ?? 0; // nose off to the left of the flight path
   if (s.rig) { fit(g, s.rig); g.events = []; }
   if (s.water) g.water = T.bucketSize * s.water;
-  if (s.aboard) { g.aboard = true; if (s.rig === 'hoist') { g.winch = 9; g.winchDir = -1; g.spin = 5; } }
+  if (s.aboard === 'pilot') { g.aboard = true; Object.assign(g.field, { phase: 'fly', z: LANE.from - 100, speed: T.shipSpeed }); }
+  else if (s.aboard) { g.aboard = true; if (s.rig === 'hoist') { g.winch = 9; g.winchDir = -1; g.spin = 5; } }
   const below = { x: h.x, z: h.z, vx: h.vx, vy: 0, vz: h.vz };
   if (s.carry) {
     g.carry = g.cargo[0];
@@ -139,7 +158,7 @@ export function startScenario(id, options) {
   h.blade = h.lever;
   if (s.sinking) { h.vy = -9; h.vrs = 0.7; h.blade = h.lever *= 0.7; }
   // Readouts for the frozen moment before the first step.
-  h.agl = h.y - groundHeight(h.x, h.z); h.torque = s.dead ? 0 : 0.6; h.power = s.dead ? 0 : powerNeeded(mass * T.gravity, v, h.vy, h.agl, T);
+  h.agl = h.y - Math.max(WATER, floorAt(g, h.x, h.z, h.y)); h.torque = s.dead ? 0 : 0.6; h.power = s.dead ? 0 : powerNeeded(mass * T.gravity, v, h.vy, h.agl, T);
   g.held = true; // frozen in the air until the player moves a control
   return g;
 }
