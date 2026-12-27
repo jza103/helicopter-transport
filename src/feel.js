@@ -55,6 +55,7 @@ export const GROUPS = [
     p('windLift', 'Rising and sinking air', 0, 2.5, 0.1, '×', 'How strongly wind climbs the side of a mountain it hits and sinks behind it.'),
     p('windRough', 'Turbulence', 0, 2.5, 0.1, '×', 'Bumps behind ridges, over crests and in the canyon.'),
     p('weathervane', 'Nose into wind', 0, 1.2, 0.05, '', 'How hard the wind turns the nose towards itself. Pilots call it weathercocking.'),
+    p('tailFin', 'Tail fin at speed', 0, 1.5, 0.05, '', 'How hard the tail fin lines the nose up with where you are going. It grows with airspeed, so fast flight is steadier and a hover is not affected. Higher also makes it harder to fly sideways at speed.'),
     p('tailSlip', 'Tail rotor losing grip', 0, 1.5, 0.05, '', 'With wind from the left, low speed and high power, the nose swings right. Hold left pedal and gain speed. Pilots call it loss of tail rotor effectiveness.'),
   ] },
   { id: 'sling', set: 'flight', name: 'Sling load and mistakes', items: [
@@ -169,11 +170,11 @@ export const DEFAULTS = {
 export const PRESETS = [
   { id: 'relaxed', name: 'Relaxed', about: 'Steady hover, little drift, forgiving takeoffs.', flight: {
     hoverWander: 0.004, translatingDrift: 0, pullDroop: 0.4, pullFree: 0.8, pullLurch: 0.2, collectiveLag: 0.05, heaveDamping: 2000, rollover: 0.6,
-    maxTilt: 0.4, tiltDamping: 5, linearDrag: 160, torqueYaw: 0.7, vrsEnter: 0.95, vrsBuild: 0.25, selfLevel: 1, cyclicLag: 0.04, weathervane: 0.15, tailSlip: 0.2, torqueWear: 0.5, scrape: 0.5, windScale: 0.5, swingDrag: 0.14 } },
+    maxTilt: 0.4, tiltDamping: 5, linearDrag: 160, torqueYaw: 0.7, vrsEnter: 0.95, vrsBuild: 0.25, selfLevel: 1, cyclicLag: 0.04, weathervane: 0.15, tailFin: 0.9, tailSlip: 0.2, torqueWear: 0.5, scrape: 0.5, windScale: 0.5, swingDrag: 0.14 } },
   { id: 'balanced', name: 'Balanced', about: 'The default. Hovering and smooth takeoffs take some practice.', flight: {} },
   { id: 'demanding', name: 'Demanding', about: 'Barely levels itself, drifts freely and punishes rough hands.', flight: {
     hoverWander: 0.035, translatingDrift: 0.6, pullDroop: 2.4, pullFree: 0.3, pullLurch: 0.7, collectiveLag: 0.25, heaveDamping: 1250, rollover: 0.24,
-    selfLevel: 0.2, cyclicLag: 0.16, weathervane: 0.5, tailSlip: 0.9, linearDrag: 30, torqueYaw: 1.4, vrsEnter: 0.64, vrsBuild: 0.6, windScale: 1.5, swingDrag: 0.04 } },
+    selfLevel: 0.2, cyclicLag: 0.16, weathervane: 0.5, tailFin: 0.4, tailSlip: 0.9, linearDrag: 30, torqueYaw: 1.4, vrsEnter: 0.64, vrsBuild: 0.6, windScale: 1.5, swingDrag: 0.04 } },
 ];
 
 export const freshTune = () => ({ flight: { ...DEFAULTS.flight }, feel: { ...DEFAULTS.feel } });

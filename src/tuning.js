@@ -39,6 +39,7 @@ export const TUNE = {
 
   tailReverse: 0.25, // push the tail rotor can make the other way, as a share of its most
   weathervane: 0.35, // rad/s the wind turns the nose towards itself
+  tailFin: 0.6, // rad/s the fin turns the nose towards the flight path, flying fully sideways at 20 m/s; grows with speed squared
   tailSlip: 0.5, // rad/s of right swing when the tail rotor loses its bite
 
   // Engine
