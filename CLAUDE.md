@@ -30,7 +30,7 @@ The README above has the commands and the file map. Use the map to open only the
 
 1. Raise the version in `src/version.js` and `package.json`.
 2. Run `npm run build`, then `npm test`. The build also stamps the version into `index.html`, so commit that file. `dist/` is not committed.
-3. `main` is what players get: GitHub Pages serves it at https://jza103.github.io/helicopter-transport/. Push only to the branches you are allowed to, and use a pull request into `main` otherwise.
-4. Name the version in the update to Jason.
+3. `main` is what players get: GitHub Pages serves it at https://jza103.github.io/helicopter-transport/. Jason wants every finished build live without being asked (2026-12-27): once the tests pass, push your branch, open a pull request into `main` and merge it yourself.
+4. Check that the public page serves the new version, then send Jason that link and name the version.
 
 A change to documents only needs no new version.
