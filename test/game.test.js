@@ -9,7 +9,7 @@ import { TOURS } from '../src/tours.js';
 import { Game, STEP } from '../src/game.js';
 import { JOBS, judge, newRun, openJobs, jobOf, standing } from '../src/jobs.js';
 import { SCENARIOS, SCENARIO_GROUPS, startScenario } from '../src/scenarios.js';
-import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
+import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, MILL, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
 
 const still = { x: 0, y: 0, z: 0 };
 const centred = { fwd: 0, right: 0, yaw: 0 };
@@ -148,10 +148,10 @@ test('the sling jobs can be flown from start to finish and unlock in order', () 
   const ground = p => groundHeight(p.x, p.z);
   let trips = 0;
   while (g.current) {
-    if (g.did('survey') && g.craft === 'small') { settle(g, 0.5); g.placeAtPad('base'); settle(g, 0.5); assert.ok(g.switchTo('medium')); }
+    if (g.did('survey') && g.craft === 'small') { assert.match(g.target().label, /Mule/); settle(g, 0.5); g.placeAtPad('base'); settle(g, 0.5); assert.equal(g.switchTo('medium'), false); g.placeAtPad('mill'); settle(g, 0.5); assert.equal(g.buttonLabel, 'Fly the Mule'); g.toggleHook(); assert.equal(g.craft, 'medium'); }
     const c = g.cargo.find(c => !c.delivered), drop = g.current.drop, h = g.heli;
     const near = p => Math.hypot(p.x - g.hook.x, p.z - g.hook.z);
-    const high = () => h.z > BASE.z - 80 && Math.hypot(h.x - c.x, h.z - c.z) < 60 ? ground(c) + 45 : 165;
+    const high = () => Math.hypot(h.x - c.x, h.z - c.z) < 60 ? ground(c) + 45 : 165;
     flyTo(g, c, high, () => near(c) < 2 && Math.hypot(h.vx, h.vz) < 1.5);
     flyTo(g, c, () => ground(c) + 15.6, () => g.hookable());
     g.toggleHook();
@@ -160,12 +160,12 @@ test('the sling jobs can be flown from start to finish and unlock in order', () 
     flyTo(g, drop, () => 165, () => near(drop) < 3 && Math.hypot(h.vx, h.vz) < 1.5);
     flyTo(g, drop, () => ground(drop) + 14, () => g.carry.onGround && near(drop) < 4);
     g.toggleHook();
-    flyTo(g, drop, () => RIDGE.y + 40, () => h.y > RIDGE.y + 35);
+    flyTo(g, drop, () => ground(drop) + 40, () => h.y > ground(drop) + 35);
     // Top up between trips the way a player would.
     if (g.current) { h.fuel = g.spec.fuelMax; }
     trips++;
   }
-  assert.equal(trips, 4);
+  assert.equal(trips, 3);
   assert.deepEqual(openJobs(g).map(j => j.id), ['fire', 'rescue', 'scenic', 'harvest']); assert.ok(g.choosing);
   assert.equal(g.heli.health, 100);
 });
@@ -368,7 +368,7 @@ test('each helicopter hovers with its rated load inside its limits, and the smal
   assert.ok(share('medium', 1700).lift > 1);
 });
 test('helicopters are switched only on an equipped pad, once unlocked, and each remembers its own wear', () => {
-  const g = onPad('lumber', 'small');
+  const g = onPad('fuel', 'small');
   assert.equal(g.switchTo('heavy'), false);
   g.heli.wear = 40;
   assert.ok(g.switchTo('medium')); assert.equal(g.heli.wear, 0);

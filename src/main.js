@@ -168,10 +168,10 @@ function openHangar(from) {
   const card = cardsIn(list);
   game.stable();
   for (const [id, a] of Object.entries(AIRCRAFT)) {
-    const own = game.owns(id), here = game.craft === id, s = game.fleet[id], worn = s && [s.health < 99.5 && `condition ${Math.ceil(s.health)}%`, s.wear >= 1 && `gearbox ${Math.round(100 - s.wear)}%`].filter(Boolean).join(', ');
+    const own = game.owns(id), near = game.isHere(id), here = game.craft === id, s = game.fleet[id], worn = s && [s.health < 99.5 && `condition ${Math.ceil(s.health)}%`, s.wear >= 1 && `gearbox ${Math.round(100 - s.wear)}%`].filter(Boolean).join(', ');
     card(`${a.name}, ${a.kind.toLowerCase()}`, [a.about, `Lifts ${rated(id, BASE.y)} kg near base with a full tank, ${rated(id, RIDGE.y)} kg up at the ridge, and more as fuel burns off. ${a.seats} seats.${a.hoist ? '' : ' No winch, so a rescued patient flies on a rope below.'}`, ...(worn ? [`Needs the workshop: ${worn}.`] : [])],
-      here ? 'Flying now' : own ? (ready ? 'Switch' : 'Parked') : 'Locked: finish ' + (a.after === 'branches' ? `any ${ATLAS_AFTER} branch jobs` : `“${jobOf(a.after).title}”`),
-      own && !here && ready ? () => { if (game.switchTo(id)) { input.setLever(0); input.clearTrim(); saveGame(); closeHangar(true); } } : null);
+      here ? 'Flying now' : own ? (!near ? 'At the sawmill' : ready ? 'Switch' : 'Parked') : 'Locked: finish ' + (a.after === 'branches' ? `any ${ATLAS_AFTER} branch jobs` : `“${jobOf(a.after).title}”`),
+      own && near && !here && ready ? () => { if (game.switchTo(id)) { input.setLever(0); input.clearTrim(); saveGame(); closeHangar(true); } } : null);
   }
 }
 function closeHangar(flyNow) { $('hangar').hidden = true; if (flyNow || !hangarFrom) pause(false); else $(hangarFrom).hidden = false; }
@@ -218,7 +218,7 @@ if (controls.get()?.medalList === undefined && matchMedia('(max-width: 699px), (
 $('medals').onclick = () => { $('medals').blur(); if (short.matches) { peek = performance.now() < peek ? 0 : performance.now() + 7000; return; } input.settings.medalList = !input.settings.medalList; menu.save(); };
 $('hook').onclick = () => game.toggleHook();
 $('restart').onclick = () => { game.placeAtPad(); game.held = false; input.setLever(0); input.clearTrim(); pause(false); };
-$('cargoBack').onclick = () => { game.returnCargo(); pause(false); toast('Cargo is back at base'); };
+$('cargoBack').onclick = () => { game.returnCargo(); pause(false); toast('Cargo is back where it started'); };
 $('mute').onclick = () => { sound.mute(!sound.muted); $('mute').textContent = sound.muted ? 'Turn sound on' : 'Turn sound off'; };
 $('wipe').onclick = () => {
   if ($('wipe').dataset.sure) { store.set(null); game = new Game(); game.options.wind = options.wind; view.grow = null; input.setLever(0); input.clearTrim(); pause(false); delete $('wipe').dataset.sure; $('wipe').textContent = 'Start over'; } else { $('wipe').dataset.sure = 1; $('wipe').textContent = 'Erase all progress?'; }
@@ -249,7 +249,7 @@ function handleEvents() {
     if (e.type === 'cargo-hit' || e.type === 'cargo-lost') { input.rumble(e.type === 'cargo-hit' ? 0.5 : 0.9, 180); sound.tone(150, 0.18, 0.3, 'square', 60); }
     if (e.type === 'crash') { input.rumble(1, 600); sound.tone(120, 0.7, 0.6, 'sawtooth', 28); }
     if (e.type === 'respawn' && game.test) { fly(startScenario(game.test, options)); toast('Test flight restarted'); return; }
-    if (e.type === 'respawn') { input.setLever(0); input.clearTrim(); }
+    if (e.type === 'respawn' || e.type === 'switch') { input.setLever(0); input.clearTrim(); }
     if (e.type === 'attach' || e.type === 'release') { sound.tone(e.type === 'attach' ? 300 : 420, 0.1, 0.18, 'triangle', e.type === 'attach' ? 520 : 240); input.rumble(0.4, 90); }
     if (e.type === 'doused') { sound.hiss(); sound.tone(660, 0.18, 0.1, 'triangle', 880); input.rumble(0.3, 120); }
     if (e.type === 'click') { sound.shutter(); $('flash').classList.remove('on'); void $('flash').offsetWidth; $('flash').classList.add('on'); }

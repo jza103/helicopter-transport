@@ -7,7 +7,7 @@ import { fieldOf } from './field.js';
 import { JOBS, MEDALS, ATLAS_AFTER, jobIndex, jobOf, branchJobsDone, isOpen, openJobs, newRun, judge, upgrade } from './jobs.js';
 import { board, endTour, stepTour, tourWaiting, tourTarget, tourBrief } from './tours.js';
 import { RIGS, suits, rigFor, needsNoLine, newFires, resetRig, fit, rigsFor, rigLoad, rigLine, rigFloor, rigButton, rigLabel, stepRig, rigTarget, rigBrief, rigDone, stowed } from './missions.js';
-import { groundHeight, groundSlope, treesNear, WATER, BASE, RIDGE, AMBULANCE, HOSPITAL, CAMP, WORKSHOP, LANDMARKS } from './terrain.js';
+import { groundHeight, groundSlope, treesNear, WATER, BASE, RIDGE, AMBULANCE, HOSPITAL, CAMP, WORKSHOP, MILL, FARM, LANDMARKS } from './terrain.js';
 
 export { JOBS, jobIndex } from './jobs.js';
 export const STEP = 1 / 120;
@@ -16,12 +16,13 @@ const EDGES = { x: [-790, 1240], z: [-790, 790] };
 export const PADS = [
   { id: 'base', name: 'Base', x: BASE.x, z: BASE.z, r: 9, fuel: () => true, open: () => true },
   { id: 'shop', name: 'The workshop', x: WORKSHOP.x, z: WORKSHOP.z, r: 8, fuel: () => false, repair: true, open: () => true },
+  { id: 'mill', name: 'The sawmill', x: MILL.x, z: MILL.z, r: 9, fuel: () => true, open: () => true },
   { id: 'ridge', name: 'Ridge', x: RIDGE.x, z: RIDGE.z, r: 9, fuel: g => g.did('fuel'), open: g => g.did('lumber') },
   { id: 'camp', name: 'Canyon camp', x: CAMP.x, z: CAMP.z, r: 9, fuel: g => g.did('power'), open: g => g.openAll || g.did('canyon') || g.did('power') },
   { id: 'hospital', name: 'The hospital', x: HOSPITAL.x, z: HOSPITAL.z, r: 9, fuel: () => false, open: () => true },
 ];
 
-const OBSTACLES = [{ x: BASE.x - 27, z: BASE.z + 4, r: 10, h: 9 }, { x: HOSPITAL.x + 21, z: HOSPITAL.z, r: 9, h: 10, name: 'the hospital' }, ...Object.values(LANDMARKS)];
+const OBSTACLES = [{ x: BASE.x - 27, z: BASE.z + 4, r: 10, h: 9 }, { x: HOSPITAL.x + 21, z: HOSPITAL.z, r: 9, h: 10, name: 'the hospital' }, { x: MILL.x - 31, z: MILL.z + 4, r: 9, h: 8, name: 'the sawmill' }, ...Object.values(LANDMARKS)];
 
 export class Game {
   constructor(saved) {
@@ -171,8 +172,12 @@ export class Game {
   get canSwitch() {
     return !!this.pad?.fuel(this) && this.heli.grounded && this.heli.lever < 0.25 && !this.carry && !this.aboard && !this.tour && !this.crashed;
   }
+  /** Until the ridge is built, the Mule is only found at the sawmill. */
+  isHere(craft) { return craft !== 'medium' || this.did('lumber') || this.openAll || !!this.test || this.pad?.id === 'mill'; }
+  /** Standing next to the Mule on the job that needs it. */
+  get offered() { return this.canSwitch && this.current?.id === 'lumber' && this.craft === 'small' && this.isHere('medium'); }
   switchTo(craft) {
-    if (!this.canSwitch || !this.owns(craft) || craft === this.craft) return false;
+    if (!this.canSwitch || !this.owns(craft) || !this.isHere(craft) || craft === this.craft) return false;
     this.stable();
     const { x, z, yaw } = this.heli;
     this.craft = craft;
@@ -187,6 +192,7 @@ export class Game {
   get buttonLabel() {
     if (this.choosing && !this.carry) return 'Pick a job';
     if (tourWaiting(this)) return 'Board';
+    if (this.offered) return 'Fly the Mule';
     if (this.lampOn) return fieldOf(this).label(this);
     if (this.canRefit) return this.nextRig === 'none' ? 'Take line off' : 'Fit ' + RIGS[this.nextRig].name.split(' ')[1];
     if (this.canDropLine) return 'Take line off';
@@ -195,7 +201,7 @@ export class Game {
   }
   get buttonReady() {
     if (this.choosing && !this.carry) return true;
-    if (tourWaiting(this)) return true;
+    if (tourWaiting(this) || this.offered) return true;
     if (this.lampOn) return false;
     if (this.canRefit) return this.rig !== rigFor(this) && !(suits(this) && this.rig === 'rope');
     return this.rig === 'bucket' ? this.water > 60 : this.rig === 'hoist' ? true : !!(this.carry || this.hookable());
@@ -218,6 +224,7 @@ export class Game {
     if (this.choosing && !this.carry) return this.emit('pick', '');
     const waiting = tourWaiting(this);
     if (waiting) return board(this, waiting);
+    if (this.offered) return this.switchTo('medium');
     if (this.lampOn) return fieldOf(this).button(this);
     if (this.canRefit) return fit(this, this.nextRig);
     if (this.canDropLine) return fit(this, 'none');
@@ -314,7 +321,7 @@ export class Game {
     if (b.health > 0) return this.emit('cargo-hit', `The ${b.name} hit ${what}: ${Math.ceil(b.health)}% left`);
     b.lost = 3;
     if (b === this.carry) this.letGo();
-    this.emit('cargo-lost', `The ${b.name} hit ${what} and ${/s$/.test(b.name) ? 'are' : 'is'} wrecked. A replacement will be waiting ${b.tough ? 'at the farm' : 'at base'}.`);
+    this.emit('cargo-lost', `The ${b.name} hit ${what} and ${/s$/.test(b.name) ? 'are' : 'is'} wrecked. A replacement will be waiting at ${[[FARM, 'the farm'], [MILL, 'the sawmill']].find(([p]) => Math.hypot(b.home.x - p.x, b.home.z - p.z) < 60)?.[1] ?? 'base'}.`);
   }
 
   step(input, dt = STEP) {
@@ -494,6 +501,7 @@ export class Game {
     if (!j) return null;
     if (j.kind) return rigTarget(this);
     if (this.rig !== 'hook') return { x: BASE.x, z: BASE.z, y: BASE.y, label: 'Land to fit the cargo hook' };
+    if (j.id === 'lumber' && this.craft === 'small' && !this.carry) return { x: MILL.x, z: MILL.z, y: MILL.y, label: this.offered ? 'Switch to the Mule' : 'Land here and take the Mule' };
     if (this.carry) return { x: j.drop.x, z: j.drop.z, y: groundHeight(j.drop.x, j.drop.z), label: 'Drop here' };
     let best = null, bd = Infinity;
     for (const c of this.cargo) {

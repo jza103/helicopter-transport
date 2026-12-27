@@ -7,7 +7,7 @@ import { FieldView } from './fieldview.js';
 import { darkness, fieldOf } from './field.js';
 import { C, mat, box, cyl, put, cast, person } from './parts.js';
 import { aim, onTarget, stowed, rigLine } from './missions.js';
-import { HIKER, AMBULANCE, HOSPITAL, COLS, ROWS, WATER, BASE, RIDGE, CAMP, WORKSHOP, LANDMARKS, gridHeight, gridX, gridZ, inCanyon, groundHeight, groundSlope, trees } from './terrain.js';
+import { HIKER, AMBULANCE, HOSPITAL, COLS, ROWS, WATER, BASE, RIDGE, CAMP, WORKSHOP, MILL, LANDMARKS, gridHeight, gridX, gridZ, inCanyon, groundHeight, groundSlope, trees } from './terrain.js';
 
 function terrain() {
   const pos = [], col = [], c = new THREE.Color();
@@ -201,7 +201,7 @@ export class View {
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(1024, 1024); this.sun.shadow.bias = -0.002;
     Object.assign(this.sun.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, near: 10, far: 300 });
     this.s.add(this.sun, this.sun.target);
-    this.sky(); this.s.add(terrain(), forest()); this.river(); this.socks = []; this.base(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.field = new FieldView(this.s);
+    this.sky(); this.s.add(terrain(), forest()); this.river(); this.socks = []; this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.field = new FieldView(this.s);
 
     this.hook = new THREE.Group();
     put(this.hook, cyl(0.28, 0.28, 0.4, mat(C.red), 8), 0, 0.45, 0);
@@ -286,6 +286,19 @@ export class View {
     put(van, box(2.34, 0.4, 5, red), 0, 1.3, 0.3); put(van, box(1.4, 0.25, 0.4, mat(0x4aa3ff, { emissive: 0x1f5fd0 })), 0, 2.95, -1.1);
     for (const s of [-1, 1]) { put(van, box(0.04, 0.9, 0.3, red), s * 1.16, 2.15, 1); put(van, box(0.04, 0.3, 0.9, red), s * 1.16, 2.15, 1); for (const w of [-1.9, 1.6]) { const c = cyl(0.45, 0.45, 0.3, dark, 10); c.rotation.z = Math.PI / 2; put(van, c, s * 1.05, 0.45, w); } }
     for (const [a, b] of [[7.2, 2.6], [7.6, -3.4]]) put(g, person(0xd9412b), x + a, 0.05, z + b).rotation.y = -1.6;
+  }
+
+  mill() {
+    const g = new THREE.Group(), wood = mat(C.wood), pale = mat(0xe2ae6b), dark = mat(C.dark), bark = mat(0x6d4a30), steel = mat(0xc9cfd2); g.position.set(MILL.x, MILL.y, MILL.z);
+    put(g, padDecal(), 0, 0.1, 0); put(g, box(16, 0.1, 13, mat(0xa8946f)), 27, 0.06, -6); put(g, box(15, 0.1, 15, mat(0xa8946f)), 4, 0.05, 27);
+    put(g, box(12, 5, 15, wood), -31, 2.5, 4); const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 10.4, 3, 4), mat(0x3c7a86)); roof.rotation.y = Math.PI / 4; put(g, roof, -31, 6.4, 4); put(g, box(0.2, 3.6, 7, dark), -24.95, 1.8, 4);
+    // Logs on the left, sawn planks on the right, and the saw between them.
+    for (let i = 0; i < 9; i++) { const row = i < 4 ? 0 : i < 7 ? 1 : 2, at = i - [0, 4, 7][row], l = cyl(0.55, 0.62, 9, bark, 8); l.rotation.x = Math.PI / 2; put(g, l, -21 + (at + row / 2) * 1.2, 0.6 + row, -17); }
+    put(g, box(1.6, 0.9, 7, dark), -19, 0.45, 5); this.saw = cyl(1.3, 1.3, 0.08, steel, 18); this.saw.rotation.z = Math.PI / 2; put(g, this.saw, -19, 1.1, 5);
+    for (let i = 0; i < 4; i++) put(g, box(3, 0.4, 5, i % 2 ? wood : pale), 31, 0.3 + i * 0.42, -9);
+    // The Mule waits here until it is yours.
+    this.mule = helicopter('medium').g; put(g, this.mule, 3, 0, -21).rotation.y = 0.5;
+    this.s.add(cast(g)); this.sock(-12, 14, MILL);
   }
 
   /** A windsock on a pole that shows the wind where it stands. */
@@ -390,6 +403,8 @@ export class View {
     g.position.set(h.x, h.y, h.z); g.rotation.set(h.pitch, h.yaw, h.roll, 'YXZ');
     if (game.crashed) g.rotation.z += 0.9;
     rotor.rotation.y += dt * 34 * h.rpm; tail.rotation.x += dt * 50;
+
+    this.mule.visible = !game.did('lumber') && h.craft !== 'medium'; if (game.did('survey')) this.saw.rotation.x += dt * 9;
 
     // Cargo
     if (this.cargoOf !== game.cargo) {

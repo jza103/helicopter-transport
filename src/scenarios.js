@@ -6,7 +6,7 @@ import { board } from './tours.js';
 import { Game } from './game.js';
 import { BRANCHES, JOBS } from './jobs.js';
 import { fit, needsNoLine, rigLine } from './missions.js';
-import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, roadX, riverX, canyonZ, groundHeight } from './terrain.js';
+import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, roadX, riverX, canyonZ, groundHeight } from './terrain.js';
 
 const facingRidge = Math.atan2(BASE.x - RIDGE.x, BASE.z - RIDGE.z);
 // Towards the ridge from the valley, the last stretch of the usual route.
@@ -18,9 +18,10 @@ const JOB_FLIGHTS = {
     { id: 'survey', name: 'From the pad, in the Wren', craft: 'small' },
   ],
   lumber: [
-    { id: 'job1', name: 'From the pad' },
-    { id: 'pickup', name: 'Hook up the lumber', at: { x: BASE.x + 20, z: BASE.z - 2, up: 22 } },
-    { id: 'cruise', name: 'Fast flight with lumber', at: { x: BASE.x - 40, z: BASE.z - 120, up: 90 }, carry: true, speed: 22 },
+    { id: 'job1', name: 'From the sawmill pad', pad: 'mill' },
+    { id: 'takeMule', name: 'Land at the sawmill in the Wren and take the Mule', craft: 'small', face: MILL, at: { x: MILL.x + 60, z: MILL.z + 80, up: 30, over: MILL.y } },
+    { id: 'pickup', name: 'Hook up the lumber', at: { x: MILL.x + 26, z: MILL.z + 6, up: 22 } },
+    { id: 'cruise', name: 'Fast flight with lumber', face: RIDGE, at: { x: MILL.x - 30, z: MILL.z - 70, up: 60 }, carry: true, speed: 22 },
     { id: 'trees', name: 'Carry lumber low over the forest without hitting it', at: { ...back(230), up: 38 }, carry: true, fuel: 0.7 },
     { id: 'place1', name: 'Set lumber down on the ridge', at: { ...back(75), up: 45, over: RIDGE.y }, carry: true, fuel: 0.6 },
   ],

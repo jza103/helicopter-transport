@@ -1,5 +1,5 @@
 // The jobs: what each needs first, which branch it belongs to, and how it earns medals.
-import { BASE, RIDGE, HIKER, CAMP, FARM, LOADING } from './terrain.js';
+import { BASE, RIDGE, HIKER, CAMP, FARM, LOADING, MILL } from './terrain.js';
 
 const beside = z => ({ x: BASE.x + 26, z: BASE.z + z });
 const SLING = { silver: 'cargo at 90% or better', gold: 'not a scratch, set down near the middle of the ring' };
@@ -15,19 +15,19 @@ export const ATLAS_AFTER = 3; // branch jobs
 // those, any job whose `needs` are done can be picked.
 export const JOBS = [
   {
-    id: 'survey', branch: 'start', needs: [], title: 'Survey the ridge', brief: 'Sling the survey gear up to the ridge. It is light enough for the Wren.', medal: SLING,
-    done: 'The ridge can be built on. The Mule is now in the hangar: land on the base pad to switch to it.',
-    cargo: [{ kind: 'crate', name: 'survey gear', mass: 170, ...beside(-12) }],
-    drop: { x: RIDGE.x, z: RIDGE.z, r: 11 },
+    id: 'survey', branch: 'start', needs: [], title: 'Get the sawmill running', brief: 'Sling the new saw blade to the sawmill on the hillside. It is light enough for the Wren.', medal: SLING,
+    done: 'The saw is turning again, and the crew will lend you their Mule. Land on the sawmill pad to fly it.',
+    cargo: [{ kind: 'crate', name: 'saw blade', mass: 170, ...beside(-12) }],
+    drop: { x: MILL.x + 4, z: MILL.z + 27, r: 8 },
   },
   {
-    id: 'lumber', branch: 'start', needs: ['survey'], title: 'Build the ridge helipad', brief: 'Sling two lumber bundles up to the ridge.', medal: SLING,
+    id: 'lumber', branch: 'start', needs: ['survey'], title: 'Build the ridge helipad', brief: 'Land at the sawmill and take the Mule, because the lumber is too heavy for the Wren. Then sling it up to the ridge.', medal: SLING,
     done: 'The ridge helipad is built. You can land and restart there.',
-    cargo: [{ kind: 'lumber', name: 'lumber', mass: 480, ...beside(-12) }, { kind: 'lumber', name: 'lumber', mass: 480, ...beside(10) }],
+    cargo: [{ kind: 'lumber', name: 'lumber', mass: 620, x: MILL.x + 26, z: MILL.z - 6 }],
     drop: { x: RIDGE.x, z: RIDGE.z, r: 9 },
   },
   {
-    id: 'fuel', branch: 'start', needs: ['lumber'], title: 'Stock the ridge with fuel', brief: 'Sling the fuel drums to the marked spot by the ridge helipad. They are heavy, so keep some speed in the climb.', medal: SLING,
+    id: 'fuel', branch: 'start', needs: ['lumber'], title: 'Stock the ridge with fuel', brief: 'The fuel drums are waiting back at base. Sling them to the marked spot by the ridge helipad. They are heavy, so keep some speed in the climb.', medal: SLING,
     done: 'The ridge is now a refuel stop. You can switch helicopters there too.',
     cargo: [{ kind: 'drums', name: 'fuel drums', mass: 760, ...beside(-12) }],
     drop: { x: RIDGE.x + 15, z: RIDGE.z + 6, r: 6 },
