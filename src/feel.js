@@ -64,6 +64,7 @@ export const GROUPS = [
     p('hookReach', 'Hook reach', 1, 6, 0.25, 'm', 'How close the hook must be to a load to grab it.'),
     p('cargoSoft', 'Softest knock that hurts cargo', 0.5, 6, 0.1, 'm/s', 'Loads can be set down or brushed against something up to this speed without a scratch.'),
     p('cargoFragile', 'Fragile cargo', 0, 3, 0.1, '×', 'Damage to a load that hits the ground, a tree or a rock. A wrecked load is replaced at base. Zero turns it off.'),
+    p('pickupGrace', 'Forgiving pickup', 0, 6, 0.5, 's', 'Bumping the ground does not hurt a load you have just hooked up, until it has hung clear of the ground for this long.'),
     p('softTouch', 'Softest landing that hurts', 1, 6, 0.1, 'm/s', 'Touching down faster than this costs condition.'),
     p('crashSpeed', 'Crash speed', 4, 16, 0.5, 'm/s', 'Hitting the ground or an obstacle faster than this is a crash.'),
   ] },
@@ -79,17 +80,16 @@ export const GROUPS = [
     p('patientDrain', 'Patient worsens', 0, 2, 0.05, '%/s', 'On hospital flights: how fast the patient gets worse on their own. Rough flying adds to it.'),
     p('passengerNerves', 'Tourist sensitivity', 0, 3, 0.1, '×', 'How quickly steep leans, bumps and fast drops upset passengers on tours.'),
   ] },
-  { id: 'pad', set: 'feel', name: 'Controller feel', curves: [['Cyclic', 'padCyclic'], ['Tail rotor speed', 'padPedalStay'], ['Tail rotor, spring back', 'padPedal'], ['Collective', 'padLever']], items: [
+  { id: 'pad', set: 'feel', name: 'Controller feel', curves: [['Cyclic', 'padCyclic'], ['Tail rotor', 'padPedal'], ['Collective', 'padLever']], items: [
     p('padCyclicSens', 'Cyclic sensitivity', 0.2, 1.5, 0.05, '%', 'Output at full stick. Below 100% you never reach full tilt.', 100),
     p('padCyclicCurve', 'Cyclic curve', 1, 4, 0.1, '', '1 is a straight line. Higher is finer near the center and steeper at the edge.'),
     p('padCyclicDead', 'Cyclic dead zone', 0, 0.4, 0.01, '%', 'Stick movement near the center that is ignored. Raise it if the helicopter drifts with the stick released.', 100),
-    p('padPedalStaySens', 'Tail rotor speed', 0.2, 3, 0.05, 'of range/s', 'When the tail rotor stays where you leave it: how fast it moves with the trigger fully pulled. One second at 1 takes it from center to full.'),
-    p('padPedalStayCurve', 'Tail rotor speed curve', 1, 4, 0.1, '', 'When the tail rotor stays where you leave it: higher makes a light pull creep, for tiny corrections.'),
-    p('padPedalStayDead', 'Tail rotor speed dead zone', 0, 0.4, 0.01, '%', 'When the tail rotor stays where you leave it: trigger travel that is ignored, so a resting finger does not move it.', 100),
-    p('padPedalSens', 'Tail rotor sensitivity', 0.2, 1.5, 0.05, '%', 'Spring-back mode: output with the trigger fully pulled.', 100),
-    p('padPedalCurve', 'Tail rotor curve', 1, 4, 0.1, '', 'Spring-back mode: 1 is a straight line. Higher is finer for small pulls.'),
-    p('padPedalDead', 'Tail rotor dead zone', 0, 0.4, 0.01, '%', 'Spring-back mode: trigger travel that is ignored at the start of the pull.', 100),
-    p('padPedalRamp', 'Tail rotor on buttons', 0.5, 8, 0.1, '/s', 'Spring-back mode, and only when the tail rotor is on plain buttons: how fast pedal builds while you hold one.'),
+    p('padPedalSens', 'Tail rotor sensitivity', 0.2, 1.5, 0.05, '%', 'Output with the trigger fully pulled.', 100),
+    p('padPedalCurve', 'Tail rotor curve', 1, 4, 0.1, '', '1 is a straight line. Higher is finer for small pulls.'),
+    p('padPedalDead', 'Tail rotor dead zone', 0, 0.4, 0.01, '%', 'Trigger travel that is ignored at the start of the pull.', 100),
+    p('triggerForce', 'DualSense: pedal resistance', 0, 1, 0.05, '%', 'How hard the triggers push against your finger while they fly the tail rotor. It stiffens as you pull. Turn it on under Pause, Controls.', 100),
+    p('triggerLink', 'DualSense: linked pedals', 0, 1, 0.05, '%', 'Real pedals are joined, so pushing one moves the other. This is how much pulling one trigger stiffens the other.', 100),
+    p('padPedalRamp', 'Tail rotor on buttons', 0.5, 8, 0.1, '/s', 'Only when the tail rotor is on plain buttons: how fast pedal builds while you hold one.'),
     p('padLeverSens', 'Collective speed', 0.1, 1.5, 0.05, 'of range/s', 'How fast the collective moves at full input. One second at 1 takes it from bottom to top.'),
     p('padLeverCurve', 'Collective curve', 1, 4, 0.1, '', 'Only for triggers and sticks. Higher is finer for small inputs.'),
     p('padLeverDead', 'Collective dead zone', 0, 0.4, 0.01, '%', 'Only for triggers and sticks.', 100),
@@ -121,7 +121,7 @@ export const GROUPS = [
 ];
 
 const FEEL_DEFAULTS = {
-  padCyclicSens: 1, padCyclicCurve: 1.5, padCyclicDead: 0.12, padPedalSens: 1, padPedalCurve: 1.3, padPedalDead: 0.02, padPedalRamp: 2.4, padPedalStaySens: 1, padPedalStayCurve: 1.8, padPedalStayDead: 0.04,
+  padCyclicSens: 1, padCyclicCurve: 1.5, padCyclicDead: 0.12, padPedalSens: 1, padPedalCurve: 2.2, padPedalDead: 0.02, padPedalRamp: 2.4, triggerForce: 0.7, triggerLink: 0.7,
   padLeverSens: 0.42, padLeverCurve: 1.5, padLeverDead: 0.05, padLeverStart: 0.1, padLeverRamp: 0.9, padSmooth: 0, padTrimStep: 0.3, padPedalStep: 0.16, lookSpeed: 2.4, lookCurve: 1.5,
   touchCyclicSens: 1, touchCyclicCurve: 1.5, touchCyclicDead: 0, touchReach: 74, touchLeverFine: 430, touchLeverFast: 190, touchPedalSens: 1, touchPedalCurve: 1.5, touchPedalDead: 0.3,
   keyCyclicSens: 1, keyCyclicRamp: 1.8, keyCyclicBack: 5, keyLeverSens: 0.26,
@@ -170,9 +170,9 @@ export function show(item, v) {
 }
 
 /** Stick or trigger travel to output: dead zone, then curve, then sensitivity. */
-export function respond(v, sens, curve, dead, most = 1) {
+export function respond(v, sens, curve, dead) {
   const a = Math.abs(v);
   if (a <= dead) return 0;
-  return Math.sign(v) * Math.min(most, ((a - dead) / (1 - dead)) ** curve * sens);
+  return Math.sign(v) * Math.min(1, ((a - dead) / (1 - dead)) ** curve * sens);
 }
-export const respondAs = (feel, name, v) => respond(v, name === 'padLever' ? 1 : feel[name + 'Sens'], feel[name + 'Curve'], feel[name + 'Dead'], name === 'padPedalStay' ? Infinity : 1);
+export const respondAs = (feel, name, v) => respond(v, name === 'padLever' ? 1 : feel[name + 'Sens'], feel[name + 'Curve'], feel[name + 'Dead']);

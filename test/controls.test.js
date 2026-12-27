@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Input } from '../src/input.js';
 import { DEFAULTS, GROUPS, PRESETS, respond, usePreset, presetOf } from '../src/feel.js';
+import { DualSense, buildReport, crc32, pedalZones, triggerBlock } from '../src/dualsense.js';
 import { TUNE } from '../src/tuning.js';
 import { defaults, exportText, importText, load, save, rebind, setTriggers, triggersHold } from '../src/controls.js';
 
@@ -69,23 +70,46 @@ test('new trim buttons fill in on old saves, but never take a button already in 
   rebind(s, 'trimPedal', 'b3'); assert.equal(load(save(s)).bind.trimPedal, 'b3');
 });
 
-test('trigger pull sets how fast the tail rotor moves, it stays when released, and holding trim centers it', () => {
+test('triggers set the tail rotor position and spring back; the D-pad and holding B trim it', () => {
   const pad = { connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
   Object.defineProperty(globalThis, 'navigator', { value: { getGamepads: () => [pad] }, configurable: true });
   const i = Object.assign(Object.create(Input.prototype), {
     settings: defaults(), device: 'gamepad', lever: 0, yaw: 0, fwd: 0, right: 0, keys: new Set(), actions: [], menu: [], prev: {}, prevRaw: new Set(), capture: null,
-    soft: { fwd: 0, right: 0, yaw: 0 }, padYaw: 0, push: 0, padTilt: { x: 0, y: 0 }, trim: { fwd: 0, right: 0, yaw: 0 }, wait: {}, trimHeld: null, analog: t => t === 'b6' || t === 'b7',
+    soft: { fwd: 0, right: 0, yaw: 0 }, padYaw: 0, push: 0, padTilt: { x: 0, y: 0 }, trim: { fwd: 0, right: 0, yaw: 0 }, wait: {}, trimHeld: null, analog: t => t === 'b6' || t === 'b7', dual: new DualSense(),
   });
   const hold = (n, value, secs) => { pad.buttons[n] = { pressed: value > 0, value }; for (let t = 0; t < secs; t += 0.02) i.update(0.02); pad.buttons[n] = { pressed: false, value: 0 }; };
-  hold(6, 0.3, 0.5); const light = i.yaw;
-  assert.ok(light < -0.02 && light > -0.12, 'light pull moved it to ' + light);
-  hold(6, 0, 2); assert.equal(i.yaw, light);
-  hold(6, 1, 0.5); const more = i.yaw; assert.ok(more < light - 0.4, 'full pull moved it to ' + more);
-  hold(1, 1, 0.2); assert.equal(i.yaw, more);
-  hold(1, 1, 1); assert.equal(i.yaw, 0);
-  hold(14, 1, 0.5); assert.ok(i.yaw < -0.05 && i.yaw > -0.12 && !i.trim.right, 'D-pad moved it to ' + i.yaw);
+  hold(6, 0.25, 0.2); assert.ok(i.yaw < -0.02 && i.yaw > -0.08, 'a light pull is gentle: ' + i.yaw);
+  hold(6, 1, 0.1); assert.equal(i.yaw, -1);
+  hold(6, 0, 0.1); assert.ok(Math.abs(i.yaw) < 1e-9, 'springs back');
+  hold(14, 1, 0.5); const nudged = i.yaw; assert.ok(nudged < -0.05 && nudged > -0.12 && !i.trim.right, 'D-pad trimmed it to ' + nudged);
+  hold(6, 1, 0.1); hold(6, 0, 0.1); assert.equal(i.yaw, nudged);
   hold(12, 1, 0.5); assert.ok(i.trim.fwd > 0.1, 'D-pad up still trims the cyclic');
-  hold(1, 1, 1); i.trim.fwd = 0; i.settings.pedalsStay = false;
-  hold(6, 0.6, 0.2); assert.ok(i.yaw < -0.3); hold(6, 0, 0.1); assert.ok(Math.abs(i.yaw) < 1e-9);
-  hold(15, 1, 0.5); hold(15, 0, 0.5); assert.ok(i.yaw > 0.05 && i.trim.yaw === i.yaw, 'D-pad trims spring-back pedals too');
+  hold(1, 1, 1); assert.ok(Math.abs(i.yaw) < 1e-9, 'holding B clears it');
+});
+test('settings saved while the tail rotor stayed put go back to springing', () => {
+  const s = load({ ...defaults(), pedalsStay: true });
+  assert.equal('pedalsStay' in s, false); assert.equal(s.tune.feel.padPedalCurve, DEFAULTS.feel.padPedalCurve);
+});
+test('DualSense triggers stiffen as you pull, and one pedal stiffens the other', () => {
+  const alone = pedalZones(0, 0.7, 0.7), linked = pedalZones(1, 0.7, 0.7);
+  assert.ok(alone[0] >= 1 && alone[9] > alone[0] + 1); assert.ok(linked[0] > alone[0] + 2); assert.ok(Math.max(...linked) <= 8);
+  assert.deepEqual(pedalZones(1, 0, 1), Array(10).fill(0)); assert.equal(triggerBlock(Array(10).fill(0))[0], 0x05);
+  // Every zone at 1 has strength bits 0; every zone at 8 has all 30 bits set.
+  assert.deepEqual([...triggerBlock(Array(10).fill(8))], [0x21, 255, 3, 255, 255, 255, 63, 0, 0, 0, 0]);
+  assert.deepEqual([...triggerBlock([0, 0, 3, 0, 0, 0, 0, 0, 0, 0])].slice(0, 7), [0x21, 4, 0, 128, 0, 0, 0]);
+});
+test('DualSense reports put the triggers in the right place, wired and wireless', () => {
+  const left = triggerBlock(Array(10).fill(2)), right = triggerBlock(Array(10).fill(5)), usb = buildReport(false, { left, right }), bt = buildReport(true, { left, right });
+  assert.equal(usb.length, 47); assert.equal(usb[0], 12); assert.deepEqual(usb.slice(10, 21), right); assert.deepEqual(usb.slice(21, 32), left);
+  assert.equal(bt.length, 77); assert.deepEqual(bt.slice(1, 48), usb);
+  assert.equal(crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
+  assert.equal(buildReport(false, { motors: [255, 153] })[3], 255);
+});
+test('the controller is only written to when something changed, and rumble goes along', async () => {
+  const d = new DualSense(), sent = [], feel = DEFAULTS.feel; Object.assign(d, { device: { sendReport: async (id, b) => sent.push(b) }, wireless: false });
+  const tick = async (l, r) => { d.next = 0; d.update(l, r, feel, true); await new Promise(f => setTimeout(f)); };
+  await tick(0, 0); assert.equal(sent.length, 1); await tick(0.01, 0); assert.equal(sent.length, 1);
+  await tick(0.6, 0); assert.equal(sent.length, 2); assert.equal(sent[1][0], 4, 'only the right trigger changed');
+  assert.equal(d.rumble(1, 20), true); await tick(0.6, 0); assert.deepEqual(sent.slice(2).map(b => b[0]), [2, 3]);
+  await new Promise(f => setTimeout(f, 30)); await tick(0.6, 0); assert.equal(sent.at(-1)[0], 0); await tick(0.6, 0); assert.equal(sent.length, 5);
 });

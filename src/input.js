@@ -2,6 +2,7 @@
 // collective, 0..1, stays where you leave it) and yaw, fwd and right (-1..1).
 import { rebind } from './controls.js';
 import { respondAs } from './feel.js';
+import { DualSense } from './dualsense.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -22,6 +23,7 @@ export class Input {
     this.soft = { fwd: 0, right: 0, yaw: 0 }; this.padYaw = 0; this.push = 0; this.padTilt = { x: 0, y: 0 }; this.raw = {};
     this.trim = { fwd: 0, right: 0, yaw: 0 }; this.wait = { cyclic: false, yaw: false }; this.trimHeld = null;
     this.leverTouch = null; this.stickTouch = null;
+    this.dual = new DualSense(); this.dual.wanted = settings.dualSense; if (settings.dualSense) this.dual.resume();
     this.knobs = [leverKnob, stickKnob];
 
     surface.addEventListener('pointerdown', e => {
@@ -78,8 +80,6 @@ export class Input {
 
   release() { this.keys.clear(); this.leverTouch = this.stickTouch = null; this.trimUp(); this.drawKnobs(); }
   setLever(v) { this.lever = v; }
-  // Pedals that stay put: the trigger sets how fast they move, like feet pushing real ones.
-  get pedalsStay() { return this.device === 'gamepad' && this.settings.pedalsStay && !this.settings.assistPad; }
   get assist() { return this.device === 'gamepad' ? this.settings.assistPad : this.settings.assistOther; }
 
   // Force trim: a press makes the position you are holding the new neutral. Your
@@ -88,11 +88,6 @@ export class Input {
   trimDown(which = 'trim') {
     if (which === 'trimPedal' && this.assist) return this.actions.push('assisted');
     this.trimHeld = 0; this.trimWhich = which;
-    // Nothing to trim when the pedals already stay put. Holding the button still centers them.
-    if (this.pedalsStay) {
-      if (which === 'trimPedal') return this.actions.push('stays');
-      which = 'trimCyclic';
-    }
     if (which !== 'trimPedal') { this.trim.fwd = this.fwd; this.trim.right = this.right; this.wait.cyclic = true; }
     if (which !== 'trimCyclic') { this.trim.yaw = this.assist ? 0 : this.yaw; this.wait.yaw = true; }
     this.actions.push('trimmed');
@@ -100,7 +95,7 @@ export class Input {
   trimUp() { this.trimHeld = null; }
   clearTrim(which = 'trim') {
     if (which !== 'trimPedal') { this.trim.fwd = this.trim.right = 0; this.wait.cyclic = false; }
-    if (which !== 'trimCyclic') { this.trim.yaw = 0; this.wait.yaw = false; if (this.pedalsStay) this.padYaw = 0; }
+    if (which !== 'trimCyclic') { this.trim.yaw = 0; this.wait.yaw = false; }
   }
   get cyclicTrimmed() { return Math.hypot(this.trim.fwd, this.trim.right) > 0.01; }
   get pedalTrimmed() { return Math.abs(this.trim.yaw) > 0.01; }
@@ -127,7 +122,7 @@ export class Input {
   }
 
   rumble(strong, ms) {
-    try { this.pad?.vibrationActuator?.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: strong * 0.6 })?.catch(() => {}); } catch {}
+    if (!this.dual.rumble(strong, ms)) try { this.pad?.vibrationActuator?.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: strong * 0.6 })?.catch(() => {}); } catch {}
     if (this.device === 'touch' && navigator.vibrate) try { navigator.vibrate(ms * 0.3); } catch {}
   }
 
@@ -217,11 +212,12 @@ export class Input {
       this.lever = clamp(this.lever + (isAnalog ? this.shape('padLever', up) * f.padLeverSens : up * (start + (f.padLeverSens - start) * this.push)) * dt, 0, 1);
 
       const pedal = v('pedalR') - v('pedalL');
-      if (this.settings.pedalsStay && !this.settings.assistPad) this.padYaw = clamp(this.padYaw + this.shape('padPedalStay', pedal) * dt, -1, 1);
-      else if (this.analog(bind.pedalR) && this.analog(bind.pedalL)) this.padYaw = this.shape('padPedal', pedal);
+      if (this.analog(bind.pedalR) && this.analog(bind.pedalL)) this.padYaw = this.shape('padPedal', pedal);
       else this.padYaw += clamp(pedal * f.padPedalSens - this.padYaw, -f.padPedalRamp * dt, f.padPedalRamp * dt);
       yaw += this.padYaw;
-      this.raw = { padCyclic: Math.min(1, Math.hypot(c.x, c.y)), padPedal: Math.min(1, Math.abs(pedal)), padPedalStay: Math.min(1, Math.abs(pedal)), padLever: isAnalog ? Math.abs(up) : 0 };
+      const onTriggers = [bind.pedalL, bind.pedalR].sort().join() === 'b6,b7';
+      this.dual.update(this.value(p, 'b6'), this.value(p, 'b7'), f, onTriggers);
+      this.raw = { padCyclic: Math.min(1, Math.hypot(c.x, c.y)), padPedal: Math.min(1, Math.abs(pedal)), padLever: isAnalog ? Math.abs(up) : 0 };
 
       for (const id of ['hook', 'view', 'recentre', 'pause', 'trim', 'trimPedal', 'trimCyclic']) {
         const on = v(id) > 0.5;
@@ -234,7 +230,6 @@ export class Input {
       // Sideways nudges the pedals, unless assist is flying them.
       const side = nudge(15) - nudge(14);
       if (!this.settings.dpadPedals || this.settings.assistPad) this.trim.right = clamp(this.trim.right + side * f.padTrimStep * dt, -0.8, 0.8);
-      else if (this.settings.pedalsStay) this.padYaw = clamp(this.padYaw + side * f.padPedalStep * dt, -1, 1);
       else this.trim.yaw = clamp(this.trim.yaw + side * f.padPedalStep * dt, -1, 1);
     } else { this.padYaw = 0; this.padTilt = { x: 0, y: 0 }; this.raw = {}; }
 

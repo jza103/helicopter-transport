@@ -563,3 +563,17 @@ test('a save from the old single line of jobs keeps its jobs, stars and helicopt
   assert.equal(g.current.id, 'power'); assert.equal(g.craft, 'heavy');
   assert.deepEqual([g.medals.scenic, g.medals.peaks, g.medals.canyon, g.medals.fuel], [3, 2, 1, 1]);
 });
+
+test('picking up a load is gentle: no snatch, and bumps on the way up are forgiven', () => {
+  for (const [up, side, climb] of [[14.5, 0, 0], [17.5, 0, 1], [15, 3, 2], [13, 2, 3]]) {
+    const g = new Game(), h = g.heli, c = g.cargo[0]; g.options.wind = 'off'; let fastest = 0;
+    Object.assign(h, { x: c.x + side, z: c.z, y: c.y + up, grounded: false }); Object.assign(g.hook, { x: c.x + side * 0.8, z: c.z, y: Math.max(c.y, h.y + 0.3 - T.lineLength) });
+    g.toggleHook(); assert.equal(g.carry, c);
+    for (let t = 0; t < 6; t += STEP) { h.y += t < 3 ? climb * STEP : 0; h.vx = h.vz = 0; h.vy = t < 3 ? climb : 0; g.stepLine(STEP); fastest = Math.max(fastest, Math.abs(c.vy)); }
+    assert.equal(c.health, 100); assert.ok(fastest < 5, `load moved at ${fastest.toFixed(1)} m/s from ${up} m`);
+  }
+  // Once it has been up for a while, the ground hurts again. Trees always do.
+  const g = new Game(), c = g.cargo[0]; c.grace = 1; g.knock(c, 6, 'the ground'); assert.equal(c.health, 100);
+  c.grace = 0; g.knock(c, 6, 'the ground'); assert.ok(c.health < 80);
+  const n = new Game(), d = n.cargo[0]; d.grace = 1; n.knock(d, 6, 'a tree'); assert.ok(d.health < 80);
+});

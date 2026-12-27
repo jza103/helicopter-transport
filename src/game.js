@@ -105,7 +105,7 @@ export class Game {
   sendHome(c) { Object.assign(c, { x: c.home.x, z: c.home.z, y: groundHeight(c.home.x, c.home.z), vx: 0, vy: 0, vz: 0, health: 100, lost: 0 }); }
   letGo() {
     const c = this.carry;
-    this.carry = null;
+    this.carry = null; c.grace = 0;
     Object.assign(this.hook, { x: c.x, y: c.y + 1.6, z: c.z, vx: c.vx, vy: c.vy, vz: c.vz });
   }
 
@@ -127,7 +127,7 @@ export class Game {
 
   crash(why) {
     if (this.crashed) return;
-    this.crashed = 2.6; this.crashes++; this.run.crashes++; this.carry = null;
+    this.crashed = 2.6; this.crashes++; this.run.crashes++; if (this.carry) this.carry.grace = 0; this.carry = null;
     // A load that goes down with you is battered but can still be collected.
     for (const c of this.cargo) if (c.lost) Object.assign(c, { lost: 0, health: 10 });
     this.emit('crash', why);
@@ -199,6 +199,10 @@ export class Game {
     const c = this.hookable();
     if (!c) return this.emit('miss', 'Bring the hook closer to a load');
     this.carry = c;
+    // The hook grabs from a few meters off, so the line starts that much longer and takes
+    // itself in, instead of snatching the load into the air.
+    this.slack = Math.max(0, Math.hypot(this.heli.x - c.x, this.heli.y + 0.3 - c.y - 1.2, this.heli.z - c.z) - T.lineLength);
+    c.grace = T.pickupGrace;
     c.vx = this.hook.vx; c.vy = Math.max(0, this.hook.vy); c.vz = this.hook.vz;
     this.emit('attach', 'Hooked ' + c.name);
   }
@@ -206,7 +210,10 @@ export class Game {
   // One end of the line is the helicopter, the other the hook or the hooked load.
   stepLine(dt) {
     const h = this.heli, b = this.carry ?? this.hook;
-    const load = this.rig === 'hook' ? null : rigLoad(this), mass = this.slungMass, line = rigLine(this);
+    const load = this.rig === 'hook' ? null : rigLoad(this), mass = this.slungMass, line = rigLine(this) + (this.carry ? this.slack : 0);
+    this.slack = Math.max(0, (this.slack ?? 0) - 0.8 * dt);
+    // Bumps while a load is leaving the ground are forgiven until it has been clear of it for a moment.
+    if (this.carry?.grace > 0 && this.carry.y - groundHeight(this.carry.x, this.carry.z) > 1.5) this.carry.grace -= dt;
     const top = load ? load.top : this.carry ? 1.2 : 0;
     if (stowed(this)) {
       Object.assign(b, { x: h.x, y: h.y, z: h.z, vx: h.vx, vy: h.vy, vz: h.vz, onGround: false });
@@ -266,7 +273,7 @@ export class Game {
     for (const o of OBSTACLES) if (y < groundHeight(o.x, o.z) + o.h && against(o.x, o.z, o.r + 1, o.name ?? 'the hangar')) return;
   }
   knock(b, speed, what) {
-    if (speed <= T.cargoSoft || b.shaken || b.lost || b.delivered || !this.options.damage) return;
+    if (speed <= T.cargoSoft || b.shaken || b.lost || b.delivered || (b.grace > 0 && what === 'the ground') || !this.options.damage) return;
     const harm = (speed - T.cargoSoft) * 9;
     b.shaken = 0.5;
     if (!b.kind) { this.comfort -= harm * 2 * T.discomfort; return this.emit('cargo-hit', `The patient hit ${what}`); }

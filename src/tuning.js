@@ -68,6 +68,7 @@ export const TUNE = {
   hookReach: 3,
   cargoSoft: 2.5, // m/s a load can hit something without damage
   cargoFragile: 1,
+  pickupGrace: 2, // s clear of the ground before a load can be hurt by it
   loadTilt: 0.5, // how hard the line's sideways pull under the belly tips the body
 
   // Missions

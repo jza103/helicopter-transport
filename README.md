@@ -24,6 +24,7 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | `src/version.js` | The version on screen |
 | `src/terrain.js` | The valley, the canyon and the trees |
 | `src/input.js`, `src/controls.js`, `src/menu.js` | Touch, controller, keyboard, trim, remapping |
+| `src/dualsense.js` | Trigger resistance on a DualSense, over WebHID |
 | `src/view.js`, `src/audio.js`, `src/main.js` | Drawing, sound, readouts |
 
 `vendor/three.min.js` is three.js 0.186.1, minified with `npm run vendor`.

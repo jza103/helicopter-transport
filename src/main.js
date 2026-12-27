@@ -191,7 +191,8 @@ $('wipe').onclick = () => {
   if ($('wipe').dataset.sure) { store.set(null); game = new Game(); game.options.wind = options.wind; view.grow = null; input.setLever(0); input.clearTrim(); pause(false); delete $('wipe').dataset.sure; $('wipe').textContent = 'Start over'; } else { $('wipe').dataset.sure = 1; $('wipe').textContent = 'Erase all progress?'; }
 };
 addEventListener('resize', () => view.resize());
-document.addEventListener('visibilitychange', () => { if (document.hidden && running) pause(true); });
+addEventListener('pagehide', () => input.dual.release());
+document.addEventListener('visibilitychange', () => { if (document.hidden) input.dual.release(); if (document.hidden && running) pause(true); });
 document.addEventListener('contextmenu', e => { if (!e.target.matches('textarea')) e.preventDefault(); });
 
 function hint(step) {
@@ -200,8 +201,8 @@ function hint(step) {
     touch: [`Slide your ${lever} thumb up to raise the collective. It stays where you leave it.`, `Hold your ${stick} thumb and lean it to tilt. Let go to level out.`, 'Tap Trim while leaning to hold that lean. Hold Trim to clear it.'],
     keyboard: ['Hold W to raise the collective. It stays where you leave it.', 'Use the arrow keys to tilt and A and D for the tail rotor.', 'Press T while tilting to hold that tilt. Hold T to clear it.'],
     gamepad: [`Hold ${tokenName(b.colUp)} to raise the collective. It stays where you leave it.`,
-      input.assist ? `Tilt with the ${tokenName(b.cyclic).toLowerCase()}.` : input.pedalsStay ? `Torque swings the nose right. Squeeze ${tokenName(b.pedalL)} until it stops. The tail rotor stays there.` : `Torque swings the nose right. Hold ${tokenName(b.pedalL)} to keep it straight.`,
-      input.pedalsStay && b.trim && b.trimPedal ? `${tokenName(b.trim)} trims the cyclic where you hold it. Hold ${tokenName(b.trimPedal)} to center the tail rotor.` : b.trim && b.trimPedal ? `${tokenName(b.trim)} trims everything where you hold it, ${tokenName(b.trimPedal)} only the tail rotor. Hold to clear.` : 'Set up trim buttons under Pause, Controls.'],
+      input.assist ? `Tilt with the ${tokenName(b.cyclic).toLowerCase()}.` : `Torque swings the nose right. Hold ${tokenName(b.pedalL)} to keep it straight.`,
+      b.trim && b.trimPedal ? `${tokenName(b.trim)} trims everything where you hold it, ${tokenName(b.trimPedal)} only the tail rotor. Hold to clear.` : 'Set up trim buttons under Pause, Controls.'],
   };
   return lines[input.device][step];
 }
@@ -302,7 +303,7 @@ function hud(dt) {
   $('trimMark').setAttribute('transform', `translate(${input.trim.right * 34} ${-input.trim.fwd * 34})`);
   $('trim').classList.toggle('set', input.cyclicTrimmed);
   $('trimPedal').classList.toggle('set', input.pedalTrimmed); $('trimPedal').hidden = input.assist;
-  num('trim', input.assist ? 'Trim' : input.pedalsStay ? 'Trim cyclic' : 'Trim both'); num('trimPedal', input.pedalsStay ? 'Center tail' : 'Trim tail');
+  num('trim', input.assist ? 'Trim' : 'Trim both');
   $('pedalTrim').hidden = !input.pedalTrimmed; $('pedalTrim').style.left = at(input.trim.yaw);
 
   let warn = '', text = '';
@@ -382,10 +383,9 @@ function frame(now) {
       if (a === 'hook') game.toggleHook();
       if (a === 'view') $('camera').click();
       if (a === 'recentre') view.recentre(game.heli.yaw);
-      if (a === 'trimmed') { toast({ trim: input.assist ? 'Trim set' : input.pedalsStay ? 'Cyclic trimmed' : 'Cyclic and tail rotor trimmed', trimPedal: 'Tail rotor trimmed', trimCyclic: 'Cyclic trimmed' }[input.trimWhich]); sound.tone(700, 0.04, 0.08); }
-      if (a === 'stays') toast('The tail rotor already stays where you leave it. Hold to center it.');
+      if (a === 'trimmed') { toast({ trim: input.assist ? 'Trim set' : 'Cyclic and tail rotor trimmed', trimPedal: 'Tail rotor trimmed', trimCyclic: 'Cyclic trimmed' }[input.trimWhich]); sound.tone(700, 0.04, 0.08); }
       if (a === 'assisted') toast('Tail rotor assist is on, so it needs no trim');
-      if (a === 'cleared') { toast({ trim: 'Trim cleared', trimPedal: input.pedalsStay ? 'Tail rotor centered' : 'Tail rotor trim cleared', trimCyclic: 'Cyclic trim cleared' }[input.trimWhich]); sound.tone(420, 0.06, 0.08); }
+      if (a === 'cleared') { toast({ trim: 'Trim cleared', trimPedal: 'Tail rotor trim cleared', trimCyclic: 'Cyclic trim cleared' }[input.trimWhich]); sound.tone(420, 0.06, 0.08); }
     }
   } else menus(actions, moves);
   if (flying()) {
