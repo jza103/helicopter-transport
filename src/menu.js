@@ -4,7 +4,7 @@ import { ACTIONS, defaults, tokenName, triggersHold, setTriggers } from './contr
 const TOGGLES = [
   ['invertX', 'Invert camera left and right'],
   ['invertY', 'Invert camera up and down'],
-  ['cameraReturns', 'Camera swings back behind you'],
+  ['cameraFollows', 'Controller: camera follows the nose by itself'],
   ['assistPad', 'Tail rotor assist on a controller'],
   ['assistOther', 'Tail rotor assist on touch and keyboard'],
   ['swapThumbs', 'Touch: cyclic on the left thumb'],

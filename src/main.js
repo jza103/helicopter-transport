@@ -73,7 +73,7 @@ $('controlsDone').onclick = () => { menu.cancel(); $('controlsPanel').hidden = t
 const options = { fuel: true, damage: true, wind: true };
 const OPTION_NAMES = { fuel: 'Fuel burn', damage: 'Damage from hard landings', wind: 'Wind' };
 function fly(next) {
-  game = next; view.grow = null; view.eye = null; view.camYaw = game.heli.yaw; view.recentre();
+  game = next; view.grow = null; view.eye = null; view.recentre(game.heli.yaw);
   input.clearTrim(); input.setLever(game.heli.lever);
 }
 function showTests() {
@@ -249,7 +249,7 @@ function frame(now) {
       if (a === 'pause') { pause(true); break; }
       if (a === 'hook') game.toggleHook();
       if (a === 'view') $('camera').click();
-      if (a === 'recentre') view.recentre();
+      if (a === 'recentre') view.recentre(game.heli.yaw);
       if (a === 'trimmed') { toast('Trim set'); sound.tone(700, 0.04, 0.08); }
       if (a === 'cleared') { toast('Trim cleared'); sound.tone(420, 0.06, 0.08); }
     }
@@ -262,7 +262,9 @@ function frame(now) {
     handleEvents();
     if ((saveIn -= dt) < 0) { saveIn = 5; saveGame(); }
   }
-  view.turnCamera(input.look, input.settings.cameraReturns, input.feel.lookSpeed, flying() ? dt : 0);
+  // With a camera stick in hand, nothing else may turn the camera.
+  view.follows = input.device !== 'gamepad' || input.settings.cameraFollows;
+  view.turnCamera(input.look, input.feel.lookSpeed, flying() ? dt : 0);
   view.update(game, flying() ? dt : 0);
   hud(flying() ? dt : 0);
 }

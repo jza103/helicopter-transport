@@ -23,7 +23,7 @@ const COLLECTIVE_ON_TRIGGERS = { pedalL: 'b4', pedalR: 'b5', colUp: 'b7', colDow
 export const defaults = () => ({
   v: 1,
   bind: { cyclic: 's0', look: 's1', ...PEDALS_ON_TRIGGERS, trim: 'b2', hook: 'b0', view: 'b3', recentre: 'b11', pause: 'b9' },
-  invertX: false, invertY: false, cameraReturns: true,
+  invertX: false, invertY: false, cameraFollows: false,
   assistPad: false, assistOther: true, swapThumbs: false,
   tune: freshTune(),
 });
