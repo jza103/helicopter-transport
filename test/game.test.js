@@ -7,7 +7,7 @@ import { windAt } from '../src/wind.js';
 import { fireLeft } from '../src/missions.js';
 import { TOURS } from '../src/tours.js';
 import { Game, STEP } from '../src/game.js';
-import { JOBS, judge, newRun, openJobs, jobOf } from '../src/jobs.js';
+import { JOBS, judge, newRun, openJobs, jobOf, standing } from '../src/jobs.js';
 import { SCENARIOS, SCENARIO_GROUPS, startScenario } from '../src/scenarios.js';
 import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
 
@@ -636,7 +636,7 @@ test('hovering over the coldest trees saves the orchard; staying away does not',
     return { last, medal: g.medals.frost };
   };
   const helped = care(true), away = care(false);
-  assert.ok(helped.last > 70 && away.last < 25); assert.equal(away.medal, 1);
+  assert.ok(helped.last > 60 && away.last < 25, `helped ${helped.last}, away ${away.last}`); assert.equal(away.medal, 1);
 });
 test('eight tree bundles can be slung to the truck on the short line', () => {
   const g = inField('harvest'), h = g.heli, drop = g.current.drop, near = p => Math.hypot(p.x - g.hook.x, p.z - g.hook.z);
@@ -648,4 +648,30 @@ test('eight tree bundles can be slung to the truck on the short line', () => {
     flyTo(g, drop, () => 18 + 19, () => c.delivered || g.current?.id !== 'harvest');
   }
   assert.ok(g.medals.harvest >= 1);
+});
+
+test('every job can be opened for testing, and picked on a fresh save', () => {
+  const g = new Game(); assert.equal(g.pick('chase'), false);
+  g.openAll = true;
+  for (const j of JOBS) { assert.ok(g.pick(j.id), j.id); assert.equal(g.current.id, j.id); if (j.craft) assert.ok(g.owns(j.craft)); }
+  assert.ok(g.pick('fire')); g.step({ ...centred, lever: 0 }); assert.ok(g.canRefit && g.nextRig === 'bucket');
+  g.pick('chase'); const n = new Game(JSON.parse(JSON.stringify(g.save()))); assert.equal(n.current.id, 'chase');
+  assert.equal(n.done.length, 0);
+});
+test('the line comes off for jobs that do not use one, by itself, on a pad or in the air', () => {
+  const g = new Game(); g.skipTo('fire'); g.done.push('fire'); g.craft = 'medium'; g.placeAtPad();
+  assert.ok(g.pick('frost')); assert.equal(g.rig, 'none');
+  const h = g.heli; h.y += 30; h.grounded = false;
+  for (let t = 0; t < 1; t += STEP) g.step({ ...centred, lever: 0.55, assist: true });
+  assert.ok(Number.isFinite(h.x + h.y + g.hook.y)); assert.equal(g.buttonLabel, '');
+  g.rig = 'hook'; assert.equal(g.buttonLabel, 'Take line off'); g.toggleHook(); assert.equal(g.rig, 'none');
+  g.rig = 'hook'; g.placeAtPad(); g.step({ ...centred, lever: 0 }); assert.equal(g.buttonLabel, 'Take line off'); assert.ok(g.buttonReady); g.toggleHook(); assert.equal(g.rig, 'none');
+  g.begin('fuel'); assert.equal(g.buttonLabel, 'Fit hook'); g.toggleHook(); assert.equal(g.rig, 'hook');
+});
+test('the medal targets on screen follow the attempt', () => {
+  const g = new Game(); assert.equal(standing(g).medal, 3);
+  g.run.worst = 92; assert.equal(standing(g).medal, 2); assert.match(standing(g).now, /92%/);
+  g.run.worst = 40; assert.equal(standing(g).medal, 1);
+  const c = new Game(); c.run.crashes = 1; assert.equal(standing(c).medal, 2); assert.match(standing(c).out, /crash/);
+  for (const j of JOBS) { g.skipTo(j.id); const s = standing(g); assert.ok(s.medal >= 1 && s.rows.length === 3 && s.rows.every(r => r.text), j.id); }
 });

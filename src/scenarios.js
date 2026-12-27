@@ -5,7 +5,7 @@ import { specOf } from './aircraft.js';
 import { board } from './tours.js';
 import { Game } from './game.js';
 import { BRANCHES, JOBS } from './jobs.js';
-import { fit, rigLine } from './missions.js';
+import { fit, needsNoLine, rigLine } from './missions.js';
 import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, roadX, riverX, canyonZ, groundHeight } from './terrain.js';
 
 const facingRidge = Math.atan2(BASE.x - RIDGE.x, BASE.z - RIDGE.z);
@@ -99,7 +99,8 @@ export const SCENARIOS = SCENARIO_GROUPS.flatMap(g => g.items);
 export function startScenario(id, options) {
   const s = SCENARIOS.find(s => s.id === id), g = new Game();
   g.test = id; g.options = s.wind ? { ...options, wind: s.wind } : options;
-  g.skipTo(s.job); g.craft = s.craft ?? 'medium'; g.flown = 30; g.placeAtPad(s.pad ?? 'base');
+  g.skipTo(s.job); if (needsNoLine(g)) g.rig = 'none';
+  g.craft = s.craft ?? 'medium'; g.flown = 30; g.placeAtPad(s.pad ?? 'base');
   const h = g.heli, T = specOf(g.craft);
   if (!s.at) return g;
   h.x = s.at.x; h.z = s.at.z; h.y = (s.at.over ?? groundHeight(h.x, h.z)) + s.at.up; h.yaw = s.turn ?? (s.face ? Math.atan2(h.x - s.face.x, h.z - s.face.z) : facingRidge);

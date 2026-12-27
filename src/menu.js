@@ -3,6 +3,7 @@ import { ACTIONS, defaults, tokenName, triggersHold, setTriggers } from './contr
 
 export const TOGGLES = [
   ['dpadPedals', 'D-pad left and right nudge the tail rotor, not the cyclic'],
+  ['medalList', 'Show every medal target while flying'],
   ['invertX', 'Invert camera left and right'],
   ['invertY', 'Invert camera up and down'],
   ['cameraFollows', 'Controller: camera follows the nose by itself'],

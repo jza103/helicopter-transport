@@ -6,7 +6,7 @@ import { windAt } from './wind.js';
 import { fieldOf } from './field.js';
 import { JOBS, MEDALS, ATLAS_AFTER, jobIndex, jobOf, branchJobsDone, isOpen, openJobs, newRun, judge, upgrade } from './jobs.js';
 import { board, endTour, stepTour, tourWaiting, tourTarget, tourBrief } from './tours.js';
-import { RIGS, suits, rigFor, newFires, resetRig, fit, rigsFor, rigLoad, rigLine, rigFloor, rigButton, rigLabel, stepRig, rigTarget, rigBrief, rigDone, stowed } from './missions.js';
+import { RIGS, suits, rigFor, needsNoLine, newFires, resetRig, fit, rigsFor, rigLoad, rigLine, rigFloor, rigButton, rigLabel, stepRig, rigTarget, rigBrief, rigDone, stowed } from './missions.js';
 import { groundHeight, groundSlope, treesNear, WATER, BASE, RIDGE, AMBULANCE, HOSPITAL, CAMP, WORKSHOP, LANDMARKS } from './terrain.js';
 
 export { JOBS, jobIndex } from './jobs.js';
@@ -17,7 +17,7 @@ export const PADS = [
   { id: 'base', name: 'Base', x: BASE.x, z: BASE.z, r: 9, fuel: () => true, open: () => true },
   { id: 'shop', name: 'The workshop', x: WORKSHOP.x, z: WORKSHOP.z, r: 8, fuel: () => false, repair: true, open: () => true },
   { id: 'ridge', name: 'Ridge', x: RIDGE.x, z: RIDGE.z, r: 9, fuel: g => g.did('fuel'), open: g => g.did('lumber') },
-  { id: 'camp', name: 'Canyon camp', x: CAMP.x, z: CAMP.z, r: 9, fuel: g => g.did('power'), open: g => g.did('canyon') || g.did('power') },
+  { id: 'camp', name: 'Canyon camp', x: CAMP.x, z: CAMP.z, r: 9, fuel: g => g.did('power'), open: g => g.openAll || g.did('canyon') || g.did('power') },
   { id: 'hospital', name: 'The hospital', x: HOSPITAL.x, z: HOSPITAL.z, r: 9, fuel: () => false, open: () => true },
 ];
 
@@ -31,6 +31,7 @@ export class Game {
     this.done = []; this.medals = {}; this.best = {}; this.run = newRun();
     this.events = []; this.crashed = 0; this.carry = null; this.wind = { x: 0, y: 0, z: 0 };
     if (saved) saved = upgrade(saved);
+    this.openAll = !!saved?.openAll; // for play-testing: every job, helicopter and attachment
     if (saved) {
       this.done = JOBS.map(j => j.id).filter(id => saved.done?.includes(id)); this.medals = { ...saved.medals }; this.best = { ...saved.best };
       const j = jobOf(saved.job);
@@ -51,7 +52,7 @@ export class Game {
 
   /** True once a job has been finished at least once. */
   did(id) { return this.done.includes(id); }
-  owns(craft) { const a = AIRCRAFT[craft].after; return !a || (a === 'branches' ? branchJobsDone(this) >= ATLAS_AFTER : this.did(a)); }
+  owns(craft) { const a = AIRCRAFT[craft].after; return !a || this.openAll || (a === 'branches' ? branchJobsDone(this) >= ATLAS_AFTER : this.did(a)); }
 
   // Between jobs, the player picks the next one unless only one is left.
   get choosing() { return !this.current && !this.tour && openJobs(this).length > 0; }
@@ -69,6 +70,7 @@ export class Game {
     const j = jobOf(id);
     if (!j || !this.canPick || !isOpen(this, j)) return false;
     this.begin(id);
+    if (needsNoLine(this) && this.rig !== 'none') fit(this, 'none');
     return true;
   }
   /** For test flights: as if everything before this job had been flown. */
@@ -85,7 +87,7 @@ export class Game {
   save() {
     this.stable();
     return {
-      v: 3, craft: this.craft, fleet: this.fleet, done: this.done, medals: this.medals, best: this.best, run: this.run, job: this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: this.lastPad, rig: this.rig, fires: this.fires.map(f => f.heat),
+      v: 3, openAll: this.openAll, craft: this.craft, fleet: this.fleet, done: this.done, medals: this.medals, best: this.best, run: this.run, job: this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: this.lastPad, rig: this.rig, fires: this.fires.map(f => f.heat),
       cargo: this.cargo.map(({ x, y, z, delivered, health }) => ({ x, y, z, delivered, health })),
     };
   }
@@ -153,6 +155,10 @@ export class Game {
 
   /** On night jobs the hook button switches between searchlight and infrared. */
   get lampOn() { return !!fieldOf(this)?.button && !this.heli.grounded; }
+  /** A line that only gets in the way can also be let go in the air. */
+  get canDropLine() { return !!this.field && !this.lampOn && this.rig !== 'none'; }
+  /** How well the job is going for whoever it is done for, 0 to 100, or null before that starts. */
+  get care() { const j = this.current; return this.tour ? this.mood : this.field ? (fieldOf(this).gauge(this, this.field) ? fieldOf(this).care(this, this.field) : null) : j?.kind === 'rescue' && this.aboard ? this.comfort : null; }
   // Parked on a pad with equipment, the hook button swaps what hangs underneath.
   get canRefit() {
     return !!this.pad?.fuel(this) && this.heli.grounded && this.heli.lever < 0.25 && !this.carry && !this.aboard && !this.tour && rigsFor(this).length > 1;
@@ -182,7 +188,8 @@ export class Game {
     if (this.choosing && !this.carry) return 'Pick a job';
     if (tourWaiting(this)) return 'Board';
     if (this.lampOn) return fieldOf(this).label(this);
-    if (this.canRefit) return 'Fit ' + RIGS[this.nextRig].name.split(' ')[1];
+    if (this.canRefit) return this.nextRig === 'none' ? 'Take line off' : 'Fit ' + RIGS[this.nextRig].name.split(' ')[1];
+    if (this.canDropLine) return 'Take line off';
     if (this.field) return ''; // nothing to hook on these jobs
     return this.rig !== 'hook' ? rigLabel(this) : this.carry ? 'Release' : 'Hook up';
   }
@@ -190,7 +197,7 @@ export class Game {
     if (this.choosing && !this.carry) return true;
     if (tourWaiting(this)) return true;
     if (this.lampOn) return false;
-    if (this.canRefit) return !suits(this);
+    if (this.canRefit) return this.rig !== rigFor(this) && !(suits(this) && this.rig === 'rope');
     return this.rig === 'bucket' ? this.water > 60 : this.rig === 'hoist' ? true : !!(this.carry || this.hookable());
   }
   get slungMass() { return this.rig === 'hook' ? T.hookMass + (this.carry?.mass ?? 0) : rigLoad(this).mass; }
@@ -202,6 +209,7 @@ export class Game {
     if (waiting) return board(this, waiting);
     if (this.lampOn) return fieldOf(this).button(this);
     if (this.canRefit) return fit(this, this.nextRig);
+    if (this.canDropLine) return fit(this, 'none');
     if (this.rig !== 'hook') return rigButton(this);
     if (this.carry) {
       this.letGo();

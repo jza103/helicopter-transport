@@ -1,6 +1,6 @@
 import { TUNE as T } from './tuning.js';
 import { Game, JOBS, STEP } from './game.js';
-import { BRANCHES, MEDALS, ATLAS_AFTER, isOpen, jobOf, lockedBy } from './jobs.js';
+import { BRANCHES, MEDALS, ATLAS_AFTER, isOpen, jobOf, lockedBy, medalRows, standing } from './jobs.js';
 import { AIRCRAFT } from './aircraft.js';
 import { WEATHER } from './wind.js';
 import { TOURS, photoStop } from './tours.js';
@@ -101,11 +101,16 @@ const flyLive = () => { for (const id of ['pause', 'tunePanel']) $(id).hidden = 
 $('liveBtn').onclick = flyLive; $('tuneLive').onclick = flyLive;
 menu.pressure.onclick = () => { $('controlsPanel').hidden = true; $('tunePanel').hidden = false; tuner.open(); tuner.groups.triggers.open = true; tuner.groups.triggers.scrollIntoView(); };
 
+// On a sideways phone the full medal list would cover the gauges, so a tap shows it for a few seconds.
+const short = matchMedia('(max-height: 559px)');
+let peek = 0;
+const dot = m => Object.assign(document.createElement('i'), { className: 'm' + m });
+const upper = t => t[0].toUpperCase() + t.slice(1);
 const cardsIn = list => (title, lines, tag, click, medal) => {
   const b = document.createElement('button'), h = document.createElement('strong'), v = document.createElement('b');
   h.textContent = title; v.textContent = tag; b.className = 'card'; b.append(h, v);
   if (medal) { const m = document.createElement('i'); m.className = 'medal m' + medal; h.prepend(m); }
-  for (const l of lines) { const p = document.createElement('span'); p.textContent = l; b.append(p); }
+  for (const l of lines) { const p = document.createElement('span'); if (l.medal) p.className = 'target', p.append(dot(l.medal), l.text); else p.textContent = l; b.append(p); }
   b.disabled = !click; b.onclick = click; list.append(b);
 };
 
@@ -116,7 +121,8 @@ function openJobs(from) {
   jobsFrom = from; if (from) $(from).hidden = true; else { pause(true); $('pause').hidden = true; }
   $('jobsPanel').hidden = false;
   const list = $('jobsList'), can = !game.test && game.canPick, card = cardsIn(list), won = n => Object.values(game.medals).filter(m => m === n).length;
-  list.textContent = '';
+  list.textContent = ''; $('openAll').lastChild.textContent = game.openAll ? 'On' : 'Off'; $('openAll').hidden = !!game.test;
+  if (game.test) card('Back to my saved game', ['Leave this test flight and pick from your own job list.'], '', () => { fly(new Game(store.get())); openJobs('pause'); });
   $('jobsNote').textContent = game.test ? 'This is a test flight. Go back to your saved game to pick a job.' : can ? `Medals: ${won(3)} gold, ${won(2)} silver, ${won(1)} bronze. Gold also needs wind switched on and no crash.` : 'Put down your load or passengers before you pick another job.';
   // Finished starter jobs move to the end, so the open branches come first.
   const { start, ...rest } = BRANCHES, order = isOpen(game, jobOf('fire')) ? { ...rest, start } : BRANCHES;
@@ -125,13 +131,14 @@ function openJobs(from) {
     for (const j of JOBS.filter(j => j.branch === branch)) {
       const medal = game.medals[j.id] ?? 0, open = isOpen(game, j), here = game.current === j, best = game.best[j.id];
       const lines = !open ? [lockedBy(game, j)] : medal ? [`${MEDALS[medal]} medal${best ? `, ${clock(best)} in the air` : ''}.`] : [j.about ?? j.brief];
-      if (open && medal < 3) lines.push(...(medal < 2 ? [`Silver: ${j.medal.silver}.`] : []), `Gold: ${j.medal.gold}.`);
+      lines.push(...medalRows(j).map(([m, text]) => ({ medal: m, text: upper(text) })));
       card(j.title, lines, !open ? 'Locked' : here ? 'Start over' : medal ? 'Fly again' : 'Start', open && can ? () => { if (game.pick(j.id)) { saveGame(); closeJobs(true); toast(j.title); } } : null, medal);
     }
   }
   list.scrollTop = 0;
 }
 function closeJobs(flyNow) { $('jobsPanel').hidden = true; if (flyNow || !jobsFrom) pause(false); else $(jobsFrom).hidden = false; }
+$('openAll').onclick = () => { game.openAll = !game.openAll; saveGame(); openJobs(jobsFrom ?? 'pause'); };
 $('jobsBtn').onclick = () => openJobs('pause');
 $('jobsDone').onclick = () => closeJobs(false);
 
@@ -191,6 +198,9 @@ for (const id of ['trim', 'trimPedal']) {
 }
 $('camera').onclick = () => setView({ chase: 'cockpit', cockpit: 'down', down: 'chase' }[view.mode]);
 setView(lastView.get() === 'cockpit' ? 'cockpit' : 'chase');
+// A small screen starts with just the current medal. Tap it for the full list.
+if (controls.get()?.medalList === undefined && matchMedia('(max-width: 699px), (max-height: 559px)').matches) input.settings.medalList = false;
+$('medals').onclick = () => { $('medals').blur(); if (short.matches) { peek = performance.now() < peek ? 0 : performance.now() + 7000; return; } input.settings.medalList = !input.settings.medalList; menu.save(); };
 $('hook').onclick = () => game.toggleHook();
 $('restart').onclick = () => { game.placeAtPad(); game.held = false; input.setLever(0); input.clearTrim(); pause(false); };
 $('cargoBack').onclick = () => { game.returnCargo(); pause(false); toast('Cargo is back at base'); };
@@ -338,6 +348,16 @@ function hud(dt) {
   extra.hidden = !(comfort || game.rig === 'bucket');
   num('extraName', !comfort ? 'Water' : TOURS[game.tour]?.patient ? 'Patient' : 'Comfort');
   num('extra', comfort ? Math.ceil(mood) + '%' : Math.round(game.water) + ' kg');
+  const goal = standing(game), all = short.matches ? performance.now() < peek : input.settings.medalList;
+  $('medals').hidden = !goal;
+  if (goal) {
+    const key = [game.current.id, goal.medal, goal.now, goal.out, all, short.matches].join();
+    if (hud.goal !== key) {
+      hud.goal = key;
+      $('medalNow').replaceChildren(dot(goal.medal), short.matches && !all ? MEDALS[goal.medal] : `${MEDALS[goal.medal]} so far${goal.now ? `, ${goal.now}` : ''}${goal.out ? `, ${goal.out}` : ''}`);
+      $('medalRows').replaceChildren(...(all ? goal.rows.map(r => { const s = document.createElement('span'); s.className = r.met ? 'met' : ''; s.append(dot(r.medal), upper(r.text)); return s; }) : []));
+    }
+  }
   const gauge = game.gauge, more = gauge?.extra;
   $('fieldA').parentNode.hidden = !gauge; $('fieldB').parentNode.hidden = !more;
   if (gauge) { num('fieldAName', gauge.name); num('fieldA', gauge.text); $('fieldA').parentNode.classList.toggle('bad', gauge.bad); }

@@ -6,8 +6,8 @@
 <meta name="claude:search" content="A 3D helicopter flying game in a low-poly autumn mountain valley. The player sling-loads cargo to a ridge, fights a forest fire with a water bucket and rescues a hiker with a hoist or a long rope, flies tourists on scenic tours and shuttles campers up a windy canyon. Jobs earn medals and open a choice of branches and larger helicopters. Hovering, mountain wind, swinging loads and engine limits are the challenge, with sliders to tune the feel. Plays with touch, a controller or a keyboard. Similar in spirit to SnowRunner, as a flight sim.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="src/style.css?v=0.13">
-<script type="importmap">{"imports":{"./src/aircraft.js":"./src/aircraft.js?v=0.13","./src/audio.js":"./src/audio.js?v=0.13","./src/controls.js":"./src/controls.js?v=0.13","./src/dualsense.js":"./src/dualsense.js?v=0.13","./src/feel.js":"./src/feel.js?v=0.13","./src/field.js":"./src/field.js?v=0.13","./src/fieldview.js":"./src/fieldview.js?v=0.13","./src/flight.js":"./src/flight.js?v=0.13","./src/game.js":"./src/game.js?v=0.13","./src/input.js":"./src/input.js?v=0.13","./src/jobs.js":"./src/jobs.js?v=0.13","./src/main.js":"./src/main.js?v=0.13","./src/menu.js":"./src/menu.js?v=0.13","./src/missions.js":"./src/missions.js?v=0.13","./src/parts.js":"./src/parts.js?v=0.13","./src/scenarios.js":"./src/scenarios.js?v=0.13","./src/terrain.js":"./src/terrain.js?v=0.13","./src/tours.js":"./src/tours.js?v=0.13","./src/tune.js":"./src/tune.js?v=0.13","./src/tuning.js":"./src/tuning.js?v=0.13","./src/version.js":"./src/version.js?v=0.13","./src/view.js":"./src/view.js?v=0.13","./src/wind.js":"./src/wind.js?v=0.13","./vendor/three.min.js":"./vendor/three.min.js?v=0.13"}}</script>
+<link rel="stylesheet" href="src/style.css?v=0.14">
+<script type="importmap">{"imports":{"./src/aircraft.js":"./src/aircraft.js?v=0.14","./src/audio.js":"./src/audio.js?v=0.14","./src/controls.js":"./src/controls.js?v=0.14","./src/dualsense.js":"./src/dualsense.js?v=0.14","./src/feel.js":"./src/feel.js?v=0.14","./src/field.js":"./src/field.js?v=0.14","./src/fieldview.js":"./src/fieldview.js?v=0.14","./src/flight.js":"./src/flight.js?v=0.14","./src/game.js":"./src/game.js?v=0.14","./src/input.js":"./src/input.js?v=0.14","./src/jobs.js":"./src/jobs.js?v=0.14","./src/main.js":"./src/main.js?v=0.14","./src/menu.js":"./src/menu.js?v=0.14","./src/missions.js":"./src/missions.js?v=0.14","./src/parts.js":"./src/parts.js?v=0.14","./src/scenarios.js":"./src/scenarios.js?v=0.14","./src/terrain.js":"./src/terrain.js?v=0.14","./src/tours.js":"./src/tours.js?v=0.14","./src/tune.js":"./src/tune.js?v=0.14","./src/tuning.js":"./src/tuning.js?v=0.14","./src/version.js":"./src/version.js?v=0.14","./src/view.js":"./src/view.js?v=0.14","./src/wind.js":"./src/wind.js?v=0.14","./vendor/three.min.js":"./vendor/three.min.js?v=0.14"}}</script>
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -16,7 +16,7 @@
 <div id="version"></div>
 
 <div id="top">
-  <div id="task"><strong id="job"></strong><span id="brief" role="status"></span></div>
+  <div id="task"><strong id="job"></strong><span id="brief" role="status"></span><button id="medals" aria-label="Medal targets" hidden><span id="medalNow"></span><span id="medalRows"></span></button></div>
   <button id="menu" aria-label="Pause">Pause</button>
   <dl>
     <div><dt>Height</dt><dd id="height">0 m</dd></div>
@@ -102,6 +102,7 @@
 <section id="jobsPanel" class="sheet" hidden>
   <h2>Jobs</h2>
   <p id="jobsNote"></p>
+  <button id="openAll"><span>Open every job, helicopter and attachment, for testing</span><b></b></button>
   <div id="jobsList" class="rows"></div>
   <button id="jobsDone" class="main">Back</button>
 </section>
@@ -119,6 +120,6 @@
   <div id="testList" class="rows"></div>
   <button id="testDone" class="main">Back</button>
 </section>
-<script type="module" src="src/main.js?v=0.13"></script>
+<script type="module" src="src/main.js?v=0.14"></script>
 </body>
 </html>

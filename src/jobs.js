@@ -72,7 +72,7 @@ export const jobOf = id => JOBS.find(j => j.id === id);
 
 export const branchJobsDone = g => JOBS.filter(j => j.branch !== 'start' && g.did(j.id)).length;
 /** Open to fly: everything it builds on is finished. */
-export const isOpen = (g, j) => j.needs.every(n => g.did(n)) && (!j.craft || g.owns(j.craft));
+export const isOpen = (g, j) => g.openAll || j.needs.every(n => g.did(n)) && (!j.craft || g.owns(j.craft));
 /** Why a job is still locked, in words. */
 export function lockedBy(g, j) {
   const n = j.needs.filter(n => !g.did(n)).map(n => `“${jobOf(n).title}”`);
@@ -87,13 +87,27 @@ export const MEDALS = ['', 'Bronze', 'Silver', 'Gold'];
 /** What is remembered about one attempt at a job. */
 export const newRun = () => ({ time: 0, crashes: 0, worst: 100, inside: true, missed: 0, fanned: 0, calm: false, work: 0 });
 /** 1 bronze, 2 silver, 3 gold. Finishing is always worth bronze. */
-export function judge(j, run, care) {
+function targets(j, run, care) {
   let silver, gold;
   if (j.medal.par) { silver = run.work <= j.medal.par[0]; gold = run.work <= j.medal.par[1]; }
   else if (j.cargo) { silver = run.worst >= 90; gold = run.worst >= 99.5 && run.inside; }
   else if (j.kind === 'fire') { silver = run.missed <= 1; gold = !run.missed && run.fanned < 1; }
   else { silver = care >= j.medal.care[0]; gold = care >= j.medal.care[1]; }
-  return silver && gold && !run.crashes && !run.calm ? 3 : silver ? 2 : 1;
+  return { silver, gold: silver && gold && !run.crashes && !run.calm };
+}
+export function judge(j, run, care) { const t = targets(j, run, care); return t.gold ? 3 : t.silver ? 2 : 1; }
+
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+/** What each medal on this job takes, in words, best first. */
+export const medalRows = j => [[3, `${j.medal.gold}, wind on, no crash`], [2, j.medal.silver], [1, 'finish the job']];
+/** How the current attempt stands: the medal it would earn right now, and why. Null when there is no job. */
+export function standing(g) {
+  const j = g.current, run = g.run;
+  if (!j) return null;
+  const care = g.care ?? 100, t = targets(j, run, care), medal = t.gold ? 3 : t.silver ? 2 : 1;
+  const now = j.medal.par ? (run.work ? clock(run.work) : '') : j.cargo ? `load ${Math.floor(run.worst)}%` : j.kind === 'fire' ? `${run.missed} missed` : g.care === null ? '' : `${Math.floor(care)}%`;
+  const out = run.crashes ? 'no gold after a crash' : run.calm ? 'no gold with the wind off' : '';
+  return { medal, now, out, rows: medalRows(j).map(([m, text]) => ({ medal: m, text, met: m <= medal })) };
 }
 
 const OLD_ORDER = ['survey', 'lumber', 'fuel', 'fire', 'rescue', 'scenic', 'canyon', 'power'];
