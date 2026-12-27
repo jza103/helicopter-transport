@@ -45,15 +45,15 @@ test('letting go of the stick levels the helicopter but it keeps drifting', () =
 });
 
 test('a fast vertical descent enters vortex ring state; more power alone does not fix it; airspeed does', () => {
-  const start = () => { const h = airborne(0.16); fly(h, 6); assert.ok(h.vrs > 0.8, 'vrs ' + h.vrs + ' vy ' + h.vy); return h; };
-  const pull = start(); pull.lever = 0.6; fly(pull, 3);
+  const start = () => { const h = airborne(0.18); for (let i = 0; i < 100 && h.vrs < 0.8; i++) fly(h, 0.1); assert.ok(h.vrs >= 0.8, 'vrs ' + h.vrs + ' vy ' + h.vy); return h; };
+  const pull = start(); pull.lever = 0.82; fly(pull, 3);
   assert.ok(pull.vrs > 0.8 && pull.vy < -5, `still sinking at ${pull.vy}`);
-  const tilt = start(); tilt.lever = 0.45; fly(tilt, 5, { fwd: 1, right: 0, yaw: 0 }); tilt.lever = 0.55; fly(tilt, 3);
+  const tilt = start(); tilt.lever = 0.6; fly(tilt, 5, { fwd: 1, right: 0, yaw: 0 }); tilt.lever = 0.75; fly(tilt, 3);
   assert.ok(tilt.vrs < 0.05 && tilt.vy > -3, `vrs ${tilt.vrs}, vy ${tilt.vy}`);
 });
 
 test('gaining airspeed at the same collective makes the helicopter climb', () => {
-  const h = airborne(0.435);
+  const h = airborne(0.592);
   fly(h, 4); const hover = h.vy;
   fly(h, 15, { fwd: 0.3, right: 0, yaw: 0 });
   assert.ok(h.airspeed > T.liftFull, 'airspeed ' + h.airspeed);
@@ -61,22 +61,46 @@ test('gaining airspeed at the same collective makes the helicopter climb', () =>
 });
 
 test('a brisk 5 m/s (1000 ft/min) vertical descent stays out of vortex ring state', () => {
-  const h = airborne(0.42);
-  fly(h, 12, centred, h => { h.lever = clamp(0.42 + (-5 - h.vy) * 0.08 - 0.18, 0, 1); });
+  const h = airborne(0.59);
+  fly(h, 12, centred, h => { h.lever = clamp(0.59 + (-5 - h.vy) * 0.1 - 0.25, 0, 1); });
   assert.ok(h.vy < -4.5, 'vy ' + h.vy);
   assert.equal(h.vrs, 0);
 });
 
 test('a gentle vertical descent stays out of vortex ring state', () => {
-  const h = airborne(0.42);
-  fly(h, 10, centred, h => { h.lever = clamp(0.42 + (-2.5 - h.vy) * 0.05, 0, 1); });
+  const h = airborne(0.59);
+  fly(h, 10, centred, h => { h.lever = clamp(0.59 + (-2.5 - h.vy) * 0.07, 0, 1); });
   assert.equal(h.vrs, 0);
 });
 
 test('asking for more than the engine has slows the rotor', () => {
   const h = airborne(1);
-  fly(h, 3);
-  assert.ok(h.rpm < 0.93);
+  for (let t = 0; t < 4; t += STEP) stepHeli(h, centred, STEP, 0, { x: 0, y: -9.81 * 800, z: 0 }, still, t);
+  assert.ok(h.torque > 1.02 && h.rpm < 0.99, `torque ${h.torque}, rotor ${h.rpm}`);
+});
+
+test('nose forward with full collective is a normal climb, not an over-torque', () => {
+  for (const load of [0, 520]) {
+    const h = airborne(1);
+    let worst = 0;
+    for (let t = 0; t < 25; t += STEP) {
+      stepHeli(h, { fwd: 0.4, right: 0, yaw: 0 }, STEP, 0, { x: 0, y: -9.81 * load, z: 0 }, still, t);
+      h.y = 100; // same air all the way
+      if (t > 8) worst = Math.max(worst, h.torque);
+    }
+    assert.ok(worst > 0.7 && worst <= 1, `load ${load}: torque ${worst}`);
+    assert.ok(h.vy > 3, `climb ${h.vy}`);
+  }
+});
+
+test('without assist, torque swings the nose right and left pedal holds it', () => {
+  const free = airborne(0.592); fly(free, 4, { ...centred, assist: false });
+  assert.ok(free.yaw < -0.3, 'yaw ' + free.yaw);
+  const need = T.torqueYaw * (free.torque - T.torqueNeutral) / T.yawRate;
+  const held = airborne(0.592); held.torque = free.torque; fly(held, 4, { ...centred, yaw: -need, assist: false });
+  assert.ok(Math.abs(held.yaw) < 0.05 && need < 0.5, `yaw ${held.yaw}, pedal ${need}`);
+  const heavy = T.torqueYaw * (1 - T.torqueNeutral) / T.yawRate;
+  assert.ok(heavy < 0.8, 'pedal left over at full torque');
 });
 
 // A simple autopilot, using only the controls a player has.
@@ -93,7 +117,7 @@ function steer(g, h, ax, az, height) {
   const s = Math.sin(h.yaw), c = Math.cos(h.yaw);
   const climb = clamp((height - h.y) * 0.4, -2.5, 3.5);
   const mass = T.emptyMass + h.fuel + (g.lineTaut ? T.hookMass + (g.carry?.mass ?? 0) : 0);
-  return { fwd: -ax * s - az * c, right: ax * c - az * s, yaw: 0, lever: mass * 9.81 / T.fullThrust + (climb - h.vy) * 0.06 };
+  return { fwd: -ax * s - az * c, right: ax * c - az * s, yaw: 0, lever: mass * 9.81 / T.fullThrust + (climb - h.vy) * 0.08 };
 }
 function flyTo(g, goal, height, until, limit = 200, speed) {
   for (let t = 0; t < limit; t += STEP) {

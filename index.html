@@ -34,28 +34,36 @@
 </div>
 <svg id="drift" viewBox="-44 -44 88 88" role="img" aria-label="Drift direction">
   <circle r="42" class="disc"/><circle r="34" class="ring"/><circle r="8" class="ring"/>
-  <path d="M0-41l4 7h-8z" class="nose"/><line id="trail" x1="0" y1="0" x2="0" y2="0"/><circle id="dot" r="5"/>
+  <path d="M0-41l4 7h-8z" class="nose"/><line id="trail" x1="0" y1="0" x2="0" y2="0"/><path id="trimMark" d="M0-6L6 0 0 6-6 0z"/><circle id="dot" r="5"/>
 </svg>
 <div id="actions"><button id="camera">Look down</button><button id="hook">Hook up</button></div>
+<button id="trim">Trim</button>
 <div id="stickL" class="stick lever"><i></i></div>
 <div id="stickR" class="stick"><i></i></div>
 
 <section id="start" class="sheet">
   <h1>Helicopter Transport</h1>
   <p>Haul lumber up to the ridge and build a helipad. Then keep it stocked.</p>
-  <div class="how touch"><p><b>Left thumb</b> Slide up or down for collective, sideways for the tail rotor.</p><p><b>Right thumb</b> Cyclic. Letting go levels you, but you keep drifting.</p></div>
-  <div class="how keys"><p><b>Controller</b> Left stick for collective and tail rotor, right stick for cyclic, A to hook, Y for the view.</p><p><b>Keyboard</b> W and S for collective, A and D for the tail rotor, arrows for cyclic, Space to hook, C for the view.</p></div>
+  <div class="how touch"><p><b id="leverThumb">Left thumb</b> Slide up or down for collective, sideways for the tail rotor.</p><p><b id="stickThumb">Right thumb</b> Cyclic. Letting go levels you, but you keep drifting.</p></div>
+  <div class="how keys"><p><b>Controller</b> Left stick for cyclic, triggers for the tail rotor, bumpers for collective, right stick for the camera. X trims, A hooks. Change these under Pause, Controls.</p><p><b>Keyboard</b> W and S for collective, A and D for the tail rotor, arrows for cyclic, T to trim, Space to hook, C to look down.</p></div>
   <button id="go" class="main" disabled>Loading the valley…</button>
 </section>
 
 <section id="pause" class="sheet" hidden>
   <h2>Paused</h2>
   <button id="resume" class="main">Resume</button>
+  <button id="controls">Controls</button>
   <button id="restart">Back to the last pad</button>
   <button id="cargoBack">Return cargo to base</button>
   <button id="mute">Turn sound off</button>
   <button id="wipe">Start over</button>
+</section>
+
+<section id="controlsPanel" class="sheet" hidden>
+  <h2>Controls</h2>
   <p id="padNote"></p>
+  <div id="bindings"></div>
+  <button id="controlsDone" class="main">Done</button>
 </section>
 <script type="module" src="src/main.js"></script>
 </body>

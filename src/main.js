@@ -3,16 +3,19 @@ import { Game, JOBS, STEP } from './game.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { View } from './view.js';
+import { load, tokenName } from './controls.js';
+import { ControlsMenu, moveFocus } from './menu.js';
 
 const $ = id => document.getElementById(id);
 const KEY = 'helicopter-transport';
-const store = {
-  get() { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } },
-  set(v) { try { v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); } catch {} },
-};
+const slot = key => ({
+  get() { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } },
+  set(v) { try { v ? localStorage.setItem(key, JSON.stringify(v)) : localStorage.removeItem(key); } catch {} },
+});
+const store = slot(KEY), controls = slot(KEY + '-controls');
 
 let game = new Game(store.get());
-const input = new Input($('surface'), $('stickL'), $('stickR'));
+const input = new Input($('surface'), $('stickL'), $('stickR'), load(controls.get()));
 const sound = new Sound();
 let view;
 try { view = new View($('scene')); } catch (e) {
@@ -34,41 +37,58 @@ function pause(on) {
   running = !on;
   $('pause').hidden = !on;
   document.body.classList.toggle('playing', running);
-  if (on) { store.set(game.save()); input.release(); $('padNote').textContent = padText(); $('resume').focus({ preventScroll: true }); sound.ctx?.suspend(); } else { sound.start(); last = 0; }
+  if (on) { store.set(game.save()); input.release(); $('resume').focus({ preventScroll: true }); sound.ctx?.suspend(); } else { sound.start(); last = 0; }
 }
 const padText = () => ({
   connected: 'Controller connected.',
   blocked: 'This viewer blocks controllers. Open the standalone file instead.',
-  none: 'No controller seen yet. Plug it in and press any button on it.',
+  none: 'No controller seen yet. Connect it and press any button on it.',
 })[input.padState];
 
 $('go').onclick = () => { $('start').hidden = true; pause(false); };
 $('menu').onclick = () => pause(true);
 $('resume').onclick = () => pause(false);
+const menu = new ControlsMenu($('bindings'), input, () => { controls.set(input.settings); thumbs(); });
+function thumbs() {
+  const s = input.settings.swapThumbs;
+  $('leverThumb').textContent = s ? 'Right thumb' : 'Left thumb';
+  $('stickThumb').textContent = s ? 'Left thumb' : 'Right thumb';
+}
+thumbs();
+$('controls').onclick = () => { $('pause').hidden = true; $('controlsPanel').hidden = false; $('bindings').scrollTop = 0; menu.show(); };
+$('controlsDone').onclick = () => { menu.cancel(); $('controlsPanel').hidden = true; $('pause').hidden = false; };
+$('trim').onpointerdown = e => { e.preventDefault(); input.trimDown(); };
+for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $('trim').addEventListener(n, () => input.trimUp());
 $('camera').onclick = () => setView(view.mode === 'down' ? 'chase' : 'down');
 $('hook').onclick = () => game.toggleHook();
-$('restart').onclick = () => { game.placeAtPad(); input.setLever(0); pause(false); };
+$('restart').onclick = () => { game.placeAtPad(); input.setLever(0); input.clearTrim(); pause(false); };
 $('cargoBack').onclick = () => { game.returnCargo(); pause(false); toast('Cargo is back at base'); };
 $('mute').onclick = () => { sound.mute(!sound.muted); $('mute').textContent = sound.muted ? 'Turn sound on' : 'Turn sound off'; };
 $('wipe').onclick = () => {
-  if ($('wipe').dataset.sure) { store.set(null); game = new Game(); view.grow = null; input.setLever(0); pause(false); delete $('wipe').dataset.sure; $('wipe').textContent = 'Start over'; } else { $('wipe').dataset.sure = 1; $('wipe').textContent = 'Erase all progress?'; }
+  if ($('wipe').dataset.sure) { store.set(null); game = new Game(); view.grow = null; input.setLever(0); input.clearTrim(); pause(false); delete $('wipe').dataset.sure; $('wipe').textContent = 'Start over'; } else { $('wipe').dataset.sure = 1; $('wipe').textContent = 'Erase all progress?'; }
 };
 addEventListener('resize', () => view.resize());
 document.addEventListener('visibilitychange', () => { if (document.hidden && running) pause(true); });
 document.addEventListener('contextmenu', e => e.preventDefault());
 
-const HINTS = {
-  touch: ['Slide your left thumb up to raise the collective. It stays where you leave it.', 'Hold your right thumb and lean it to tilt. Let go to level out.'],
-  keyboard: ['Hold W to raise the collective. It stays where you leave it.', 'Use the arrow keys to tilt and A and D to turn.'],
-  gamepad: ['Push the left stick up to raise the collective. It stays where you leave it.', 'Tilt with the right stick and turn with the left.'],
-};
+function hint(step) {
+  const b = input.settings.bind, swap = input.settings.swapThumbs, lever = swap ? 'right' : 'left', stick = swap ? 'left' : 'right';
+  const lines = {
+    touch: [`Slide your ${lever} thumb up to raise the collective. It stays where you leave it.`, `Hold your ${stick} thumb and lean it to tilt. Let go to level out.`, 'Tap Trim while leaning to hold that lean. Hold Trim to clear it.'],
+    keyboard: ['Hold W to raise the collective. It stays where you leave it.', 'Use the arrow keys to tilt and A and D for the tail rotor.', 'Press T while tilting to hold that tilt. Hold T to clear it.'],
+    gamepad: [`Hold ${tokenName(b.colUp)} to raise the collective. It stays where you leave it.`,
+      input.assist ? `Tilt with the ${tokenName(b.cyclic).toLowerCase()}.` : `Torque swings the nose right. Hold ${tokenName(b.pedalL)} to keep it straight.`,
+      `Press ${tokenName(b.trim)} to hold the controls where they are, then let go. Hold it to clear.`],
+  };
+  return lines[input.device][step];
+}
 
 function handleEvents() {
   for (const e of game.events.splice(0)) {
     if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'respawn'].includes(e.type));
     if (e.type === 'hit') { toast(`${e.text}. Helicopter at ${Math.max(0, Math.round(game.heli.health))}%`); input.rumble(0.8, 250); sound.tone(90, 0.25, 0.4, 'sawtooth', 40); }
     if (e.type === 'crash') { input.rumble(1, 600); sound.tone(120, 0.7, 0.6, 'sawtooth', 28); }
-    if (e.type === 'respawn') input.setLever(0);
+    if (e.type === 'respawn') { input.setLever(0); input.clearTrim(); }
     if (e.type === 'attach' || e.type === 'release') { sound.tone(e.type === 'attach' ? 300 : 420, 0.1, 0.18, 'triangle', e.type === 'attach' ? 520 : 240); input.rumble(0.4, 90); }
     if (e.type === 'job') [523, 659, 784].forEach((f, i) => setTimeout(() => sound.tone(f, 0.4, 0.12, 'triangle'), i * 140));
     if (['job', 'delivered', 'pad'].includes(e.type)) store.set(game.save());
@@ -82,8 +102,9 @@ function hud(dt) {
   const left = game.cargo.filter(c => !c.delivered).length;
   let line = j ? j.brief : 'Fly free, or start over from the menu.';
   if (game.servicing) line = game.servicing + '…';
-  else if (h.grounded && h.lever < 0.3 && game.flown < 5) line = HINTS[input.device][0];
-  else if (game.flown > 1 && game.flown < 14) line = HINTS[input.device][1];
+  else if (h.grounded && h.lever < 0.3 && game.flown < 5) line = hint(0);
+  else if (game.flown > 1 && game.flown < 12) line = hint(1);
+  else if (game.flown > 1 && game.flown < 22) line = hint(2);
   else if (j && game.carry) line = 'Lower the load into the red ring, then release it.';
   else if (j && !h.grounded && game.hookable()) line = 'The hook is in reach. Hook up now.';
   else if (j && left < game.cargo.length) line = `${left} more ${left > 1 ? 'loads' : 'load'} to deliver.`;
@@ -114,6 +135,10 @@ function hud(dt) {
   const m = Math.hypot(dx, dy); if (m > 34) { dx *= 34 / m; dy *= 34 / m; }
   $('dot').setAttribute('cx', dx); $('dot').setAttribute('cy', dy); $('trail').setAttribute('x2', dx); $('trail').setAttribute('y2', dy);
 
+  $('trimMark').style.display = input.trimmed ? '' : 'none';
+  $('trimMark').setAttribute('transform', `translate(${input.trim.right * 34} ${-input.trim.fwd * 34})`);
+  $('trim').classList.toggle('set', input.trimmed);
+
   let warn = '', text = '';
   if (h.vrs > 0.3) { warn = 'vrs'; text = 'Vortex ring: lean forward, lower the collective'; }
   else if (h.rpm < 0.94 && !h.grounded) { warn = 'rpm'; text = 'Rotor slowing: lower the collective'; }
@@ -143,24 +168,45 @@ function hud(dt) {
   if ((toastFor -= dt) < 0) $('toast').classList.remove('on');
 }
 
+function menus(actions, moves) {
+  const panel = ['start', 'pause', 'controlsPanel'].map($).find(p => !p.hidden);
+  if (panel?.id === 'controlsPanel') {
+    num('padNote', padText());
+    if (menu.seen !== input.padState) { menu.seen = input.padState; menu.show(); }
+    if (actions.includes('pause')) return $('controlsDone').click();
+  } else if (panel && actions.includes('pause')) return (panel.id === 'pause' ? $('resume') : $('go')).click();
+  if (panel?.id === 'start' && actions.includes('hook') && !moves.includes('ok')) return $('go').click();
+  for (const m of moves) {
+    if (m === 'up') moveFocus(panel, -1);
+    if (m === 'down') moveFocus(panel, 1);
+    if (m === 'ok') { const b = document.activeElement; (panel.contains(b) && b.tagName === 'BUTTON' ? b : panel.querySelector('.main')).click(); return; }
+    if (m === 'back') { if (panel.id === 'controlsPanel') $('controlsDone').click(); else if (panel.id === 'pause') $('resume').click(); return; }
+  }
+}
+
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, last ? (now - last) / 1000 : 0.016);
   last = now;
   input.update(flying() ? dt : 0);
-  for (const a of input.take()) {
-    if (!$('start').hidden) { if (a === 'hook' || a === 'pause') $('go').click(); }
-    else if (a === 'pause') pause(running);
-    else if (!running) { if (a === 'hook') pause(false); }
-    else if (a === 'hook') game.toggleHook();
-    else if (a === 'camera') $('camera').click();
-  }
+  const actions = input.take(), moves = input.takeMenu();
+  if (flying()) {
+    for (const a of actions) {
+      if (a === 'pause') { pause(true); break; }
+      if (a === 'hook') game.toggleHook();
+      if (a === 'view') $('camera').click();
+      if (a === 'recentre') view.recentre();
+      if (a === 'trimmed') { toast('Trim set'); sound.tone(700, 0.04, 0.08); }
+      if (a === 'cleared') { toast('Trim cleared'); sound.tone(420, 0.06, 0.08); }
+    }
+  } else menus(actions, moves);
   if (flying()) {
     bank += dt;
     while (bank >= STEP) { game.step(input, STEP); bank -= STEP; }
     handleEvents();
     if ((saveIn -= dt) < 0) { saveIn = 5; store.set(game.save()); }
   }
+  view.turnCamera(input.look, input.settings.cameraReturns, flying() ? dt : 0);
   view.update(game, flying() ? dt : 0);
   hud(flying() ? dt : 0);
 }

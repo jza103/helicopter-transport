@@ -148,7 +148,7 @@ export class View {
     this.dustPts = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0xe9cfa6, size: 0.7, transparent: true, opacity: 0.5, depthWrite: false }));
     this.dustPts.frustumCulled = false; this.s.add(this.dustPts);
 
-    this.cargo = []; this.camYaw = 0; this.mode = 'chase'; this.eye = null; this.shown = {};
+    this.cargo = []; this.camYaw = 0; this.orbit = { yaw: 0, pitch: 0, idle: 0 }; this.mode = 'chase'; this.eye = null; this.shown = {};
     this.resize();
   }
 
@@ -284,11 +284,25 @@ export class View {
     p.needsUpdate = true;
   }
 
+  /** look: { x, y } in -1..1, right and up positive. */
+  turnCamera(look, returns, dt) {
+    const o = this.orbit;
+    if (look.x || look.y) {
+      o.idle = 0;
+      o.yaw -= look.x * 2.4 * dt;
+      o.pitch = Math.min(0.95, Math.max(-0.5, o.pitch - look.y * 1.5 * dt));
+    } else if ((o.idle += dt) > 1.5 && returns) this.recentre(1 - Math.exp(-2.5 * dt));
+  }
+  recentre(k = 1) {
+    const o = this.orbit;
+    o.yaw = Math.atan2(Math.sin(o.yaw), Math.cos(o.yaw)) * (1 - k); o.pitch *= 1 - k;
+  }
+
   moveCamera(game, h, dt) {
     const k = 1 - Math.exp(-3.2 * dt), v = new THREE.Vector3();
     let turn = h.yaw - this.camYaw; turn = Math.atan2(Math.sin(turn), Math.cos(turn));
     this.camYaw += turn * k;
-    const s = Math.sin(this.camYaw), c = Math.cos(this.camYaw);
+    const s = Math.sin(this.camYaw + this.orbit.yaw), c = Math.cos(this.camYaw + this.orbit.yaw);
     if (this.mode === 'down') {
       // Looks past the load at the ground, with the nose at the top of the screen.
       this.cam.up.set(-Math.sin(h.yaw), 0, -Math.cos(h.yaw));
@@ -297,7 +311,8 @@ export class View {
       this.heli.g.visible = false; this.eye = null;
     } else {
       this.cam.up.set(0, 1, 0);
-      const out = Math.min(1, (h.y - groundHeight(h.x, h.z)) / 14), back = 19 + 9 * out, up = 7 + 6 * out;
+      const out = Math.min(1, (h.y - groundHeight(h.x, h.z)) / 14), r = Math.hypot(19 + 9 * out, 7 + 6 * out);
+      const rise = Math.atan2(7 + 6 * out, 19 + 9 * out) + this.orbit.pitch, back = r * Math.cos(rise), up = r * Math.sin(rise);
       v.set(h.x + s * back, h.y + up, h.z + c * back);
       v.y = Math.max(v.y, groundHeight(v.x, v.z) + 3);
       if (!this.eye || this.eye.distanceTo(v) > 120) this.eye = v.clone();

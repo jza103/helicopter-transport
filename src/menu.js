@@ -1,0 +1,61 @@
+// The controls panel, and moving through any panel with a controller.
+import { ACTIONS, defaults, tokenName, triggersHold, setTriggers } from './controls.js';
+
+const TOGGLES = [
+  ['invertX', 'Invert camera left and right'],
+  ['invertY', 'Invert camera up and down'],
+  ['cameraReturns', 'Camera swings back behind you'],
+  ['assistPad', 'Tail rotor assist on a controller'],
+  ['assistOther', 'Tail rotor assist on touch and keyboard'],
+  ['swapThumbs', 'Touch: cyclic on the left thumb'],
+];
+
+export class ControlsMenu {
+  constructor(list, input, changed) {
+    Object.assign(this, { list, input, changed });
+    const row = (id, label) => {
+      const b = document.createElement('button'), n = document.createElement('span'), v = document.createElement('b');
+      b.id = 'set-' + id; n.textContent = label; b.append(n, v); list.append(b);
+      return b;
+    };
+    const head = t => { const h = document.createElement('h3'); h.textContent = t; list.append(h); };
+    head('Options');
+    this.toggles = TOGGLES.map(([key, label]) => { const b = row(key, label); b.onclick = () => { const s = input.settings; s[key] = !s[key]; this.save(); }; return [b, key]; });
+    head('Controller buttons');
+    this.swap = row('triggers', 'Triggers control');
+    this.swap.onclick = () => { setTriggers(input.settings, triggersHold(input.settings) === 'pedals' ? 'collective' : 'pedals'); this.save(); };
+    this.binds = ACTIONS.map(a => {
+      const b = row('bind-' + a.id, a.name);
+      b.onclick = () => {
+        if (input.capture?.action === a) return this.cancel();
+        this.cancel();
+        input.listen(a, () => { this.save(); });
+        this.show();
+      };
+      return [b, a];
+    });
+    this.reset = row('reset', 'Reset all controls');
+    this.reset.onclick = () => { this.cancel(); Object.assign(input.settings, defaults()); this.save(); };
+    this.show();
+  }
+  cancel() { this.input.capture = null; this.show(); }
+  save() { this.changed(); this.show(); }
+  show() {
+    const s = this.input.settings, c = this.input.capture;
+    for (const [b, key] of this.toggles) { b.lastChild.textContent = s[key] ? 'On' : 'Off'; b.setAttribute('aria-pressed', s[key]); }
+    this.swap.lastChild.textContent = { pedals: 'Tail rotor', collective: 'Collective', custom: 'Custom' }[triggersHold(s)];
+    for (const [b, a] of this.binds) {
+      const on = c?.action === a;
+      b.classList.toggle('listening', on);
+      b.lastChild.textContent = on ? (this.input.padState !== 'connected' ? 'Connect a controller' : a.stick ? 'Push a stick' : 'Press a button') : tokenName(s.bind[a.id]);
+    }
+  }
+}
+
+export function moveFocus(panel, step) {
+  const all = [...panel.querySelectorAll('button')].filter(b => !b.disabled && b.offsetParent);
+  const at = all.indexOf(document.activeElement), next = all[(at + step + all.length) % all.length] ?? all[0];
+  panel.querySelectorAll('.focus').forEach(b => b.classList.remove('focus'));
+  next.focus({ preventScroll: true }); next.classList.add('focus');
+  next.scrollIntoView({ block: 'nearest' });
+}

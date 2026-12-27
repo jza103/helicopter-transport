@@ -13,7 +13,7 @@ Every number that changes how it feels is in `src/tuning.js`.
 | `src/flight.js` | Power, tilt, ground effect, vortex ring state |
 | `src/game.js` | Contact, sling line, jobs, pads, saving |
 | `src/terrain.js` | The valley and its trees |
-| `src/input.js` | Touch, controller, keyboard |
+| `src/input.js`, `src/controls.js`, `src/menu.js` | Touch, controller, keyboard, trim, remapping |
 | `src/view.js`, `src/audio.js`, `src/main.js` | Drawing, sound, readouts |
 
 `vendor/three.min.js` is three.js 0.186.1, minified with `npm run vendor`.

@@ -10,7 +10,7 @@ export function newHeli(x, y, z, yaw = 0) {
     x, y, z, vx: 0, vy: 0, vz: 0,
     yaw, pitch: 0, roll: 0, yawV: 0, pitchV: 0, rollV: 0,
     lever: 0, rpm: 1, vrs: 0, fuel: T.fuelMax, health: 100, grounded: true,
-    power: 0, powerLimit: T.enginePower, thrust: 0, airspeed: 0, induced: 0, agl: 0, lift: 0,
+    power: 0, powerLimit: T.enginePower, thrust: 0, airspeed: 0, induced: 0, agl: 0, lift: 0, torque: 0,
   };
 }
 
@@ -23,6 +23,7 @@ export function inducedVelocity(thrust, horizontal) {
 
 export const engineLimit = (y, fuel) => (fuel > 0 ? T.enginePower * clamp(1 - Math.max(0, y) / T.altitudeLoss, 0.3, 1) : 0);
 
+// thrust is what the rotor really delivers, so a steady climb costs weight times climb rate.
 export function powerNeeded(thrust, horizontal, climb, agl) {
   const vi = inducedVelocity(thrust, horizontal);
   const cushion = 1 - 0.22 * Math.exp(-(agl + T.rotorHeight) / (0.75 * T.rotorRadius));
@@ -33,7 +34,7 @@ export function powerNeeded(thrust, horizontal, climb, agl) {
     thrust * climb * (climb > 0 ? 1 : 0.6));
 }
 
-/** c: { fwd, right, yaw } in -1..1. pull: line force on the hook point. wind: {x,y,z}. */
+/** c: { fwd, right, yaw } in -1..1; assist: false leaves torque reaction to the pilot. pull: line force on the hook point. wind: {x,y,z}. */
 export function stepHeli(h, c, dt, ground, pull, wind, time) {
   const mass = T.emptyMass + h.fuel;
   h.agl = Math.max(0, h.y - ground);
@@ -53,7 +54,10 @@ export function stepHeli(h, c, dt, ground, pull, wind, time) {
   h.rollV += ((wantR - h.roll) * w2 - h.rollV * T.tiltDamping + shake * Math.sin(time * 23 + 1)) * dt;
   const cruise = smooth(8, 20, flat);
   const turn = cruise * clamp(T.gravity * Math.tan(h.roll) / Math.max(flat, 8), -0.7, 0.7);
-  h.yawV += (-c.yaw * T.yawRate * (1 - 0.4 * cruise) + turn - h.yawV) * Math.min(1, 3.5 * dt);
+  // Skids carrying weight hold the nose still.
+  const light = h.grounded ? smooth(0.7, 1, h.thrust / (T.gravity * mass)) : 1;
+  const swing = c.assist === false ? light * T.torqueYaw * (clamp(h.torque, 0, 1.2) - T.torqueNeutral) * (1 - 0.65 * cruise) : 0;
+  h.yawV += (-(c.yaw * T.yawRate + swing) * (1 - 0.4 * cruise) + turn - h.yawV) * Math.min(1, 3.5 * dt);
   h.pitch += h.pitchV * dt; h.roll += h.rollV * dt; h.yaw += h.yawV * dt;
 
   const sy = Math.sin(h.yaw), cy = Math.cos(h.yaw);
@@ -67,11 +71,13 @@ export function stepHeli(h, c, dt, ground, pull, wind, time) {
   const raw = Math.max(0, h.lever * T.fullThrust * groundLift * (1 + T.translationalLift * lift));
   const vi = inducedVelocity(raw * h.rpm ** 2, flat);
   h.induced = vi;
-  const needed = powerNeeded(raw, flat, ay, h.agl);
+  const damping = T.heaveDamping * axial * (1 - 0.75 * h.vrs);
+  const needed = powerNeeded(Math.max(0, raw - damping), flat, ay, h.agl);
   h.powerLimit = engineLimit(h.y, h.fuel);
   const rpmGoal = needed <= h.powerLimit ? 1 : clamp((h.powerLimit / needed) ** (1 / 3), 0.55, 1);
   h.rpm += (rpmGoal - h.rpm) * Math.min(1, dt * (rpmGoal < h.rpm ? 0.9 : 1.6));
   h.power = needed;
+  h.torque += (needed / Math.max(1, h.powerLimit) - h.torque) * Math.min(1, 6 * dt);
 
   // Vortex ring state: sinking into your own downwash with little airspeed.
   const hoverVi = inducedVelocity(Math.max(raw, mass * T.gravity), 0);
@@ -81,7 +87,7 @@ export function stepHeli(h, c, dt, ground, pull, wind, time) {
   h.vrs = clamp(h.vrs + (inside ? T.vrsBuild : -T.vrsClear) * dt, 0, 1);
 
   const loss = h.vrs * (0.25 + 0.6 * h.lever);
-  h.thrust = Math.max(0, raw * h.rpm ** 2 * (1 - loss) - T.heaveDamping * axial * (1 - 0.75 * h.vrs) * h.rpm);
+  h.thrust = Math.max(0, raw * h.rpm ** 2 * (1 - loss) - damping * h.rpm);
 
   // Fuselage drag, plus side force that makes banked turns carve instead of skid.
   const drag = T.linearDrag + 0.5 * T.airDensity * T.flatPlateArea * flat;
