@@ -131,15 +131,39 @@ const ROWS = 5, COLS = 6, BLOCK = 14, FROST = -1; // °C where blossom starts to
 const saved = f => 100 * (1 - f.blocks.reduce((n, b) => n + b.hurt, 0) / f.blocks.length);
 export const wash = g => {
   const h = g.heli, high = h.y - groundHeight(h.x, h.z), v = Math.hypot(h.vx, h.vz);
-  return { reach: 15 + 5 * h.lever + T.rotorRadius * (g.spec.rotorRadius / T.rotorRadius - 1), high, strength: h.grounded ? 0 : smooth(5, 11, high) * (1 - smooth(22, 40, high)) / (1 + (v / 9) ** 2) };
+  return { reach: 15 + 5 * h.lever + T.rotorRadius * (g.spec.rotorRadius / T.rotorRadius - 1), high, strength: h.grounded ? 0 : smooth(5, 11, high) * inLayer(g.field, high) / (1 + (v / 9) ** 2) };
 };
+// On a still night the ground chills the air next to it, and a layer of warmer air floats above.
+// Its height differs each time and shifts while you work, so the thermometer is the only guide.
+const HEART = 6; // °C in the middle of the layer
+const layerSpan = () => [Math.min(T.layerLow, T.layerHigh), Math.max(T.layerLow, T.layerHigh)];
+/** 1 in the middle of the warm layer, 0 outside it. */
+const inLayer = (f, high) => 1 - smooth(0.2, 1, Math.abs(high - f.layer.mid) / T.layerThick);
+/** Outside air in °C. It always gets warmer towards the layer, from below and from above. */
+export const airTemp = (f, high) => {
+  const m = f.layer.mid, rest = high < m ? -3 + 3 * high / m : 2 - 0.06 * (high - m), k = inLayer(f, high);
+  return rest + (HEART - rest) * k;
+};
+function driftLayer(l, dt) {
+  const [low, high] = layerSpan();
+  if ((l.wait -= dt) < 0) {
+    l.wait = 45 + Math.random() * 20;
+    // Far enough to notice, so go towards the roomier side.
+    const up = l.mid < (low + high) / 2, room = up ? high - l.mid : l.mid - low;
+    l.goal = l.mid + (up ? 1 : -1) * room * (0.6 + 0.4 * Math.random());
+  }
+  l.mid += clamp(l.goal - l.mid, -T.layerDrift * dt, T.layerDrift * dt);
+}
+const airNow = (g, f) => { const high = wash(g).high; return { text: airTemp(f, high).toFixed(1) + '°', good: inLayer(f, high) >= 0.5 }; };
+const newLayer = () => { const [low, high] = layerSpan(), mid = low + Math.random() * (high - low); return { mid, goal: mid, wait: 45 + Math.random() * 20 }; };
 const frost = {
   dark: (g, f) => 0.85 * (1 - smooth(0.55, 1, f.time / T.frostTime)),
-  start: () => ({ time: 0, blocks: Array.from({ length: ROWS * COLS }, (_, i) => ({ ...at(ORCHARD.x + (i % COLS - (COLS - 1) / 2) * BLOCK, ORCHARD.z + (Math.floor(i / COLS) - (ROWS - 1) / 2) * BLOCK), temp: 0.6 + Math.random() * 0.8, hurt: 0 })) }),
+  start: () => ({ time: 0, layer: newLayer(), blocks: Array.from({ length: ROWS * COLS }, (_, i) => ({ ...at(ORCHARD.x + (i % COLS - (COLS - 1) / 2) * BLOCK, ORCHARD.z + (Math.floor(i / COLS) - (ROWS - 1) / 2) * BLOCK), temp: 0.6 + Math.random() * 0.8, hurt: 0 })) }),
   step(g, f, dt) {
-    if (!f.begun) { if (far(g.heli, ORCHARD) < 75 && g.heli.agl < 70) { f.begun = true; g.emit('delivered', 'The cold is settling. Push the warm air down until sunrise.'); } return; }
-    f.time += dt;
+    if (!f.begun) { if (far(g.heli, ORCHARD) < 75 && g.heli.agl < 70) { f.begun = true; g.emit('delivered', 'The cold is settling. Find the warm air above and push it down until sunrise.'); } return; }
+    f.time += dt; driftLayer(f.layer, dt);
     const w = wash(g), h = g.heli;
+    if (inLayer(f, w.high) > 0.6) f.goodAt = w.high; // the last height that worked, to tell when the layer has left it
     f.low = w.high < 6 && !h.grounded; f.helping = false;
     for (const b of f.blocks) {
       const d = far(b, h), k = clamp(1.15 - d / w.reach, 0, 1) * w.strength;
@@ -159,14 +183,18 @@ const frost = {
     return { x: b.x, y: b.y + 3, z: b.z, label: `Coldest, ${b.temp.toFixed(1)}°` };
   },
   brief(g, f) {
-    if (!f.begun) return 'Frost is coming to the orchard. Hover low over the trees to push warmer air down onto them.';
+    if (!f.begun) return 'Frost is coming to the orchard. A layer of warmer air floats somewhere above the trees. Find it and push it down.';
     const w = wash(g);
     if (f.low) return 'Too low. Your wash is knocking the blossom off.';
-    if (w.high > 30) return 'Too high to help. The best height is 12 to 20 m.';
+    if (inLayer(f, w.high) < 0.5) {
+      if (f.goodAt !== undefined && Math.abs(w.high - f.goodAt) < 2.5) return 'The warm layer has moved. Climb or descend to find it.';
+      if (Math.abs(g.heli.vy) < 0.7) return 'Too cold to help here. Climb or descend and watch the air temp.';
+      return airTemp(f, w.high + Math.sign(g.heli.vy)) > airTemp(f, w.high) ? 'Getting warmer. Keep going.' : 'Getting colder. The warm layer is the other way.';
+    }
     if (Math.hypot(g.heli.vx, g.heli.vz) > 9) return 'Too fast to warm anything. Slow down to about 20 km/h.';
-    return f.helping ? 'Good height. Keep moving on to the coldest trees, shown in blue.' : 'Fly over the blue trees. They are the coldest.';
+    return f.helping ? 'Warm air. Hold this height and move on to the blue trees.' : 'Warm air. Now fly over the blue trees, the coldest.';
   },
-  gauge: (g, f) => (f.begun ? { name: 'Blossom', text: Math.round(saved(f)) + '%', bad: f.blocks.some(b => b.temp < FROST), extra: ['Sunrise', Math.max(0, Math.ceil(T.frostTime - f.time)) + ' s'] } : null),
+  gauge: (g, f) => (f.begun ? { name: 'Blossom', text: Math.round(saved(f)) + '%', bad: f.blocks.some(b => b.temp < FROST), extra: ['Sunrise', Math.max(0, Math.ceil(T.frostTime - f.time)) + ' s'], air: airNow(g, f) } : null),
 };
 
 export const FIELD = { search, chase, frost, saw, lesson };

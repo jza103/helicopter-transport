@@ -39,7 +39,7 @@ const JOB_FLIGHTS = {
   ],
   frost: [
     { id: 'frost', name: 'From the pad' },
-    { id: 'orchard', name: 'Warm the orchard', face: ORCHARD, at: { x: ORCHARD.x, z: ORCHARD.z + 60, up: 22 } },
+    { id: 'orchard', name: 'Find the warm air over the orchard', face: ORCHARD, at: { x: ORCHARD.x, z: ORCHARD.z + 60, up: 22 } },
   ],
   search: [
     { id: 'search', name: 'From the pad' },

@@ -42,7 +42,7 @@ export const JOBS = [
     medal: { silver: 'no more than one drop off target', gold: 'no drops off target, and no flames fanned by flying low' },
   },
   {
-    id: 'frost', branch: 'fire', needs: ['fire'], kind: 'frost', title: 'Save the orchard from frost', about: 'Before sunrise, hover low over the blossom and push the warmer air above down onto it.',
+    id: 'frost', branch: 'fire', needs: ['fire'], kind: 'frost', title: 'Save the orchard from frost', about: 'Before sunrise, use the thermometer to find the layer of warm air above the trees, then push it down onto the blossom.',
     done: 'There will be fruit this year.', medal: comfort(70, 90, 'blossom saved'),
   },
   {
