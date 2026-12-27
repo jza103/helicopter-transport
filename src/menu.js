@@ -5,6 +5,7 @@ const TOGGLES = [
   ['invertX', 'Invert camera left and right'],
   ['invertY', 'Invert camera up and down'],
   ['cameraFollows', 'Controller: camera follows the nose by itself'],
+  ['cockpitLevel', 'First person: keep the horizon level'],
   ['assistPad', 'Tail rotor assist on a controller'],
   ['assistOther', 'Tail rotor assist on touch and keyboard'],
   ['swapThumbs', 'Touch: cyclic on the left thumb'],

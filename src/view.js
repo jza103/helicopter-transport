@@ -66,7 +66,13 @@ function helicopter(craft) {
   const hull = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 9), red); hull.scale.set(1.15, 1.15, 2.1); put(g, hull, 0, 1.6, -0.4);
   const nose = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 9), glass); nose.scale.set(1.02, 0.95, 1.25); put(g, nose, 0, 1.75, -1.45);
   const band = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 5, 0, Math.PI * 2, 1.35, 0.5), cream); band.scale.set(1.18, 1.18, 2.14); put(g, band, 0, 1.6, -0.4);
-  put(g, box(1.1, 0.7, 2.2, dark), 0, 2.65, 0.1);
+  const engine = put(g, box(1.1, 0.7, 2.2, dark), 0, 2.65, 0.1);
+  // What the pilot sees from the seat: window frames, a dash and the door sills.
+  const cabin = new THREE.Group(); g.add(cabin);
+  const bar = (a, b, w = 0.026) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), m = cyl(w, w, A.distanceTo(B), dark, 6); m.position.copy(A).lerp(B, 0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.sub(A).normalize()); cabin.add(m); };
+  for (const s of [-1, 1]) { bar([s * 0.75, 1.15, -2.65], [s * 0.95, 2.6, -1.5]); bar([s * 1.08, 1.05, -0.4], [s * 1.0, 2.65, -0.5]); bar([s * 0.95, 2.6, -1.5], [s, 2.65, -0.5]); bar([s * 0.75, 1.15, -2.65], [s * 1.08, 1.05, -0.4], 0.035); }
+  bar([-0.95, 2.6, -1.5], [0.95, 2.6, -1.5]); bar([0, 1.2, -2.7], [0, 2.6, -1.5], 0.018);
+  put(cabin, box(0.7, 0.3, 0.3, dark), 0, 1.05, -2.5).rotation.x = -0.35;
   const boom = cyl(0.16, 0.42, 5.4, red, 8); boom.rotation.x = Math.PI / 2; put(g, boom, 0, 1.95, 4);
   put(g, box(0.12, 1.7, 0.9, cream), 0, 2.6, 6.5).rotation.x = 0.35;
   put(g, box(2, 0.08, 0.5, cream), 0, 2, 5.4);
@@ -87,8 +93,9 @@ function helicopter(craft) {
   blur.rotation.x = -Math.PI / 2; put(g, blur, 0, 3.32, 0);
   const tail = new THREE.Group(); put(g, tail, 0.25, 2.6, 6.6);
   tail.add(box(0.04, 1.7, 0.14, dark), box(0.04, 0.14, 1.7, dark));
+  cabin.visible = false;
   g.scale.setScalar(scale);
-  return { g, rotor, tail, band };
+  return { g, rotor, tail, band, cabin, shell: [hull, nose, band, engine] };
 }
 
 function cargoModel(kind) {
@@ -231,7 +238,7 @@ export class View {
     const flame = new THREE.ConeGeometry(1, 1, 5); flame.translate(0, 0.5, 0);
     this.flames = [0xf2622a, 0xffc861].map(c => { const m = new THREE.InstancedMesh(flame, new THREE.MeshBasicMaterial({ color: c }), 30); m.frustumCulled = false; this.s.add(m); return m; });
     this.motes = new Puffs(this.s, 110, 0xfff6e6, 0.42, 0.55);
-    this.cargo = []; this.camYaw = 0; this.orbit = { yaw: 0, pitch: 0 }; this.follows = true; this.mode = 'chase'; this.eye = null; this.shown = {};
+    this.cargo = []; this.camYaw = 0; this.orbit = { yaw: 0, pitch: 0 }; this.head = { yaw: 0, pitch: 0 }; this.level = false; this.follows = true; this.mode = 'chase'; this.eye = null; this.shown = {};
     this.resize();
   }
 
@@ -464,19 +471,35 @@ export class View {
 
   /** look: { x, y } in -1..1, right and up positive. */
   turnCamera(look, speed, dt) {
+    if (this.mode === 'cockpit') {
+      this.head.yaw = Math.min(2.5, Math.max(-2.5, this.head.yaw - look.x * speed * dt));
+      this.head.pitch = Math.min(0.7, Math.max(-1.3, this.head.pitch + look.y * speed * 0.62 * dt));
+      return;
+    }
     const o = this.orbit;
     o.yaw -= look.x * speed * dt;
     o.pitch = Math.min(0.95, Math.max(-0.5, o.pitch - look.y * speed * 0.62 * dt));
   }
   // Puts the camera straight behind the helicopter, only when asked.
-  recentre(yaw) { this.camYaw = yaw; this.orbit = { yaw: 0, pitch: 0 }; }
+  recentre(yaw) { this.camYaw = yaw; this.orbit = { yaw: 0, pitch: 0 }; this.head = { yaw: 0, pitch: 0 }; }
 
   moveCamera(game, h, dt) {
     const k = 1 - Math.exp(-3.2 * dt), v = new THREE.Vector3();
     let turn = h.yaw - this.camYaw; turn = Math.atan2(Math.sin(turn), Math.cos(turn));
     if (this.follows) this.camYaw += turn * k;
     const s = Math.sin(this.camYaw + this.orbit.yaw), c = Math.cos(this.camYaw + this.orbit.yaw);
-    if (this.mode === 'down') {
+    const inside = this.mode === 'cockpit' && !game.crashed;
+    this.heli.cabin.visible = inside; for (const m of this.heli.shell) m.visible = !inside;
+    const fov = innerWidth < innerHeight ? (inside ? 84 : 74) : inside ? 70 : 58;
+    if (this.cam.fov !== fov) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
+    if (inside) {
+      // The pilot's right-hand seat. The view rides with the helicopter; only the head turns freely.
+      const g = this.heli.g; g.updateMatrixWorld();
+      this.cam.position.set(0.4, 2.02, -1.15).applyMatrix4(g.matrixWorld);
+      this.cam.quaternion.setFromEuler(this.level ? new THREE.Euler(0, h.yaw, 0) : g.rotation).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(this.head.pitch - 0.12, this.head.yaw, 0, 'YXZ')));
+      if (h.shake > 0.05) this.cam.position.y += Math.sin(game.time * 43) * 0.05 * h.shake;
+      this.eye = null;
+    } else if (this.mode === 'down') {
       // Looks past the load at the ground, with the nose at the top of the screen.
       this.cam.up.set(-Math.sin(h.yaw), 0, -Math.cos(h.yaw));
       this.cam.position.set(h.x, h.y - 0.6, h.z);

@@ -19,7 +19,7 @@ const slot = key => ({
   get() { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } },
   set(v) { try { v ? localStorage.setItem(key, JSON.stringify(v)) : localStorage.removeItem(key); } catch {} },
 });
-const store = slot(KEY), controls = slot(KEY + '-controls'), weather = slot(KEY + '-wind');
+const store = slot(KEY), controls = slot(KEY + '-controls'), weather = slot(KEY + '-wind'), lastView = slot(KEY + '-view');
 
 let game = new Game(store.get());
 const saveGame = () => { if (!game.test) store.set(game.save()); };
@@ -38,8 +38,10 @@ const flying = () => running && !document.hidden;
 function toast(text, long) { $('toast').textContent = text; $('toast').classList.add('on'); toastFor = long ? 6 : 2.6; }
 
 function setView(mode) {
+  if (mode === 'chase' && view.mode === 'cockpit') view.recentre(game.heli.yaw);
   view.mode = mode;
-  $('camera').textContent = mode === 'down' ? 'Chase view' : 'Look down';
+  $('camera').textContent = { chase: 'First person', cockpit: 'Look down', down: 'Chase view' }[mode];
+  if (mode !== 'down') lastView.set(mode);
 }
 function pause(on) {
   running = !on;
@@ -152,7 +154,8 @@ for (const id of ['trim', 'trimPedal']) {
   $(id).onpointerdown = e => { e.preventDefault(); input.trimDown(id); };
   for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $(id).addEventListener(n, () => input.trimUp());
 }
-$('camera').onclick = () => setView(view.mode === 'down' ? 'chase' : 'down');
+$('camera').onclick = () => setView({ chase: 'cockpit', cockpit: 'down', down: 'chase' }[view.mode]);
+setView(lastView.get() === 'cockpit' ? 'cockpit' : 'chase');
 $('hook').onclick = () => game.toggleHook();
 $('restart').onclick = () => { game.placeAtPad(); game.held = false; input.setLever(0); input.clearTrim(); pause(false); };
 $('cargoBack').onclick = () => { game.returnCargo(); pause(false); toast('Cargo is back at base'); };
@@ -358,6 +361,7 @@ function frame(now) {
   }
   // With a camera stick in hand, nothing else may turn the camera.
   view.follows = input.device !== 'gamepad' || input.settings.cameraFollows;
+  view.level = input.settings.cockpitLevel;
   view.turnCamera(input.look, input.feel.lookSpeed, flying() ? dt : 0);
   view.update(game, flying() ? dt : 0);
   hud(flying() ? dt : 0);
