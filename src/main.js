@@ -69,6 +69,13 @@ function setView(mode) {
   $('camera').textContent = { chase: 'First person', cockpit: 'Look down', down: 'Chase view' }[mode];
   if (mode !== 'down') lastView.set(mode);
 }
+function toggleSling() {
+  const s = input.settings, { none } = view.insetFor(game);
+  s.slingView = !s.slingView; menu.save();
+  if (none) toast(s.slingView ? none : 'Sling view off');
+}
+$('inset').onclick = toggleSling;
+$('sling').onclick = () => { $('sling').blur(); toggleSling(); };
 function pause(on) {
   running = !on;
   $('pause').hidden = !on || tuning;
@@ -462,6 +469,7 @@ function frame(now) {
       if (a === 'hook') game.toggleHook();
       if (a === 'live') live.show();
       if (a === 'view') $('camera').click();
+      if (a === 'sling') toggleSling();
       if (a === 'recentre') view.recentre(game.heli.yaw);
       if (a === 'trimmed') { toast({ trim: input.assist ? 'Trim set' : 'Cyclic and tail rotor trimmed', trimPedal: 'Tail rotor trimmed', trimCyclic: 'Cyclic trimmed' }[input.trimWhich]); sound.tone(700, 0.04, 0.08); }
       if (a === 'assisted') toast('Tail rotor assist is on, so it needs no trim');
@@ -485,9 +493,11 @@ function frame(now) {
   view.level = input.settings.cockpitLevel;
   view.turnCamera(input.look, input.feel.lookSpeed, flying() ? dt : 0);
   if (input.drag.x || input.drag.y) { if (flying()) view.drag(input.drag.x, input.drag.y); input.drag = { x: 0, y: 0 }; }
-  const look = running && input.settings.slingView ? view.insetFor(game) : '', box = $('inset');
-  box.hidden = !look; view.noseCue = input.settings.noseCue; view.inset = null;
-  if (look) { num('insetName', look); const r = box.getBoundingClientRect(); view.inset = { x: r.left + 2, y: r.top + 2, w: r.width - 4, h: r.height - 4 }; }
+  view.mirror = input.settings.slingMirror; view.feel = input.feel;
+  const look = view.insetFor(game), box = $('inset'), on = input.settings.slingView;
+  $('sling').hidden = !look.name; if (look.name) num('sling', look.name); $('sling').setAttribute('aria-pressed', on);
+  box.hidden = !(running && on && look.name); box.classList.toggle('mirror', !!look.mirror); box.style.setProperty('--size', input.feel.slingSize); view.noseCue = input.settings.noseCue; view.inset = null;
+  if (!box.hidden) { num('insetName', look.title); const r = box.getBoundingClientRect(); view.inset = { x: r.left + 2, y: r.top + 2, w: r.width - 4, h: r.height - 4 }; }
   view.update(game, flying() ? dt : 0);
   hud(flying() ? dt : 0);
 }

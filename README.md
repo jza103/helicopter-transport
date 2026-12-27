@@ -24,6 +24,7 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | `src/field.js` | Night search, police chase, orchard frost; drawn by `src/fieldview.js` |
 | `src/school.js` | Flight school: the ten lessons and how they are graded |
 | `src/saw.js` | Tree saw and power line; drawn by `src/sawview.js` |
+| `src/slingview.js` | Where the sling view looks from: game camera or mirror |
 | `src/crew.js` | People on the ground around a job |
 | `src/scenarios.js` | Test flights |
 | `src/tuning.js`, `src/feel.js`, `src/tune.js` | Flight numbers; sliders and presets; the Tune screen |

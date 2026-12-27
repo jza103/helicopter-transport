@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { DEFAULTS } from '../src/feel.js';
+import { gameCamera, mirrorCamera } from '../src/slingview.js';
 import { TUNE as T } from '../src/tuning.js';
 import { newHeli, stepHeli, massOf, powerNeeded, engineLimit } from '../src/flight.js';
 import { AIRCRAFT, specOf } from '../src/aircraft.js';
@@ -864,4 +866,28 @@ test('a crash or a dropped load starts the lesson over at no cost', () => {
   assert.equal(g.crashes, 1); g.held = false; for (let t = 0; t < 3; t += STEP) if (!g.held) g.step({ ...centred, lever: 0 });
   assert.ok(g.held && g.heli.agl > 100 && g.heli.engineOut && !g.run.crashes && !g.did('glide')); assert.ok(standing(g).medal === 3);
   const c = lessonFrom('calm'), load = c.carry; c.step({ ...centred, lever: 0.6 }); c.letGo(); c.step({ ...centred, lever: 0.6 }); assert.ok(c.carry && c.carry !== load);
+});
+
+// Where a point lands in a view: right and up on the glass, before any flip.
+function seen(cam, q) {
+  const sub = (a, b) => [a.x - b.x, a.y - b.y, a.z - b.z], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = a => a.map(v => v / Math.hypot(...a));
+  const f = unit(sub(cam.look, cam.p)), right = unit(cross(f, [cam.up.x, cam.up.y, cam.up.z])), up = cross(right, f), d = sub(q, cam.p), t = Math.tan(cam.fov * Math.PI / 360) * dot(d, f);
+  return { x: dot(d, right) / t, y: dot(d, up) / t };
+}
+test('the sling view: the game camera keeps the load in the middle, the mirror leans with the helicopter', () => {
+  const feel = DEFAULTS.feel;
+  for (const yaw of [0, 1.1, -2.5]) {
+    const h = { x: 50, y: 100, z: -20, yaw, pitch: 0, roll: 0 }, off = (right, ahead) => ({ x: h.x + right * Math.cos(yaw) - ahead * Math.sin(yaw), y: 82, z: h.z - right * Math.sin(yaw) - ahead * Math.cos(yaw) });
+    for (const slingAngle of [0, 45]) {
+      const load = off(3, 2), cam = gameCamera(h, load, { ...feel, slingAngle }), mid = seen(cam, load);
+      assert.ok(Math.hypot(mid.x, mid.y) < 1e-6);
+      assert.ok(seen(cam, { ...off(3, 4) }).y > 0.05 && seen(cam, off(5, 2)).x > 0.05, 'nose at the top');
+      if (slingAngle) assert.ok(seen(cam, { ...load, y: 85 }).y > 0.1, 'from an angle, height shows');
+    }
+    // The mirror is flipped when drawn, so x is turned round here.
+    const at = (p, pose = h) => { const s = seen(mirrorCamera(pose, 1, feel), p); return { x: -s.x, y: s.y }; }, rest = at(off(0, 0));
+    assert.ok(Math.hypot(rest.x, rest.y) < 0.6, 'a still load is in the glass');
+    assert.ok(at(off(2, 0)).x > 0.1, 'right is right'); assert.ok(at(off(0, 2)).y < rest.y - 0.1, 'forward is down');
+    assert.ok(Math.abs(at(off(0, 0), { ...h, pitch: -0.2 }).y - rest.y) > 0.1 && Math.abs(at(off(0, 0), { ...h, roll: 0.2 }).x) > 0.1, 'it leans along');
+  }
 });

@@ -4,7 +4,8 @@ import { ACTIONS, defaults, tokenName, triggersHold, setTriggers } from './contr
 export const TOGGLES = [
   ['dpadPedals', 'D-pad left and right nudge the tail rotor, not the cyclic'],
   ['medalList', 'Show every medal target while flying'],
-  ['slingView', 'Second view: under the helicopter, or zoomed on the spotlight'],
+  ['slingView', 'Sling view, or a zoomed spotlight at night'],
+  ['slingMirror', 'Sling view style', 'Mirror (realistic)', 'Game camera'],
   ['noseCue', 'Arrows show the nose when the camera looks another way'],
   ['invertX', 'Invert camera left and right'],
   ['invertY', 'Invert camera up and down'],
@@ -25,7 +26,7 @@ export class ControlsMenu {
     };
     const head = t => { const h = document.createElement('h3'); h.textContent = t; list.append(h); };
     head('Options');
-    this.toggles = TOGGLES.map(([key, label]) => { const b = row(key, label); b.onclick = () => { const s = input.settings; s[key] = !s[key]; this.save(); }; return [b, key]; });
+    this.toggles = TOGGLES.map(([key, label, on = 'On', off = 'Off']) => { const b = row(key, label); b.onclick = () => { const s = input.settings; s[key] = !s[key]; this.save(); }; return [b, key, on, off]; });
     head('Controller buttons');
     this.swap = row('triggers', 'Triggers control');
     this.swap.onclick = () => { setTriggers(input.settings, triggersHold(input.settings) === 'pedals' ? 'collective' : 'pedals'); this.save(); };
@@ -57,7 +58,7 @@ export class ControlsMenu {
   save() { this.changed(); this.show(); }
   show() {
     const s = this.input.settings, c = this.input.capture;
-    for (const [b, key] of this.toggles) { b.lastChild.textContent = s[key] ? 'On' : 'Off'; b.setAttribute('aria-pressed', s[key]); }
+    for (const [b, key, on, off] of this.toggles) { b.lastChild.textContent = s[key] ? on : off; b.setAttribute('aria-pressed', s[key]); }
     this.swap.lastChild.textContent = { pedals: 'Tail rotor', collective: 'Collective', custom: 'Custom' }[triggersHold(s)];
     const d = this.input.dual; for (const b of this.duals) b.lastChild.textContent = d.on ? 'On' : d.note || (d.supported ? 'Connect' : 'Needs Chrome or Edge on a computer');
     for (const [b, a] of this.binds) {
