@@ -30,7 +30,8 @@ export const GROUPS = [
     p('linearDrag', 'Drift braking', 10, 400, 5, '', 'How quickly drift dies away without you doing anything. Real helicopters have very little.'),
   ] },
   { id: 'torque', set: 'flight', name: 'Tail rotor and torque', items: [
-    p('yawRate', 'Tail rotor strength', 30, 145, 1, '°/s', 'Turning speed at full pedal.', DEG),
+    p('yawRate', 'Tail rotor strength', 30, 145, 1, '°/s', 'Turning speed at full left pedal with the torque balanced. Under load you have less to the left and more to the right, because torque helps.', DEG),
+    p('tailReverse', 'Right pedal reverse push', 0, 1, 0.05, '%', 'Right pedal mostly takes tail rotor push away and lets torque swing the nose. This is how much the tail can also push the other way. It decides how well you turn right at low power.', 100),
     p('torqueYaw', 'Torque swing', 0, 3, 0.05, '', 'How hard engine torque swings the nose when assist is off. If it beats the tail rotor strength, you cannot hold heading under full load.'),
     p('torqueNeutral', 'Torque with centered pedals', 0.2, 0.8, 0.01, '%', 'The torque at which the nose stays straight without pedal. Below it you need right pedal, above it left.', 100),
     p('enginePower', 'Engine power', 300, 700, 5, 'kW', 'More power means more in hand for heavy loads and high places.', 0.001),
@@ -59,6 +60,7 @@ export const GROUPS = [
   { id: 'sling', set: 'flight', name: 'Sling load and mistakes', items: [
     p('lineLength', 'Line length', 6, 35, 1, 'm', 'Longer keeps you clear of trees but swings more slowly and is harder to place.'),
     p('swingDrag', 'Swing settling', 0, 0.4, 0.01, '', 'How quickly a swinging load calms down by itself.'),
+    p('loadTilt', 'Load tilts the helicopter', 0, 3, 0.1, '×', 'A load hanging off to one side pulls on the belly and tips the body towards the line. Heavier loads and wider swings tip you more. Zero turns it off.', 2),
     p('hookReach', 'Hook reach', 1, 6, 0.25, 'm', 'How close the hook must be to a load to grab it.'),
     p('softTouch', 'Softest landing that hurts', 1, 6, 0.1, 'm/s', 'Touching down faster than this costs condition.'),
     p('crashSpeed', 'Crash speed', 4, 16, 0.5, 'm/s', 'Hitting the ground or an obstacle faster than this is a crash.'),
@@ -129,7 +131,7 @@ export const PRESETS = [
   { id: 'balanced', name: 'Balanced', about: 'The default. Hovering and smooth takeoffs take some practice.', flight: {} },
   { id: 'demanding', name: 'Demanding', about: 'Barely levels itself, drifts freely and punishes rough hands.', flight: {
     hoverWander: 0.035, translatingDrift: 0.6, pullDroop: 2.4, pullFree: 0.3, pullLurch: 0.7, collectiveLag: 0.25, heaveDamping: 1250, rollover: 0.24,
-    selfLevel: 0.2, cyclicLag: 0.16, weathervane: 0.5, tailSlip: 0.9, linearDrag: 30, torqueYaw: 1.7, vrsEnter: 0.64, vrsBuild: 0.6, windScale: 1.5, swingDrag: 0.04 } },
+    selfLevel: 0.2, cyclicLag: 0.16, weathervane: 0.5, tailSlip: 0.9, linearDrag: 30, torqueYaw: 1.4, vrsEnter: 0.64, vrsBuild: 0.6, windScale: 1.5, swingDrag: 0.04 } },
 ];
 
 export const freshTune = () => ({ flight: { ...DEFAULTS.flight }, feel: { ...DEFAULTS.feel } });

@@ -34,9 +34,10 @@ export const TUNE = {
 
   // Torque reaction. The main rotor turns anticlockwise seen from above, so more
   // torque swings the nose right and the pilot holds it with the left pedal.
-  torqueYaw: 1.4, // rad/s of swing per 100% torque away from neutral
+  torqueYaw: 1.15, // rad/s of swing per 100% torque away from neutral
   torqueNeutral: 0.45, // torque where centred pedals fly straight
 
+  tailReverse: 0.25, // push the tail rotor can make the other way, as a share of its most
   weathervane: 0.35, // rad/s the wind turns the nose towards itself
   tailSlip: 0.5, // rad/s of right swing when the tail rotor loses its bite
 
@@ -65,12 +66,13 @@ export const TUNE = {
   lineDamping: 9,
   swingDrag: 0.06, // per second
   hookReach: 3,
+  loadTilt: 0.5, // how hard the line's sideways pull under the belly tips the body
 
   // Missions
   bucketSize: 700, // kg of water
   fillRate: 140, // kg per second
   waterPower: 0.5, // fire heat put out per kg that lands on it
-  fireGrowth: 0.1, // heat per second, out of 100
+  fireGrowth: 0.05, // heat per second, out of 100
   basketSpin: 1.6, // rad/s2 close under the rotor
   discomfort: 1,
   passengerNerves: 1,

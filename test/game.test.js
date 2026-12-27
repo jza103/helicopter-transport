@@ -4,6 +4,7 @@ import { TUNE as T } from '../src/tuning.js';
 import { newHeli, stepHeli, massOf, powerNeeded, engineLimit } from '../src/flight.js';
 import { AIRCRAFT, specOf } from '../src/aircraft.js';
 import { windAt } from '../src/wind.js';
+import { fireLeft } from '../src/missions.js';
 import { TOURS, starsFor } from '../src/tours.js';
 import { Game, STEP, jobIndex } from '../src/game.js';
 import { SCENARIOS, startScenario } from '../src/scenarios.js';
@@ -255,7 +256,7 @@ test('the fire can be put out by filling the bucket at the river and dropping it
     const f = g.fires.reduce((a, b) => (b.heat > a.heat ? b : a));
     flyTo(g, f, () => Math.max(100, f.y + 45), () => Math.hypot(g.hook.x - f.x, g.hook.z - f.z) < 4 && Math.hypot(h.vx, h.vz) < 2);
     g.toggleHook();
-    flyTo(g, f, () => Math.max(100, f.y + 45), () => g.water === 0 || !g.current.kind || g.current.kind !== 'fire');
+    flyTo(g, f, () => Math.max(100, f.y + 45), () => (g.water === 0 && !g.drop) || g.current.kind !== 'fire');
     h.fuel = T.fuelMax;
     if (g.current.kind === 'fire') flyTo(g, river, () => 60, () => Math.hypot(g.hook.x - river.x, g.hook.z - river.z) < 4 && Math.hypot(h.vx, h.vz) < 2);
   }
@@ -416,4 +417,50 @@ test('the heavy helicopter carries the generator to the camp', () => {
   flyTo(g, drop, () => CAMP.y + 14, () => g.carry.onGround && over(drop, 5)); g.toggleHook(); settle(g, 0);
   flyTo(g, drop, () => CAMP.y + 40, () => !g.current);
   assert.equal(g.current, null);
+});
+
+function dropFrom(dx, craft = 'medium') {
+  const g = startScenario('douse', { ...all, wind: 'off' }), h = g.heli, f = g.fires[0]; g.held = false;
+  Object.assign(h, { x: f.x + dx, z: f.z, vx: 0, vz: 0 }); Object.assign(g.hook, { x: f.x + dx, z: f.z, vx: 0, vz: 0 });
+  g.toggleHook(); g.events = [];
+  for (let t = 0; t < 8 && !(g.water === 0 && !g.drop); t += STEP) g.step({ ...steer(g, h, 0, 0, 90) });
+  return g;
+}
+test('a water drop always says whether it hit or missed', () => {
+  const hit = dropFrom(0), miss = dropFrom(-70);
+  assert.ok(hit.events.some(e => /hit\. Fire down to/.test(e.text)), JSON.stringify(hit.events));
+  assert.ok(hit.fires[0].heat === 0 && fireLeft(hit) < 75, 'fire left ' + fireLeft(hit));
+  assert.ok(miss.events.some(e => /^Missed\. The water landed \d+ m/.test(e.text)), JSON.stringify(miss.events));
+  assert.ok(fireLeft(miss) > 99);
+});
+test('full left pedal holds the nose with a full bucket at full power, with pedal to spare, whatever the wind side', () => {
+  for (const craft of ['small', 'medium']) for (let from = 0; from < 360; from += 45) {
+    const S = specOf(craft), h = newHeli(0, 60, 0, 0, craft); h.grounded = false; h.lever = h.blade = 1; h.torque = 1;
+    let need = 0;
+    for (let t = 0; t < 10; t += STEP) {
+      const a = from * Math.PI / 180;
+      stepHeli(h, { ...centred, yaw: clamp(h.yaw * 1.2 + h.yawV, -1, 1), assist: false }, STEP, 0, { x: 0, y: -9.81 * (60 + S.bucketSize), z: 0 }, { x: 5 * Math.cos(a), y: 0, z: 5 * Math.sin(a) }, t);
+      h.vx = h.vz = 0; h.y = 60;
+      if (t > 1) need = Math.max(need, -h.pedalNeed);
+    }
+    assert.ok(need < 0.85 && Math.abs(h.yaw) < 1, `${craft}, wind ${from}: needs ${need.toFixed(2)}, yaw ${h.yaw.toFixed(2)}`);
+  }
+});
+test('a load hanging to one side tips the helicopter, and the slider switches that off', () => {
+  const lean = (k, x, z) => { const was = T.loadTilt; T.loadTilt = k; const h = airborne(0.85); for (let t = 0; t < 1.5; t += STEP) stepHeli(h, centred, STEP, 0, { x, y: -7000, z }, still, t); T.loadTilt = was; return h; };
+  assert.ok(lean(0.5, 2500, 0).roll > lean(0, 2500, 0).roll + 0.04, 'load on the right tips the belly right, rotor left');
+  assert.ok(lean(0.5, 0, 2500).pitch < lean(0, 0, 2500).pitch - 0.04, 'load trailing behind puts the nose down');
+});
+
+test('on the ground the pedals do nothing until the skids are light', () => {
+  for (const yaw of [-1, 1]) {
+    const g = new Game(), h = g.heli; g.options.wind = 'off';
+    for (let t = 0; t < 4; t += STEP) g.step({ ...centred, yaw, assist: false, lever: 0.3 });
+    assert.ok(h.grounded && Math.abs(h.yaw) < 0.01, 'turned ' + h.yaw);
+  }
+});
+test('left pedal pushes, right pedal lets torque turn the nose: load favors right, low power favors left', () => {
+  const rate = (yaw, torque) => { const h = airborne(0.6); for (let t = 0; t < 3; t += STEP) { h.torque = torque; h.roll = h.rollV = 0; stepHeli(h, { ...centred, yaw, assist: false }, STEP, 0, still, still, t); h.vx = h.vz = 0; } return Math.abs(h.yawV); };
+  assert.ok(rate(1, 0.95) > 1.5 * rate(-1, 0.95), `loaded: right ${rate(1, 0.95)}, left ${rate(-1, 0.95)}`);
+  assert.ok(rate(-1, 0.1) > 1.5 * rate(1, 0.1), `idle: right ${rate(1, 0.1)}, left ${rate(-1, 0.1)}`);
 });

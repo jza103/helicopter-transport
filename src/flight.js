@@ -86,6 +86,13 @@ export function stepHeli(h, c, dt, ground, pull, wind, time) {
   h.pitchV += ((wantP - hold * h.pitch) * w2 - h.pitchV * T.tiltDamping + shake * Math.sin(time * 19)) * dt;
   h.rollV += ((wantR - hold * h.roll) * w2 - h.rollV * T.tiltDamping + shake * Math.sin(time * 23 + 1)) * dt;
 
+  // The line pulls below the center of mass, so the belly swings towards the load.
+  if (!h.grounded) {
+    const px = pull.x * cy0 - pull.z * sy0, pz = pull.x * sy0 + pull.z * cy0, tip = T.loadTilt / mass * dt;
+    h.rollV += (px * Math.cos(h.roll) + pull.y * Math.sin(h.roll)) * tip;
+    h.pitchV += (-pz * Math.cos(h.pitch) + pull.y * Math.sin(h.pitch)) * tip;
+  }
+
   // Yaw. Assist cancels steady torque, but nobody can cancel a sudden yank.
   const turn = cruise * clamp(T.gravity * Math.tan(h.roll) / Math.max(flat, 8), -0.7, 0.7);
   const hands = c.assist === false ? 1 : 0.3;
@@ -94,9 +101,22 @@ export function stepHeli(h, c, dt, ground, pull, wind, time) {
   h.tailSlip = h.grounded ? 0 : smooth(4, 9, -slip) * (1 - smooth(14, 20, flat)) * smooth(0.6, 0.95, h.torque) * T.tailSlip;
   // The tail fin wants to point the nose into the wind.
   const vane = T.weathervane * clamp(slip / 10, -1, 1) * (1 - 0.6 * cruise);
-  const swing = light * (T.torqueYaw * (steady + 1.3 * jerk) * (1 - 0.65 * cruise) + hands * (vane + h.tailSlip));
-  const wobble = 0.5 * h.vrs * Math.sin(time * 2.9);
-  h.yawV += (-(c.yaw * T.yawRate + swing) * (1 - 0.4 * cruise) + turn + wobble - h.yawV) * Math.min(1, 3.5 * dt);
+  // On the ground the skids grip, so the nose only turns once they carry almost no weight.
+  const free = h.grounded ? smooth(0.65, 0.95, h.thrust / (T.gravity * mass)) : 1;
+  const swing = T.torqueYaw * (steady + 1.3 * jerk) * (1 - 0.65 * cruise) + hands * (vane + h.tailSlip);
+  // The tail rotor always pushes against the main rotor's torque. Left pedal asks for
+  // more push. Right pedal mostly takes it away and lets the torque do the turning;
+  // the blades can only reverse a little.
+  const idle = T.torqueYaw * T.torqueNeutral, rightSpan = idle + T.tailReverse * (idle + T.yawRate);
+  const push = -c.yaw * (c.yaw < 0 ? T.yawRate : rightSpan);
+  const fade = c.assist === false ? (idle + push) * (1 - Math.min(1, h.rpm ** 2)) : 0; // a slow rotor turns a slow tail
+  h.tail = c.assist === false ? idle + push - fade : T.torqueYaw * h.torque + push;
+  const wobble = 0.5 * h.vrs * Math.sin(time * 2.9), bite = 1 - 0.4 * cruise;
+  // The pedal that would hold the nose still right now, for the pedal gauge.
+  const ask = swing + fade - turn / bite;
+  h.pedalNeed = clamp(ask > 0 ? -ask / T.yawRate : -ask / rightSpan, -1.5, 1.5);
+  h.pedal = c.yaw;
+  h.yawV += (free * ((push - fade - swing) * bite + turn + wobble) - h.yawV) * Math.min(1, 3.5 * dt);
   h.pitch = clamp(h.pitch + h.pitchV * dt, -most, most); h.roll = clamp(h.roll + h.rollV * dt, -most, most);
   if (Math.abs(h.pitch) === most) h.pitchV = 0;
   if (Math.abs(h.roll) === most) h.rollV = 0;
@@ -149,7 +169,7 @@ export function stepHeli(h, c, dt, ground, pull, wind, time) {
   const drag = T.linearDrag + 0.5 * T.airDensity * T.flatPlateArea * flat;
   const side = (ax * cy - az * sy) * 0.55 * mass * cruise;
   // The tail rotor that stops the spin also pushes the whole machine to the right.
-  const drift = (T.translatingDrift * Math.min(1.2, h.torque) * light * (1 - cruise) + (h.escaping ? 2.5 : 0)) * mass;
+  const drift = (T.translatingDrift * clamp(h.tail / Math.max(0.3, T.torqueYaw), -0.5, 1.5) * light * (1 - cruise) + (h.escaping ? 2.5 : 0)) * mass;
   const fx = h.thrust * ux - drag * ax - (side - drift) * cy + pull.x;
   const fz = h.thrust * uz - drag * az + (side - drift) * sy + pull.z;
   const fy = h.thrust * by - T.gravity * mass - 40 * ay + pull.y;

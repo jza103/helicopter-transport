@@ -51,3 +51,11 @@ test('response curve: dead zone, straight line, fine center, sensitivity', () =>
   assert.ok(respond(0.5, 1, 3, 0) < 0.2);
   assert.equal(respond(1, 0.6, 2, 0.1), 0.6);
 });
+
+test('the version on screen matches the package, and index.html was built for it', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const { VERSION } = await import('../src/version.js');
+  const read = f => readFileSync(new URL(f, import.meta.url), 'utf8'), page = read('../index.html');
+  assert.equal(JSON.parse(read('../package.json')).version, VERSION + '.0');
+  for (const f of readdirSync(new URL('../src/', import.meta.url))) assert.ok(page.includes(`src/${f}?v=${VERSION}"`), `${f} is not stamped, run npm run build`);
+});

@@ -12,6 +12,7 @@ export class Sound {
     this.out = c.createGain(); this.out.gain.value = this.muted ? 0 : 0.5; this.out.connect(c.destination);
     const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    this.noiseBuf = buf;
     const noise = (type, freq) => {
       const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
       s.buffer = buf; s.loop = true; f.type = type; f.frequency.value = freq; g.gain.value = 0;
@@ -35,6 +36,15 @@ export class Sound {
     o.type = type; o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(to, t + len);
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
     o.connect(g).connect(this.out); o.start(t); o.stop(t + len);
+  }
+
+  // Water boiling off a fire.
+  hiss() {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.noiseBuf; f.type = 'highpass'; f.frequency.value = 2600;
+    g.gain.setValueAtTime(0.16, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.1);
+    s.connect(f).connect(g).connect(this.out); s.start(t); s.stop(t + 1.2);
   }
 
   update(h, alive, warn) {

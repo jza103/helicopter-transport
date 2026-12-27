@@ -38,10 +38,23 @@ dl .bad { background: var(--red); }
 #needle.high { background: var(--gold); } #needle.over { background: var(--red); }
 #limit { position: absolute; bottom: 80%; left: -5px; right: -5px; height: 3px; background: var(--red); }
 #lever { position: absolute; left: 100%; margin: 0 0 -7px 3px; border: 7px solid transparent; border-right-color: var(--ink); border-left: 0; }
-#drift { position: fixed; bottom: 14px; left: 50%; width: 92px; margin-left: -46px; pointer-events: none; }
+#drift { position: fixed; bottom: 34px; left: 50%; width: 84px; margin-left: -88px; pointer-events: none; }
 #drift .disc { fill: var(--panel); } #drift .ring { fill: none; stroke: #fff6e666; stroke-width: 1.5; } #drift .nose { fill: var(--ink); }
 #trail { stroke: var(--gold); stroke-width: 3; } #dot { fill: var(--gold); }
 
+#windBox { position: fixed; bottom: 34px; left: 50%; width: 84px; margin-left: 4px; pointer-events: none; }
+#windBox svg { display: block; } #windBox .disc { fill: var(--panel); }
+#windBox .craft { fill: #fff6e6; }
+#windMark { fill: none; stroke: #7fdcf2; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+#windNow { position: absolute; top: 100%; left: 50%; translate: -50% 0; white-space: nowrap; line-height: 1.1; text-shadow: 0 1px 4px #000a; }
+#windBox.up b { color: #9dffb0; } #windBox.down b { color: #ffb39e; }
+#pedals { position: fixed; bottom: 146px; left: 50%; width: 172px; margin-left: -86px; height: 9px; border-radius: 5px; background: var(--panel); pointer-events: none; }
+#pedals::before { content: ""; position: absolute; left: 50%; top: -2px; width: 2px; height: 13px; margin-left: -1px; background: #fff6e688; }
+#pedals i { position: absolute; top: 50%; translate: -50% -50%; }
+#pedalNeed { width: 16px; height: 17px; border: 3px solid var(--gold); border-radius: 5px; } #pedalNow { width: 8px; height: 15px; border-radius: 3px; background: #fff6e6; }
+#pedals.short #pedalNeed { border-color: var(--red); background: var(--red); }
+#pedals span { position: absolute; bottom: 100%; left: 50%; translate: -50% -3px; font-size: 14px; line-height: 1; white-space: nowrap; text-shadow: 0 1px 4px #000a; }
+#version { position: fixed; left: 8px; bottom: 5px; z-index: 10; font-size: 15px; line-height: 1; text-shadow: 0 0 3px #000, 0 1px 3px #000; pointer-events: none; }
 #trim { position: fixed; left: 78px; bottom: 232px; }
 #trim.set { background: #fff6e6; color: #23313a; }
 #trimMark { fill: none; stroke: #fff6e6; stroke-width: 2; }
@@ -58,7 +71,6 @@ dl .bad { background: var(--red); }
 .sheet { position: fixed; inset: 0; margin: auto; width: min(440px, calc(100% - 32px)); height: max-content; max-height: calc(100% - 24px); overflow-y: auto; display: grid; gap: 10px; background: #23313af2; border-radius: 14px; padding: 22px; font-size: 19px; }
 .sheet p { margin: 0; font-weight: 500; }
 button.focus { outline: 3px solid var(--gold); outline-offset: 2px; }
-#windMark { fill: #8fd0de; stroke: #8fd0de; stroke-width: 3; }
 .rows .card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; text-align: left; padding: 11px 14px; line-height: 1.25; }
 #hangarList { grid-auto-rows: max-content; }
 .card strong { font-size: 21px; }
@@ -94,7 +106,7 @@ h1, h2 { margin: 0; font-size: 42px; line-height: 1; font-weight: 700; }
 .how { display: grid; gap: 8px; border-top: 1px solid #fff6e633; padding-top: 10px; }
 .sheet button { background: #fff6e61f; } .sheet .main { background: var(--red); min-height: 56px; font-size: 23px; }
 [data-device=touch] .keys, body:not([data-device=touch]) .touch { display: none; }
-body:not(.playing) :is(#trim, #top, #actions, #marker, #gauge, #drift, #warn, #toast) { visibility: hidden; }
+body:not(.playing) :is(#trim, #top, #actions, #marker, #gauge, #drift, #windBox, #pedals, #warn, #toast) { visibility: hidden; }
 
 @media (min-width: 700px) and (min-height: 560px), (max-height: 559px) {
   #top { grid-template-columns: minmax(0, 380px) 1fr auto; }
@@ -104,8 +116,8 @@ body:not(.playing) :is(#trim, #top, #actions, #marker, #gauge, #drift, #warn, #t
 @media (max-height: 559px) {
   #gauge, #actions { bottom: 14px; }
   #actions { right: 12px; bottom: auto; top: 76px; }
-  #trim { left: 90px; bottom: auto; top: 184px; }
-  #drift { bottom: auto; top: 96px; left: 84px; width: 80px; margin: 0; } #warn { top: auto; bottom: 14px; } #toast { top: auto; bottom: 66px; }
+  #trim { left: 90px; bottom: auto; top: 194px; }
+  #drift { bottom: auto; top: 96px; left: 84px; width: 72px; margin: 0; } #windBox { bottom: auto; top: 96px; left: 164px; width: 72px; margin: 0; } #pedals { bottom: 26px; } #warn { top: auto; bottom: 58px; } #toast { top: auto; bottom: 110px; }
   dl div { padding: 4px 7px 5px; } dl { gap: 4px; } dd { font-size: 17px; }
   #gauge { bottom: auto; top: 96px; } #bar { height: 92px; }
   #brief { font-size: 16px; line-height: 1.15; display: block; }

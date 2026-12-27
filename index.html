@@ -6,11 +6,13 @@
 <meta name="claude:search" content="A 3D helicopter flying game in a low-poly autumn mountain valley. The player sling-loads cargo to a ridge, fights a forest fire with a water bucket and rescues a hiker with a hoist, flies tourists on scenic tours and shuttles campers up a windy canyon. Finished jobs unlock more jobs and larger helicopters. Hovering, mountain wind, swinging loads and engine limits are the challenge, with sliders to tune the feel. Plays with touch, a controller or a keyboard. Similar in spirit to SnowRunner, as a flight sim.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="src/style.css">
+<link rel="stylesheet" href="src/style.css?v=0.5">
+<script type="importmap">{"imports":{"./src/aircraft.js":"./src/aircraft.js?v=0.5","./src/audio.js":"./src/audio.js?v=0.5","./src/controls.js":"./src/controls.js?v=0.5","./src/feel.js":"./src/feel.js?v=0.5","./src/flight.js":"./src/flight.js?v=0.5","./src/game.js":"./src/game.js?v=0.5","./src/input.js":"./src/input.js?v=0.5","./src/main.js":"./src/main.js?v=0.5","./src/menu.js":"./src/menu.js?v=0.5","./src/missions.js":"./src/missions.js?v=0.5","./src/scenarios.js":"./src/scenarios.js?v=0.5","./src/terrain.js":"./src/terrain.js?v=0.5","./src/tours.js":"./src/tours.js?v=0.5","./src/tune.js":"./src/tune.js?v=0.5","./src/tuning.js":"./src/tuning.js?v=0.5","./src/version.js":"./src/version.js?v=0.5","./src/view.js":"./src/view.js?v=0.5","./src/wind.js":"./src/wind.js?v=0.5","./vendor/three.min.js":"./vendor/three.min.js?v=0.5"}}</script>
 </head>
 <body>
 <canvas id="scene"></canvas>
 <div id="surface"></div>
+<div id="version"></div>
 
 <div id="top">
   <div id="task"><strong id="job"></strong><span id="brief"></span></div>
@@ -19,9 +21,9 @@
     <div><dt>Height</dt><dd id="height">0 m</dd></div>
     <div><dt>Speed</dt><dd id="speed">0 km/h</dd></div>
     <div><dt>Climb</dt><dd id="climb">0.0 m/s</dd></div>
-    <div><dt>Wind</dt><dd id="windNow">0 km/h</dd></div>
     <div><dt>Fuel</dt><dd id="fuel">100%</dd></div>
     <div hidden><dt id="extraName">Water</dt><dd id="extra">0 kg</dd></div>
+    <div hidden><dt>Fire</dt><dd id="fireNow">100%</dd></div>
     <div hidden><dt>Condition</dt><dd id="health">100%</dd></div>
     <div hidden><dt>Gearbox</dt><dd id="gearbox">100%</dd></div>
   </dl>
@@ -37,8 +39,17 @@
 </div>
 <svg id="drift" viewBox="-44 -44 88 88" role="img" aria-label="Drift direction">
   <circle r="42" class="disc"/><circle r="34" class="ring"/><circle r="8" class="ring"/>
-  <path d="M0-41l4 7h-8z" class="nose"/><line id="trail" x1="0" y1="0" x2="0" y2="0"/><path id="windMark" d="M0 41V22M0 20l-5 8h10z"/><path id="trimMark" d="M0-6L6 0 0 6-6 0z"/><circle id="dot" r="5"/>
+  <path d="M0-41l4 7h-8z" class="nose"/><line id="trail" x1="0" y1="0" x2="0" y2="0"/><path id="trimMark" d="M0-6L6 0 0 6-6 0z"/><circle id="dot" r="5"/>
 </svg>
+<div id="windBox">
+  <svg viewBox="-44 -44 88 88" role="img" aria-label="Wind direction, seen from above with the nose at the top">
+    <circle r="42" class="disc"/>
+    <g class="craft"><ellipse cy="-3" rx="6.5" ry="11"/><path d="M-2 6h4l-.8 16h-2.4zM-7 20h14v3.5H-7zM-17-4.2h34v2.4h-34z"/></g>
+    <g id="windMark"><path d="M0-41V-24M-7-29L0-19 7-29"/></g>
+  </svg>
+  <b id="windNow">0 km/h</b>
+</div>
+<div id="pedals"><i id="pedalNeed"></i><i id="pedalNow"></i><span>Tail rotor</span></div>
 <div id="actions"><button id="switch" hidden>Hangar</button><button id="camera">Look down</button><button id="hook">Hook up</button></div>
 <button id="trim">Trim</button>
 <div id="stickL" class="stick lever"><i></i></div>
@@ -91,6 +102,6 @@
   <div id="testList" class="rows"></div>
   <button id="testDone" class="main">Back</button>
 </section>
-<script type="module" src="src/main.js"></script>
+<script type="module" src="src/main.js?v=0.5"></script>
 </body>
 </html>

@@ -3,11 +3,13 @@ import { Game, JOBS, STEP } from './game.js';
 import { AIRCRAFT } from './aircraft.js';
 import { WEATHER } from './wind.js';
 import { TOURS } from './tours.js';
+import { fireLeft } from './missions.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { View } from './view.js';
 import { SCENARIOS, startScenario } from './scenarios.js';
 import { TuneMenu } from './tune.js';
+import { VERSION } from './version.js';
 import { load, save as packControls, tokenName } from './controls.js';
 import { ControlsMenu, moveFocus, nudge } from './menu.js';
 
@@ -174,14 +176,16 @@ function hint(step) {
 
 function handleEvents() {
   for (const e of game.events.splice(0)) {
-    if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'job-failed', 'respawn'].includes(e.type));
+    if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'job-failed', 'respawn', 'missed'].includes(e.type));
     if (e.type === 'hit') { toast(`${e.text}. Helicopter at ${Math.max(0, Math.round(game.heli.health))}%`); input.rumble(0.8, 250); sound.tone(90, 0.25, 0.4, 'sawtooth', 40); }
     if (e.type === 'crash') { input.rumble(1, 600); sound.tone(120, 0.7, 0.6, 'sawtooth', 28); }
     if (e.type === 'respawn' && game.test) { fly(startScenario(game.test, options)); toast('Test flight restarted'); return; }
     if (e.type === 'respawn') { input.setLever(0); input.clearTrim(); }
     if (e.type === 'attach' || e.type === 'release') { sound.tone(e.type === 'attach' ? 300 : 420, 0.1, 0.18, 'triangle', e.type === 'attach' ? 520 : 240); input.rumble(0.4, 90); }
+    if (e.type === 'doused') { sound.hiss(); sound.tone(660, 0.18, 0.1, 'triangle', 880); input.rumble(0.3, 120); }
+    if (e.type === 'missed') sound.tone(240, 0.25, 0.1, 'triangle', 150);
     if (e.type === 'job') [523, 659, 784].forEach((f, i) => setTimeout(() => sound.tone(f, 0.4, 0.12, 'triangle'), i * 140));
-    if (['job', 'delivered', 'pad', 'attach', 'switch'].includes(e.type)) saveGame();
+    if (['job', 'delivered', 'doused', 'pad', 'attach', 'switch'].includes(e.type)) saveGame();
   }
 }
 
@@ -218,9 +222,8 @@ function hud(dt) {
   $('gearbox').parentNode.hidden = h.wear < 1;
   // Wind over the ground, with an arrow for rising or sinking air.
   const w = game.wind, blow = Math.hypot(w.x, w.z);
-  $('windNow').parentNode.hidden = game.options.wind === 'off';
-  num('windNow', Math.round(blow * 3.6) + ' km/h' + (w.y > 0.7 ? ' ▲' : w.y < -0.7 ? ' ▼' : ''));
-  $('windNow').parentNode.classList.toggle('good', w.y > 0.7); $('windNow').parentNode.classList.toggle('bad', w.y < -1.5);
+  num('windNow', game.options.wind === 'off' ? 'Wind off' : Math.round(blow * 3.6) + ' km/h' + (w.y > 0.7 ? ' ▲' : w.y < -0.7 ? ' ▼' : ''));
+  $('windBox').className = w.y > 0.7 ? 'up' : w.y < -0.7 ? 'down' : '';
 
   const used = h.power / Math.max(1, h.powerLimit);
   $('needle').style.height = Math.min(100, used / 1.25 * 100) + '%';
@@ -234,9 +237,16 @@ function hud(dt) {
   const m = Math.hypot(dx, dy); if (m > 34) { dx *= 34 / m; dy *= 34 / m; }
   $('dot').setAttribute('cx', dx); $('dot').setAttribute('cy', dy); $('trail').setAttribute('x2', dx); $('trail').setAttribute('y2', dy);
 
-  // The wind arrow sits on the side the wind comes from and points the way it blows.
+  // Seen from above with the nose at the top. The arrow sits on the side the wind comes from.
   $('windMark').style.display = blow > 0.5 ? '' : 'none';
-  $('windMark').setAttribute('transform', `rotate(${Math.atan2(w.x * c - w.z * s, -(w.x * s + w.z * c)) * 180 / Math.PI}) scale(${Math.min(1, 0.7 + blow / 30)})`);
+  $('windMark').setAttribute('transform', `rotate(${Math.atan2(w.x * c - w.z * s, -(w.x * s + w.z * c)) * 180 / Math.PI + 180})`);
+  $('windMark').style.strokeWidth = 3 + Math.min(5, blow / 2);
+
+  // Tail rotor: the white mark is your pedal, the gold box is where it has to be to hold the nose.
+  const pedal = h.pedal ?? 0, need = h.pedalNeed ?? 0, at = v => 50 + 47 * Math.max(-1, Math.min(1, v)) + '%';
+  $('pedals').hidden = input.assist || h.grounded;
+  $('pedalNow').style.left = at(pedal); $('pedalNeed').style.left = at(need);
+  $('pedals').classList.toggle('short', Math.abs(need) > 0.97);
 
   $('trimMark').style.display = input.trimmed ? '' : 'none';
   $('trimMark').setAttribute('transform', `translate(${input.trim.right * 34} ${-input.trim.fwd * 34})`);
@@ -252,6 +262,7 @@ function hud(dt) {
   else if (risk && h.sinkRatio > T.vrsEnter) text = 'Sinking too fast';
   else if (game.spin > 2.5 && game.aboard) text = 'Basket spinning: fly forward or lower it';
   else if (game.outside) text = 'Leaving the valley: turn back';
+  else if (!input.assist && !h.grounded && h.pedalNeed < -0.97) text = 'Tail rotor at its limit: lower the collective';
   if (game.crashed) warn = text = '';
   num('warn', text); $('warn').classList.toggle('on', !!text);
   if (warn === 'vrs' && (hud.buzz = (hud.buzz ?? 0) - dt) < 0) { hud.buzz = 0.25; input.rumble(0.3 + 0.5 * h.vrs, 220); }
@@ -264,6 +275,8 @@ function hud(dt) {
   extra.hidden = !(comfort || game.rig === 'bucket');
   num('extraName', comfort ? 'Comfort' : 'Water');
   num('extra', comfort ? Math.ceil(mood) + '%' : Math.round(game.water) + ' kg');
+  $('fireNow').parentNode.hidden = j?.kind !== 'fire';
+  if (j?.kind === 'fire') num('fireNow', Math.ceil(fireLeft(game)) + '%');
   extra.classList.toggle('bad', comfort && mood < 40);
 
   const t = game.target(), mk = $('marker');
@@ -273,7 +286,7 @@ function hud(dt) {
     // Keep the marker clear of the readouts and the buttons.
     const top = $('top').getBoundingClientRect().bottom + 54, buttons = $('actions').getBoundingClientRect(), half = mk.offsetWidth / 2 + 8;
     const tall = innerHeight > innerWidth, right = (tall ? innerWidth : buttons.left) - half, low = tall ? buttons.top - 8 : innerHeight * 0.75;
-    const x = Math.min(right, Math.max(half + 64, p.x)), y = Math.min(low, Math.max(top, p.y));
+    const x = Math.min(right, Math.max(half + (tall ? 64 : innerHeight < 560 ? 244 : 64), p.x)), y = Math.min(low, Math.max(top, p.y));
     mk.style.translate = `${x}px ${y}px`;
     num('markText', t.label); num('markDist', Math.round(Math.hypot(t.x - h.x, t.z - h.z)) + ' m');
   }
@@ -334,6 +347,7 @@ function frame(now) {
   hud(flying() ? dt : 0);
 }
 
+$('version').textContent = 'v' + VERSION;
 document.body.dataset.device = input.device;
 setInterval(() => { document.body.dataset.device = input.device; }, 300);
 $('go').textContent = store.get()?.flown > 5 ? 'Continue flying' : 'Start flying';

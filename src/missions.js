@@ -25,7 +25,7 @@ export const stowed = g => g.rig === 'hoist' && g.winch <= WINCH.stowed + 0.05;
 
 export function resetRig(g) {
   g.water = 0; g.open = false; g.winch = WINCH.stowed; g.winchDir = 0;
-  g.spin = 0; g.angle = 0; g.boarding = 0; g.aboard = false; g.comfort = 100; g.splash = [];
+  g.spin = 0; g.angle = 0; g.boarding = 0; g.aboard = false; g.comfort = 100; g.splash = []; g.drop = null;
 }
 export function fit(g, rig) {
   const h = g.heli;
@@ -60,27 +60,59 @@ function stepBucket(g, dt) {
     if (!g.open) g.water = Math.min(g.spec.bucketSize, g.water + g.spec.fillRate * dt);
     const f = Math.exp(-1.2 * dt); b.vx *= f; b.vz *= f;
   }
-  if (!g.open) return;
-  const kg = Math.min(g.water, 380 * dt);
-  g.water -= kg;
-  if (g.water <= 0) g.open = false;
-  const high = Math.max(0, b.y - groundHeight(b.x, b.z)), fall = Math.sqrt(2 * high / T.gravity) * 0.7;
-  const x = b.x + b.vx * fall, z = b.z + b.vz * fall, spread = 8 + high * 0.15, kept = 1 / (1 + high / 70);
+  // Water that is still falling lands a moment later, where the drop was aimed.
+  while (g.splash.length && g.splash[0].at <= g.time) land(g, g.splash.shift());
+  if (g.open) {
+    const kg = Math.min(g.water, 380 * dt);
+    g.water -= kg;
+    if (g.water <= 0) g.open = false;
+    g.drop ??= { kg: 0, heat: 0, miss: Infinity };
+    g.drop.kg += kg;
+    const a = aim(g);
+    g.splash.push({ ...a, kg, at: g.time + a.fall });
+  } else if (g.drop && !g.splash.length) report(g);
+}
+
+/** Where water let go right now would land, and how wide it spreads. */
+export function aim(g) {
+  const b = g.hook, high = Math.max(0, b.y - groundHeight(b.x, b.z)), fall = Math.sqrt(2 * high / T.gravity);
+  const x = b.x + b.vx * fall * 0.7, z = b.z + b.vz * fall * 0.7, r = 10 + high * 0.15;
+  return { x, z, r, fall, kept: 1 / (1 + high / 90) };
+}
+const reaches = (f, a) => clamp(1.25 - Math.hypot(f.x - a.x, f.z - a.z) / (a.r + 4), 0, 1);
+/** True when the aim is good enough to be worth dropping. */
+export const onTarget = (g, a = aim(g)) => g.fires.some(f => f.heat > 0 && reaches(f, a) > 0.45);
+export const fireLeft = g => g.fires.reduce((n, f) => n + f.heat, 0) / g.fires.length;
+
+function land(g, s) {
+  if (g.current?.kind !== 'fire') return;
   for (const f of g.fires) {
     if (f.heat <= 0) continue;
-    const near = 1 - Math.hypot(f.x - x, f.z - z) / (spread + 5);
-    if (near <= 0) continue;
-    f.heat = Math.max(0, f.heat - kg * kept * near * T.waterPower);
-    if (f.heat === 0) { const left = g.fires.filter(f => f.heat > 0).length; if (left) g.emit('delivered', `Spot fire out. ${left} left.`); }
+    g.drop && (g.drop.miss = Math.min(g.drop.miss, Math.hypot(f.x - s.x, f.z - s.z)));
+    const out = Math.min(f.heat, s.kg * s.kept * reaches(f, s) * T.waterPower);
+    if (!out) continue;
+    f.heat -= out; f.steam = 1.2;
+    if (g.drop) g.drop.heat += out;
+    if (f.heat < 0.5) { f.heat = 0; const left = g.fires.filter(f => f.heat > 0).length; if (left) g.emit('doused', `Flames out here. ${left} ${left > 1 ? 'spots' : 'spot'} left.`); }
   }
+}
+function report(g) {
+  const { kg, heat, miss } = g.drop;
+  g.drop = null;
+  if (g.current?.kind !== 'fire' || kg < 30) return;
+  if (heat < 3) return g.emit('missed', `Missed. The water landed ${Math.round(miss)} m from the nearest flames.`);
+  g.emit('doused', `${heat > kg * T.waterPower * 0.45 ? 'Direct hit' : 'Partial hit'}. Fire down to ${Math.ceil(fireLeft(g))}%.`);
 }
 
 function burn(g, dt) {
   const h = g.heli;
+  g.fanning = false;
   for (const f of g.fires) {
+    f.steam = Math.max(0, (f.steam ?? 0) - dt);
     if (f.heat <= 0) continue;
     // Rotor wash fans the flames when you come in low.
-    const fanned = h.y - f.y < 26 && Math.hypot(h.x - f.x, h.z - f.z) < 14 ? 5 : 0;
+    const fanned = h.y - f.y < 24 && Math.hypot(h.x - f.x, h.z - f.z) < 14 ? 2 : 0;
+    if (fanned) g.fanning = true;
     f.heat = Math.min(100, f.heat + (T.fireGrowth + fanned) * dt);
   }
 }
@@ -128,7 +160,7 @@ export function rigTarget(g) {
   if (j.kind === 'fire') {
     if (g.water < 60) return { x: riverX(FIRE.z), z: FIRE.z, y: WATER, label: 'Fill the bucket' };
     const f = g.fires.reduce((a, b) => (b.heat > a.heat ? b : a));
-    return { x: f.x, z: f.z, y: f.y + 6, label: 'Drop water' };
+    return { x: f.x, z: f.z, y: f.y + 6, label: `Drop water, ${Math.ceil(f.heat)}% burning` };
   }
   if (g.aboard) return { ...base, label: 'Land with the patient' };
   return { x: HIKER.x, z: HIKER.z, y: groundHeight(HIKER.x, HIKER.z) + 2, label: 'Hiker' };
@@ -140,8 +172,9 @@ export function rigBrief(g) {
   if (g.rig !== j.rig) return g.canRefit ? `Press the button on the right to fit the ${RIGS[j.rig].name}.` : `Land on a pad to swap to the ${RIGS[j.rig].name}.`;
   if (j.kind === 'fire') {
     if (g.dipped) return g.water < g.spec.bucketSize ? 'Filling. Lift out early for a lighter load.' : 'Full. Add collective slowly, it is heavy.';
+    if (g.fanning && !g.open) return 'Too low. Your rotor wash is fanning the flames, so climb.';
     if (g.open) return 'Be ready to lower the collective as the weight goes.';
-    return g.water < 60 ? 'Lower the bucket into the river to fill it.' : 'Drop the water over the flames. Stay high, rotor wash fans them.';
+    return g.water < 60 ? 'Lower the bucket into the river to fill it.' : onTarget(g) ? 'On target. Drop now.' : 'Put the blue ring over the flames. It turns green when the water will hit.';
   }
   if (!g.aboard) return g.boarding > 0 ? 'Hold it there while the patient is loaded.' : 'Hover above the hiker and lower the basket beside them.';
   if (stowed(g)) return 'Fly smoothly to base and land gently.';

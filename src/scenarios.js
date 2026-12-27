@@ -22,6 +22,8 @@ export const SCENARIOS = [
   { id: 'fire', name: 'Job 4: forest fire, from the pad', job: 'fire' },
   { id: 'fill', name: 'Fill the bucket at the river', job: 'fire', rig: 'bucket', face: FIRE, at: { x: riverX(FIRE.z), z: FIRE.z, up: 20, over: WATER } },
   { id: 'douse', name: 'Drop water on the fire', job: 'fire', rig: 'bucket', water: 1, face: FIRE, at: { x: FIRE.x - 60, z: FIRE.z + 30, up: 60, over: 21 } },
+  { id: 'douseSmall', name: 'Drop water on the fire in the Wren', job: 'fire', craft: 'small', rig: 'bucket', water: 1, face: FIRE, at: { x: FIRE.x - 60, z: FIRE.z + 30, up: 60, over: 21 } },
+  { id: 'swing', name: 'Calm a swinging load', job: 'fuel', carry: true, sway: 8, at: { x: BASE.x, z: BASE.z - 160, up: 70 } },
   { id: 'rescue', name: 'Job 5: mountain rescue, from the pad', job: 'rescue' },
   { id: 'lower', name: 'Lower the basket to the hiker', job: 'rescue', rig: 'hoist', face: HIKER, at: { x: HIKER.x - 30, z: HIKER.z + 30, up: 30, over: HIKER.y } },
   { id: 'spin', name: 'Stop a spinning basket', job: 'rescue', rig: 'hoist', aboard: true, face: BASE, at: { x: HIKER.x, z: HIKER.z, up: 40, over: HIKER.y } },
@@ -61,6 +63,7 @@ export function startScenario(id, options) {
   if (s.tour) { board(g, s.tour); g.events = []; }
   h.wear = s.wear ?? 0;
   if (s.dead) h.engineOut = true;
+  if (s.sway) g.carry.vx += s.sway;
   const mass = massOf(h) + g.slungMass;
   h.lever = mass * T.gravity / T.fullThrust / (v ? 1 + T.translationalLift : 1);
   h.blade = h.lever;

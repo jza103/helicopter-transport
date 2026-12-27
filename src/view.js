@@ -3,7 +3,7 @@ import { TUNE as T } from './tuning.js';
 import { AIRCRAFT, specOf } from './aircraft.js';
 import { windAt } from './wind.js';
 import { TOURS } from './tours.js';
-import { stowed } from './missions.js';
+import { aim, onTarget, stowed } from './missions.js';
 import { HIKER, COLS, ROWS, WATER, BASE, RIDGE, CAMP, WORKSHOP, gridHeight, gridX, gridZ, inCanyon, groundHeight, groundSlope, trees } from './terrain.js';
 
 const C = { haze: 0xf3c9a5, zenith: 0x6fa3bd, sun: 0xffdcae, red: 0xd9412b, cream: 0xf7ecd8, dark: 0x2a2f36, wood: 0xd59a55 };
@@ -209,6 +209,10 @@ export class View {
     // Depth cue: a ring on the ground directly under the load.
     this.under = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.45, 28), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
     this.under.rotation.x = -Math.PI / 2; this.s.add(this.under);
+    // Shows where the bucket's water would land.
+    this.aimRing = new THREE.Mesh(new THREE.RingGeometry(0.88, 1, 40), new THREE.MeshBasicMaterial({ color: 0x6fd6f0, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, fog: false }));
+    this.aimRing.rotation.x = -Math.PI / 2; this.aimRing.renderOrder = 5; this.s.add(this.aimRing);
+    this.steam = new Puffs(this.s, 90, 0xffffff, 6, 0.6);
     this.zone = new THREE.Group();
     this.zoneRing = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 48), new THREE.MeshBasicMaterial({ color: C.red, side: THREE.DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
     this.zoneRing.rotation.x = -Math.PI / 2;
@@ -402,6 +406,11 @@ export class View {
       mesh.instanceMatrix.needsUpdate = true;
     });
     if (burning) for (const f of game.fires) if (Math.random() < dt * 5 * f.heat / 100) this.smoke.add({ life: 4 + Math.random() * 2, x: f.x + rnd(5), y: f.y + 7, z: f.z + rnd(5), vx: rnd(2), vy: 8 + Math.random() * 3, vz: rnd(2) });
+    for (const f of game.fires) if (f.steam > 0 && Math.random() < dt * 22) this.steam.add({ life: 1.6 + Math.random(), x: f.x + rnd(7), y: f.y + 1, z: f.z + rnd(7), vx: rnd(4), vy: 7 + Math.random() * 5, vz: rnd(4) });
+    this.steam.update(dt, 1.5, game.wind);
+    const aiming = burning && game.rig === 'bucket' && (game.water > 20 || game.open) && !game.dipped && !game.crashed;
+    this.aimRing.visible = aiming;
+    if (aiming) { const a = aim(game); this.aimRing.position.set(a.x, groundHeight(a.x, a.z) + 1, a.z); this.aimRing.scale.setScalar(a.r); this.aimRing.material.color.set(onTarget(game, a) ? 0x8dff7a : 0x6fd6f0); }
     this.smoke.update(dt, 0.8, game.wind);
     if (game.current?.kind === 'rescue' && !game.aboard && Math.random() < dt * 8) this.flare.add({ life: 4, x: HIKER.x + 3.2, y: HIKER.y + 0.5, z: HIKER.z - 1, vx: rnd(0.6), vy: 3.4, vz: rnd(0.6) });
     this.flare.update(dt, 0.2, game.wind);
