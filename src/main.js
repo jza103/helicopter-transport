@@ -411,7 +411,7 @@ function hud(dt) {
   if (game.crashed) warn = text = '';
   num('warn', text); $('warn').classList.toggle('on', !!text);
   if (warn === 'vrs' && (hud.buzz = (hud.buzz ?? 0) - dt) < 0) { hud.buzz = 0.25; input.rumble(0.3 + 0.5 * h.vrs, 220); }
-  sound.update(h, !game.crashed, warn);
+  sound.update(h, !game.crashed, warn, game.rain.here);
 
   num('hook', game.buttonLabel); $('hook').hidden = !game.buttonLabel;
   $('hook').classList.toggle('ready', game.buttonReady);

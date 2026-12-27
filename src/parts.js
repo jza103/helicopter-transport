@@ -59,3 +59,16 @@ export function beam(g, a, b, w, m) {
   const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), o = box(w, A.distanceTo(B), w, m);
   o.position.copy(A).lerp(B, 0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.sub(A).normalize()); g.add(o);
 }
+
+/** Gable roofs as one mesh. Each is [x, y, z, width, height, depth], the ridge along its depth. */
+export function gables(list, color) {
+  const pos = [];
+  for (const [x, y, z, w, h, d] of list) {
+    const a = x - w / 2, b = x + w / 2, f = z + d / 2, k = z - d / 2, t = y + h;
+    const tri = (...p) => pos.push(...p);
+    tri(a, y, f, b, y, f, x, t, f); tri(b, y, k, a, y, k, x, t, k);
+    tri(b, y, f, b, y, k, x, t, k, b, y, f, x, t, k, x, t, f); tri(a, y, k, a, y, f, x, t, f, a, y, k, x, t, f, x, t, k);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  return cast(new THREE.Mesh(g, mat(color)));
+}

@@ -21,6 +21,7 @@ export class Sound {
     };
     this.wind = noise('bandpass', 500);
     this.slap = noise('lowpass', 240);
+    this.rain = noise('highpass', 1800);
     this.lfo = c.createOscillator(); this.lfo.type = 'sawtooth'; this.lfo.frequency.value = 11;
     this.depth = c.createGain(); this.depth.gain.value = 0; this.lfo.connect(this.depth).connect(this.slap.g.gain); this.lfo.start();
     this.whine = c.createOscillator(); this.whine.type = 'triangle';
@@ -58,7 +59,7 @@ export class Sound {
     s.connect(f).connect(g).connect(this.out); s.start(t); s.stop(t + 9.2);
   }
 
-  update(h, alive, warn) {
+  update(h, alive, warn, rain = 0) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, set = (p, v) => p.setTargetAtTime(v, t, 0.08), on = alive ? 1 : 0;
     const load = 0.25 + h.lever * 0.75;
@@ -67,6 +68,7 @@ export class Sound {
     set(this.slap.f.frequency, 180 + h.lever * 260 + h.vrs * 300);
     set(this.whine.frequency, 620 * h.rpm); set(this.whineGain.gain, on * 0.018);
     set(this.wind.g.gain, on * Math.min(0.3, h.airspeed * 0.007));
+    set(this.rain.g.gain, rain * 0.09);
     if (warn && t > this.beepAt) { this.beepAt = t + 0.34; this.tone(warn === 'vrs' ? 520 : 880, 0.14, 0.07); }
   }
 }

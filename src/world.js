@@ -19,8 +19,8 @@ export function noise(x, z) {
 }
 
 /**
- * shape(x, z) gives the height of the bare ground. Trees are [x, z, height, ground] and may be
- * added later. A solid is a box { x, z, w, d, top, bottom, name }: you can land on it, hit its
+ * shape(x, z) gives the height of the bare ground. Trees are [x, z, height, ground], with the
+ * width of the crown added for jungle trees, and may be added later. A solid is a box { x, z, w, d, top, bottom, name }: you can land on it, hit its
  * sides, and fly under it when it has a bottom.
  */
 export function makeWorld({ west = -850, north = -850, cols, rows, shape, solids = [], breeze = null }) {
@@ -97,9 +97,27 @@ export function clearTo(a, b, extra = NONE) {
   return free;
 }
 
+/**
+ * How far a tree reaches out from its middle at height y. A fir is a thin pole to a rotor.
+ * A jungle tree (one with a crown) is a bare trunk below and a wide dome above.
+ */
+export function treeReach([, , height, ground, crown], y, thin = 0.8) {
+  const k = (y - ground) / height;
+  if (!crown) return thin;
+  if (k > 1) return 0;
+  return k < CROWN ? 0.6 : Math.max(0.6, crown * Math.sqrt(1 - ((k - 0.72) / 0.28) ** 2));
+}
+export const CROWN = 0.5; // share of a jungle tree's height where its crown begins
+
 export function* treesNear(x, z) {
   const b = (now.sorted ??= sortTrees(now.trees));
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) yield* b.get(key(x + i * BLOCK, z + j * BLOCK)) ?? NONE;
+}
+/** The crowns around here as boxes, for keeping the camera out of the leaves. */
+export function crownsNear(x, z) {
+  const out = [];
+  if (now.trees[0]?.[4]) for (const [a, b, h, y, r] of treesNear(x, z)) if (Math.hypot(a - x, b - z) < 38 + r) out.push({ x: a, z: b, w: r * 1.6, d: r * 1.6, bottom: y + h * CROWN, top: y + h * 0.94 });
+  return out;
 }
 function sortTrees(trees) {
   const out = new Map();

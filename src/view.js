@@ -12,11 +12,12 @@ import { C, mat, box, cyl, put, cast, person, Puffs } from './parts.js';
 import { dropPoint } from './snow.js';
 import { aim, onTarget, stowed, rigLine } from './missions.js';
 import { HIKER, AMBULANCE, HOSPITAL, WATER, BASE, RIDGE, CAMP, WORKSHOP, MILL, LANDMARKS, VALLEY, groundHeight, groundSlope } from './terrain.js';
-import { useWorld, clearTo } from './world.js';
+import { useWorld, clearTo, crownsNear } from './world.js';
 import { floorAt } from './maps.js';
 import { landMesh, valleyPaint, forest, padDecal, shopDecal, windsock } from './landview.js';
 import { CityView } from './cityview.js';
 import { ArcticView } from './arcticview.js';
+import { JungleView } from './jungleview.js';
 
 function helicopter(craft) {
   const { scale, body, blades } = AIRCRAFT[craft].look, R = specOf(craft).rotorRadius / scale;
@@ -89,6 +90,19 @@ function cargoModel(kind) {
   } else if (kind === 'pump') {
     put(g, box(1.8, 0.25, 3.6, mat(C.dark)), 0, 0.13, 0); const body = cyl(0.62, 0.62, 1.9, mat(0x2f7e94)); body.rotation.x = Math.PI / 2; put(g, body, 0, 0.9, 0.6);
     put(g, cyl(0.75, 0.75, 1, mat(C.red)), 0, 0.8, -0.9); put(g, cyl(0.24, 0.24, 0.8, mat(C.cream), 8), 0, 1.6, -0.9);
+  } else if (kind === 'tent') {
+    for (const [y, x, c] of [[0.35, -0.5, 0x6b8f5a], [0.35, 0.5, 0xb98c3f], [0.95, 0, 0x6b8f5a]]) { const r = cyl(0.42, 0.42, 2.4, mat(c), 8); r.rotation.x = Math.PI / 2; put(g, r, x, y, 0); }
+    for (const z of [-0.8, 0.8]) put(g, box(1.7, 1.2, 0.09, mat(C.red)), 0, 0.62, z);
+  } else if (kind === 'net') {
+    // Sacks in a cargo net.
+    const sack = [mat(0xe6d3a8), mat(0xd4bd8b), mat(C.cream)], cord = mat(0xe8782a);
+    for (let i = 0; i < 9; i++) { const s = box(0.8, 0.42, 1, sack[i % 3]); s.rotation.y = (i % 2) * 0.12; put(g, s, (i % 3 - 1) * 0.72 * (i > 5 ? 0.7 : 1), 0.22 + Math.floor(i / 3) * 0.4, (i % 2 - 0.5) * 0.3); }
+    for (const x of [-0.85, 0, 0.85]) put(g, box(0.06, 1.24, 1.5, cord), x, 0.6, 0); for (const y of [0.35, 0.8]) put(g, box(2.3, 0.06, 1.5, cord), 0, y, 0);
+  } else if (kind === 'skip') {
+    const steel = mat(0xe0a526), dark = mat(C.dark);
+    put(g, cyl(0.85, 0.85, 0.75, steel, 10), 0, 1.25, 0); put(g, cyl(0.85, 0.3, 0.7, steel, 10), 0, 0.53, 0); put(g, cyl(0.28, 0.28, 0.2, dark, 8), 0, 0.12, 0);
+    const mix = cyl(0.78, 0.78, 0.06, mat(0x9b9a94), 10); put(g, mix, 0, 1.6, 0); g.userData.mix = mix;
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.785; put(g, box(0.1, 1, 0.1, dark), Math.cos(a) * 0.8, 0.5, Math.sin(a) * 0.8); }
   } else {
     const blue = mat(0x2f7e94), lid = mat(C.cream);
     put(g, box(2.5, 0.15, 2.5, mat(C.wood)), 0, 0.08, 0);
@@ -118,7 +132,7 @@ function basketModel() {
 }
 
 // Maps other than the valley, built the first time they are shown.
-const VIEWS = { city: CityView, arctic: ArcticView };
+const VIEWS = { city: CityView, arctic: ArcticView, jungle: JungleView };
 const VALLEY_TONES = { haze: C.haze, zenith: C.zenith, sun: C.sun, above: 0xcfe3ee, below: 0x8a6a48, near: 260, far: 1500 };
 
 export class View {
@@ -371,6 +385,7 @@ export class View {
     game.crew.forEach((p, i) => { const m = this.crew[i], down = p.down > 1; m.position.set(p.x, p.y + (down ? 0.2 : p.pace ? Math.abs(Math.sin(t * 9 + i)) * 0.09 : 0), p.z); m.rotation.set(down ? -Math.PI / 2 : 0, p.face, 0, 'YXZ'); });
     game.cargo.forEach((c, i) => {
       const m = this.cargo[i]; m.position.set(c.x, c.y, c.z);
+      if (m.userData.mix) { const full = game.field?.mix / 400 || 0; m.userData.mix.visible = full > 0.02; m.userData.mix.position.y = 0.9 + 0.7 * full; }
       if (c === game.carry) { m.rotation.x = (h.z - c.z) * 0.06; m.rotation.z = -(h.x - c.x) * 0.06; } else { const s = groundSlope(c.x, c.z); m.rotation.x = c.onGround ? Math.atan(s.z) : 0; m.rotation.z = c.onGround ? -Math.atan(s.x) : 0; }
     });
     this.hook.position.set(game.hook.x, game.hook.y, game.hook.z);
@@ -387,7 +402,7 @@ export class View {
     this.hiker.visible = game.current?.kind === 'rescue' && !game.aboard;
     this.missionEffects(game, dt);
     const end = this.basket.visible ? this.basket.position : game.hook;
-    this.drawRope({ x: h.x + arm.x, y: h.y + arm.y, z: h.z + arm.z }, { x: end.x, y: end.y + ({ hook: 0, bucket: 2 }[game.rig] ?? 0.9), z: end.z }, rigLine(game) + arm.y);
+    this.drawRope({ x: h.x + arm.x, y: h.y + arm.y, z: h.z + arm.z }, { x: end.x, y: end.y + ({ hook: 0, bucket: 2 }[game.rig] ?? 0.9), z: end.z }, game.line + arm.y);
     this.rope.visible = this.mode !== 'down' && !inside && game.rig !== 'saw'; // it would run straight into the lens
 
     const low = game.carry ?? game.hook, lg = Math.max(WATER, floorAt(game, low.x, low.z, low.y));
@@ -559,6 +574,9 @@ export class View {
     const cloud = game.snow.cloud ** 0.7, inside = this.mode === 'cockpit', veil = c => c.lerp(this.tint.set(0xeef3f7), cloud);
     this.s.fog.near = tone.near + ((inside ? 1 : 11) - tone.near) * cloud ** 0.25; this.s.fog.far = tone.far + ((inside ? 30 : 50) - tone.far) * cloud ** 0.25;
     if (cloud > 0.01) { veil(this.s.fog.color); veil(u.a.value); veil(u.b.value); u.glow.value *= 1 - cloud; }
+    // A downpour is a gray curtain: less light, and only the near trees show.
+    const wet = Math.min(1, game.rain.here * T.rainThick), curtain = Math.min(1.5, game.rain.here * T.rainThick);
+    if (wet > 0.01) { for (const c of [this.s.fog.color, u.a.value, u.b.value]) c.lerp(this.tint.set(0x82929a), wet * 0.9); u.glow.value *= 1 - wet; this.sun.intensity *= 1 - 0.75 * wet; this.hemi.intensity *= 1 - 0.25 * wet; this.s.fog.near += (20 - this.s.fog.near) * wet ** 0.5; this.s.fog.far += (260 / Math.max(1, curtain) - this.s.fog.far) * wet ** 0.5; }
     const f = this.ir ? 'grayscale(1) contrast(1.05) brightness(1.15)' : ''; if (this.filter !== f) { this.filter = f; this.r.domElement.style.filter = f; }
   }
 
@@ -615,8 +633,8 @@ export class View {
       const out = this.follows ? Math.min(1, (h.y - groundHeight(h.x, h.z)) / 14) : 0.7, size = 0.6 + 0.4 * AIRCRAFT[h.craft].look.scale, r = Math.hypot(19 + 9 * out, 7 + 6 * out) * size;
       const rise = Math.atan2(7 + 6 * out, 19 + 9 * out) + this.orbit.pitch, back = r * Math.cos(rise), up = r * Math.sin(rise);
       v.set(h.x + s * back, h.y + up, h.z + c * back);
-      // Between buildings the camera comes closer instead of looking through a wall.
-      const from = { x: h.x, y: h.y + 2, z: h.z }, room = Math.max(0.3, clearTo(from, v, game.movers) * 0.92 + (clearTo(from, v, game.movers) >= 1 ? 0.08 : 0));
+      // Between buildings and under wide crowns the camera comes closer instead of looking through a wall.
+      const from = { x: h.x, y: h.y + 2, z: h.z }, free = clearTo(from, v, [...game.movers, ...crownsNear(h.x, h.z)]), room = Math.max(0.3, free * 0.92 + (free >= 1 ? 0.08 : 0));
       this.close = room < (this.close ?? 1) ? room : Math.min(room, this.close + dt * 0.5);
       if (this.close < 1) v.lerp(from, 1 - this.close);
       v.y = Math.max(v.y, floorAt(game, v.x, v.z, v.y) + 3);

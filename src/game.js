@@ -11,7 +11,8 @@ import { JOBS, LOADS, MEDALS, ATLAS_AFTER, jobIndex, jobOf, branchJobsDone, isOp
 import { board, endTour, stepTour, tourWaiting, tourTarget, tourBrief } from './tours.js';
 import { RIGS, suits, rigFor, needsNoLine, newFires, resetRig, fit, rigsFor, rigLoad, rigLine, rigFloor, rigButton, rigLabel, stepRig, rigTarget, rigBrief, rigDone, stowed } from './missions.js';
 import { AMBULANCE, MILL } from './terrain.js';
-import { groundHeight, groundSlope, treesNear, useWorld, WATER } from './world.js';
+import { groundHeight, groundSlope, treesNear, treeReach, useWorld, WATER } from './world.js';
+import { newRain, stepRain, digBrief } from './rain.js';
 import { newSnow, stepSnow, stepBolts, boltBrief } from './snow.js';
 import { MAPS, deckUnder, floorAt, walls } from './maps.js';
 
@@ -21,7 +22,7 @@ export const STEP = 1 / 120;
 export class Game {
   constructor(saved) {
     this.options = { fuel: true, damage: true, wind: 'light' };
-    this.map = 'valley'; this.movers = []; this.snow = newSnow(); useWorld(this.place.world);
+    this.map = 'valley'; this.movers = []; this.snow = newSnow(); this.rain = newRain(); useWorld(this.place.world);
     this.time = 0; this.job = 0; this.crashes = 0; this.flown = 0; this.lastPad = 'base'; this.rig = 'hook'; this.hook = {}; this.fires = newFires();
     this.craft = 'small'; this.fleet = {}; this.tour = null; this.loan = null; this.schooled = false;
     this.done = []; this.medals = {}; this.best = {}; this.run = newRun();
@@ -134,7 +135,7 @@ export class Game {
       ...c, ...LOADS[c.grade ?? 'normal'], home: { x: c.x, z: c.z }, y: groundHeight(c.x, c.z), vx: 0, vy: 0, vz: 0, delivered: false, health: 100, lost: 0,
     }));
     this.crew = newCrew(this.current);
-    this.movers = []; this.snow = newSnow(); this.field = fieldOf(this)?.start(this) ?? null; this.ir = false;
+    this.movers = []; this.snow = newSnow(); this.rain = { ...newRain(), here: this.rain.here }; this.field = fieldOf(this)?.start(this) ?? null; this.ir = false;
   }
 
   returnCargo() {
@@ -282,16 +283,19 @@ export class Game {
     this.carry = c;
     // The hook grabs from a few meters off, so the line starts that much longer and takes
     // itself in, instead of snatching the load into the air.
-    this.slack = Math.max(0, Math.hypot(this.heli.x - c.x, this.heli.y + 0.3 - c.y - (c.tall ?? 1.2), this.heli.z - c.z) - rigLine(this));
+    this.slack = Math.max(0, Math.hypot(this.heli.x - c.x, this.heli.y + 0.3 - c.y - (c.tall ?? 1.2), this.heli.z - c.z) - this.line);
     c.grace = T.pickupGrace;
     c.vx = this.hook.vx; c.vy = Math.max(0, this.hook.vy); c.vz = this.hook.vz;
     this.emit('attach', `Hooked ${c.name}${c.grade ? `, ${c.grade}` : ''}. ${this.weigh(c)}`);
   }
 
+  /** How long the line is now. After a job with a longer one it is reeled in, not snatched. */
+  get line() { return this.rig === 'hook' ? Math.max(this.reel ?? 0, rigLine(this)) : rigLine(this); }
   // One end of the line is the helicopter, the other the hook or the hooked load.
   stepLine(dt) {
     const h = this.heli, b = this.carry ?? this.hook;
-    const load = this.rig === 'hook' ? null : rigLoad(this), mass = this.slungMass, line = rigLine(this) + (this.carry ? this.slack : 0);
+    const load = this.rig === 'hook' ? null : rigLoad(this), mass = this.slungMass, line = this.line + (this.carry ? this.slack : 0);
+    this.reel = Math.max(rigLine(this), this.line - 4 * dt);
     this.slack = Math.max(0, (this.slack ?? 0) - 0.8 * dt);
     // Bumps while a load is leaving the ground are forgiven until it has been clear of it for a moment.
     if (this.carry?.grace > 0 && this.carry.y - floorAt(this, this.carry.x, this.carry.z, this.carry.y) > 1.5) this.carry.grace -= dt;
@@ -372,7 +376,7 @@ export class Game {
       this.knock(b, into, what);
       return true;
     };
-    for (const [x, z, height, ground] of treesNear(b.x, b.z)) if (y < ground + height && against(x, z, 1.3 + 1.6 * (1 - Math.max(0, y - ground) / height), 'a tree')) return;
+    for (const t of treesNear(b.x, b.z)) { const [x, z, height, ground, crown] = t; if (y < ground + height && against(x, z, crown ? 1 + treeReach(t, y) : 1.3 + 1.6 * (1 - Math.max(0, y - ground) / height), 'a tree')) return; }
     for (const o of this.place.obstacles) if (y < groundHeight(o.x, o.z) + o.h && against(o.x, o.z, o.r + 1, o.name ?? 'the hangar')) return;
   }
   knock(b, speed, what) {
@@ -402,6 +406,7 @@ export class Game {
     h.air = this.place.air ?? 1;
     this.wind = windAt(h.x, h.y, h.z, t, this.options.wind);
 
+    stepRain(this, dt);
     if (!h.grounded) { this.flown += dt; this.run.time += dt; }
     if (this.options.wind === 'off') this.run.calm = true;
     h.lever = Math.min(1, Math.max(0, input.lever));
@@ -490,7 +495,7 @@ export class Game {
       this.cooldown = 0.7;
       this.hurt(18, 'A rotor strike');
     };
-    for (const [x, z, height, y] of treesNear(h.x, h.z)) { strike(x, z, 0.8, y + height - 1.5); if (this.crashed) return; }
+    for (const t of treesNear(h.x, h.z)) { strike(t[0], t[1], treeReach(t, h.y + 1.5), t[3] + t[2] - 1.5); if (this.crashed) return; }
     for (const o of this.place.obstacles) { strike(o.x, o.z, o.r, groundHeight(o.x, o.z) + o.h); if (this.crashed) return; }
     for (const { s, nx, nz, deep } of walls(this, h.x, h.z, h.y, R * 0.85, 3.4 * this.spec.rotorRadius / T.rotorRadius)) {
       if (deep || Math.hypot(h.vx - (s.vx ?? 0), h.vy, h.vz - (s.vz ?? 0)) > T.crashSpeed) return this.crash(`You flew into ${s.name}.`);
@@ -533,9 +538,10 @@ export class Game {
     if (j.kind) { if (rigDone(this)) this.finishJob(j.kind === 'rescue' ? `Patient comfort: ${Math.round(this.comfort)}%.` : '', this.comfort); return; }
     for (const c of j.bolted ? [] : this.cargo) {
       if (c.delivered || c === this.carry || !c.onGround || c.lost) continue;
-      if (Math.hypot(c.vx, c.vz) < 0.4 && Math.hypot(c.x - j.drop.x, c.z - j.drop.z) < j.drop.r) {
+      const drop = this.spot;
+      if (Math.hypot(c.vx, c.vz) < 0.4 && Math.hypot(c.x - drop.x, c.z - drop.z) < drop.r) {
         c.delivered = true;
-        if (Math.hypot(c.x - j.drop.x, c.z - j.drop.z) > j.drop.r / 2) this.run.inside = false;
+        if (Math.hypot(c.x - drop.x, c.z - drop.z) > drop.r / 2) this.run.inside = false;
         const left = this.cargo.filter(c => !c.delivered).length;
         if (left) this.emit('delivered', `Delivered at ${Math.ceil(c.health)}%. ${left} more to go.`);
       }
@@ -562,7 +568,7 @@ export class Game {
     this.job = JOBS.length; giveBack(this); this.loadCargo(); this.schooled = true;
   }
 
-  get brief() { return this.tour || this.current?.kind === 'tour' ? tourBrief(this) : this.current?.kind ? rigBrief(this) : this.current?.bolted ? boltBrief(this) : this.current?.brief; }
+  get brief() { return this.tour || this.current?.kind === 'tour' ? tourBrief(this) : this.current?.kind ? rigBrief(this) : this.current?.bolted ? boltBrief(this) : this.current?.id === 'canopy' ? digBrief(this) : this.current?.spots ? this.current.brief + (this.spot ? ` Next: ${this.spot.name}.` : '') : this.current?.brief; }
 
   // The ring on the ground, if the job has one right now.
   get zone() {
@@ -587,7 +593,7 @@ export class Game {
     if (j.kind) return rigTarget(this);
     if (this.rig !== 'hook') return { ...this.home, label: 'Land to fit the cargo hook' };
     if (j.id === 'lumber' && this.craft === 'small' && !this.carry) return { x: MILL.x, z: MILL.z, y: MILL.y, label: this.offered ? 'Switch to the Mule' : 'Land here and take the Mule' };
-    if (this.carry) return { x: this.spot.x, z: this.spot.z, y: groundHeight(this.spot.x, this.spot.z), label: j.bolted ? 'Set it on the footing' : 'Drop here' };
+    if (this.carry) return { x: this.spot.x, z: this.spot.z, y: groundHeight(this.spot.x, this.spot.z), label: j.bolted ? 'Set it on the footing' : this.spot.name ? `Drop at ${this.spot.name}` : 'Drop here' };
     let best = null, bd = Infinity;
     for (const c of this.cargo) {
       const d = Math.hypot(c.x - this.heli.x, c.z - this.heli.z);

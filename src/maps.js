@@ -4,6 +4,7 @@
 import { VALLEY, BASE, RIDGE, HOSPITAL, CAMP, WORKSHOP, MILL, FARM, POLES, LANDMARKS } from './terrain.js';
 import { CITY, HELIPORT, CITY_SHOP, DOCK, RIG } from './city.js';
 import { ARCTIC, VILLAGE, SNOW_SHOP, STATION, looseSnow } from './arctic.js';
+import { JUNGLE, POST, JUNGLE_SHOP, YARD } from './jungle.js';
 import { groundHeight, over, solidsNear, onTop } from './world.js';
 
 const always = () => true, never = () => false;
@@ -44,6 +45,17 @@ export const MAPS = {
       { id: 'station', name: 'The ice station', x: STATION.x, z: STATION.z, r: 9, fuel: always, open: always },
     ],
     obstacles: [], stores: [[VILLAGE, 'the village']],
+  },
+  jungle: {
+    id: 'jungle', name: 'Deep jungle', about: 'Tall trees with few places to land, a temple, river villages and a bridge site. Hot air lifts less, and downpours drift across the map.', world: JUNGLE, free: true,
+    edges: { x: [-790, 1240], z: [-790, 790] }, leaving: 'Leaving the river: turn back', water: 'the river',
+    air: 0.95, rain: true, // thin, hot air, and rain that comes and goes
+    pads: [
+      { id: 'base', name: 'The trading post', x: POST.x, z: POST.z, r: 9, fuel: always, open: always },
+      { id: 'shop', name: 'The workshop', x: JUNGLE_SHOP.x, z: JUNGLE_SHOP.z, r: 8, fuel: never, repair: true, open: always },
+      { id: 'site', name: 'The bridge site', x: YARD.x, z: YARD.z, r: 9, fuel: always, open: always },
+    ],
+    obstacles: [], stores: [[POST, 'the trading post'], [YARD, 'the bridge site']],
   },
 };
 export const MAP_IDS = Object.keys(MAPS);

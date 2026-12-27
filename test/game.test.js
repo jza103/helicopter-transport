@@ -16,6 +16,8 @@ import { JOBS, judge, newRun, isOpen, openJobs, jobOf, standing } from '../src/j
 import { SCENARIOS, SCENARIO_GROUPS, startScenario } from '../src/scenarios.js';
 import { HIGHRISE, HELIPORT, RIG, RIG_DROP, LANE } from '../src/city.js';
 import { VILLAGE, STATION, STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, CLINIC } from '../src/arctic.js';
+import { JUNGLE, POST, DIG, VILLAGES, FORMS, CHUTE, YARD } from '../src/jungle.js';
+import { treeReach } from '../src/world.js';
 import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, MILL, POWER, powerAt, alongPower, wireY, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
 
 const still = { x: 0, y: 0, z: 0 };
@@ -768,6 +770,71 @@ test('whiteout: loose snow closes in when low, blows clear in place, and leaves 
   assert.ok(low(g, SKI_END) > 0.6, 'deep snow'); assert.ok(g.snow.cloud < 0.25, `blown clear: ${g.snow.cloud}`); assert.ok(g.events.some(e => /Whiteout/.test(e.text)));
   assert.ok(low(g, VILLAGE) < 0.3, 'packed pad'); assert.ok(low(g, { x: 60, z: 250 }, 30) < 0.05, 'high up');
   const v = new Game(); assert.equal(low(v, BASE), 0);
+});
+// The deep jungle.
+const under = (g, p) => Math.hypot(p.x - g.hook.x, p.z - g.hook.z), slow = g => Math.hypot(g.heli.vx, g.heli.vz);
+/** Hooks up the nearest waiting load and climbs straight up with it. */
+function sling(g, high) {
+  const h = g.heli, c = g.cargo.find(c => !c.delivered), up = g.line + (c.tall ?? 1.2);
+  flyTo(g, h, () => high, () => h.y > Math.min(high - 8, c.y + up + 8)); flyTo(g, c, () => Math.max(c.y + up + 8, Math.min(high, h.y)), () => under(g, c) < 1.5 && slow(g) < 0.8);
+  flyTo(g, c, () => c.y + up + 0.3, () => g.hookable()); g.toggleHook(); assert.equal(g.carry, c); flyTo(g, { x: c.x, z: c.z }, () => high, () => h.y > high - 8); return c;
+}
+test('supplies go down a hole in the canopy on a 45 m line', () => {
+  const g = inCity('canopy'), h = g.heli; assert.equal(g.map, 'jungle'); assert.equal(g.line, 45);
+  while (g.current?.id === 'canopy') {
+    sling(g, 148); flyTo(g, DIG, () => 148, () => under(g, DIG) < 2 && slow(g) < 0.5 && Math.hypot(g.hook.vx, g.hook.vz) < 0.6, 300); assert.match(g.brief, /Crew/);
+    flyTo(g, DIG, () => (under(g, DIG) > 3.5 ? h.y : Math.max(DIG.y + 45.5, h.y - 2)), () => g.carry.onGround && under(g, DIG) < 5, 200); g.toggleHook();
+    flyTo(g, DIG, () => 148, () => h.y > 135); h.fuel = g.spec.fuelMax;
+  }
+  assert.ok(g.medals.canopy >= 2 && g.crashes === 0, `medal ${g.medals.canopy}: ${g.events.filter(e => /hit|hurt|lost/.test(e.type)).map(e => e.text)}`);
+  assert.equal(g.heli.health, 100);
+  const r = startScenario('hole', { ...all, wind: 'off' }), hang = { ...centred, lever: r.heli.lever }; r.toggleHook(); r.current.line = 14; r.step(hang); r.current.line = 45;
+  assert.ok(r.line > 44, 'a long line is reeled in after the job, not snatched');
+});
+test('jungle trees: bare below, wide above, and closed all around the dig', () => {
+  const t = [0, 0, 30, 0, 9]; assert.ok(treeReach(t, 5) < 1 && treeReach(t, 21) > 8 && treeReach(t, 31) === 0);
+  assert.ok(JUNGLE.trees.every(t => Math.hypot(t[0] - DIG.x, t[1] - DIG.z) > t[4] + 9)); assert.ok(JUNGLE.trees.filter(t => Math.hypot(t[0] - DIG.x, t[1] - DIG.z) < 30).length >= 7);
+  const g = startScenario('hole', { ...all, wind: 'off' }), c = g.carry, tree = JUNGLE.trees[0]; Object.assign(c, { x: tree[0] - tree[4] - 1.4, z: tree[1], y: tree[3] + tree[2] * 0.7, vx: 6, vz: 0 }); for (let i = 0; i < 60; i++) g.moveBody(c, STEP);
+  assert.ok(c.health < 100 && c.vx < 0, 'a crown bats the load away');
+  for (const p of [POST, YARD, ...Object.values(VILLAGES)]) assert.ok(JUNGLE.trees.every(t => Math.hypot(t[0] - p.x, t[1] - p.z) > t[4] + 14), 'room to land');
+});
+test('medicine on ice reaches both villages, and the ice melts slower up high', () => {
+  for (const craft of ['small', 'medium']) {
+    const g = inCity('medicine'), h = g.heli, f = g.field; g.craft = craft; g.heli.craft = craft; g.placeAtPad(); settle(g, 6); assert.equal(g.field.phase, 'fly');
+    for (const v of [VILLAGES.fishers, VILLAGES.hills]) { const me = g.heli, high = Math.max(me.y, v.y) + 60; flyTo(g, me, () => high, () => me.y > high - 25); flyTo(g, v, () => high, () => near(g, v), 200, 30); landAt(g, v); settle(g, 5); }
+    assert.ok(g.medals.medicine >= 2 && !g.heli.cabin, `${craft}: medal ${g.medals.medicine}, ice ${g.best.medicine}`);
+  }
+  const melt = y => { const g = inCity('clearing'); g.options.wind = 'off'; Object.assign(g.heli, { y }); const was = g.field.ice; g.step({ ...centred, lever: g.heli.lever }); return was - g.field.ice; };
+  assert.ok(melt(230) < 0.6 * melt(75));
+});
+test('storm relief: one net for each village, in any weather, against the clock', () => {
+  const g = inCity('relief'), h = g.heli, seen = [];
+  while (g.current?.id === 'relief') {
+    const to = g.spot; seen.push(to.name); assert.ok(g.brief.includes(to.name)); const high = Math.max(75, to.y + 60); sling(g, high);
+    flyTo(g, to, () => high, () => under(g, to) < 2.5 && slow(g) < 1.2, 300); assert.ok(g.rain.here > 0.3); flyTo(g, to, () => Math.max(to.y + 14.4, h.y - 2.5), () => g.carry.onGround && under(g, to) < 5, 120); g.toggleHook();
+    flyTo(g, to, () => high, () => h.y > high - 12 || !g.current); h.fuel = g.spec.fuelMax;
+  }
+  assert.equal(new Set(seen).size, 3); assert.ok(g.medals.relief >= 2, `medal ${g.medals.relief}, ${g.events.findLast(e => e.type === 'job').text}`);
+});
+test('concrete: filled at the mixer, poured into three piers, lighter as it goes; spilling costs the medal', () => {
+  const g = inCity('bridge'), h = g.heli, f = g.field; settle(g, 6); assert.equal(f.mix, 400); assert.equal(g.cargo[0].mass, 510); const c = sling(g, 75);
+  for (const [i, o] of FORMS.entries()) {
+    flyTo(g, o, () => o.top + 32, () => under(g, o) < 2 && slow(g) < 0.8, 90); assert.ok(!g.buttonReady); flyTo(g, o, () => o.top + 17.6, () => g.buttonReady && under(g, o) < 1.6 && slow(g) < 0.8, 60); assert.equal(g.buttonLabel, 'Pour'); g.toggleHook(); const was = c.mass;
+    flyTo(g, o, () => o.top + 17.6, () => !f.open, 20); assert.ok(f.forms[i].fill >= 330 && c.mass < was - 300);
+    flyTo(g, o, () => o.top + 32, () => h.y > o.top + 28); flyTo(g, CHUTE, () => 62, () => under(g, CHUTE) < 1.8 && slow(g) < 0.8, 90); flyTo(g, CHUTE, () => CHUTE.y + 14.8, () => c.onGround && (i === 2 || f.mix === 400), 60);
+    if (i < 2) flyTo(g, CHUTE, () => 75, () => h.y > 66);
+  }
+  assert.equal(g.buttonLabel, 'Release'); g.toggleHook(); settle(g, 0.1, 0.4); assert.equal(g.medals.bridge, 3, `${g.run.spilt}`);
+  const b = startScenario('pour', { ...all, wind: 'off' }); b.toggleHook(); for (let t = 0; t < 5; t += STEP) b.step({ ...centred, lever: 0.55 }); assert.ok(b.run.spilt > 390 && b.field.mix === 0 && standing(b).medal === 1);
+  const s = startScenario('pour', { ...all, wind: 'off' }); s.field.age = T.concreteSets; s.step({ ...centred, lever: 0.55 }); assert.ok(s.field.mix === 0 && s.events.some(e => /set in the skip/.test(e.text)));
+});
+test('rain drifts across the jungle, presses the helicopter down, and stays out of the other maps', () => {
+  const g = startScenario('downpour', { ...all, wind: 'light' }); g.held = false; let most = 0, sink = 0; for (let t = 0; t < 60; t += STEP) { g.step(pilot(g, { x: 0, z: -280 }, 140, 15)); if (g.rain.here > most) { most = g.rain.here; sink = g.wind.y; } }
+  assert.ok(most > 0.9 && sink < -0.8, `${most} ${sink}`); assert.ok(g.rain.here < 0.1, 'and out the other side'); assert.equal(g.crashes, 0);
+  const v = new Game(); settle(v, 1); assert.equal(v.rain.here, 0);
+});
+test('hot, damp air lifts less', () => {
+  const g = startScenario('freeJungle', { wind: 'off' }), mild = startScenario('free', { wind: 'off' }); g.heli.y = mild.heli.y = 50; assert.ok(g.canLift() < mild.canLift() * 0.95);
 });
 test('cold air lifts more', () => {
   const g = startScenario('freeArctic', { wind: 'off' }), warm = startScenario('free', { wind: 'off' }); g.heli.y = warm.heli.y = 50; assert.ok(g.canLift() > warm.canLift() * 1.1);
