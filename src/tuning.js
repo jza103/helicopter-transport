@@ -99,6 +99,8 @@ export const TUNE = {
   sawPole: 18, // m
   sawSnag: 6, // m/s of the blades through a branch where they stick
 
+  schoolStrict: 1, // flight school: higher loses points faster
+
   // Mistakes
   softTouch: 2.2, // m/s with no damage
   crashSpeed: 8,

@@ -37,6 +37,14 @@ try { view = new View($('scene')); } catch (e) {
 
 let running = false, last = 0, bank = 0, saveIn = 5, toastFor = 0;
 const flying = () => running && !document.hidden;
+// Whenever the rules hand over another helicopter, or put it somewhere else, the controls start from its settings.
+let flown = game.heli, taught = false;
+function takeOver() {
+  if (flown === game.heli) return;
+  const school = game.inLesson || taught;
+  flown = game.heli; taught = game.inLesson; input.setLever(flown.lever); input.clearTrim();
+  if (school) { view.recentre(flown.yaw); view.eye = null; }
+}
 
 // Notices take over the task line at the top for a moment, so they never cover the view.
 // Only a crash, when there is nothing left to fly, uses the middle of the screen.
@@ -129,25 +137,27 @@ const cardsIn = list => (title, lines, tag, click, medal) => {
 };
 
 // The job board: start a job, or fly one again for a better medal.
-let jobsFrom = null;
+let jobsFrom = null, schoolFirst = false;
 const clock = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
-function openJobs(from) {
+function openJobs(from, school = game.schooled || game.inLesson) {
+  schoolFirst = school;
   jobsFrom = from; if (from) $(from).hidden = true; else { pause(true); $('pause').hidden = true; }
   $('jobsPanel').hidden = false;
   const list = $('jobsList'), can = !game.test && game.canPick, card = cardsIn(list), won = n => Object.values(game.medals).filter(m => m === n).length;
   list.textContent = ''; $('openAll').lastChild.textContent = game.openAll ? 'On' : 'Off'; $('openAll').hidden = !!game.test;
   if (game.test) card('Back to my saved game', ['Leave this test flight and pick from your own job list.'], '', () => { fly(new Game(store.get())); openJobs('pause'); });
-  $('jobsNote').textContent = game.test ? 'This is a test flight. Go back to your saved game to pick a job.' : can ? `Medals: ${won(3)} gold, ${won(2)} silver, ${won(1)} bronze. Gold also needs wind switched on and no crash.` : 'Put down your load or passengers before you pick another job.';
+  $('jobsNote').textContent = game.test ? 'This is a test flight. Go back to your saved game to pick a job.' : can ? `Medals: ${won(3)} gold, ${won(2)} silver, ${won(1)} bronze. Outside flight school, gold also needs wind switched on and no crash.` : 'Put down your load or passengers before you pick another job.';
   // Finished starter jobs move to the end, so the open branches come first.
-  const { start, ...rest } = BRANCHES, order = isOpen(game, jobOf('fire')) ? { ...rest, start } : BRANCHES;
+  // Flight school leads when that is where the player came from.
+  const { start, school: lessons, ...rest } = BRANCHES, order = { ...(schoolFirst && { school: lessons }), ...(isOpen(game, jobOf('fire')) ? { ...rest, start, school: lessons } : { start, school: lessons, ...rest }) };
   for (const [branch, name] of Object.entries(order)) {
     const h = document.createElement('h3'); h.textContent = name; list.append(h);
     for (const j of JOBS.filter(j => j.branch === branch)) {
       const medal = game.medals[j.id] ?? 0, open = isOpen(game, j), here = game.current === j, best = game.best[j.id];
-      const lines = !open ? [lockedBy(game, j)] : medal ? [`${MEDALS[medal]} medal${best ? `, ${clock(best)} in the air` : ''}.`] : [j.about ?? j.brief];
+      const lines = !open ? [lockedBy(game, j)] : medal ? [`${MEDALS[medal]} medal${!best ? '' : j.kind === 'lesson' ? `, best score ${best}` : `, ${clock(best)} in the air`}.`] : [j.about ?? j.brief];
       if (j.cargo && open) { const c = j.cargo[0]; lines.push(`Load: ${j.cargo.length > 1 ? `${j.cargo.length} × ` : ''}${c.name}, ${c.mass} kg${c.grade ? `, ${c.grade}` : ''}.${j.crew ? ' People on the ground.' : ''}`); }
       lines.push(...medalRows(j).map(([m, text]) => ({ medal: m, text: upper(text) })));
-      card(j.title, lines, !open ? 'Locked' : here ? 'Start over' : medal ? 'Fly again' : 'Start', open && can ? () => { if (game.pick(j.id)) { showResult(null); saveGame(); closeJobs(true); toast(j.title); } } : null, medal);
+      card(j.title, lines, !open ? 'Locked' : here ? 'Start over' : medal ? 'Fly again' : 'Start', open && can ? () => { if (game.pick(j.id)) { showResult(null); saveGame(); closeJobs(true); toastFor = 0; if (!game.inLesson) toast(j.title); } } : null, medal);
     }
   }
   list.scrollTop = 0;
@@ -155,6 +165,7 @@ function openJobs(from) {
 function closeJobs(flyNow) { $('jobsPanel').hidden = true; if (flyNow || !jobsFrom) pause(false); else $(jobsFrom).hidden = false; }
 $('openAll').onclick = () => { game.openAll = !game.openAll; saveGame(); openJobs(jobsFrom ?? 'pause'); };
 $('jobsBtn').onclick = () => openJobs('pause');
+$('schoolBtn').onclick = () => openJobs('pause', true);
 $('jobsDone').onclick = () => closeJobs(false);
 
 const rated = (id, y) => { const s = specOf(id); return Math.floor((hoverMass(y, s) - s.emptyMass - s.fuelMax - T.hookMass) / 10) * 10; };
@@ -165,7 +176,7 @@ function openHangar(from) {
   $('hangar').hidden = false;
   const list = $('hangarList'), ready = game.canSwitch;
   list.textContent = '';
-  $('hangarNote').textContent = ready ? 'Switch to the right helicopter for the job.' : 'Land on a pad with a fuel crew and lower the collective to switch. Put down any load first.';
+  $('hangarNote').textContent = game.loan ? 'You are flying the school’s Mule. Your own helicopter is waiting. Pick another job to go back to it.' : ready ? 'Switch to the right helicopter for the job.' : 'Land on a pad with a fuel crew and lower the collective to switch. Put down any load first.';
   const card = cardsIn(list);
   game.stable();
   for (const [id, a] of Object.entries(AIRCRAFT)) {
@@ -218,7 +229,7 @@ setView(lastView.get() === 'cockpit' ? 'cockpit' : 'chase');
 if (controls.get()?.medalList === undefined && matchMedia('(max-width: 699px), (max-height: 559px)').matches) input.settings.medalList = false;
 $('medals').onclick = () => { $('medals').blur(); if (short.matches) { peek = performance.now() < peek ? 0 : performance.now() + 7000; return; } input.settings.medalList = !input.settings.medalList; menu.save(); };
 $('hook').onclick = () => game.toggleHook();
-$('restart').onclick = () => { game.placeAtPad(); game.held = false; input.setLever(0); input.clearTrim(); pause(false); };
+$('restart').onclick = () => { game.placeAtPad(); takeOver(); pause(false); };
 $('cargoBack').onclick = () => { game.returnCargo(); pause(false); toast('Cargo is back where it started'); };
 $('mute').onclick = () => { sound.mute(!sound.muted); $('mute').textContent = sound.muted ? 'Turn sound on' : 'Turn sound off'; };
 $('wipe').onclick = () => {
@@ -254,7 +265,7 @@ function handleEvents() {
     if (e.type === 'hurt') { input.rumble(0.9, 300); sound.tone(200, 0.4, 0.3, 'sawtooth', 70); }
     if (e.type === 'crash') { input.rumble(1, 600); sound.tone(120, 0.7, 0.6, 'sawtooth', 28); }
     if (e.type === 'respawn' && game.test) { fly(startScenario(game.test, options)); toast('Test flight restarted'); return; }
-    if (e.type === 'respawn' || e.type === 'switch') { input.setLever(0); input.clearTrim(); }
+    if (e.type === 'respawn' || e.type === 'switch') takeOver();
     if (e.type === 'attach' || e.type === 'release') { sound.tone(e.type === 'attach' ? 300 : 420, 0.1, 0.18, 'triangle', e.type === 'attach' ? 520 : 240); input.rumble(0.4, 90); }
     if (e.type === 'doused') { sound.hiss(); sound.tone(660, 0.18, 0.1, 'triangle', 880); input.rumble(0.3, 120); }
     if (e.type === 'click') { sound.shutter(); $('flash').classList.remove('on'); void $('flash').offsetWidth; $('flash').classList.add('on'); }
@@ -270,9 +281,10 @@ function hud(dt) {
   num('job', j ? j.title : game.choosing ? 'Pick your next job' : 'All jobs done');
   const left = game.cargo.filter(c => !c.delivered).length;
   let line = j || game.tour ? game.brief : game.choosing ? 'Press the button on the right to see what is open.' : 'Fly free, or pause and pick a job to fly again.';
-  if (game.held) line = 'Test flight. Move any control to start.';
+  if (game.held) line = game.inLesson ? game.brief + (game.heli.grounded ? '' : ' Move any control to start.') : 'Test flight. Move any control to start.';
   else if (game.servicing) line = game.servicing + '…';
   else if (h.grounded && h.lever < 0.3 && game.flown < 5) line = hint(0);
+  else if (game.inLesson) line = game.brief;
   else if (game.flown > 1 && game.flown < 12) line = hint(1);
   else if (game.flown > 1 && game.flown < 22) line = hint(2);
   else if (j?.kind || game.tour) line = game.brief;
@@ -457,11 +469,12 @@ function frame(now) {
   if (flying() && live.open) { for (const m of moves) live.move(m); tuner.tick(); $('live').style.setProperty('--under', $('top').getBoundingClientRect().bottom + 8 + 'px'); }
   if (flying()) {
     // Test flights that begin in the air wait for the first touch of a control.
+    takeOver();
     if (game.held && (Math.hypot(input.fwd, input.right, input.yaw) > 0.05 || Math.abs(input.lever - game.heli.lever) > 0.01)) game.held = false;
     bank = game.held ? 0 : bank + dt;
     // A mistake in the rules must never stop the picture: skip the rest of this frame and say so.
     if (game.field) { game.sight = view.sight(game.heli); game.crewLight = input.device === 'touch'; }
-    try { while (bank >= STEP) { game.step(input, STEP); bank -= STEP; } } catch (e) { bank = 0; report(e); }
+    try { while (bank >= STEP && !game.held) { game.step(input, STEP); bank -= STEP; } } catch (e) { bank = 0; report(e); }
     handleEvents();
     if ((saveIn -= dt) < 0) { saveIn = 5; saveGame(); }
   }
