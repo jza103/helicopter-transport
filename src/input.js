@@ -4,8 +4,11 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const curve = v => Math.sign(v) * Math.abs(v) ** 1.5;
 const dead = (v, d = 0.12) => (Math.abs(v) < d ? 0 : (v - Math.sign(v) * d) / (1 - d));
 
-const LEVER_TRAVEL = 230; // px of thumb travel for the full lever
-const STICK_REACH = 62; // px from centre to full tilt
+// The collective follows your thumb finely when you move slowly and coarsely when
+// you move fast, so small corrections are easy and a big pull is still one swipe.
+const LEVER_FINE = 560, LEVER_COARSE = 230; // px of thumb travel for the full range
+const FAST_THUMB = 700; // px per second
+const STICK_REACH = 74; // px from centre to full tilt
 
 export class Input {
   constructor(surface, leftKnob, rightKnob) {
@@ -21,7 +24,7 @@ export class Input {
       if (e.pointerType === 'mouse') return;
       e.preventDefault();
       this.device = 'touch';
-      const t = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, lever: this.lever };
+      const t = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, at: e.timeStamp };
       if (e.clientX < innerWidth / 2) { if (!this.left) this.left = t; } else if (!this.rightTouch) this.rightTouch = t;
       try { surface.setPointerCapture(e.pointerId); } catch {}
       this.drawKnobs();
@@ -29,13 +32,13 @@ export class Input {
     surface.addEventListener('pointermove', e => {
       const t = [this.left, this.rightTouch].find(t => t?.id === e.pointerId);
       if (!t) return;
-      t.x = e.clientX; t.y = e.clientY;
       if (t === this.left) {
-        // Past either end of the lever, re-anchor so reversing responds at once.
-        const v = t.lever + (t.y0 - t.y) / LEVER_TRAVEL;
-        this.lever = clamp(v, 0, 1);
-        if (v !== this.lever) { t.lever = this.lever; t.y0 = t.y; }
+        const up = t.y - e.clientY, speed = Math.abs(up) / Math.max(4, e.timeStamp - t.at) * 1000;
+        const k = Math.min(1, speed / FAST_THUMB);
+        this.lever = clamp(this.lever + up / (LEVER_FINE + (LEVER_COARSE - LEVER_FINE) * k), 0, 1);
+        t.at = e.timeStamp;
       }
+      t.x = e.clientX; t.y = e.clientY;
       this.drawKnobs();
     });
     const up = e => {
@@ -63,7 +66,7 @@ export class Input {
   }
 
   release() { this.keys.clear(); this.left = this.rightTouch = null; this.drawKnobs(); }
-  setLever(v) { this.lever = v; if (this.left) { this.left.lever = v; this.left.y0 = this.left.y; } }
+  setLever(v) { this.lever = v; }
 
   drawKnobs() {
     [this.left, this.rightTouch].forEach((t, i) => {
@@ -97,7 +100,7 @@ export class Input {
       const a = p.axes.map(v => dead(v)), b = i => p.buttons[i]?.pressed;
       const lift = -a[1] + (p.buttons[7]?.value ?? 0) - (p.buttons[6]?.value ?? 0);
       if (a.some(Boolean) || p.buttons.some(b => b.pressed)) this.device = 'gamepad';
-      this.lever = clamp(this.lever + curve(clamp(lift, -1, 1)) * 0.5 * dt, 0, 1);
+      this.lever = clamp(this.lever + curve(clamp(lift, -1, 1)) * 0.4 * dt, 0, 1);
       yaw += curve(a[0]); right += curve(a[2]); fwd -= curve(a[3]);
       [['hook', 0], ['camera', 3], ['pause', 9]].forEach(([name, i]) => {
         if (b(i) && !this.held[i]) this.actions.push(name);
@@ -105,11 +108,11 @@ export class Input {
       });
     }
     const k = c => (this.keys.has(c) ? 1 : 0);
-    this.lever = clamp(this.lever + (k('KeyW') - k('KeyS')) * 0.28 * dt, 0, 1);
+    this.lever = clamp(this.lever + (k('KeyW') - k('KeyS')) * 0.2 * dt, 0, 1);
     const want = { fwd: k('ArrowUp') - k('ArrowDown'), right: k('ArrowRight') - k('ArrowLeft'), yaw: k('KeyD') - k('KeyA') };
     for (const n in want) this.soft[n] += clamp(want[n] - this.soft[n], -(want[n] ? 1.8 : 5) * dt, (want[n] ? 1.8 : 5) * dt);
     fwd += this.soft.fwd; right += this.soft.right; yaw += this.soft.yaw;
-    if (this.left) yaw += curve(dead(clamp((this.left.x - this.left.x0) / STICK_REACH, -1, 1), 0.25));
+    if (this.left) yaw += curve(dead(clamp((this.left.x - this.left.x0) / STICK_REACH, -1, 1), 0.3));
     if (this.rightTouch) {
       const t = this.rightTouch;
       let x = (t.x - t.x0) / STICK_REACH, y = (t.y0 - t.y) / STICK_REACH;

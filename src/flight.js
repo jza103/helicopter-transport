@@ -10,7 +10,7 @@ export function newHeli(x, y, z, yaw = 0) {
     x, y, z, vx: 0, vy: 0, vz: 0,
     yaw, pitch: 0, roll: 0, yawV: 0, pitchV: 0, rollV: 0,
     lever: 0, rpm: 1, vrs: 0, fuel: T.fuelMax, health: 100, grounded: true,
-    power: 0, powerLimit: T.enginePower, thrust: 0, airspeed: 0, induced: 0, agl: 0,
+    power: 0, powerLimit: T.enginePower, thrust: 0, airspeed: 0, induced: 0, agl: 0, lift: 0,
   };
 }
 
@@ -42,8 +42,12 @@ export function stepHeli(h, c, dt, ground, pull, wind, time) {
   h.airspeed = flat;
 
   // Attitude: the stick asks for a tilt and the machine leans into it.
-  const shake = h.vrs * 0.9;
-  const wantP = -c.fwd * T.maxTilt, wantR = -c.right * T.maxTilt;
+  // Translational lift arrives with airspeed. The machine shudders as it passes
+  // through, and the nose rides up a little.
+  const lift = smooth(T.liftFrom, T.liftFull, flat);
+  h.lift = lift;
+  const shake = h.vrs * 0.9 + (h.grounded ? 0 : 1.1 * lift * (1 - lift));
+  const wantP = -c.fwd * T.maxTilt + 0.02 * lift, wantR = -c.right * T.maxTilt;
   const w2 = T.tiltResponse ** 2 * 0.5;
   h.pitchV += ((wantP - h.pitch) * w2 - h.pitchV * T.tiltDamping + shake * Math.sin(time * 19)) * dt;
   h.rollV += ((wantR - h.roll) * w2 - h.rollV * T.tiltDamping + shake * Math.sin(time * 23 + 1)) * dt;
@@ -57,9 +61,10 @@ export function stepHeli(h, c, dt, ground, pull, wind, time) {
   const ux = bx * cy + bz * sy, uz = -bx * sy + bz * cy;
 
   // Thrust, and the engine's struggle to keep the rotor turning.
-  const axial = ax * ux + ay * by + az * uz;
+  // Forward speed through a tilted disc counts for less, or it would eat the translational lift.
+  const axial = ay * by + 0.3 * (ax * ux + az * uz);
   const groundLift = 1 + 0.13 * Math.exp(-(h.agl + T.rotorHeight) / (0.75 * T.rotorRadius)) * (1 - cruise);
-  const raw = Math.max(0, h.lever * T.fullThrust * groundLift);
+  const raw = Math.max(0, h.lever * T.fullThrust * groundLift * (1 + T.translationalLift * lift));
   const vi = inducedVelocity(raw * h.rpm ** 2, flat);
   h.induced = vi;
   const needed = powerNeeded(raw, flat, ay, h.agl);
@@ -72,7 +77,7 @@ export function stepHeli(h, c, dt, ground, pull, wind, time) {
   const hoverVi = inducedVelocity(Math.max(raw, mass * T.gravity), 0);
   const sink = -ay / hoverVi;
   h.sinkRatio = sink;
-  const inside = !h.grounded && h.lever > 0.2 && flat < T.vrsMaxAirspeed && sink > T.vrsEnter && sink < T.vrsLeave;
+  const inside = !h.grounded && h.lever > 0.08 && flat < T.vrsMaxAirspeed && sink > T.vrsEnter && sink < T.vrsLeave;
   h.vrs = clamp(h.vrs + (inside ? T.vrsBuild : -T.vrsClear) * dt, 0, 1);
 
   const loss = h.vrs * (0.25 + 0.6 * h.lever);

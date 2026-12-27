@@ -58,9 +58,9 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && run
 document.addEventListener('contextmenu', e => e.preventDefault());
 
 const HINTS = {
-  touch: ['Slide your left thumb up to add power. It stays where you leave it.', 'Hold your right thumb and lean it to tilt. Let go to level out.'],
-  keyboard: ['Hold W to add power. It stays where you leave it.', 'Use the arrow keys to tilt and A and D to turn.'],
-  gamepad: ['Push the left stick up to add power. It stays where you leave it.', 'Tilt with the right stick and turn with the left.'],
+  touch: ['Slide your left thumb up to raise the collective. It stays where you leave it.', 'Hold your right thumb and lean it to tilt. Let go to level out.'],
+  keyboard: ['Hold W to raise the collective. It stays where you leave it.', 'Use the arrow keys to tilt and A and D to turn.'],
+  gamepad: ['Push the left stick up to raise the collective. It stays where you leave it.', 'Tilt with the right stick and turn with the left.'],
 };
 
 function handleEvents() {
@@ -91,6 +91,9 @@ function hud(dt) {
 
   num('height', Math.round(h.agl) + ' m');
   num('speed', Math.round(Math.hypot(h.vx, h.vz) * 3.6) + ' km/h');
+  // Green speed: the rotor is in clean air and lifting more for the same collective.
+  $('speed').parentNode.classList.toggle('good', !h.grounded && h.lift > 0.5);
+  if (h.lift > 0.9 && !h.grounded && !hud.told) { hud.told = true; toast('Translational lift: speed is giving you extra lift. You lose it as you slow down.', true); }
   num('climb', (h.vy > 0.05 ? '+' : h.vy < -0.05 ? '−' : '') + Math.abs(h.vy).toFixed(1) + ' m/s');
   num('fuel', Math.round(h.fuel / T.fuelMax * 100) + '%');
   $('fuel').parentNode.classList.toggle('bad', h.fuel < T.fuelMax * 0.2);
@@ -112,8 +115,8 @@ function hud(dt) {
   $('dot').setAttribute('cx', dx); $('dot').setAttribute('cy', dy); $('trail').setAttribute('x2', dx); $('trail').setAttribute('y2', dy);
 
   let warn = '', text = '';
-  if (h.vrs > 0.3) { warn = 'vrs'; text = 'Vortex ring: lean forward, ease off the power'; }
-  else if (h.rpm < 0.94 && !h.grounded) { warn = 'rpm'; text = 'Rotor slowing: lower the power'; }
+  if (h.vrs > 0.3) { warn = 'vrs'; text = 'Vortex ring: lean forward, lower the collective'; }
+  else if (h.rpm < 0.94 && !h.grounded) { warn = 'rpm'; text = 'Rotor slowing: lower the collective'; }
   else if (h.fuel < T.fuelMax * 0.1 && !h.grounded) text = 'Fuel low: land at a pad';
   else if (risk && h.sinkRatio > T.vrsEnter) text = 'Sinking too fast';
   else if (game.outside) text = 'Leaving the valley: turn back';

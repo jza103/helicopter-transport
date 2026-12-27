@@ -17,6 +17,7 @@ dl { grid-column: 1 / -1; margin: 0; display: flex; gap: 6px; }
 dl div { flex: 1 0 auto; max-width: 120px; background: var(--panel); border-radius: 8px; padding: 4px 8px 5px; }
 dt { font-size: 14px; font-weight: 500; line-height: 1.1; }
 dd { margin: 0; font-size: 20px; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+dl .good { background: #2f7e6d; }
 dl .bad { background: var(--red); }
 
 #warn, #toast { position: fixed; left: 50%; translate: -50% 0; width: max-content; max-width: calc(100% - 32px); text-align: center; border-radius: 8px; padding: 8px 16px; opacity: 0; pointer-events: none; }
@@ -46,8 +47,8 @@ dl .bad { background: var(--red); }
 
 .stick { position: fixed; top: 0; left: 0; width: 0; height: 0; opacity: 0; pointer-events: none; transition: opacity .12s; }
 .stick.on { opacity: 1; }
-.stick::before { content: ""; position: absolute; width: 124px; height: 124px; margin: -62px; border-radius: 50%; border: 3px solid #fff6e699; background: #23313a44; }
-.stick.lever::before { height: 60px; margin: -30px -62px; border-radius: 30px; }
+.stick::before { content: ""; position: absolute; width: 148px; height: 148px; margin: -74px; border-radius: 50%; border: 3px solid #fff6e699; background: #23313a44; }
+.stick.lever::before { height: 60px; margin: -30px -74px; border-radius: 30px; }
 .stick i { position: absolute; width: 54px; height: 54px; margin: -27px; border-radius: 50%; background: #fff6e6d9; }
 
 .sheet { position: fixed; inset: 0; margin: auto; width: min(440px, calc(100% - 32px)); height: max-content; max-height: calc(100% - 24px); overflow-y: auto; display: grid; gap: 10px; background: #23313af2; border-radius: 14px; padding: 22px; font-size: 19px; }

@@ -45,11 +45,26 @@ test('letting go of the stick levels the helicopter but it keeps drifting', () =
 });
 
 test('a fast vertical descent enters vortex ring state; more power alone does not fix it; airspeed does', () => {
-  const start = () => { const h = airborne(0.28); fly(h, 5); assert.ok(h.vrs > 0.8, 'vrs ' + h.vrs + ' vy ' + h.vy); return h; };
+  const start = () => { const h = airborne(0.16); fly(h, 6); assert.ok(h.vrs > 0.8, 'vrs ' + h.vrs + ' vy ' + h.vy); return h; };
   const pull = start(); pull.lever = 0.6; fly(pull, 3);
   assert.ok(pull.vrs > 0.8 && pull.vy < -5, `still sinking at ${pull.vy}`);
   const tilt = start(); tilt.lever = 0.45; fly(tilt, 5, { fwd: 1, right: 0, yaw: 0 }); tilt.lever = 0.55; fly(tilt, 3);
   assert.ok(tilt.vrs < 0.05 && tilt.vy > -3, `vrs ${tilt.vrs}, vy ${tilt.vy}`);
+});
+
+test('gaining airspeed at the same collective makes the helicopter climb', () => {
+  const h = airborne(0.435);
+  fly(h, 4); const hover = h.vy;
+  fly(h, 15, { fwd: 0.3, right: 0, yaw: 0 });
+  assert.ok(h.airspeed > T.liftFull, 'airspeed ' + h.airspeed);
+  assert.ok(h.vy > hover + 1, `climb went from ${hover} to ${h.vy}`);
+});
+
+test('a brisk 5 m/s (1000 ft/min) vertical descent stays out of vortex ring state', () => {
+  const h = airborne(0.42);
+  fly(h, 12, centred, h => { h.lever = clamp(0.42 + (-5 - h.vy) * 0.08 - 0.18, 0, 1); });
+  assert.ok(h.vy < -4.5, 'vy ' + h.vy);
+  assert.equal(h.vrs, 0);
 });
 
 test('a gentle vertical descent stays out of vortex ring state', () => {
