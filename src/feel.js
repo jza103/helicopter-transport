@@ -98,6 +98,10 @@ export const GROUPS = [
     p('frostChill', 'Creeping cold', 0.01, 0.12, 0.005, '°/s', 'How fast the orchard cools down.'),
     p('washWarm', 'Warm air pushed down', 0.2, 3, 0.1, '°/s', 'How fast trees warm up right under your rotor.'),
     p('frostTime', 'Time until sunrise', 60, 400, 10, 's', 'How long the orchard needs protecting.'),
+    p('layerLow', 'Warm layer, lowest', 10, 40, 1, 'm', 'The lowest height above the ground where the layer of warm air can sit.'),
+    p('layerHigh', 'Warm layer, highest', 10, 60, 1, 'm', 'The highest it can sit. Set both the same to keep it at one height.'),
+    p('layerThick', 'Warm layer thickness', 4, 25, 1, 'm', 'How far above or below its middle you can be before the air is too cold to help. Thicker is easier.'),
+    p('layerDrift', 'Warm layer movement', 0, 1.5, 0.05, 'm/s', 'How fast the layer rises or sinks when it moves. Zero keeps it still.'),
   ] },
   { id: 'triggers', set: 'feel', name: 'Trigger pressure (DualSense)', items: [
     p('triggerForce', 'Trigger pressure', 0, 1, 0.05, '%', 'How hard the triggers push against your finger while they fly the tail rotor. It stiffens as you pull. Zero lets them move freely.', 100),

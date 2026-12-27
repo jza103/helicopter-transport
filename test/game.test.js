@@ -6,7 +6,7 @@ import { AIRCRAFT, specOf } from '../src/aircraft.js';
 import { windAt } from '../src/wind.js';
 import { fireLeft } from '../src/missions.js';
 import { stepCrew } from '../src/crew.js';
-import { fieldOf } from '../src/field.js';
+import { fieldOf, airTemp } from '../src/field.js';
 import { LESSONS } from '../src/school.js';
 import { TOURS } from '../src/tours.js';
 import { Game, STEP } from '../src/game.js';
@@ -628,13 +628,42 @@ test('a chase can be flown to the arrest', () => {
   }
   assert.ok(g.medals.chase >= 2);
 });
-test('hovering over the coldest trees saves the orchard; staying away does not', () => {
+// Finds the warm air the way a player does: by the thermometer alone. Climb or descend
+// a little, and turn back when it gets colder.
+function byThermometer() {
+  let want = 16, way = 1, last = null, wait = 0;
+  return (g) => {
+    const high = g.heli.y - groundHeight(g.heli.x, g.heli.z), now = Number.parseFloat(g.gauge?.air?.text);
+    if (Number.isNaN(now) || (wait -= STEP) > 0 || Math.abs(high - want) > 1.5) return want;
+    wait = 1; if (now < 4.5) { if (last !== null && now < last) way = -way; want = Math.max(10, want + way * 3); }
+    last = now; return want;
+  };
+}
+test('the warm layer starts at different heights, moves, stays in range and shows on the thermometer', () => {
+  const starts = new Set();
+  for (let n = 0; n < 12; n++) {
+    const g = inField('frost'), f = g.field, first = f.layer.mid; starts.add(Math.round(first)); f.begun = true;
+    for (let y = 1; y < 60; y++) { const near = y < f.layer.mid - T.layerThick * 0.2 - 1 ? 1 : y > f.layer.mid + T.layerThick * 0.2 + 1 ? -1 : 0; if (near) assert.ok(airTemp(f, y + near) > airTemp(f, y), `no trend at ${y} m, layer ${f.layer.mid}`); }
+    let moved = 0;
+    for (let t = 0; t < 140; t += STEP) { fieldOf(g).step(g, f, STEP); moved = Math.max(moved, Math.abs(f.layer.mid - first)); assert.ok(f.layer.mid >= T.layerLow - 1e-6 && f.layer.mid <= T.layerHigh + 1e-6); }
+    assert.ok(moved > 5, 'moved ' + moved);
+  }
+  assert.ok(starts.size > 3);
+});
+test('air outside the warm layer does not help, and the player is told which way it gets warmer', () => {
+  const g = inField('frost'), f = g.field, h = g.heli, b = f.blocks[14]; f.begun = true; f.layer = { mid: 30, goal: 30, wait: 1e9 };
+  const hold = (up, vy = 0) => { b.temp = 0; Object.assign(h, { x: b.x, z: b.z, y: b.y + up, vx: 0, vy, vz: 0, grounded: false }); for (let t = 0; t < 1; t += STEP) fieldOf(g).step(g, f, STEP); return b.temp; };
+  assert.ok(hold(14) < 0); assert.match(fieldOf(g).brief(g, f), /too cold to help/i);
+  hold(14, 2); assert.match(fieldOf(g).brief(g, f), /warmer/i); hold(14, -2); assert.match(fieldOf(g).brief(g, f), /colder/i);
+  assert.ok(hold(30) > 0.5 && g.gauge.air.good); f.layer.mid = 15; hold(30); assert.match(fieldOf(g).brief(g, f), /has moved/); assert.ok(!g.gauge.air.good);
+});
+test('finding the warm air by thermometer saves the orchard; staying away does not', () => {
   const care = help => {
-    const g = inField('frost'), h = g.heli; let last = 0, goal = null, wait = 0;
+    const g = inField('frost'), h = g.heli, height = byThermometer(); g.field.layer = { mid: 27, goal: 27, wait: 70 }; let last = 0, goal = null, wait = 0;
     for (let t = 0; t < 400 && !g.did('frost'); t += STEP) {
       const f = g.field; if (f.blocks) last = 100 * (1 - f.blocks.reduce((n, b) => n + b.hurt, 0) / f.blocks.length);
       if (!goal || (Math.hypot(goal.x - h.x, goal.z - h.z) < 7 && (wait += STEP) > 1.5)) { wait = 0; goal = f.blocks.reduce((a, b) => (b.temp < a.temp ? b : a)); }
-      g.step(pilot(g, help || !f.begun ? goal : { x: ORCHARD.x + 130, z: ORCHARD.z }, help || !f.begun ? ORCHARD.y + 16 : 120, 9)); assert.equal(g.crashed, 0);
+      g.step(pilot(g, help || !f.begun ? goal : { x: ORCHARD.x + 130, z: ORCHARD.z }, help || !f.begun ? ORCHARD.y + height(g) : 120, 9)); assert.equal(g.crashed, 0);
     }
     return { last, medal: g.medals.frost };
   };
