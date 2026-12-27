@@ -1,7 +1,9 @@
 import { TUNE as T } from './tuning.js';
 import { Game, JOBS, STEP } from './game.js';
 import { BRANCHES, MEDALS, ATLAS_AFTER, isOpen, jobOf, lockedBy, medalRows, standing } from './jobs.js';
-import { AIRCRAFT } from './aircraft.js';
+import { AIRCRAFT, specOf } from './aircraft.js';
+import { hoverMass } from './flight.js';
+import { BASE, RIDGE } from './terrain.js';
 import { WEATHER } from './wind.js';
 import { TOURS, photoStop } from './tours.js';
 import { fireLeft } from './missions.js';
@@ -39,7 +41,19 @@ const flying = () => running && !document.hidden;
 // Notices take over the task line at the top for a moment, so they never cover the view.
 // Only a crash, when there is nothing left to fly, uses the middle of the screen.
 let notice = '';
-function toast(text, long, middle = false) { notice = text; $('toast').textContent = text; $('toast').classList.toggle('on', middle); toastFor = long ? 6 : 3; }
+// Longer texts stay longer.
+function toast(text, long, middle = false) { notice = text; $('toast').textContent = text; $('toast').classList.toggle('on', middle); toastFor = Math.max(long ? 6 : 3, text.length / 13); }
+
+// How a finished job went. It stays until it is tapped, the next job is picked, or half a minute of flying.
+let resultFor = 0;
+function showResult(r) {
+  resultFor = r ? 30 : 0; $('result').hidden = !r;
+  if (!r) return;
+  const line = t => Object.assign(document.createElement('span'), { textContent: t }), head = document.createElement('strong');
+  head.append(dot(r.medal), `${MEDALS[r.medal]} medal`);
+  $('result').replaceChildren(head, line(r.title), ...r.lines.map(line));
+}
+$('result').onclick = () => { $('result').blur(); showResult(null); };
 
 function setView(mode) {
   if (mode === 'chase' && view.mode === 'cockpit') view.recentre(game.heli.yaw);
@@ -132,7 +146,7 @@ function openJobs(from) {
       const medal = game.medals[j.id] ?? 0, open = isOpen(game, j), here = game.current === j, best = game.best[j.id];
       const lines = !open ? [lockedBy(game, j)] : medal ? [`${MEDALS[medal]} medal${best ? `, ${clock(best)} in the air` : ''}.`] : [j.about ?? j.brief];
       lines.push(...medalRows(j).map(([m, text]) => ({ medal: m, text: upper(text) })));
-      card(j.title, lines, !open ? 'Locked' : here ? 'Start over' : medal ? 'Fly again' : 'Start', open && can ? () => { if (game.pick(j.id)) { saveGame(); closeJobs(true); toast(j.title); } } : null, medal);
+      card(j.title, lines, !open ? 'Locked' : here ? 'Start over' : medal ? 'Fly again' : 'Start', open && can ? () => { if (game.pick(j.id)) { showResult(null); saveGame(); closeJobs(true); toast(j.title); } } : null, medal);
     }
   }
   list.scrollTop = 0;
@@ -142,6 +156,7 @@ $('openAll').onclick = () => { game.openAll = !game.openAll; saveGame(); openJob
 $('jobsBtn').onclick = () => openJobs('pause');
 $('jobsDone').onclick = () => closeJobs(false);
 
+const rated = (id, y) => { const s = specOf(id); return Math.floor((hoverMass(y, s) - s.emptyMass - s.fuelMax - T.hookMass) / 10) * 10; };
 // The hangar: choose a helicopter while parked on a pad.
 let hangarFrom = null;
 function openHangar(from) {
@@ -154,7 +169,7 @@ function openHangar(from) {
   game.stable();
   for (const [id, a] of Object.entries(AIRCRAFT)) {
     const own = game.owns(id), here = game.craft === id, s = game.fleet[id], worn = s && [s.health < 99.5 && `condition ${Math.ceil(s.health)}%`, s.wear >= 1 && `gearbox ${Math.round(100 - s.wear)}%`].filter(Boolean).join(', ');
-    card(`${a.name}, ${a.kind.toLowerCase()}`, [a.about, `Lifts ${a.lift} kg comfortably. ${a.seats} seats.${a.hoist ? '' : ' No winch, so a rescued patient flies on a rope below.'}`, ...(worn ? [`Needs the workshop: ${worn}.`] : [])],
+    card(`${a.name}, ${a.kind.toLowerCase()}`, [a.about, `Lifts ${rated(id, BASE.y)} kg near base with a full tank, ${rated(id, RIDGE.y)} kg up at the ridge, and more as fuel burns off. ${a.seats} seats.${a.hoist ? '' : ' No winch, so a rescued patient flies on a rope below.'}`, ...(worn ? [`Needs the workshop: ${worn}.`] : [])],
       here ? 'Flying now' : own ? (ready ? 'Switch' : 'Parked') : 'Locked: finish ' + (a.after === 'branches' ? `any ${ATLAS_AFTER} branch jobs` : `“${jobOf(a.after).title}”`),
       own && !here && ready ? () => { if (game.switchTo(id)) { input.setLever(0); input.clearTrim(); saveGame(); closeHangar(true); } } : null);
   }
@@ -164,7 +179,7 @@ $('hangarBtn').onclick = () => openHangar('pause');
 $('switch').onclick = () => openHangar(null);
 $('hangarDone').onclick = () => closeHangar(false);
 function fly(next) {
-  game = next; if (game.options !== options && !game.test) game.options.wind = options.wind; view.grow = null; view.eye = null; view.recentre(game.heli.yaw);
+  showResult(null); game = next; if (game.options !== options && !game.test) game.options.wind = options.wind; view.grow = null; view.eye = null; view.recentre(game.heli.yaw);
   input.clearTrim(); input.setLever(game.heli.lever);
 }
 function showTests() {
@@ -227,7 +242,8 @@ function hint(step) {
 
 function handleEvents() {
   for (const e of game.events.splice(0)) {
-    if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'job-failed', 'respawn', 'missed', 'cargo-lost'].includes(e.type), e.type === 'crash');
+    if (e.result) showResult(e.result);
+    else if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'job-failed', 'respawn', 'missed', 'cargo-lost'].includes(e.type), e.type === 'crash');
     if (e.type === 'pick') { openJobs(null); return; }
     if (e.type === 'hit') { toast(`${e.text}. Helicopter at ${Math.max(0, Math.round(game.heli.health))}%`); input.rumble(0.8, 250); sound.tone(90, 0.25, 0.4, 'sawtooth', 40); }
     if (e.type === 'cargo-hit' || e.type === 'cargo-lost') { input.rumble(e.type === 'cargo-hit' ? 0.5 : 0.9, 180); sound.tone(150, 0.18, 0.3, 'square', 60); }
@@ -259,6 +275,7 @@ function hud(dt) {
   else if (j && !h.grounded && game.loadInReach() && !game.hookable()) line = 'Too fast to hook up. Slow to a hover over the load.';
   else if (j && !h.grounded && game.hookable()) line = 'The hook is in reach. Hook up now.';
   else if (j && left < game.cargo.length) line = `${left} more ${left > 1 ? 'loads' : 'load'} to deliver.`;
+  if (resultFor > 0 && (resultFor -= dt) <= 0) showResult(null);
   num('brief', toastFor > 0 ? notice : line);
   $('task').classList.toggle('notice', toastFor > 0);
 
@@ -288,6 +305,12 @@ function hud(dt) {
   $('needle').style.height = Math.min(100, used / 1.25 * 100) + '%';
   $('needle').className = used > 1 ? 'over' : used > 0.88 ? 'high' : '';
   $('lever').style.bottom = h.lever * 100 + '%';
+  // What hangs below against what the engine can hover with here. Fuel counts, so this grows as it burns.
+  if ((hud.weigh = (hud.weigh ?? 0) - dt) <= 0) { hud.weigh = 0.4; hud.can = Math.floor(game.canLift() / 10) * 10; }
+  const kg = Math.round(game.payload), share = kg / Math.max(1, hud.can);
+  num('craft', AIRCRAFT[game.craft].name); num('lifting', kg ? `${kg} / ${hud.can} kg` : `Lifts ${hud.can} kg`);
+  $('lifting').parentNode.classList.toggle('bad', share > 1); $('lifting').parentNode.classList.toggle('tight', share > 0.85 && share <= 1);
+  $('liftBar').style.width = Math.min(100, share * 100) + '%';
   num('used', Math.min(199, Math.round(used * 100)) + '%');
 
   // Drift: where momentum is carrying you, relative to the nose.
@@ -325,9 +348,11 @@ function hud(dt) {
   num('trim', input.assist ? 'Trim' : 'Trim both');
   $('pedalTrim').hidden = !input.pedalTrimmed; $('pedalTrim').style.left = at(input.trim.yaw);
 
+  const heavy = game.tooHeavy && h.lever > 0.55;
   let warn = '', text = '';
   if (h.vrs > 0.3) { warn = 'vrs'; text = h.escaping ? 'Sliding out. Keep the power up' : input.assist ? 'Vortex ring: lean right with power, or forward with less' : 'Vortex ring: right cyclic and left pedal with power, or forward with less'; }
   else if (h.engineOut && !h.grounded) { text = h.agl > 40 ? `Engine out. Collective low, glide near 80 km/h. Rotor ${Math.round(h.rpm * 100)}%` : `Nose up to slow, then pull collective just above the ground. Rotor ${Math.round(h.rpm * 100)}%`; }
+  else if (heavy) text = `Too heavy to lift: ${game.carry.mass} kg, and the ${AIRCRAFT[game.craft].name} can lift ${hud.can} kg. Release it`;
   else if (h.rpm < 0.94 && !h.grounded) { warn = 'rpm'; text = 'Rotor slowing: lower the collective'; }
   else if (h.hot > T.torqueGrace * 0.5) text = 'Over-torque: ease off the collective';
   else if (h.tailSlip > T.tailSlip * 0.5) text = 'Tail rotor losing grip: left pedal and gain speed';
@@ -349,7 +374,7 @@ function hud(dt) {
   num('extraName', !comfort ? 'Water' : TOURS[game.tour]?.patient ? 'Patient' : 'Comfort');
   num('extra', comfort ? Math.ceil(mood) + '%' : Math.round(game.water) + ' kg');
   const goal = standing(game), all = short.matches ? performance.now() < peek : input.settings.medalList;
-  $('medals').hidden = !goal;
+  $('medals').hidden = !goal || resultFor > 0;
   if (goal) {
     const key = [game.current.id, goal.medal, goal.now, goal.out, all, short.matches].join();
     if (hud.goal !== key) {
@@ -374,9 +399,9 @@ function hud(dt) {
     // Keep the marker clear of the readouts and the buttons.
     const top = $('top').getBoundingClientRect().bottom + 54, buttons = $('actions').getBoundingClientRect(), half = mk.offsetWidth / 2 + 8;
     const tall = innerHeight > innerWidth, right = (tall ? innerWidth : buttons.left) - half, low = tall ? buttons.top - 8 : innerHeight * 0.75;
-    const x = Math.min(right, Math.max(half + (tall ? 64 : innerHeight < 560 ? 244 : 64), p.x)), y = Math.min(low, Math.max(top, p.y));
+    const x = Math.min(right, Math.max(half + (tall ? 64 : innerHeight < 560 ? 244 : 64), p.x)), y = Math.max(top, Math.min(low, p.y));
     mk.style.translate = `${x}px ${y}px`;
-    num('markText', t.label); num('markDist', Math.round(Math.hypot(t.x - h.x, t.z - h.z)) + ' m');
+    num('markText', t.heavy ? `${t.label}, too heavy for the ${AIRCRAFT[game.craft].name}` : t.label); mk.classList.toggle('heavy', !!t.heavy); num('markDist', Math.round(Math.hypot(t.x - h.x, t.z - h.z)) + ' m');
   }
   if ((toastFor -= dt) < 0) $('toast').classList.remove('on');
 }

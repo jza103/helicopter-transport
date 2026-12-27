@@ -675,3 +675,9 @@ test('the medal targets on screen follow the attempt', () => {
   const c = new Game(); c.run.crashes = 1; assert.equal(standing(c).medal, 2); assert.match(standing(c).out, /crash/);
   for (const j of JOBS) { g.skipTo(j.id); const s = standing(g); assert.ok(s.medal >= 1 && s.rows.length === 3 && s.rows.every(r => r.text), j.id); }
 });
+
+test('what a helicopter can lift falls with fuel aboard and height, and matches what the flight model can hover with', () => {
+  const g = new Game(), full = g.canLift(); g.heli.fuel *= 0.2;
+  assert.ok(g.canLift() > full + 80); assert.ok(g.canLift(150) < g.canLift(5)); assert.ok(full > 400 && full < 520, `${full}`);
+  const c = g.cargo[0]; assert.match(g.weigh(c), /170 kg of the/); assert.match(g.weigh({ ...c, mass: 900 }), /too heavy/);
+});

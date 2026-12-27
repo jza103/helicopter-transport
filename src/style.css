@@ -20,9 +20,15 @@ dd { margin: 0; font-size: 20px; line-height: 1.1; font-variant-numeric: tabular
 dl .good { background: #2f7e6d; }
 dl .bad { background: var(--red); }
 
-#medals { pointer-events: auto; display: block; width: 100%; min-height: 0; margin-top: 5px; padding: 5px 0 0; background: none; border-top: 1px solid #fff6e633; border-radius: 0; text-align: left; font-size: 16px; line-height: 1.25; }
-#medalNow, #medalRows > span { display: grid; grid-template-columns: 20px 1fr; align-items: start; } #medalNow { font-weight: 700; } #medalRows > span { opacity: .55; font-weight: 500; } #medalRows > .met { opacity: 1; }
-#medals i { width: 13px; height: 13px; margin-top: 3px; border-radius: 50%; } #task.notice #medals { border-color: #23313a44; color: inherit; }
+#left { display: grid; gap: 6px; align-self: start; align-content: start; }
+#medals, #result { pointer-events: auto; width: 100%; min-height: 0; padding: 6px 12px 7px; text-align: left; font-size: 16px; line-height: 1.25; }
+#medals { display: block; }
+#medalNow, #medalRows > span { display: grid; grid-template-columns: 20px 1fr; align-items: start; } #medalNow { font-weight: 700; } #medalRows > span { opacity: .6; font-weight: 500; } #medalRows > .met { opacity: 1; }
+#medals i, #result i { display: inline-block; width: 13px; height: 13px; margin-top: 3px; border-radius: 50%; }
+#result { display: grid; gap: 2px; background: #fff6e6f2; color: #23313a; } #result strong { font-size: 21px; } #result i { width: 17px; height: 17px; margin: 0 8px 0 0; vertical-align: -2px; } #result span { font-weight: 500; } #result span:nth-child(2) { font-weight: 700; }
+dl .lift { position: relative; min-width: 104px; max-width: 150px; overflow: hidden; } dl .tight { box-shadow: inset 0 0 0 2px var(--gold); } #craft { font-weight: 700; color: var(--gold); } .bad #craft { color: inherit; }
+#liftBar { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--gold); } .bad #liftBar { background: #fff6e6; }
+#marker.heavy #markText { background: var(--red); border-radius: 6px; padding: 2px 8px; white-space: normal; width: max-content; max-width: 210px; margin: 0 auto; }
 #openAll { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; line-height: 1.2; } #openAll b { color: var(--gold); }
 .card .target { display: grid; grid-template-columns: 20px 1fr; } .card .target i { width: 13px; height: 13px; margin-top: 6px; border-radius: 50%; }
 #warn { position: fixed; left: 50%; translate: -50% 0; width: max-content; max-width: calc(100% - 32px); text-align: center; border-radius: 8px; padding: 8px 16px; opacity: 0; pointer-events: none; }
@@ -156,5 +162,8 @@ body:not(.playing) :is(#trims, #top, #actions, #sight, #live, #marker, #gauge, #
   .liveHead, #live .rows, .liveNote { grid-column: 1 / -1; } #live .curves, #live .live:not(.shown) { display: none; }
   .liveMove { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } #live .tune p { display: block; }
 }
-@media (max-height: 559px) { #top:has(#medalRows > span) { z-index: 3; } #top:has(#medalRows > span) #task { background: #23313a; } #top:has(#medalRows > span) #task.notice { background: #fff6e6; } }
-@media (max-height: 559px) { #task { position: relative; } #medals:not(:has(#medalRows > span)) { position: absolute; top: 0; right: 0; width: auto; margin: 0; padding: 8px 10px 12px; border: 0; } #task:has(#medals:not([hidden])) #job { padding-right: 74px; } }
+@media (max-height: 559px) {
+  #left { grid-template-columns: minmax(0, 1fr) auto; align-items: start; } #medals:has(#medalRows > span) { grid-column: 1 / -1; background: #23313a; }
+  #left:has(#medalRows > span) { z-index: 3; } #task { grid-column: 1; } #left:has(#medals[hidden]) #task { grid-column: 1 / -1; }
+  #result { position: fixed; left: 12px; bottom: 26px; width: 312px; font-size: 14px; line-height: 1.15; padding: 5px 10px; } #result strong { font-size: 17px; }
+}

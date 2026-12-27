@@ -70,6 +70,11 @@ function helicopter(craft) {
   bar([-0.95, 2.6, -1.5], [0.95, 2.6, -1.5]); bar([0, 1.2, -2.7], [0, 2.6, -1.5], 0.018);
   put(cabin, box(0.7, 0.3, 0.3, dark), 0, 1.05, -2.5).rotation.x = -0.35;
   const boom = cyl(0.16, 0.42, 5.4, red, 8); boom.rotation.x = Math.PI / 2; put(g, boom, 0, 1.95, 4);
+  // Its name on both sides of the tail.
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
+  const c = cv.getContext('2d'); c.fillStyle = '#fff6e6'; c.font = 'bold 60px "Arial Narrow", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(AIRCRAFT[craft].name.toUpperCase(), 128, 34);
+  const paint = new THREE.CanvasTexture(cv); paint.colorSpace = THREE.SRGBColorSpace;
+  for (const s of [-1, 1]) { const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65), new THREE.MeshLambertMaterial({ map: paint, transparent: true, polygonOffset: true, polygonOffsetFactor: -2 })); put(g, sign, s * 0.45, 2, 3).rotation.y = s * Math.PI / 2; }
   put(g, box(0.12, 1.7, 0.9, cream), 0, 2.6, 6.5).rotation.x = 0.35;
   put(g, box(2, 0.08, 0.5, cream), 0, 2, 5.4);
   for (const s of [-1, 1]) {

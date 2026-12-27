@@ -39,6 +39,14 @@ export function powerNeeded(thrust, horizontal, climb, agl, s = specOf('medium')
     thrust * climb * (climb > 0 ? 1 : 0.6);
 }
 
+/** The heaviest total weight this helicopter can hover with, clear of the ground, at height y. */
+export function hoverMass(y, s = specOf('medium'), wear = 0) {
+  const limit = engineLimit(y, 1, s, wear);
+  let lo = 0, hi = s.fullThrust / s.gravity;
+  for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (powerNeeded(m * s.gravity, 0, 0, 20, s) < limit) lo = m; else hi = m; }
+  return lo;
+}
+
 /**
  * c: { fwd, right, yaw } in -1..1; assist: false leaves torque reaction to the pilot.
  * pull: line force on the hook point. wind: { x, y, z }.

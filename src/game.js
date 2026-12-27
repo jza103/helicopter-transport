@@ -1,7 +1,7 @@
 // Game rules: contact, sling line, jobs, saving. No rendering in here.
 import { TUNE as T } from './tuning.js';
 import { AIRCRAFT, specOf } from './aircraft.js';
-import { newHeli, stepHeli, massOf } from './flight.js';
+import { newHeli, stepHeli, massOf, hoverMass } from './flight.js';
 import { windAt } from './wind.js';
 import { fieldOf } from './field.js';
 import { JOBS, MEDALS, ATLAS_AFTER, jobIndex, jobOf, branchJobsDone, isOpen, openJobs, newRun, judge, upgrade } from './jobs.js';
@@ -92,7 +92,7 @@ export class Game {
     };
   }
 
-  emit(type, text) { this.events.push({ type, text }); }
+  emit(type, text, more) { this.events.push({ type, text, ...more }); }
   get current() { return JOBS[this.job] ?? null; }
 
   loadCargo() {
@@ -202,6 +202,17 @@ export class Game {
   }
   get slungMass() { return this.rig === 'hook' ? T.hookMass + (this.carry?.mass ?? 0) : rigLoad(this).mass; }
 
+  /** Kilograms of load this helicopter can hover with at height y, after its own weight, the fuel and people aboard, and the hook. */
+  canLift(y = this.heli.y) { return Math.max(0, hoverMass(y, this.spec, this.heli.wear) - massOf(this.heli) - (RIGS[this.rig].mass ?? T.hookMass)); }
+  /** What hangs below right now, without the hook or bucket itself. */
+  get payload() { return this.rig === 'hook' ? this.carry?.mass ?? 0 : Math.max(0, rigLoad(this).mass - RIGS[this.rig].mass); }
+  /** Tied to a load that will not leave the ground. */
+  get tooHeavy() { const c = this.carry; return !!c && c.onGround && this.lineTaut && !this.heli.grounded && c.mass > this.canLift(); }
+  weigh(c) {
+    const can = Math.floor(this.canLift() / 10) * 10, name = AIRCRAFT[this.craft].name;
+    return c.mass > can ? `At ${c.mass} kg it is too heavy: the ${name} can lift ${can} kg with this much fuel.` : `${c.mass} kg of the ${can} kg the ${name} can lift right now.`;
+  }
+
   toggleHook() {
     if (this.crashed) return;
     if (this.choosing && !this.carry) return this.emit('pick', '');
@@ -224,7 +235,7 @@ export class Game {
     this.slack = Math.max(0, Math.hypot(this.heli.x - c.x, this.heli.y + 0.3 - c.y - 1.2, this.heli.z - c.z) - rigLine(this));
     c.grace = T.pickupGrace;
     c.vx = this.hook.vx; c.vy = Math.max(0, this.hook.vy); c.vz = this.hook.vz;
-    this.emit('attach', 'Hooked ' + c.name);
+    this.emit('attach', `Hooked ${c.name}. ${this.weigh(c)}`);
   }
 
   // One end of the line is the helicopter, the other the hook or the hooked load.
@@ -458,7 +469,7 @@ export class Game {
     if (medal >= old) this.best[j.id] = Math.min(medal > old ? Infinity : this.best[j.id] ?? Infinity, Math.round(this.run.time));
     const fresh = openJobs(this).filter(o => !before.has(o)).map(o => o.title);
     const news = [first ? j.done : medal > old ? 'Your best so far.' : '', !atlas && this.owns('heavy') ? 'The Atlas heavy lifter has arrived in the hangar.' : '', fresh.length ? `New: ${fresh.join(', ')}.` : ''];
-    this.emit('job', [`${MEDALS[medal]} medal.`, text, ...news].filter(Boolean).join(' '));
+    this.emit('job', [`${MEDALS[medal]} medal.`, text, ...news].filter(Boolean).join(' '), { result: { title: j.title, medal, lines: [text, ...news].filter(Boolean) } });
     this.moveOn();
   }
 
@@ -489,6 +500,6 @@ export class Game {
       const d = Math.hypot(c.x - this.heli.x, c.z - this.heli.z);
       if (!c.delivered && d < bd) { bd = d; best = c; }
     }
-    return best && { x: best.x, y: best.y + 1.5, z: best.z, label: 'Pick up ' + best.name };
+    return best && { x: best.x, y: best.y + 1.5, z: best.z, label: `Pick up ${best.name}, ${best.mass} kg`, heavy: best.mass > this.canLift() };
   }
 }
