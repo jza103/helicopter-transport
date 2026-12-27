@@ -22,10 +22,15 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | `src/jobs.js` | The jobs, their branches, medals and old saves |
 | `src/missions.js` | Water bucket, fire, rescue by winch or on a rope |
 | `src/field.js` | Night search, police chase, orchard frost; drawn by `src/fieldview.js` |
+| `src/saw.js` | Tree saw and power line; drawn by `src/sawview.js` |
+| `src/crew.js` | People on the ground around a job |
+| `src/scenarios.js` | Test flights |
+| `src/tuning.js`, `src/feel.js`, `src/tune.js` | Flight numbers; sliders and presets; the Tune screen |
 | `src/version.js` | The version on screen |
 | `src/terrain.js` | The valley, the canyon and the trees |
 | `src/input.js`, `src/controls.js`, `src/menu.js` | Touch, controller, keyboard, trim, remapping |
 | `src/dualsense.js` | Trigger resistance on a DualSense, over WebHID |
-| `src/view.js`, `src/audio.js`, `src/main.js` | Drawing, sound, readouts |
+| `src/view.js`, `src/parts.js` | Drawing, and the shapes models are built from |
+| `src/main.js`, `src/audio.js` | Page and readouts, sound |
 
 `vendor/three.min.js` is three.js 0.186.1, minified with `npm run vendor`.
