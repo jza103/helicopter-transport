@@ -29,10 +29,15 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | `src/scenarios.js` | Test flights |
 | `src/tuning.js`, `src/feel.js`, `src/tune.js` | Flight numbers; sliders and presets; the Tune screen |
 | `src/version.js` | The version on screen |
-| `src/terrain.js` | The valley, the canyon and the trees |
+| `src/maps.js` | The list of maps: pads, edges, and what the player stands on or runs into |
+| `src/world.js` | What every map's ground is made of: height grid, trees, solid boxes |
+| `src/terrain.js` | The autumn valley, the canyon and the trees |
+| `src/city.js` | The harbor city, loading dock and oil rig; drawn by `src/cityview.js` |
+| `src/ship.js` | The harbor pilot job and its moving ship |
 | `src/input.js`, `src/controls.js`, `src/menu.js` | Touch, controller, keyboard, trim, remapping |
 | `src/dualsense.js` | Trigger resistance on a DualSense, over WebHID |
 | `src/view.js`, `src/parts.js` | Drawing, and the shapes models are built from |
+| `src/landview.js` | Drawing that every map shares: ground, trees, pads, windsocks |
 | `src/main.js`, `src/audio.js` | Page and readouts, sound |
 
 `vendor/three.min.js` is three.js 0.186.1, minified with `npm run vendor`.

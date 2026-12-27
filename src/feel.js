@@ -90,12 +90,14 @@ export const GROUPS = [
   { id: 'school', set: 'flight', name: 'Flight school', items: [
     p('schoolStrict', 'Strictness', 0.3, 3, 0.1, '×', 'How quickly a lesson takes points away once you miss full marks. Lower forgives more.'),
   ] },
-  { id: 'night', set: 'flight', name: 'Searchlight and orchard', items: [
+  { id: 'night', set: 'flight', name: 'Searchlight, ship and orchard', items: [
     p('lampWidth', 'Searchlight width', 5, 30, 1, '°', 'How wide the beam is. Wider is easier to keep on a target.'),
     p('lampRange', 'Searchlight reach', 80, 500, 10, 'm', 'The light is bright up close and too weak to use a little past this distance.'),
     p('teamTime', 'Ground team walk', 15, 120, 5, 's', 'Night search: how long you hold the light before the team reaches the hiker.'),
-    p('carSpeed', 'Getaway car speed', 30, 130, 1, 'km/h', 'How fast the car flees on the valley road.', 3.6),
+    p('carSpeed', 'Getaway car speed', 30, 130, 1, 'km/h', 'How fast the car flees through the city streets.', 3.6),
     p('chaseTime', 'Length of the chase', 30, 240, 5, 's', 'How long the light has to be on the suspect before the patrol catches them.'),
+    p('shipSpeed', 'Ship speed', 0, 40, 1, 'km/h', 'How fast the freighter sails while you put the harbor pilot aboard. Faster is harder to match.', 3.6),
+    p('shipHeave', 'Ship heave', 0, 2.5, 0.1, 'm', 'How far the ship’s deck rises and falls in the swell. Zero keeps it still.'),
     p('frostChill', 'Creeping cold', 0.01, 0.12, 0.005, '°/s', 'How fast the orchard cools down.'),
     p('washWarm', 'Warm air pushed down', 0.2, 3, 0.1, '°/s', 'How fast trees warm up right under your rotor.'),
     p('frostTime', 'Time until sunrise', 60, 400, 10, 's', 'How long the orchard needs protecting.'),

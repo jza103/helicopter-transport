@@ -4,7 +4,7 @@ import { TUNE as T } from './tuning.js';
 import { AIRCRAFT } from './aircraft.js';
 import { massOf } from './flight.js';
 import { fieldOf } from './field.js';
-import { groundHeight, riverX, WATER, BASE, FIRE, HIKER, AMBULANCE } from './terrain.js';
+import { groundHeight, riverX, WATER, FIRE, HIKER, AMBULANCE } from './terrain.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -26,7 +26,7 @@ export const newFires = () => [[0, 0], [16, -9], [-15, 7], [5, 18], [21, 13], [-
   x: FIRE.x + x, z: FIRE.z + z, y: groundHeight(FIRE.x + x, FIRE.z + z), heat: 100,
 }));
 
-export const rigsFor = g => Object.keys(RIGS).filter(k => (!RIGS[k].after || g.openAll || g.did(RIGS[k].after)) && (k !== 'hoist' || AIRCRAFT[g.craft].hoist) && (k !== 'saw' || g.craft !== 'small'));
+export const rigsFor = g => Object.keys(RIGS).filter(k => (!RIGS[k].after || g.openHere || g.did(RIGS[k].after)) && (k !== 'hoist' || AIRCRAFT[g.craft].hoist) && (k !== 'saw' || g.craft !== 'small'));
 /** What the current job needs on this helicopter. A rope does the work of a winch. */
 export const rigFor = g => { const r = g.current?.rig ?? (needsNoLine(g) ? 'none' : 'hook'); return r === 'hoist' && !AIRCRAFT[g.craft].hoist ? 'rope' : r; };
 /** Passenger flights, night jobs and the orchard are flown with nothing underneath. */
@@ -165,8 +165,15 @@ function stepHoist(g, dt) {
 // How far the line leans, as a share of its length. 0.3 is about 17 degrees.
 const lean = g => Math.hypot(g.hook.x - g.heli.x, g.hook.z - g.heli.z) / Math.max(4, rigLine(g));
 
+/** What someone in the basket or the cabin puts up with, in points a second. */
+export function discomfort(g) {
+  const h = g.heli, swing = !stowed(g) && !g.hook.onGround ? lean(g) : 0;
+  const rough = Math.max(0, Math.abs(h.thrust / (T.gravity * (massOf(h) + g.slungMass)) - 1.03) - 0.25) * 20 + Math.max(0, Math.max(Math.abs(h.pitch), Math.abs(h.roll)) - 0.42) * 20;
+  return T.discomfort * (Math.max(0, g.spin - 0.8) * 2 + Math.max(0, swing - 0.4) * 25 + (h.grounded ? 0 : rough));
+}
+
 function stepPatient(g, dt) {
-  const h = g.heli, b = g.hook, inside = stowed(g), hanging = !inside && !b.onGround;
+  const b = g.hook, inside = stowed(g);
   if (g.current?.kind !== 'rescue') return;
   if (!g.aboard) {
     const ready = b.onGround && !inside && Math.hypot(b.x - HIKER.x, b.z - HIKER.z) < 4 && Math.hypot(b.vx, b.vz) < 1;
@@ -175,11 +182,9 @@ function stepPatient(g, dt) {
     return;
   }
   // Comfort: spinning is worst, then swinging about, then rough flying.
-  const swing = hanging ? lean(g) : 0;
   // A hanging patient can also be set down, and the ambulance crew takes over.
   g.handed = clamp(g.handed + (b.onGround && !inside && Math.hypot(b.x - AMBULANCE.x, b.z - AMBULANCE.z) < AMBULANCE.r && Math.hypot(b.vx, b.vz) < 1 ? dt : -dt), 0, HANDOVER);
-  const rough = Math.max(0, Math.abs(h.thrust / (T.gravity * (massOf(h) + g.slungMass)) - 1.03) - 0.25) * 20 + Math.max(0, Math.max(Math.abs(h.pitch), Math.abs(h.roll)) - 0.42) * 20;
-  g.comfort -= T.discomfort * (Math.max(0, g.spin - 0.8) * 2 + Math.max(0, swing - 0.4) * 25 + (h.grounded ? 0 : rough)) * dt;
+  g.comfort -= discomfort(g) * dt;
   if (g.comfort <= 0) {
     resetRig(g);
     g.emit('job-failed', 'The patient could not take any more, so the ground team has them back at the pickup spot. Go again, gently.');
@@ -187,7 +192,7 @@ function stepPatient(g, dt) {
 }
 
 export function rigTarget(g) {
-  const j = g.current, base = { x: BASE.x, z: BASE.z, y: BASE.y };
+  const j = g.current, base = g.home;
   const f = fieldOf(g);
   if (f && suits(g)) return f.target(g, g.field);
   if (!rigsFor(g).includes(rigFor(g))) return { ...base, label: `Too much for the ${AIRCRAFT[g.craft].name}. Land and take the Mule` };

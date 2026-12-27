@@ -3,7 +3,7 @@
 import * as THREE from '../vendor/three.min.js';
 import { C, mat, box, cyl, put, cast, person } from './parts.js';
 import { BASE, RIDGE, CAMP, HOSPITAL, FARM, LOADING, ORCHARD, ROAD, roadX, groundHeight } from './terrain.js';
-import { fieldOf, lamp } from './field.js';
+import { fieldOf, lamp, trailing } from './field.js';
 
 const glow = color => new THREE.MeshBasicMaterial({ color, fog: false });
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -42,9 +42,10 @@ function deer() {
 }
 
 export class FieldView {
-  constructor(scene) {
-    this.s = scene;
-    scene.add(road()); this.farm(); this.orchard(); this.padLights();
+  /** land holds what stands in the valley; scene holds whoever comes along with a job. */
+  constructor(scene, land) {
+    this.s = land;
+    land.add(road()); this.farm(); this.orchard(); this.padLights();
     const add = o => { o.visible = false; scene.add(o); return o; };
     this.hiker = add(cast(person(0xf2c230))); this.deer = [0, 1, 2].map(() => add(cast(deer())));
     this.embers = add(new THREE.Group()); put(this.embers, cyl(0.7, 0.9, 0.3, mat(C.dark), 8), 0, 0.15, 0); put(this.embers, cyl(0.4, 0.4, 0.12, glow(0xb03a12), 8), 0, 0.34, 0);
@@ -118,19 +119,22 @@ export class FieldView {
     stand(this.embers, night && f.hot.find(o => o.kind === 'embers'));
     this.team.forEach((p, i) => { const from = night && f.found && f.teamFrom; stand(p, from && { x: lerp(from.x, f.hiker.x + 1.4, f.team) + i * 1.1, z: lerp(from.z, f.hiker.z + 1, f.team) + i * 0.6 }, from ? Math.atan2(from.x - f.hiker.x, from.z - f.hiker.z) : 0); });
 
-    // The car, and patrol cars that close the gap as the light holds.
-    const place = (g, z, way) => { const b = (roadX(z + 2) - roadX(z - 2)) / 4; stand(g, { x: roadX(z), z }, Math.atan2(-b * way, -way)); g.userData.pool.visible = dark > 0.3; };
-    this.car.visible = run; if (run) place(this.car, f.car.z, f.car.way);
+    // The car, and patrol cars that come up along the same streets as the light holds.
+    const place = (g, at) => { stand(g, at, at.yaw); g.userData.pool.visible = dark > 0.3; };
+    this.car.visible = run; if (run) place(this.car, f.car);
     this.police.forEach((p, i) => {
       p.visible = run && f.phase !== 'wait'; if (!p.visible) return;
-      const gap = 11 + i * 10 + 130 * (1 - Math.min(1, f.near / 0.7)), want = f.car.z - f.car.way * gap;
-      // They need a moment to turn when the car does.
-      p.userData.z = p.userData.z === undefined || Math.abs(p.userData.z - want) > 400 ? want : p.userData.z + Math.sign(want - p.userData.z) * Math.min(Math.abs(want - p.userData.z), 34 * dt);
-      place(p, p.userData.z, Math.abs(want - p.userData.z) > 2 ? Math.sign(want - p.userData.z) : f.car.way);
+      place(p, trailing(f, 11 + i * 9 + 130 * (1 - Math.min(1, f.near / 0.7))));
       p.userData.bar.forEach((b, n) => { b.visible = Math.floor(t * 6) % 2 === n; });
     });
-    const r = run && f.runner; stand(this.runner, r, r ? r.dir + Math.PI : 0);
-    this.officers.forEach((o, i) => { const back = 6 + i * 5 + 60 * (1 - Math.min(1, Math.max(0, (f?.near ?? 0) - 0.7) / 0.3)), d = r ? Math.hypot(f.car.x - r.x, f.car.z - r.z) || 1 : 1, k = r ? Math.min(1, back / d) : 0; stand(o, r && { x: lerp(r.x, f.car.x, k) + i, z: lerp(r.z, f.car.z, k) }); });
+    const r = run && f.runner; stand(this.runner, r, r ? r.yaw : 0);
+// Officers run after the driver around the street corner, not through the houses.
+    const foot = r && (r.way % 2 ? { x: f.car.x, z: r.z } : { x: r.x, z: f.car.z }), leg = r ? Math.hypot(r.x - foot.x, r.z - foot.z) : 0, rest = r ? Math.hypot(foot.x - f.car.x, foot.z - f.car.z) : 0;
+    this.officers.forEach((o, i) => {
+      if (!r) return stand(o, null);
+      const back = 6 + i * 5 + 60 * (1 - Math.min(1, Math.max(0, (f.near - 0.7) / 0.3))), a = back < leg, [p, q, k] = a ? [r, foot, back / leg] : [foot, f.car, rest ? Math.min(1, (back - leg) / rest) : 0];
+      stand(o, { x: lerp(p.x, q.x, k) + i, z: lerp(p.z, q.z, k) });
+    });
 
     // Infrared
     const size = { deer: [0.55, 0.75, 1, 1], hiker: [0.5, 1.05, 0.5, 1], runner: [0.5, 1.05, 0.5, 1], embers: [0.6, 0.35, 0.6, 0.3], car: [1, 0.55, 1.5, 0.8] };

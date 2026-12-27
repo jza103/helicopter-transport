@@ -4,6 +4,7 @@ import { TUNE as T } from './tuning.js';
 import { AIRCRAFT } from './aircraft.js';
 import { massOf } from './flight.js';
 import { groundHeight, riverX, canyonZ, BASE, RIDGE, FIRE, CAMP, HOSPITAL, LANDMARKS } from './terrain.js';
+import { HELIPORT, RIG } from './city.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const PERSON = 85; // kg with a bag
@@ -35,6 +36,8 @@ export const TOURS = {
     // Below the rim, so nobody skips the hard part.
     stops: [stop('the canyon mouth', 390, canyonZ(390), 45, 90), stop('the second bend', 690, canyonZ(690), 45, 90)],
   },
+  // Two legs: the fresh shift out, the tired one home. The next crew boards while you wait.
+  rig: { name: 'Rig crew change', people: 5, end: HELIPORT, via: RIG, look: 'Five workers are due on the oil rig.', stops: [] },
   // Condition instead of comfort: it drains all the time, and never comes back.
   patient: { name: 'Hospital flight', people: 2, from: CAMP, end: HOSPITAL, patient: true, stops: [] },
 };
@@ -51,7 +54,7 @@ export function board(g, id) {
   const t = TOURS[id], h = g.heli;
   if (g.carry || g.aboard) return g.emit('miss', 'Put your load down first');
   if (AIRCRAFT[h.craft].seats < t.people) return g.emit('miss', `The ${AIRCRAFT[h.craft].name} has ${AIRCRAFT[h.craft].seats} seats. ${t.people} people are waiting.`);
-  g.tour = id; g.stop = 0; g.sides = t.stops.map(s => (s.side === 'either' ? (Math.random() < 0.5 ? 'left' : 'right') : s.side ?? null)); g.seen = 0; g.mood = 100; g.gripe = ''; g.felt = 1;
+  g.tour = id; g.stop = 0; g.out = !!t.via; g.swap = 0; g.sides = t.stops.map(s => (s.side === 'either' ? (Math.random() < 0.5 ? 'left' : 'right') : s.side ?? null)); g.seen = 0; g.mood = 100; g.gripe = ''; g.felt = 1;
   h.cabin = t.people * PERSON;
   g.emit('attach', t.patient ? 'Patient on board with a medic. Quick, but smooth.' : `${t.people} passengers on board. Fly gently.`);
 }
@@ -117,8 +120,14 @@ export function stepTour(g, dt) {
     if (g.seen >= need) {
       g.stop++; g.seen = 0;
       if (p) g.mood = Math.min(100, g.mood + 6); // good photos make up for a bump or two
-      g.emit('delivered', g.stop < t.stops.length ? `They loved ${s.name}.` : `They loved ${s.name}. Now ${t.end === BASE ? 'take them home' : 'land at the camp'}.`);
+      g.emit('delivered', g.stop < t.stops.length ? `They loved ${s.name}.` : `They loved ${s.name}. Now ${t.end === CAMP ? 'land at the camp' : 'take them home'}.`);
     }
+    return;
+  }
+  if (g.out) {
+    // On the rig the crews trade places, as long as the collective stays down.
+    g.swap = h.grounded && h.lever < 0.25 && Math.hypot(h.x - t.via.x, h.z - t.via.z) < 11 && h.y > t.via.y - 2 ? g.swap + dt : 0;
+    if (g.swap >= LOADING) { g.out = false; g.emit('delivered', 'The night shift is out and the tired crew is in. Take them home.'); }
     return;
   }
   if (h.grounded && h.lever < 0.25 && Math.hypot(h.x - t.end.x, h.z - t.end.z) < 9) {
@@ -133,13 +142,14 @@ const upper = t => t.replace(/^the /, '').replace(/^./, c => c.toUpperCase());
 export function tourTarget(g) {
   const t = seated(g);
   const from = TOURS[g.current?.tour]?.from;
-  if (!t) return from ? { x: from.x, z: from.z, y: from.y, label: 'Pick up the patient' } : { x: BASE.x, z: BASE.z, y: BASE.y, label: 'Pick up passengers' };
+  if (!t) return from ? { x: from.x, z: from.z, y: from.y, label: 'Pick up the patient' } : { ...g.home, label: 'Pick up passengers' };
   const s = t.stops[g.stop];
   // Once in place, point at the landmark so the pilot knows what to line up.
   const p = photoStop(g);
   if (p?.here && s.landmark) return { x: s.landmark.x, z: s.landmark.z, y: groundHeight(s.landmark.x, s.landmark.z) + s.landmark.h, label: p.side ? `${upper(s.name)}, on your ${p.side}` : upper(s.name), zone: s };
   if (s?.photo) return { x: s.x, z: s.z, y: groundHeight(s.x, s.z) + 25, label: 'Photo stop: ' + s.name, r: s.r };
   if (s) return { x: s.x, z: s.z, y: groundHeight(s.x, s.z) + 25, label: 'Show them ' + s.name, r: s.r };
+  if (g.out) return { x: t.via.x, z: t.via.z, y: t.via.y, label: 'Land on the rig', r: 11 };
   return { x: t.end.x, z: t.end.z, y: t.end.y, label: 'Land gently' };
 }
 export function tourBrief(g) {
@@ -152,6 +162,7 @@ export function tourBrief(g) {
   if (g.gripe) return `“${g.gripe}!”`;
   const s = t.stops[g.stop];
   if (t.patient) return Math.hypot(g.heli.x - t.end.x, g.heli.z - t.end.z) < 150 ? 'Land softly on the hospital pad. A bump costs the patient.' : 'Fly to the hospital. Time and rough flying both wear the patient down.';
+  if (g.out) return g.swap > 0 ? 'Keep the collective down while the crews trade places.' : Math.hypot(g.heli.x - t.via.x, g.heli.z - t.via.z) < 160 ? 'Come in slowly over the open side, away from the tower. Settle on the raised deck.' : 'Head out to sea. The wind is stronger there.';
   if (!s) return 'Bring them down softly.';
   const p = photoStop(g);
   if (p?.here) {

@@ -1,9 +1,12 @@
 // Jobs done from the air with nothing on the hook: night search, police chase and
 // orchard frost watch. Each works on a Game through `g.field`; there is no rendering here.
 import { TUNE as T } from './tuning.js';
-import { groundHeight, groundSlope, roadX, ROAD, SEARCH, ORCHARD, WATER } from './terrain.js';
+import { SEARCH, ORCHARD } from './terrain.js';
+import { groundHeight, groundSlope, clearTo, WATER } from './world.js';
+import { GRID, streetX, streetZ } from './city.js';
 
 import { saw } from './saw.js';
+import { ship } from './ship.js';
 import { lesson } from './school.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -25,7 +28,8 @@ export function lamp(g) {
   const y = groundHeight(x, z), d = Math.hypot(x - h.x, y - h.y, z - h.z);
   return { x, y, z, d, r: 2 + d * Math.tan(T.lampWidth * Math.PI / 360), power: clamp(1.25 - d / T.lampRange, 0, 1) };
 }
-const lights = (g, o, l) => !g.ir && l.power > 0 && far(o, l) < l.r + 0.8;
+// A building in between keeps the light off, even when the beam is wide.
+const lights = (g, o, l) => !g.ir && l.power > 0 && far(o, l) < l.r + 0.8 && clearTo(g.heli, { x: o.x, y: groundHeight(o.x, o.z) + 1, z: o.z }) >= 1;
 
 /** Walks about near home, slowly. */
 function wander(o, speed, dt, roam = 14) {
@@ -79,49 +83,86 @@ const search = {
   gauge: (g, f) => (f.found ? { name: 'Light on', text: Math.round(share(f)) + '%', bad: !f.on } : null),
 };
 
+// Streets: whoever flees is always on a line between two crossings, at `at` meters from the
+// last one, and has already picked where to turn next.
+const WAYS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // north, east, south, west
+const open = (i, j, w) => { const a = i + WAYS[w][0], b = j + WAYS[w][1]; return a >= 0 && a <= GRID.cols && b >= 0 && b <= GRID.rows; };
+/** Where to go at the next crossing. Mostly straight on, never straight back. */
+function choose(o) {
+  const i = o.i + WAYS[o.way][0], j = o.j + WAYS[o.way][1], ways = [o.way, o.way, (o.way + 1) % 4, (o.way + 3) % 4].filter(w => open(i, j, w));
+  o.next = ways[Math.floor(Math.random() * ways.length)];
+}
+function follow(o, move) {
+  o.at += move;
+  while (o.at >= GRID.gap) { o.at -= GRID.gap; o.i += WAYS[o.way][0]; o.j += WAYS[o.way][1]; o.way = o.next; choose(o); }
+  const [dx, dz] = WAYS[o.way];
+  o.x = streetX(o.i) + dx * o.at; o.z = streetZ(o.j) + dz * o.at; o.y = groundHeight(o.x, o.z);
+  const want = Math.atan2(-dx, -dz), off = Math.atan2(Math.sin(want - o.yaw), Math.cos(want - o.yaw));
+  o.yaw += clamp(off, -0.35 * move, 0.35 * move);
+}
+/** The spot this many meters back along the way the car came. */
+export function trailing(f, gap) {
+  const t = f.trail, n = t.length - 1 - gap / TRAIL, i = Math.max(0, Math.floor(n)), a = t[i], b = t[Math.min(t.length - 1, i + 1)], k = clamp(n - i, 0, 1);
+  return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k, yaw: a.yaw + Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)) * k };
+}
+const TRAIL = 2; // m between remembered spots
+
 const chase = {
   ...light, dark: () => 1,
-  start() { const z = 170; return { car: { kind: 'car', ...at(roadX(z), z), speed: 5, way: -1, swing: 0 }, hot: [], phase: 'wait', near: 0, lit: 0, total: 0, gone: 0, turn: 24, slow: 0 }; },
+  start() {
+    const car = { kind: 'car', i: 7, j: 6, way: 3, at: 20, yaw: Math.PI / 2, speed: 5, swing: 0 }; choose(car); follow(car, 0);
+    // The patrol cars come from further back along the same street.
+    const trail = Array.from({ length: 90 }, (_, n) => ({ x: car.x + (89 - n) * TRAIL, z: car.z, yaw: car.yaw }));
+    return { car, trail, hot: [], phase: 'wait', near: 0, lit: 0, total: 0, gone: 0 };
+  },
   step(g, f, dt) {
     const c = f.car, o = f.runner ?? c, l = (f.lamp = lamp(g));
     f.hot = f.runner ? [f.runner, { ...c, kind: 'car' }] : [c];
     f.on = lights(g, o, l);
-    if (f.phase === 'wait' && (f.on || far(g.heli, c) < 170)) { f.phase = 'drive'; g.emit('delivered', 'There is the car. Keep the light on it while the patrol cars catch up.'); }
+    if (f.phase === 'wait' && (f.on || far(g.heli, c) < 120)) { f.phase = 'drive'; g.emit('delivered', 'There is the car. Keep the light on it while the patrol cars catch up.'); }
     if (f.phase !== 'wait') { f.total += dt; if (f.on) f.lit += dt; }
     if (f.on) { f.gone = 0; f.last = { x: o.x, y: o.y, z: o.z }; } else f.gone += dt;
     const lost = f.gone > 4;
-    if (f.phase !== 'foot') this.drive(g, f, c, lost, dt); else this.run(f, f.runner, lost, dt);
+    if (f.phase !== 'foot') this.drive(f, c, lost, dt); else this.run(f, f.runner, lost, dt);
     if (f.phase === 'wait') return;
     f.near = clamp(f.near + (f.on ? dt / T.chaseTime : lost ? -dt / (T.chaseTime * 3) : 0), f.phase === 'foot' ? 0.7 : 0, 1);
     if (f.near >= 0.7 && f.phase === 'drive') f.phase = 'stop';
-    if (f.phase === 'stop' && c.speed < 0.5) { f.phase = 'foot'; f.runner = { kind: 'runner', x: c.x + 2, z: c.z, y: c.y, dir: Math.PI / 2, turn: 2 }; f.gone = 0; f.last = { x: c.x, y: c.y, z: c.z }; g.emit('delivered', 'The driver is out and running. Stay on them.'); }
+    if (f.phase === 'stop' && c.speed < 0.5) { f.phase = 'foot'; f.runner = { kind: 'runner', i: c.i, j: c.j, way: c.way, next: c.next, at: c.at, yaw: c.yaw, turn: 4 }; follow(f.runner, 3); f.gone = 0; f.last = { x: c.x, y: c.y, z: c.z }; g.emit('delivered', 'The driver is out and running. Stay on them.'); }
   },
-  drive(g, f, c, lost, dt) {
-    // Slows for its own sudden turns, and when the driver thinks nobody is watching.
-    if (f.phase === 'drive' && ((f.turn -= dt) < 0 || (c.z * c.way > ROAD.to - 60))) f.slow = 1;
-    const want = f.phase === 'wait' ? 5 : f.phase === 'stop' || f.slow ? 0 : lost ? T.carSpeed * 0.4 : T.carSpeed * (0.9 + 0.2 * Math.sin((c.swing += dt * 0.7)));
+  drive(f, c, lost, dt) {
+    // Brakes for a turn, and slows down when the driver thinks nobody is watching.
+    const corner = c.next !== c.way && GRID.gap - c.at < 24, fast = f.phase === 'wait' ? 5 : lost ? T.carSpeed * 0.4 : T.carSpeed * (0.9 + 0.2 * Math.sin((c.swing += dt * 0.7)));
+    const want = f.phase === 'stop' ? 0 : corner ? Math.min(fast, 8) : fast;
     c.speed += clamp(want - c.speed, -9 * dt, 4 * dt);
-    if (f.slow && c.speed < 0.6) { c.way = -c.way; f.slow = 0; f.turn = 22 + Math.random() * 14; }
-    const bend = (roadX(c.z + 2) - roadX(c.z - 2)) / 4;
-    c.z += c.way * c.speed / Math.hypot(1, bend) * dt; c.x = roadX(c.z); c.y = groundHeight(c.x, c.z); c.yaw = Math.atan2(-bend * c.way, -c.way);
+    follow(c, c.speed * dt);
+    const last = f.trail.at(-1);
+    if (far(last, c) >= TRAIL) { f.trail.push({ x: c.x, z: c.z, yaw: c.yaw }); if (f.trail.length > 120) f.trail.shift(); }
   },
   run(f, r, lost, dt) {
-    if ((r.turn -= dt) < 0) { r.turn = 1.5 + Math.random() * 2.5; const home = f.car; r.dir = far(r, home) > 110 ? Math.atan2(home.x - r.x, home.z - r.z) : r.dir + (Math.random() - 0.5) * 2.2; if (r.x < roadX(r.z) + 6) r.dir = Math.PI / 2; }
-    const v = lost ? 1.2 : 4.2; r.x += Math.sin(r.dir) * v * dt; r.z += Math.cos(r.dir) * v * dt; r.y = groundHeight(r.x, r.z);
+    // Doubles back now and then, but never far from the car.
+    if ((r.turn -= dt) < 0) { r.turn = 4 + Math.random() * 6; const back = (r.way + 2) % 4, ahead = { x: r.x + WAYS[r.way][0] * 10, z: r.z + WAYS[r.way][1] * 10 }; if (r.at > 1 && (far(ahead, f.car) > 90 || Math.random() < 0.3)) { r.i += WAYS[r.way][0]; r.j += WAYS[r.way][1]; r.at = GRID.gap - r.at; r.way = back; choose(r); } }
+    follow(r, (lost ? 1.2 : 4.2) * dt);
   },
   done: (g, f) => f.near >= 1,
   care: (g, f) => share(f),
   result: (g, f) => `Light on the suspect ${Math.round(share(f))}% of the time.`,
   target(g, f) {
-    if (f.phase === 'wait') return { ...f.car, label: 'Suspect car' };
+    if (f.phase === 'wait') return { x: f.car.x, y: f.car.y, z: f.car.z, label: 'Suspect car' };
     if (f.gone > 3 && f.last) return { ...f.last, label: 'Last seen here' };
     const o = f.runner ?? f.car; return { x: o.x, y: o.y, z: o.z, label: f.runner ? 'Suspect' : 'Suspect car' };
   },
   brief(g, f) {
-    if (f.phase === 'wait') return 'A stolen car is on the valley road. Get above it and put the light on it.';
+    if (f.phase === 'wait') return 'A stolen car is on the city streets. Get above it and put the light on it.';
     if (f.gone > 3) return 'Lost them. Search from where they were last seen. Infrared helps.';
-    if (!f.on) return g.ir ? 'Infrared only finds them. Switch back to the searchlight.' : f.lamp?.power > 0 ? 'Put the middle of your view on the suspect.' : 'Too far away for the light. Move closer.';
-    return f.runner ? 'Good. The officers are closing in on foot.' : 'Good. Match its speed, and be ready for a sudden turn.';
+    if (!f.on) {
+      const o = f.runner ?? f.car;
+      if (g.ir) return 'Infrared only finds them. Switch back to the searchlight.';
+      if (clearTo(g.heli, { x: o.x, y: groundHeight(o.x, o.z) + 1, z: o.z }) < 1) return 'A building is in the way. Climb, or get above the street.';
+      return f.lamp?.power > 0 ? 'Put the middle of your view on the suspect.' : 'Too far away for the light. Move closer.';
+    }
+    if (f.runner) return 'Good. The officers are closing in on foot.';
+    const turn = f.car.next !== f.car.way && GRID.gap - f.car.at < 40;
+    return turn ? `It is braking for a turn to the ${['north', 'east', 'south', 'west'][f.car.next]}.` : 'Good. Match its speed, and be ready for a turn at the next corner.';
   },
   gauge: (g, f) => (f.phase === 'wait' ? null : { name: 'Light on', text: Math.round(share(f)) + '%', bad: !f.on }),
 };
@@ -197,7 +238,7 @@ const frost = {
   gauge: (g, f) => (f.begun ? { name: 'Blossom', text: Math.round(saved(f)) + '%', bad: f.blocks.some(b => b.temp < FROST), extra: ['Sunrise', Math.max(0, Math.ceil(T.frostTime - f.time)) + ' s'], air: airNow(g, f) } : null),
 };
 
-export const FIELD = { search, chase, frost, saw, lesson };
+export const FIELD = { search, chase, frost, saw, ship, lesson };
 /** The rules of the current job, when it is one of these. */
 export const fieldOf = g => FIELD[g.current?.kind] ?? null;
 /** 0 in daylight, 1 at night. */

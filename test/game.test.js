@@ -14,6 +14,7 @@ import { TOURS } from '../src/tours.js';
 import { Game, STEP } from '../src/game.js';
 import { JOBS, judge, newRun, isOpen, openJobs, jobOf, standing } from '../src/jobs.js';
 import { SCENARIOS, SCENARIO_GROUPS, startScenario } from '../src/scenarios.js';
+import { HIGHRISE, HELIPORT, RIG, RIG_DROP, LANE } from '../src/city.js';
 import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, MILL, POWER, powerAt, alongPower, wireY, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
 
 const still = { x: 0, y: 0, z: 0 };
@@ -645,16 +646,83 @@ test('infrared alone finds nobody, and deer are not hikers', () => {
   g.ir = false; const deer = g.field.hot.find(o => o.kind === 'deer'); hold(deer, 3); assert.ok(!g.field.found && deer.known);
   hold(k, 4); assert.ok(g.field.found);
 });
-test('a chase can be flown to the arrest', () => {
-  const g = inField('chase'), h = g.heli; let secs = 0;
-  flyTo(g, h, () => 0, () => true);
-  for (; secs < 400 && !g.did('chase'); secs += STEP) {
-    const f = g.field, o = f.runner ?? f.car; look(g, o, 0.4);
-    const v = f.runner ? 0 : f.car.speed * f.car.way, ahead = { x: roadX(o.z + v * 5) + (f.runner ? o.x - roadX(o.z) : 0), z: o.z + v * 5 };
-    g.step(pilot(g, ahead, floor(h) + 45, 30)); assert.equal(g.crashed, 0);
+test('a chase through the streets can be flown to the arrest', () => {
+  for (let n = 0; n < 3; n++) {
+    const g = inField('chase'), h = g.heli; let secs = 0;
+    for (; secs < 400 && !g.did('chase'); secs += STEP) {
+      const f = g.field, o = f.runner ?? f.car; look(g, o, 0.4);
+      assert.ok(groundHeight(o.x, o.z) < 5, 'on the street, not in a building');
+      const v = f.runner ? 0 : f.car.speed;
+      g.step(pilot(g, { x: o.x - Math.sin(o.yaw) * v * 4, z: o.z - Math.cos(o.yaw) * v * 4 }, 88, 30)); assert.equal(g.crashed, 0);
+    }
+    assert.ok(g.medals.chase >= 2, `medal ${g.medals.chase} after ${secs.toFixed(0)} s`);
   }
-  assert.ok(g.medals.chase >= 2);
 });
+test('a building between the light and the car hides it', () => {
+  const g = inField('chase'), h = g.heli, c = g.field.car, hold = (x, y, z) => { Object.assign(h, { x, y, z, vx: 0, vy: 0, vz: 0 }); g.sight = { x: c.x, z: c.z }; g.step({ ...centred, lever: 0.6 }); return g.field.on; };
+  assert.ok(hold(c.x, 60, c.z)); assert.equal(hold(c.x, 25, c.z + 85), false);
+});
+
+// The harbor city.
+const inCity = (id, craft = 'medium') => { const g = startScenario(id, { ...all, wind: 'light' }); g.held = false; return g; };
+test('the city jobs can be slung from the dock to a roof and to the rig', () => {
+  for (const [id, cruise] of [['rooftop', 125], ['pump', 95]]) {
+    const g = inCity(id), h = g.heli, drop = g.current.drop, top = groundHeight(drop.x, drop.z);
+    while (g.current?.id === id) {
+      const c = g.cargo.find(c => !c.delivered), over = p => Math.hypot(p.x - g.hook.x, p.z - g.hook.z);
+      flyTo(g, h, () => 70, () => h.y > 60); flyTo(g, c, () => 60, () => over(c) < 2 && Math.hypot(h.vx, h.vz) < 1.5); flyTo(g, c, () => c.y + 15.6, () => g.hookable()); g.toggleHook();
+      const from = { x: c.x, z: c.z };
+      flyTo(g, from, () => cruise, () => h.y > cruise - 12); flyTo(g, drop, () => cruise, () => over(drop) < 2.5 && Math.hypot(h.vx, h.vz) < 1.2, 300);
+      flyTo(g, drop, () => Math.max(top + 14, h.y - 2.5), () => g.carry.onGround && over(drop) < 5); g.toggleHook();
+      flyTo(g, drop, () => cruise, () => h.y > cruise - 12); h.fuel = g.spec.fuelMax;
+    }
+    assert.ok(g.medals[id] >= 2, `${id}: medal ${g.medals[id]}, ${g.events.filter(e => /hit|hurt/.test(e.type)).map(e => e.text)}`);
+  }
+});
+test('the rig crews trade places on the landing deck, and both rides count', () => {
+  const g = inCity('shuttle'), h = g.heli; settle(g, 0.5); assert.equal(g.buttonLabel, 'Board'); g.toggleHook(); assert.equal(g.tour, 'rig');
+  flyTo(g, HELIPORT, () => 90, () => h.y > 80); flyTo(g, RIG, () => 90, () => near(g, RIG), 300, 17); landAt(g, RIG);
+  assert.ok(h.y > 33 && g.pad.id === 'rig'); settle(g, 6); assert.equal(g.out, false); assert.equal(g.tour, 'rig');
+  flyTo(g, RIG, () => 90, () => h.y > 80); flyTo(g, HELIPORT, () => 90, () => near(g, HELIPORT), 300, 17); landAt(g, HELIPORT);
+  assert.ok(g.medals.shuttle >= 2, `medal ${g.medals.shuttle}`);
+});
+test('the harbor pilot is lowered onto the ship while it sails, by winch and by rope', () => {
+  for (const craft of ['medium', 'small']) {
+    const g = inCity('ship'), h = g.heli; g.craft = craft; g.heli.craft = craft; g.placeAtPad(); settle(g, 0.5); g.toggleHook(); assert.equal(g.rig, craft === 'small' ? 'rope' : 'hoist'); settle(g, 5); assert.ok(g.aboard && g.field.phase === 'fly');
+    const f = g.field, me = g.heli, hang = craft === 'small' ? T.rescueRope : 12, spot = { get x() { return f.x - (me.y < 50 ? (g.hook.x - me.x) * 0.7 : 0); }, get z() { return f.z - 22 + lead() - (me.y < 50 ? (g.hook.z - me.z) * 0.7 : 0); } }, lead = () => -f.speed * 8.4;
+    flyTo(g, HELIPORT, () => 65, () => me.y > 55); flyTo(g, spot, () => 60, () => Math.hypot(me.x - f.x, me.z - f.z + 22) < 4, 300);
+    if (craft === 'medium') g.toggleHook();
+    flyTo(g, spot, () => (Math.hypot(g.hook.x - f.x, g.hook.z - f.z + 22) > 3.5 && !f.held ? f.y + hang + 6 : f.y + hang - (g.hook.y < f.y + 3 ? 1.5 : 0)), () => f.phase === 'clear', 120);
+    if (craft === 'medium') { assert.ok(!g.aboard); if (g.winchDir >= 0) { g.toggleHook(); if (g.winchDir > 0) g.toggleHook(); } }
+    flyTo(g, spot, () => 60, () => g.did('ship'), 120);
+    assert.ok(g.medals.ship >= 2, `${craft}: medal ${g.medals.ship}, comfort ${g.comfort}`);
+    assert.ok(f.z < LANE.from - 100, 'it kept sailing');
+  }
+});
+test('roofs are for landing on, walls are not, and there is room to fly under the rig', () => {
+  const g = new Game(); assert.ok(g.travel('city')); const h = g.heli, put = o => { g.rig = 'none'; Object.assign(g.heli, { vx: 0, vy: 0, vz: 0, pitch: 0, roll: 0, grounded: false }, o); };
+  put({ x: HIGHRISE.x, z: HIGHRISE.z, y: HIGHRISE.y + 1 }); settle(g, 3); assert.ok(h.grounded && Math.abs(h.y - HIGHRISE.y) < 0.1 && !g.crashes);
+  put({ x: HIGHRISE.x + 30, z: HIGHRISE.z, y: 40, vx: -20 }); for (let t = 0; t < 1; t += STEP) g.step({ ...centred, lever: 0.6 }); assert.equal(g.crashes, 1); assert.match(g.events.findLast(e => e.type === 'crash').text, /building/);
+  settle(g, 4); put({ x: 900, z: -60, y: 6 }); g.step({ ...centred, lever: 0.6 }); assert.ok(!g.crashed && g.heli.health === 100 && g.heli.y < 10 && Math.abs(g.heli.agl - 8.5) < 3, `agl ${g.heli.agl}`);
+});
+test('cargo dropped at sea sinks and is replaced at the dock', () => {
+  const g = inCity('rigdrop'); Object.assign(g.heli, { x: 600, z: 0, y: 40 }); const c = g.carry; Object.assign(c, { x: 600, z: 0, y: 20 }); g.toggleHook();
+  for (let t = 0; t < 8; t += STEP) g.step({ ...centred, lever: 0.6 });
+  assert.ok(Math.hypot(c.x - c.home.x, c.z - c.home.z) < 1 && c.health === 100 && g.run.worst === 0); assert.ok(g.events.some(e => /sank.*loading dock/.test(e.text)));
+});
+test('maps: free to pick, medals and progress stay, and each job belongs to one map', () => {
+  const g = new Game(); assert.equal(g.map, 'valley'); assert.equal(g.current.id, 'survey');
+  g.medals.chase = 2; g.done.push('chase'); g.heli.fuel = 50;
+  assert.ok(g.travel('city')); assert.ok(g.choosing && !g.current); assert.ok(Math.abs(g.heli.x - HELIPORT.x) < 1 && Math.round(g.heli.fuel) === 50);
+  assert.deepEqual(openJobs(g).map(j => j.id), ['rooftop', 'shuttle', 'pump', 'ship']); settle(g, 0.5); assert.ok(g.switchTo('heavy'));
+  let n = new Game(JSON.parse(JSON.stringify(g.save()))); assert.deepEqual([n.map, n.medals.chase, n.craft], ['city', 2, 'heavy']);
+  assert.ok(n.travel('valley')); assert.deepEqual([n.current.id, n.craft, n.medals.chase], ['survey', 'small', 2], 'the lent Atlas stays in the city');
+  assert.ok(n.pick('ship')); assert.equal(n.map, 'city'); assert.ok(n.pick('liftoff')); assert.equal(n.map, 'valley');
+  n = new Game(JSON.parse(JSON.stringify(n.save()))); assert.deepEqual([n.map, n.current.id], ['city', 'ship']);
+  const old = new Game({ v: 3, craft: 'medium', fleet: {}, done: ['survey', 'lumber', 'fuel', 'rescue', 'search'], medals: { search: 3 }, best: {}, run: {}, job: 'chase', crashes: 0, flown: 9, lastPad: 'ridge', rig: 'none', cargo: [] });
+  assert.deepEqual([old.map, old.current.id, old.medals.search], ['city', 'chase', 3]); assert.ok(Math.abs(old.heli.x - HELIPORT.x) < 1); assert.ok(old.travel('valley') && old.did('search'));
+});
+
 // Finds the warm air the way a player does: by the thermometer alone. Climb or descend
 // a little, and turn back when it gets colder.
 function byThermometer() {
@@ -710,7 +778,7 @@ test('eight tree bundles can be slung to the truck on the short line', () => {
 });
 
 test('every job can be opened for testing, and picked on a fresh save', () => {
-  const g = new Game(); assert.equal(g.pick('chase'), false);
+  const g = new Game(); assert.equal(g.pick('search'), false);
   g.openAll = true;
   for (const j of JOBS) { assert.ok(g.pick(j.id), j.id); assert.equal(g.current.id, j.id); if (j.craft) assert.ok(g.owns(j.craft)); }
   assert.ok(g.pick('fire')); g.step({ ...centred, lever: 0 }); assert.ok(g.canRefit && g.nextRig === 'bucket');

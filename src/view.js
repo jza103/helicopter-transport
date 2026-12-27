@@ -10,54 +10,11 @@ import { gameCamera, mirrorCamera } from './slingview.js';
 import { darkness, fieldOf, lamp } from './field.js';
 import { C, mat, box, cyl, put, cast, person } from './parts.js';
 import { aim, onTarget, stowed, rigLine } from './missions.js';
-import { HIKER, AMBULANCE, HOSPITAL, COLS, ROWS, WATER, BASE, RIDGE, CAMP, WORKSHOP, MILL, LANDMARKS, gridHeight, gridX, gridZ, inCanyon, groundHeight, groundSlope, trees } from './terrain.js';
-
-function terrain() {
-  const pos = [], col = [], c = new THREE.Color();
-  const grass = [0x8b8f45, 0xa39a4a, 0xb98c3f].map(v => new THREE.Color(v));
-  const rock = new THREE.Color(0x8c7a70), snow = new THREE.Color(0xf6efe6), sand = new THREE.Color(0xcbb083);
-  const strata = [0xc4683f, 0xd98c58, 0xb4573a, 0xe0a877].map(v => new THREE.Color(v));
-  const tri = (...p) => {
-    const y = (p[0][1] + p[1][1] + p[2][1]) / 3, x = (p[0][0] + p[1][0] + p[2][0]) / 3, z = (p[0][2] + p[1][2] + p[2][2]) / 3;
-    const steep = Math.max(...p.map(a => a[1])) - Math.min(...p.map(a => a[1]));
-    const n = Math.abs(Math.sin(x * 12.9 + z * 78.2) * 43758) % 1;
-    c.copy(grass[0]).lerp(grass[y > 70 ? 2 : 1], Math.min(1, n * 0.6 + Math.max(0, y) / 160));
-    if (y < 0) c.copy(sand);
-    if (steep > 8.5 || y > 205) c.copy(rock).offsetHSL(0, 0, (n - 0.5) * 0.06);
-    if (y > 235 + n * 25 && steep < 12) c.copy(snow);
-    // Red sandstone in bands where the canyon cuts through.
-    if (x > 270 && inCanyon(x, z) > 0) { if (steep > 5) c.copy(strata[Math.floor(y / 11 + n * 0.4) % 4]); else c.copy(strata[3]).lerp(sand, 0.5).offsetHSL(0, 0, (n - 0.5) * 0.05); }
-    for (const v of p) { pos.push(...v); col.push(c.r, c.g, c.b); }
-  };
-  const v = (i, j) => [gridX(i), gridHeight(i, j), gridZ(j)];
-  for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) {
-    tri(v(i, j), v(i, j + 1), v(i + 1, j));
-    tri(v(i + 1, j), v(i, j + 1), v(i + 1, j + 1));
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
-  m.receiveShadow = true;
-  return m;
-}
-
-function forest() {
-  const group = new THREE.Group(), n = trees.length;
-  const cone = new THREE.ConeGeometry(1, 1, 6); cone.translate(0, 0.5, 0);
-  const a = new THREE.InstancedMesh(cone, mat(0xffffff), n), b = new THREE.InstancedMesh(cone, mat(0xffffff), n);
-  const m = new THREE.Matrix4(), c = new THREE.Color(), shades = [0x3f5b45, 0x4c6a48, 0x35503f, 0xc27a30, 0xd39a3a];
-  trees.forEach(([x, z, h, y], i) => {
-    c.set(shades[(i * 7) % (i % 3 ? 3 : 5)]);
-    m.makeScale(h * 0.27, h * 0.7, h * 0.27).setPosition(x, y, z); a.setMatrixAt(i, m); a.setColorAt(i, c);
-    m.makeScale(h * 0.19, h * 0.62, h * 0.19).setPosition(x, y + h * 0.38, z); b.setMatrixAt(i, m); b.setColorAt(i, c.offsetHSL(0, 0, 0.03));
-  });
-  a.castShadow = b.castShadow = true;
-  a.frustumCulled = b.frustumCulled = false;
-  group.add(a, b);
-  return group;
-}
+import { HIKER, AMBULANCE, HOSPITAL, WATER, BASE, RIDGE, CAMP, WORKSHOP, MILL, LANDMARKS, VALLEY, groundHeight, groundSlope } from './terrain.js';
+import { useWorld, clearTo } from './world.js';
+import { floorAt } from './maps.js';
+import { landMesh, valleyPaint, forest, padDecal, shopDecal, windsock } from './landview.js';
+import { CityView } from './cityview.js';
 
 function helicopter(craft) {
   const { scale, body, blades } = AIRCRAFT[craft].look, R = specOf(craft).rotorRadius / scale;
@@ -118,6 +75,13 @@ function cargoModel(kind) {
     put(g, box(2.4, 0.3, 4.4, mat(C.dark)), 0, 0.15, 0); put(g, box(2.2, 1.7, 3.2, mat(0xe0a526)), 0, 1.15, 0.4);
     for (const z of [-0.4, 0.2, 0.8, 1.4]) put(g, box(2.24, 0.9, 0.16, mat(C.dark)), 0, 1.2, z);
     put(g, cyl(0.12, 0.12, 0.8, mat(C.dark), 8), 0.6, 2.3, 1.4); put(g, box(1.6, 0.9, 1, mat(0x2f7e94)), 0, 0.75, -1.6);
+  } else if (kind === 'aircon') {
+    put(g, box(2.6, 1.6, 2, mat(0xdfe5e6)), 0, 0.95, 0); put(g, box(2.7, 0.18, 2.1, mat(C.dark)), 0, 0.09, 0);
+    for (const x of [-0.65, 0.65]) put(g, cyl(0.52, 0.52, 0.16, mat(0x39454d), 12), x, 1.82, 0);
+    for (const y of [0.6, 0.95, 1.3]) put(g, box(2.64, 0.12, 2.04, mat(0xa9b7bc)), 0, y, 0);
+  } else if (kind === 'pump') {
+    put(g, box(1.8, 0.25, 3.6, mat(C.dark)), 0, 0.13, 0); const body = cyl(0.62, 0.62, 1.9, mat(0x2f7e94)); body.rotation.x = Math.PI / 2; put(g, body, 0, 0.9, 0.6);
+    put(g, cyl(0.75, 0.75, 1, mat(C.red)), 0, 0.8, -0.9); put(g, cyl(0.24, 0.24, 0.8, mat(C.cream), 8), 0, 1.6, -0.9);
   } else {
     const blue = mat(0x2f7e94), lid = mat(C.cream);
     put(g, box(2.5, 0.15, 2.5, mat(C.wood)), 0, 0.08, 0);
@@ -166,31 +130,9 @@ class Puffs {
   }
 }
 
-function decal(draw, size) {
-  const cv = document.createElement('canvas'); cv.width = cv.height = 256;
-  const c = cv.getContext('2d'); c.translate(128, 128); draw(c);
-  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.Mesh(new THREE.CircleGeometry(size, 40), new THREE.MeshLambertMaterial({ map: tex, transparent: true, polygonOffset: true, polygonOffsetFactor: -2 }));
-  m.rotation.x = -Math.PI / 2; m.receiveShadow = true;
-  return m;
-}
-const padDecal = () => decal(c => {
-  c.fillStyle = '#4a4d50'; c.beginPath(); c.arc(0, 0, 127, 0, 7); c.fill();
-  c.strokeStyle = '#f7ecd8'; c.lineWidth = 8; c.beginPath(); c.arc(0, 0, 108, 0, 7); c.stroke();
-  c.lineWidth = 17; c.beginPath(); c.moveTo(-34, -52); c.lineTo(-34, 52); c.moveTo(34, -52); c.lineTo(34, 52); c.moveTo(-34, 0); c.lineTo(34, 0); c.stroke();
-}, 9);
-const shopDecal = () => decal(c => {
-  c.fillStyle = '#4a4d50'; c.beginPath(); c.arc(0, 0, 127, 0, 7); c.fill();
-  c.strokeStyle = '#ffc861'; c.lineWidth = 8; c.beginPath(); c.arc(0, 0, 108, 0, 7); c.stroke();
-  // A wrench.
-  c.rotate(0.7); c.lineWidth = 22; c.beginPath(); c.moveTo(0, -18); c.lineTo(0, 66); c.stroke();
-  c.lineWidth = 20; c.beginPath(); c.arc(0, -42, 26, -0.95, Math.PI + 0.95); c.stroke();
-}, 8);
-function windsock() {
-  const g = new THREE.Group();
-  for (let i = 0; i < 4; i++) { const s = cyl(0.55 - i * 0.08, 0.63 - i * 0.08, 1, mat(i % 2 ? C.cream : C.red), 8); s.rotation.x = Math.PI / 2; put(g, s, 0, 0, -0.6 - i); }
-  return g;
-}
+// Maps other than the valley, built the first time they are shown.
+const VIEWS = { city: CityView };
+const VALLEY_TONES = { haze: C.haze, zenith: C.zenith, sun: C.sun, above: 0xcfe3ee, below: 0x8a6a48, near: 260, far: 1500 };
 
 export class View {
   constructor(canvas) {
@@ -204,7 +146,10 @@ export class View {
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(1024, 1024); this.sun.shadow.bias = -0.002;
     Object.assign(this.sun.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, near: 10, far: 300 });
     this.s.add(this.sun, this.sun.target);
-    this.sky(); this.s.add(terrain(), forest()); this.river(); this.socks = []; this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.field = new FieldView(this.s); this.sawView = new SawView(this.s);
+    this.sky(); this.socks = [];
+    // Everything that belongs to one map hangs under its own group, shown only on that map.
+    useWorld(VALLEY); this.land = new THREE.Group(); this.s.add(this.land); this.maps = { valley: { group: this.land, socks: this.socks } };
+    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.field = new FieldView(this.s, this.land); this.sawView = new SawView(this.land);
 
     this.hook = new THREE.Group();
     put(this.hook, cyl(0.28, 0.28, 0.4, mat(C.red), 8), 0, 0.45, 0);
@@ -263,7 +208,7 @@ export class View {
 
   river() {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(2150, 1700), mat(0x3f8d98, { transparent: true, opacity: 0.88 }));
-    m.rotation.x = -Math.PI / 2; m.position.set(225, WATER, 0); this.s.add(m);
+    m.rotation.x = -Math.PI / 2; m.position.set(225, WATER, 0); this.land.add(m);
   }
 
   base() {
@@ -284,7 +229,7 @@ export class View {
     // People waiting for a flight.
     this.waiting = new THREE.Group(); put(g, this.waiting, 11, 0.05, 5);
     [0x2f7e94, 0xf2c230, 0xd9412b, 0x6b8f5a, 0xe8e2d4].forEach((c, i) => { put(this.waiting, person(c), i * 0.9, 0, (i % 2) * 0.8).rotation.y = i; });
-    this.s.add(cast(g));
+    this.land.add(cast(g));
   }
 
   ambulance(g, x, z) {
@@ -307,18 +252,18 @@ export class View {
     for (let i = 0; i < 4; i++) put(g, box(3, 0.4, 5, i % 2 ? wood : pale), 31, 0.3 + i * 0.42, -9);
     // The Mule waits here until it is yours.
     this.mule = helicopter('medium').g; put(g, this.mule, 3, 0, -21).rotation.y = 0.5;
-    this.s.add(cast(g)); this.sock(-12, 14, MILL);
+    this.land.add(cast(g)); this.sock(-12, 14, MILL);
   }
 
   /** A windsock on a pole that shows the wind where it stands. */
   sock(x, z, at) {
     const px = at.x + x, pz = at.z + z, y = groundHeight(px, pz);
-    put(this.s, cast(cyl(0.12, 0.16, 9, mat(C.dark), 6)), px, y + 4.5, pz);
-    const s = cast(windsock()); put(this.s, s, px, y + 8.8, pz); this.socks.push(s);
+    put(this.land, cast(cyl(0.12, 0.16, 9, mat(C.dark), 6)), px, y + 4.5, pz);
+    const s = cast(windsock()); put(this.land, s, px, y + 8.8, pz); this.socks.push(s);
   }
 
   landmarks() {
-    const at = (l, g) => { put(this.s, cast(g), l.x, groundHeight(l.x, l.z) - 0.5, l.z); return g; };
+    const at = (l, g) => { put(this.land, cast(g), l.x, groundHeight(l.x, l.z) - 0.5, l.z); return g; };
     const { tower, spires, arch } = LANDMARKS, wood = mat(C.wood), dark = mat(0x7a4d2c), rock = mat(0xb4573a), pale = mat(0xd98c58);
     const t = new THREE.Group();
     for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const leg = cyl(0.16, 0.22, 16.6, dark, 5); put(t, leg, x * 2, 8, z * 2); leg.rotation.set(-z * 0.06, 0, x * 0.06); }
@@ -340,7 +285,7 @@ export class View {
     this.lights = new THREE.Group(); g.add(this.lights);
     for (let i = 0; i < 8; i++) put(this.lights, box(0.3, 0.3, 0.3, mat(0xffd27a, { emissive: 0xffa030 })), Math.cos(i * Math.PI / 4) * 9.4, 0.15, Math.sin(i * Math.PI / 4) * 9.4);
     put(this.lights, cargoModel('generator'), -17, 0, 4);
-    this.s.add(cast(g)); this.sock(-13, -13, CAMP);
+    this.land.add(cast(g)); this.sock(-13, -13, CAMP);
   }
 
   hospital() {
@@ -352,9 +297,9 @@ export class View {
     put(g, box(7, 0.1, 3, mat(0xa8946f)), 12.6, 0.06, 0);
     this.medics = new THREE.Group(); g.add(this.medics);
     [-1, 1].forEach(s => { put(this.medics, person(0x2f7e94), 11.5, 0.05, s * 1.2).rotation.y = -1.6; });
-    this.s.add(cast(g)); this.sock(-12, -12, HOSPITAL);
+    this.land.add(cast(g)); this.sock(-12, -12, HOSPITAL);
     // The patient and a medic wait beside the camp pad.
-    this.sick = new THREE.Group(); put(this.s, this.sick, CAMP.x + 10.5, CAMP.y, CAMP.z + 3);
+    this.sick = new THREE.Group(); put(this.land, this.sick, CAMP.x + 10.5, CAMP.y, CAMP.z + 3);
     put(this.sick, basketModel(), 0, 0, 0); put(this.sick, person(0xd9412b), 1.4, 0, 0.6).rotation.y = -1.6; cast(this.sick);
   }
 
@@ -384,7 +329,7 @@ export class View {
     this.depot = new THREE.Group();
     const tank = cyl(1.6, 1.6, 5, mat(C.cream)); tank.rotation.z = Math.PI / 2; put(this.depot, tank, 15, 2.1, -9); put(this.depot, box(4.4, 0.5, 2, mat(C.dark)), 15, 0.4, -9);
     const drums = cargoModel('drums'); put(this.depot, drums, 15, 0, 6);
-    g.add(this.before, this.built, this.depot); this.s.add(cast(g));
+    g.add(this.before, this.built, this.depot); this.land.add(cast(g));
   }
 
   resize() {
@@ -402,7 +347,21 @@ export class View {
     return { x: (v.x * 0.5 + 0.5) * innerWidth, y: (0.5 - v.y * 0.5) * innerHeight, behind };
   }
 
+  /** Shows the map this game is on, building it the first time. */
+  showMap(game) {
+    useWorld(game.place.world);
+    if (this.map === game.map) return;
+    this.map = game.map;
+    this.maps[this.map] ??= new VIEWS[this.map]();
+    for (const k in this.maps) this.maps[k].group.visible = k === this.map;
+    if (!this.maps[this.map].group.parent) this.s.add(this.maps[this.map].group);
+    this.socks = this.maps[this.map].socks; this.tones = this.maps[this.map].tones ?? VALLEY_TONES;
+    this.s.fog.near = this.tones.near; this.s.fog.far = this.tones.far;
+    this.eye = null; this.close = 1;
+  }
+
   update(game, dt) {
+    this.showMap(game);
     const h = game.heli, t = game.time;
     if (this.craft !== h.craft) { if (this.heli) this.s.remove(this.heli.g); this.craft = h.craft; this.heli = helicopter(h.craft); this.s.add(this.heli.g); }
     const { g, rotor, tail, band } = this.heli;
@@ -444,7 +403,7 @@ export class View {
     this.drawRope({ x: h.x + arm.x, y: h.y + arm.y, z: h.z + arm.z }, { x: end.x, y: end.y + ({ hook: 0, bucket: 2 }[game.rig] ?? 0.9), z: end.z }, rigLine(game) + arm.y);
     this.rope.visible = this.mode !== 'down' && !inside && game.rig !== 'saw'; // it would run straight into the lens
 
-    const low = game.carry ?? game.hook, lg = Math.max(WATER, groundHeight(low.x, low.z));
+    const low = game.carry ?? game.hook, lg = Math.max(WATER, floorAt(game, low.x, low.z, low.y));
     this.under.position.set(low.x, lg + 0.25, low.z);
     this.under.visible = !h.grounded && !inside && !game.crashed && low.y - lg > 0.8;
     this.under.scale.setScalar(1 + Math.min(2.2, (low.y - lg) / 40));
@@ -452,7 +411,7 @@ export class View {
 
     const zone = game.zone;
     this.zone.visible = !!zone;
-    if (zone) { this.zone.position.set(zone.x, groundHeight(zone.x, zone.z) + 0.3, zone.z); this.zoneRing.scale.setScalar(zone.r); this.beam.scale.set(zone.r, 1, zone.r); }
+    if (zone) { this.zone.position.set(zone.x, (zone.y !== undefined && game.movers.length ? floorAt(game, zone.x, zone.z, zone.y + 1) : groundHeight(zone.x, zone.z)) + 0.3, zone.z); this.zoneRing.scale.setScalar(zone.r); this.beam.scale.set(zone.r, 1, zone.r); }
     this.before.visible = !game.did('lumber'); this.built.visible = game.did('lumber'); this.depot.visible = game.did('fuel') && game.current?.id !== 'fuel'; this.sick.visible = game.current?.tour === 'patient' && !game.tour; this.lights.visible = game.did('power') && game.current?.id !== 'power';
     const party = game.tour || TOURS[game.current?.tour]?.from ? 0 : TOURS[game.current?.tour]?.people ?? 0;
     this.waiting.children.forEach((p, i) => { p.visible = i < party; });
@@ -465,8 +424,9 @@ export class View {
       s.rotation.order = 'YXZ'; s.rotation.y = Math.atan2(-w.x, -w.z); s.rotation.x = -1.2 + Math.min(1.15, Math.hypot(w.x, w.z) * 0.2);
     }
     this.daylight(game, dt);
+    this.maps[this.map].update?.(game, dt, this.dark);
     this.field.update(game, dt, this.dark, this.ir);
-    this.sawView.update(game, dt, this.chips); this.chips.update(dt, 9.8);
+    if (this.map === 'valley') this.sawView.update(game, dt, this.chips); this.chips.update(dt, 9.8);
     this.blowMotes(game, dt);
     this.blowDust(h, dt);
     this.moveCamera(game, h, dt);
@@ -600,11 +560,11 @@ export class View {
     const want = darkness(game); this.ir = !!game.ir;
     if (this.last !== game) { this.last = game; this.dark = want; } else this.dark += Math.sign(want - this.dark) * Math.min(Math.abs(want - this.dark), dt * 0.3);
     this.tint ??= new THREE.Color();
-    const k = this.dark, mix = (c, day, night) => c.set(day).lerp(this.tint.set(night), k);
-    this.hemi.intensity = this.ir ? 1.7 : 1.7 - 1.35 * k; mix(this.hemi.color, 0xcfe3ee, 0x6f8fd0); mix(this.hemi.groundColor, 0x8a6a48, 0x1c2740);
-    this.sun.intensity = 3 - 2.55 * k; mix(this.sun.color, C.sun, 0x9fbcf0);
-    const u = this.dome.material.uniforms; mix(u.a.value, C.haze, 0x1b2a44); mix(u.b.value, C.zenith, 0x070c18); u.glow.value = 1 - 0.93 * k;
-    mix(this.s.fog.color, C.haze, 0x142036);
+    const tone = this.tones, k = this.dark, mix = (c, day, night) => c.set(day).lerp(this.tint.set(night), k);
+    this.hemi.intensity = this.ir ? 1.7 : 1.7 - 1.35 * k; mix(this.hemi.color, tone.above, 0x6f8fd0); mix(this.hemi.groundColor, tone.below, 0x1c2740);
+    this.sun.intensity = 3 - 2.55 * k; mix(this.sun.color, tone.sun, 0x9fbcf0);
+    const u = this.dome.material.uniforms; mix(u.a.value, tone.haze, 0x1b2a44); mix(u.b.value, tone.zenith, 0x070c18); u.glow.value = 1 - 0.93 * k;
+    mix(this.s.fog.color, tone.haze, 0x142036);
     const f = this.ir ? 'grayscale(1) contrast(1.05) brightness(1.15)' : ''; if (this.filter !== f) { this.filter = f; this.r.domElement.style.filter = f; }
   }
 
@@ -661,7 +621,11 @@ export class View {
       const out = this.follows ? Math.min(1, (h.y - groundHeight(h.x, h.z)) / 14) : 0.7, size = 0.6 + 0.4 * AIRCRAFT[h.craft].look.scale, r = Math.hypot(19 + 9 * out, 7 + 6 * out) * size;
       const rise = Math.atan2(7 + 6 * out, 19 + 9 * out) + this.orbit.pitch, back = r * Math.cos(rise), up = r * Math.sin(rise);
       v.set(h.x + s * back, h.y + up, h.z + c * back);
-      v.y = Math.max(v.y, groundHeight(v.x, v.z) + 3);
+      // Between buildings the camera comes closer instead of looking through a wall.
+      const from = { x: h.x, y: h.y + 2, z: h.z }, room = Math.max(0.3, clearTo(from, v, game.movers) * 0.92 + (clearTo(from, v, game.movers) >= 1 ? 0.08 : 0));
+      this.close = room < (this.close ?? 1) ? room : Math.min(room, this.close + dt * 0.5);
+      if (this.close < 1) v.lerp(from, 1 - this.close);
+      v.y = Math.max(v.y, floorAt(game, v.x, v.z, v.y) + 3);
       if (!this.eye || this.eye.distanceTo(v) > 120) this.eye = v.clone();
       this.eye.x = v.x; this.eye.z = v.z; this.eye.y += (v.y - this.eye.y) * (this.follows ? 1 - Math.exp(-6 * dt) : 1);
       this.cam.position.copy(this.eye);

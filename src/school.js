@@ -220,12 +220,12 @@ export function setUp(g) {
 
 /** The school lends a Mule. What the player had waits untouched until the lesson is over. */
 export function borrow(g) {
-  const { craft, fleet, rig, lastPad } = g, job = g.current?.id ?? null;
-  g.stable(); g.loan = { craft, fleet, rig, lastPad, job }; g.fleet = {}; g.lastPad = 'base'; g.carry = null;
+  const { craft, fleet, rig, lastPad, map } = g, job = g.current?.id ?? null;
+  g.stable(); g.loan = { craft, fleet, rig, lastPad, map, job }; g.map = 'valley'; g.movers = []; g.fleet = {}; g.lastPad = 'base'; g.carry = null;
 }
 export function giveBack(g) {
-  const { craft, fleet, rig, lastPad } = g.loan;
-  Object.assign(g, { craft, fleet, rig, lastPad, loan: null, heli: null, carry: null });
+  const { craft, fleet, rig, lastPad, map } = g.loan;
+  Object.assign(g, { craft, fleet, rig, lastPad, map, loan: null, heli: null, carry: null });
   g.placeAtPad(); Object.assign(g.heli, g.fleet[craft]);
 }
 
