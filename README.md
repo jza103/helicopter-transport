@@ -6,6 +6,8 @@ A browser prototype: SnowRunner's job loop, with the difficulty in flying a heli
 - `npm test` flies the helicopter headlessly, including both jobs from start to finish.
 - `npm install && npm run build` writes `dist/helicopter-transport.html`, one file that runs by double-clicking.
 
+Pause, then Test flights, jumps straight to a job stage or a practice situation without touching saved progress. The list is in `src/scenarios.js`.
+
 Every number that changes how it feels is in `src/tuning.js`.
 
 | File | What it holds |

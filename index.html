@@ -53,6 +53,7 @@
   <h2>Paused</h2>
   <button id="resume" class="main">Resume</button>
   <button id="controls">Controls</button>
+  <button id="tests">Test flights</button>
   <button id="restart">Back to the last pad</button>
   <button id="cargoBack">Return cargo to base</button>
   <button id="mute">Turn sound off</button>
@@ -62,8 +63,14 @@
 <section id="controlsPanel" class="sheet" hidden>
   <h2>Controls</h2>
   <p id="padNote"></p>
-  <div id="bindings"></div>
+  <div id="bindings" class="rows"></div>
   <button id="controlsDone" class="main">Done</button>
+</section>
+<section id="testPanel" class="sheet" hidden>
+  <h2>Test flights</h2>
+  <p>Jump to any situation. Your saved progress stays as it is.</p>
+  <div id="testList" class="rows"></div>
+  <button id="testDone" class="main">Back</button>
 </section>
 <script type="module" src="src/main.js"></script>
 </body>

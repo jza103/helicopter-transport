@@ -3,6 +3,7 @@ import { Game, JOBS, STEP } from './game.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { View } from './view.js';
+import { SCENARIOS, startScenario } from './scenarios.js';
 import { load, tokenName } from './controls.js';
 import { ControlsMenu, moveFocus } from './menu.js';
 
@@ -15,6 +16,7 @@ const slot = key => ({
 const store = slot(KEY), controls = slot(KEY + '-controls');
 
 let game = new Game(store.get());
+const saveGame = () => { if (!game.test) store.set(game.save()); };
 const input = new Input($('surface'), $('stickL'), $('stickR'), load(controls.get()));
 const sound = new Sound();
 let view;
@@ -37,7 +39,7 @@ function pause(on) {
   running = !on;
   $('pause').hidden = !on;
   document.body.classList.toggle('playing', running);
-  if (on) { store.set(game.save()); input.release(); $('resume').focus({ preventScroll: true }); sound.ctx?.suspend(); } else { sound.start(); last = 0; }
+  if (on) { saveGame(); input.release(); $('resume').focus({ preventScroll: true }); sound.ctx?.suspend(); } else { sound.start(); last = 0; }
 }
 const padText = () => ({
   connected: 'Controller connected.',
@@ -57,11 +59,39 @@ function thumbs() {
 thumbs();
 $('controls').onclick = () => { $('pause').hidden = true; $('controlsPanel').hidden = false; $('bindings').scrollTop = 0; menu.show(); };
 $('controlsDone').onclick = () => { menu.cancel(); $('controlsPanel').hidden = true; $('pause').hidden = false; };
+// Test flights
+const options = { fuel: true, damage: true, wind: true };
+const OPTION_NAMES = { fuel: 'Fuel burn', damage: 'Damage from hard landings', wind: 'Wind' };
+function fly(next) {
+  game = next; view.grow = null; view.eye = null; view.camYaw = game.heli.yaw; view.recentre();
+  input.clearTrim(); input.setLever(game.heli.lever);
+}
+function showTests() {
+  const list = $('testList');
+  list.textContent = '';
+  const row = (label, value, click) => {
+    const b = document.createElement('button'), n = document.createElement('span'), v = document.createElement('b');
+    n.textContent = label; v.textContent = value; b.append(n, v); b.onclick = click; list.append(b);
+    return b;
+  };
+  const head = t => { const h = document.createElement('h3'); h.textContent = t; list.append(h); };
+  if (game.test) row('Back to my saved game', '', () => { fly(new Game(store.get())); $('testPanel').hidden = true; pause(false); });
+  head('Start from');
+  for (const s of SCENARIOS) row(s.name, game.test === s.id ? 'Restart' : '', () => {
+    fly(startScenario(s.id, options)); $('testPanel').hidden = true; pause(false);
+  });
+  head('In test flights');
+  for (const k in options) {
+    const b = row(OPTION_NAMES[k], options[k] ? 'On' : 'Off', () => { options[k] = !options[k]; b.lastChild.textContent = options[k] ? 'On' : 'Off'; });
+  }
+}
+$('tests').onclick = () => { $('pause').hidden = true; $('testPanel').hidden = false; showTests(); $('testList').scrollTop = 0; };
+$('testDone').onclick = () => { $('testPanel').hidden = true; $('pause').hidden = false; };
 $('trim').onpointerdown = e => { e.preventDefault(); input.trimDown(); };
 for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $('trim').addEventListener(n, () => input.trimUp());
 $('camera').onclick = () => setView(view.mode === 'down' ? 'chase' : 'down');
 $('hook').onclick = () => game.toggleHook();
-$('restart').onclick = () => { game.placeAtPad(); input.setLever(0); input.clearTrim(); pause(false); };
+$('restart').onclick = () => { game.placeAtPad(); game.held = false; input.setLever(0); input.clearTrim(); pause(false); };
 $('cargoBack').onclick = () => { game.returnCargo(); pause(false); toast('Cargo is back at base'); };
 $('mute').onclick = () => { sound.mute(!sound.muted); $('mute').textContent = sound.muted ? 'Turn sound on' : 'Turn sound off'; };
 $('wipe').onclick = () => {
@@ -88,10 +118,11 @@ function handleEvents() {
     if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'respawn'].includes(e.type));
     if (e.type === 'hit') { toast(`${e.text}. Helicopter at ${Math.max(0, Math.round(game.heli.health))}%`); input.rumble(0.8, 250); sound.tone(90, 0.25, 0.4, 'sawtooth', 40); }
     if (e.type === 'crash') { input.rumble(1, 600); sound.tone(120, 0.7, 0.6, 'sawtooth', 28); }
+    if (e.type === 'respawn' && game.test) { fly(startScenario(game.test, options)); toast('Test flight restarted'); return; }
     if (e.type === 'respawn') { input.setLever(0); input.clearTrim(); }
     if (e.type === 'attach' || e.type === 'release') { sound.tone(e.type === 'attach' ? 300 : 420, 0.1, 0.18, 'triangle', e.type === 'attach' ? 520 : 240); input.rumble(0.4, 90); }
     if (e.type === 'job') [523, 659, 784].forEach((f, i) => setTimeout(() => sound.tone(f, 0.4, 0.12, 'triangle'), i * 140));
-    if (['job', 'delivered', 'pad'].includes(e.type)) store.set(game.save());
+    if (['job', 'delivered', 'pad'].includes(e.type)) saveGame();
   }
 }
 
@@ -101,7 +132,8 @@ function hud(dt) {
   num('job', j ? j.title : 'Both jobs done');
   const left = game.cargo.filter(c => !c.delivered).length;
   let line = j ? j.brief : 'Fly free, or start over from the menu.';
-  if (game.servicing) line = game.servicing + '…';
+  if (game.held) line = 'Test flight. Move any control to start.';
+  else if (game.servicing) line = game.servicing + '…';
   else if (h.grounded && h.lever < 0.3 && game.flown < 5) line = hint(0);
   else if (game.flown > 1 && game.flown < 12) line = hint(1);
   else if (game.flown > 1 && game.flown < 22) line = hint(2);
@@ -169,18 +201,19 @@ function hud(dt) {
 }
 
 function menus(actions, moves) {
-  const panel = ['start', 'pause', 'controlsPanel'].map($).find(p => !p.hidden);
+  const panel = ['start', 'pause', 'controlsPanel', 'testPanel'].map($).find(p => !p.hidden);
   if (panel?.id === 'controlsPanel') {
     num('padNote', padText());
     if (menu.seen !== input.padState) { menu.seen = input.padState; menu.show(); }
     if (actions.includes('pause')) return $('controlsDone').click();
-  } else if (panel && actions.includes('pause')) return (panel.id === 'pause' ? $('resume') : $('go')).click();
+  } else if (panel?.id === 'testPanel' && actions.includes('pause')) return $('testDone').click();
+  else if (panel && actions.includes('pause')) return (panel.id === 'pause' ? $('resume') : $('go')).click();
   if (panel?.id === 'start' && actions.includes('hook') && !moves.includes('ok')) return $('go').click();
   for (const m of moves) {
     if (m === 'up') moveFocus(panel, -1);
     if (m === 'down') moveFocus(panel, 1);
     if (m === 'ok') { const b = document.activeElement; (panel.contains(b) && b.tagName === 'BUTTON' ? b : panel.querySelector('.main')).click(); return; }
-    if (m === 'back') { if (panel.id === 'controlsPanel') $('controlsDone').click(); else if (panel.id === 'pause') $('resume').click(); return; }
+    if (m === 'back') { if (panel.id === 'controlsPanel') $('controlsDone').click(); else if (panel.id === 'testPanel') $('testDone').click(); else if (panel.id === 'pause') $('resume').click(); return; }
   }
 }
 
@@ -201,10 +234,12 @@ function frame(now) {
     }
   } else menus(actions, moves);
   if (flying()) {
-    bank += dt;
+    // Test flights that begin in the air wait for the first touch of a control.
+    if (game.held && (Math.hypot(input.fwd, input.right, input.yaw) > 0.05 || Math.abs(input.lever - game.heli.lever) > 0.01)) game.held = false;
+    bank = game.held ? 0 : bank + dt;
     while (bank >= STEP) { game.step(input, STEP); bank -= STEP; }
     handleEvents();
-    if ((saveIn -= dt) < 0) { saveIn = 5; store.set(game.save()); }
+    if ((saveIn -= dt) < 0) { saveIn = 5; saveGame(); }
   }
   view.turnCamera(input.look, input.settings.cameraReturns, flying() ? dt : 0);
   view.update(game, flying() ? dt : 0);
@@ -215,7 +250,7 @@ document.body.dataset.device = input.device;
 setInterval(() => { document.body.dataset.device = input.device; }, 300);
 $('go').textContent = store.get()?.flown > 5 ? 'Continue flying' : 'Start flying';
 $('go').disabled = false;
-self.claude?.hot?.snapshot?.(() => { store.set(game.save()); return {}; });
+self.claude?.hot?.snapshot?.(() => { saveGame(); return {}; });
 // For the browser console and the automated checks.
 self.heliGame = { get game() { return game; }, input, view, JOBS };
 requestAnimationFrame(frame);

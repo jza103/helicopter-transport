@@ -33,6 +33,7 @@ const OBSTACLES = [{ x: BASE.x - 27, z: BASE.z + 4, r: 10, h: 9 }];
 
 export class Game {
   constructor(saved) {
+    this.options = { fuel: true, damage: true, wind: true };
     this.time = 0; this.job = 0; this.crashes = 0; this.flown = 0; this.lastPad = 'base';
     this.events = []; this.crashed = 0; this.carry = null; this.wind = { x: 0, y: 0, z: 0 };
     if (saved?.v === 1) {
@@ -80,6 +81,7 @@ export class Game {
   }
 
   hurt(amount, what) {
+    if (!this.options.damage) return this.emit('hit', what);
     this.heli.health -= amount;
     if (this.heli.health <= 0) return this.crash(what + ' finished off a damaged helicopter.');
     this.emit('hit', what);
@@ -153,15 +155,17 @@ export class Game {
       return;
     }
     const lift = 0.5 + Math.min(1, Math.max(0, h.y) / 130);
+    const blow = this.options.wind ? lift : 0;
     const gust = w.gust * (Math.sin(t * 0.7) * Math.sin(t * 0.23 + 2) + 0.4 * Math.sin(t * 1.9));
-    this.wind = { x: (w.x + gust) * lift, y: 0, z: (w.z + gust * 0.5) * lift };
+    this.wind = { x: (w.x + gust) * blow, y: 0, z: (w.z + gust * 0.5) * blow };
 
     if (!h.grounded) this.flown += dt;
     h.lever = Math.min(1, Math.max(0, input.lever));
-    const pull = this.stepLine(dt);
+    const fuelBefore = h.fuel, pull = this.stepLine(dt);
     const ground = groundHeight(h.x, h.z);
     const wasV = { x: h.vx, y: h.vy, z: h.vz };
     stepHeli(h, input, dt, Math.max(ground, WATER), pull, this.wind, t);
+    if (!this.options.fuel) h.fuel = Math.max(h.fuel, fuelBefore);
     this.contact(wasV, dt);
     if (this.crashed) return;
 

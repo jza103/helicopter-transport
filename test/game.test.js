@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { TUNE as T } from '../src/tuning.js';
 import { newHeli, stepHeli, powerNeeded, engineLimit } from '../src/flight.js';
 import { Game, STEP } from '../src/game.js';
+import { SCENARIOS, startScenario } from '../src/scenarios.js';
 import { BASE, RIDGE, groundHeight } from '../src/terrain.js';
 
 const still = { x: 0, y: 0, z: 0 };
@@ -170,4 +171,28 @@ test('progress survives saving and loading', () => {
   const n = new Game(JSON.parse(JSON.stringify(g.save())));
   assert.equal(n.job, 1); assert.equal(n.cargo[0].x, 5);
   assert.ok(Math.abs(n.heli.x - RIDGE.x) < 1);
+});
+
+const all = { fuel: true, damage: true, wind: true };
+test('every test flight starts in a flyable state', () => {
+  for (const s of SCENARIOS) {
+    const g = startScenario(s.id, all), h = g.heli, y = h.y;
+    const lever = h.lever;
+    for (let t = 0; t < 3; t += STEP) g.step({ ...centred, lever });
+    assert.equal(g.crashed, 0, s.id);
+    assert.equal(!!g.carry, !!s.carry, s.id);
+    if (s.at && !s.sinking && !s.speed) assert.ok(Math.abs(h.y - y) < 6, `${s.id} moved ${h.y - y} m`);
+    if (s.sinking) assert.ok(h.vrs > 0.5, 'vrs ' + h.vrs);
+  }
+});
+test('the vortex ring test flight can be escaped with height to spare', () => {
+  const g = startScenario('vrs', all);
+  for (let t = 0; t < 8; t += STEP) g.step({ fwd: t < 5 ? 1 : 0, right: 0, yaw: 0, lever: t < 3 ? 0.4 : 0.75 });
+  assert.ok(g.heli.vrs === 0 && g.heli.agl > 60 && g.heli.vy > -3, `vrs ${g.heli.vrs} agl ${g.heli.agl} vy ${g.heli.vy}`);
+});
+test('fuel burn and damage can be switched off', () => {
+  const g = startScenario('hover', { fuel: false, damage: false, wind: false }), f = g.heli.fuel, lever = g.heli.lever;
+  for (let t = 0; t < 2; t += STEP) g.step({ ...centred, lever });
+  g.hurt(500, 'Test');
+  assert.equal(g.heli.fuel, f); assert.equal(g.heli.health, 100); assert.equal(g.wind.x + g.wind.z, 0);
 });
