@@ -6,8 +6,8 @@
 <meta name="claude:search" content="A 3D helicopter flying game in a low-poly autumn mountain valley. The player sling-loads cargo to a ridge, fights a forest fire with a water bucket and rescues a hiker with a hoist, flies tourists on scenic tours and shuttles campers up a windy canyon. Finished jobs unlock more jobs and larger helicopters. Hovering, mountain wind, swinging loads and engine limits are the challenge, with sliders to tune the feel. Plays with touch, a controller or a keyboard. Similar in spirit to SnowRunner, as a flight sim.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="src/style.css?v=0.5">
-<script type="importmap">{"imports":{"./src/aircraft.js":"./src/aircraft.js?v=0.5","./src/audio.js":"./src/audio.js?v=0.5","./src/controls.js":"./src/controls.js?v=0.5","./src/feel.js":"./src/feel.js?v=0.5","./src/flight.js":"./src/flight.js?v=0.5","./src/game.js":"./src/game.js?v=0.5","./src/input.js":"./src/input.js?v=0.5","./src/main.js":"./src/main.js?v=0.5","./src/menu.js":"./src/menu.js?v=0.5","./src/missions.js":"./src/missions.js?v=0.5","./src/scenarios.js":"./src/scenarios.js?v=0.5","./src/terrain.js":"./src/terrain.js?v=0.5","./src/tours.js":"./src/tours.js?v=0.5","./src/tune.js":"./src/tune.js?v=0.5","./src/tuning.js":"./src/tuning.js?v=0.5","./src/version.js":"./src/version.js?v=0.5","./src/view.js":"./src/view.js?v=0.5","./src/wind.js":"./src/wind.js?v=0.5","./vendor/three.min.js":"./vendor/three.min.js?v=0.5"}}</script>
+<link rel="stylesheet" href="src/style.css?v=0.6">
+<script type="importmap">{"imports":{"./src/aircraft.js":"./src/aircraft.js?v=0.6","./src/audio.js":"./src/audio.js?v=0.6","./src/controls.js":"./src/controls.js?v=0.6","./src/feel.js":"./src/feel.js?v=0.6","./src/flight.js":"./src/flight.js?v=0.6","./src/game.js":"./src/game.js?v=0.6","./src/input.js":"./src/input.js?v=0.6","./src/main.js":"./src/main.js?v=0.6","./src/menu.js":"./src/menu.js?v=0.6","./src/missions.js":"./src/missions.js?v=0.6","./src/scenarios.js":"./src/scenarios.js?v=0.6","./src/terrain.js":"./src/terrain.js?v=0.6","./src/tours.js":"./src/tours.js?v=0.6","./src/tune.js":"./src/tune.js?v=0.6","./src/tuning.js":"./src/tuning.js?v=0.6","./src/version.js":"./src/version.js?v=0.6","./src/view.js":"./src/view.js?v=0.6","./src/wind.js":"./src/wind.js?v=0.6","./vendor/three.min.js":"./vendor/three.min.js?v=0.6"}}</script>
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -49,9 +49,9 @@
   </svg>
   <b id="windNow">0 km/h</b>
 </div>
-<div id="pedals"><i id="pedalNeed"></i><i id="pedalNow"></i><span>Tail rotor</span></div>
+<div id="pedals"><i id="pedalNeed"></i><i id="pedalNow"></i><i id="pedalTrim"></i><span>Tail rotor</span></div>
 <div id="actions"><button id="switch" hidden>Hangar</button><button id="camera">Look down</button><button id="hook">Hook up</button></div>
-<button id="trim">Trim</button>
+<div id="trims"><button id="trimPedal">Trim tail</button><button id="trim">Trim</button></div>
 <div id="stickL" class="stick lever"><i></i></div>
 <div id="stickR" class="stick"><i></i></div>
 
@@ -59,7 +59,7 @@
   <h1>Helicopter Transport</h1>
   <p>Build a helipad on the ridge, fight a forest fire, rescue a hiker and fly tourists through a windy canyon.</p>
   <div class="how touch"><p><b id="leverThumb">Left thumb</b> Slide up or down for collective, sideways for the tail rotor.</p><p><b id="stickThumb">Right thumb</b> Cyclic. Letting go levels you, but you keep drifting.</p></div>
-  <div class="how keys"><p><b>Controller</b> Left stick for cyclic, triggers for the tail rotor, bumpers for collective, right stick for the camera. X trims, A hooks. Change these under Pause, Controls.</p><p><b>Keyboard</b> W and S for collective, A and D for the tail rotor, arrows for cyclic, T to trim, Space to hook, C to look down.</p></div>
+  <div class="how keys"><p><b>Controller</b> Left stick for cyclic, triggers for the tail rotor, bumpers for collective, right stick for the camera. X trims both, B trims the tail rotor, a left stick click trims the cyclic, A hooks. Change these under Pause, Controls.</p><p><b>Keyboard</b> W and S for collective, A and D for the tail rotor, arrows for cyclic, T to trim both, G for the tail rotor, F for the cyclic, Space to hook, C to look down.</p></div>
   <button id="go" class="main" disabled>Loading the valley…</button>
 </section>
 
@@ -102,6 +102,6 @@
   <div id="testList" class="rows"></div>
   <button id="testDone" class="main">Back</button>
 </section>
-<script type="module" src="src/main.js?v=0.5"></script>
+<script type="module" src="src/main.js?v=0.6"></script>
 </body>
 </html>

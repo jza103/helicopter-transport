@@ -10,7 +10,9 @@ export const ACTIONS = [
   { id: 'pedalR', name: 'Tail rotor right' },
   { id: 'colUp', name: 'Collective up' },
   { id: 'colDown', name: 'Collective down' },
-  { id: 'trim', name: 'Trim (hold to clear)' },
+  { id: 'trim', name: 'Trim both (hold to clear)' },
+  { id: 'trimPedal', name: 'Trim tail rotor only' },
+  { id: 'trimCyclic', name: 'Trim cyclic only' },
   { id: 'hook', name: 'Hook or release' },
   { id: 'view', name: 'Look down' },
   { id: 'recentre', name: 'Centre the camera' },
@@ -22,7 +24,7 @@ const COLLECTIVE_ON_TRIGGERS = { pedalL: 'b4', pedalR: 'b5', colUp: 'b7', colDow
 
 export const defaults = () => ({
   v: 1,
-  bind: { cyclic: 's0', look: 's1', ...PEDALS_ON_TRIGGERS, trim: 'b2', hook: 'b0', view: 'b3', recentre: 'b11', pause: 'b9' },
+  bind: { cyclic: 's0', look: 's1', ...PEDALS_ON_TRIGGERS, trim: 'b2', trimPedal: 'b1', trimCyclic: 'b10', hook: 'b0', view: 'b3', recentre: 'b11', pause: 'b9' },
   invertX: false, invertY: false, cameraFollows: false,
   assistPad: false, assistOther: true, swapThumbs: false,
   tune: freshTune(),
@@ -32,7 +34,10 @@ export function load(saved) {
   const d = defaults();
   if (saved?.v !== 1) return d;
   const bind = { ...d.bind };
-  for (const a of ACTIONS) if (/^(s[01]|b\d+|a\d+[+-])$/.test(saved.bind?.[a.id]) && !!a.stick === saved.bind[a.id].startsWith('s')) bind[a.id] = saved.bind[a.id];
+  const kept = new Set();
+  for (const a of ACTIONS) if (/^(s[01]|b\d+|a\d+[+-])$/.test(saved.bind?.[a.id]) && !!a.stick === saved.bind[a.id].startsWith('s')) { bind[a.id] = saved.bind[a.id]; kept.add(a.id); }
+  // An action that is newer than the save must not take a button the player already uses.
+  for (const a of ACTIONS) if (!kept.has(a.id) && ACTIONS.some(o => kept.has(o.id) && bind[o.id] === bind[a.id])) bind[a.id] = '';
   const out = { ...d, bind, tune: cleanTune(saved.tune) };
   for (const k in d) if (typeof d[k] === 'boolean' && typeof saved[k] === 'boolean') out[k] = saved[k];
   return out;
@@ -62,6 +67,7 @@ export const setTriggers = (s, what) => { for (const [id, t] of Object.entries(w
 
 const BUTTONS = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'Left stick click', 'Right stick click', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'Home'];
 export function tokenName(t) {
+  if (!t) return 'Not set';
   if (t === 's0') return 'Left stick';
   if (t === 's1') return 'Right stick';
   const n = parseInt(t.slice(1), 10);

@@ -52,11 +52,12 @@ dl .bad { background: var(--red); }
 #pedals::before { content: ""; position: absolute; left: 50%; top: -2px; width: 2px; height: 13px; margin-left: -1px; background: #fff6e688; }
 #pedals i { position: absolute; top: 50%; translate: -50% -50%; }
 #pedalNeed { width: 16px; height: 17px; border: 3px solid var(--gold); border-radius: 5px; } #pedalNow { width: 8px; height: 15px; border-radius: 3px; background: #fff6e6; }
+#pedalTrim { width: 9px; height: 9px; rotate: 45deg; border: 2px solid #7fdcf2; margin-top: 15px; }
 #pedals.short #pedalNeed { border-color: var(--red); background: var(--red); }
 #pedals span { position: absolute; bottom: 100%; left: 50%; translate: -50% -3px; font-size: 14px; line-height: 1; white-space: nowrap; text-shadow: 0 1px 4px #000a; }
 #version { position: fixed; left: 8px; bottom: 5px; z-index: 10; font-size: 15px; line-height: 1; text-shadow: 0 0 3px #000, 0 1px 3px #000; pointer-events: none; }
-#trim { position: fixed; left: 78px; bottom: 232px; }
-#trim.set { background: #fff6e6; color: #23313a; }
+#trims { position: fixed; left: 78px; bottom: 232px; display: grid; gap: 8px; justify-items: start; }
+#trims .set { background: #fff6e6; color: #23313a; }
 #trimMark { fill: none; stroke: #fff6e6; stroke-width: 2; }
 
 #actions { position: fixed; right: 12px; bottom: 232px; display: grid; gap: 10px; }
@@ -106,7 +107,7 @@ h1, h2 { margin: 0; font-size: 42px; line-height: 1; font-weight: 700; }
 .how { display: grid; gap: 8px; border-top: 1px solid #fff6e633; padding-top: 10px; }
 .sheet button { background: #fff6e61f; } .sheet .main { background: var(--red); min-height: 56px; font-size: 23px; }
 [data-device=touch] .keys, body:not([data-device=touch]) .touch { display: none; }
-body:not(.playing) :is(#trim, #top, #actions, #marker, #gauge, #drift, #windBox, #pedals, #warn, #toast) { visibility: hidden; }
+body:not(.playing) :is(#trims, #top, #actions, #marker, #gauge, #drift, #windBox, #pedals, #warn, #toast) { visibility: hidden; }
 
 @media (min-width: 700px) and (min-height: 560px), (max-height: 559px) {
   #top { grid-template-columns: minmax(0, 380px) 1fr auto; }
@@ -116,7 +117,7 @@ body:not(.playing) :is(#trim, #top, #actions, #marker, #gauge, #drift, #windBox,
 @media (max-height: 559px) {
   #gauge, #actions { bottom: 14px; }
   #actions { right: 12px; bottom: auto; top: 76px; }
-  #trim { left: 90px; bottom: auto; top: 194px; }
+  #trims { left: 90px; bottom: auto; top: 194px; }
   #drift { bottom: auto; top: 96px; left: 84px; width: 72px; margin: 0; } #windBox { bottom: auto; top: 96px; left: 164px; width: 72px; margin: 0; } #pedals { bottom: 26px; } #warn { top: auto; bottom: 58px; } #toast { top: auto; bottom: 110px; }
   dl div { padding: 4px 7px 5px; } dl { gap: 4px; } dd { font-size: 17px; }
   #gauge { bottom: auto; top: 96px; } #bar { height: 92px; }
@@ -125,4 +126,4 @@ body:not(.playing) :is(#trim, #top, #actions, #marker, #gauge, #drift, #windBox,
   #tunePanel, #controlsPanel, #testPanel, #hangar { height: calc(100% - 16px); max-height: none; }
   #pause { grid-template-columns: 1fr 1fr; } #pause :is(h2, .main, p) { grid-column: 1 / -1; }
 }
-@media (pointer: fine) and (min-height: 560px) { #gauge, #actions { bottom: 20px; } #gauge { left: 20px; } #trim { left: 88px; bottom: 20px; } #actions { right: 20px; } }
+@media (pointer: fine) and (min-height: 560px) { #gauge, #actions { bottom: 20px; } #gauge { left: 20px; } #trims { left: 88px; bottom: 20px; } #actions { right: 20px; } }

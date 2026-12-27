@@ -148,8 +148,10 @@ function showTests() {
 }
 $('tests').onclick = () => { $('pause').hidden = true; $('testPanel').hidden = false; showTests(); $('testList').scrollTop = 0; };
 $('testDone').onclick = () => { $('testPanel').hidden = true; $('pause').hidden = false; };
-$('trim').onpointerdown = e => { e.preventDefault(); input.trimDown(); };
-for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $('trim').addEventListener(n, () => input.trimUp());
+for (const id of ['trim', 'trimPedal']) {
+  $(id).onpointerdown = e => { e.preventDefault(); input.trimDown(id); };
+  for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $(id).addEventListener(n, () => input.trimUp());
+}
 $('camera').onclick = () => setView(view.mode === 'down' ? 'chase' : 'down');
 $('hook').onclick = () => game.toggleHook();
 $('restart').onclick = () => { game.placeAtPad(); game.held = false; input.setLever(0); input.clearTrim(); pause(false); };
@@ -169,7 +171,7 @@ function hint(step) {
     keyboard: ['Hold W to raise the collective. It stays where you leave it.', 'Use the arrow keys to tilt and A and D for the tail rotor.', 'Press T while tilting to hold that tilt. Hold T to clear it.'],
     gamepad: [`Hold ${tokenName(b.colUp)} to raise the collective. It stays where you leave it.`,
       input.assist ? `Tilt with the ${tokenName(b.cyclic).toLowerCase()}.` : `Torque swings the nose right. Hold ${tokenName(b.pedalL)} to keep it straight.`,
-      `Press ${tokenName(b.trim)} to hold the controls where they are, then let go. Hold it to clear.`],
+      b.trim && b.trimPedal ? `${tokenName(b.trim)} trims everything where you hold it, ${tokenName(b.trimPedal)} only the tail rotor. Hold to clear.` : 'Set up trim buttons under Pause, Controls.'],
   };
   return lines[input.device][step];
 }
@@ -248,9 +250,12 @@ function hud(dt) {
   $('pedalNow').style.left = at(pedal); $('pedalNeed').style.left = at(need);
   $('pedals').classList.toggle('short', Math.abs(need) > 0.97);
 
-  $('trimMark').style.display = input.trimmed ? '' : 'none';
+  $('trimMark').style.display = input.cyclicTrimmed ? '' : 'none';
   $('trimMark').setAttribute('transform', `translate(${input.trim.right * 34} ${-input.trim.fwd * 34})`);
-  $('trim').classList.toggle('set', input.trimmed);
+  $('trim').classList.toggle('set', input.cyclicTrimmed);
+  $('trimPedal').classList.toggle('set', input.pedalTrimmed); $('trimPedal').hidden = input.assist;
+  num('trim', input.assist ? 'Trim' : 'Trim both');
+  $('pedalTrim').hidden = !input.pedalTrimmed; $('pedalTrim').style.left = at(input.trim.yaw);
 
   let warn = '', text = '';
   if (h.vrs > 0.3) { warn = 'vrs'; text = h.escaping ? 'Sliding out. Keep the power up' : input.assist ? 'Vortex ring: lean right with power, or forward with less' : 'Vortex ring: right cyclic and left pedal with power, or forward with less'; }
@@ -328,8 +333,9 @@ function frame(now) {
       if (a === 'hook') game.toggleHook();
       if (a === 'view') $('camera').click();
       if (a === 'recentre') view.recentre(game.heli.yaw);
-      if (a === 'trimmed') { toast('Trim set'); sound.tone(700, 0.04, 0.08); }
-      if (a === 'cleared') { toast('Trim cleared'); sound.tone(420, 0.06, 0.08); }
+      if (a === 'trimmed') { toast({ trim: input.assist ? 'Trim set' : 'Cyclic and tail rotor trimmed', trimPedal: 'Tail rotor trimmed', trimCyclic: 'Cyclic trimmed' }[input.trimWhich]); sound.tone(700, 0.04, 0.08); }
+      if (a === 'assisted') toast('Tail rotor assist is on, so it needs no trim');
+      if (a === 'cleared') { toast({ trim: 'Trim cleared', trimPedal: 'Tail rotor trim cleared', trimCyclic: 'Cyclic trim cleared' }[input.trimWhich]); sound.tone(420, 0.06, 0.08); }
     }
   } else menus(actions, moves);
   if (flying()) {

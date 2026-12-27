@@ -52,8 +52,9 @@ export class Input {
     };
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) surface.addEventListener(n, up);
 
+    const trims = { KeyT: 'trim', KeyG: 'trimPedal', KeyF: 'trimCyclic' };
     const once = { Space: 'hook', KeyC: 'view', KeyP: 'pause', Escape: 'pause', KeyR: 'recentre' };
-    const game = [...Object.keys(once), 'KeyT', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+    const game = [...Object.keys(once), ...Object.keys(trims), 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
     addEventListener('keydown', e => {
       if (e.target.matches?.('input, textarea') || !game.includes(e.code) || e.metaKey || e.ctrlKey) return;
       if (e.target.closest?.('button') && e.code === 'Space') return;
@@ -61,9 +62,9 @@ export class Input {
       if (!e.repeat && once[e.code]) this.actions.push(once[e.code]);
       this.device = 'keyboard';
       this.keys.add(e.code);
-      if (e.code === 'KeyT' && !e.repeat) this.trimDown();
+      if (trims[e.code] && !e.repeat) this.trimDown(trims[e.code]);
     });
-    addEventListener('keyup', e => { this.keys.delete(e.code); if (e.code === 'KeyT') this.trimUp(); });
+    addEventListener('keyup', e => { this.keys.delete(e.code); if (trims[e.code]) this.trimUp(); });
     addEventListener('blur', () => this.release());
   }
 
@@ -81,15 +82,21 @@ export class Input {
 
   // Force trim: a press makes the position you are holding the new neutral. Your
   // stick is then ignored until you let it spring back, so nothing doubles up.
-  trimDown() {
-    this.trimHeld = 0;
-    this.trim = { fwd: this.fwd, right: this.right, yaw: this.assist ? 0 : this.yaw };
-    this.wait = { cyclic: true, yaw: true };
+  // which: 'trim' sets both, 'trimPedal' and 'trimCyclic' leave the other one alone.
+  trimDown(which = 'trim') {
+    if (which === 'trimPedal' && this.assist) return this.actions.push('assisted');
+    this.trimHeld = 0; this.trimWhich = which;
+    if (which !== 'trimPedal') { this.trim.fwd = this.fwd; this.trim.right = this.right; this.wait.cyclic = true; }
+    if (which !== 'trimCyclic') { this.trim.yaw = this.assist ? 0 : this.yaw; this.wait.yaw = true; }
     this.actions.push('trimmed');
   }
   trimUp() { this.trimHeld = null; }
-  clearTrim() { this.trim = { fwd: 0, right: 0, yaw: 0 }; this.wait = { cyclic: false, yaw: false }; }
-  get trimmed() { return Math.hypot(this.trim.fwd, this.trim.right, this.trim.yaw) > 0.01; }
+  clearTrim(which = 'trim') {
+    if (which !== 'trimPedal') { this.trim.fwd = this.trim.right = 0; this.wait.cyclic = false; }
+    if (which !== 'trimCyclic') { this.trim.yaw = 0; this.wait.yaw = false; }
+  }
+  get cyclicTrimmed() { return Math.hypot(this.trim.fwd, this.trim.right) > 0.01; }
+  get pedalTrimmed() { return Math.abs(this.trim.yaw) > 0.01; }
 
   drawKnobs() {
     [this.leverTouch, this.stickTouch].forEach((t, i) => {
@@ -118,6 +125,7 @@ export class Input {
   }
 
   value(p, token) {
+    if (!token) return 0;
     const n = parseInt(token.slice(1), 10);
     if (token[0] === 'b') { // a half-pulled trigger also counts as pressed, so trust its value first
       const b = p.buttons[n];
@@ -207,10 +215,10 @@ export class Input {
       yaw += this.padYaw;
       this.raw = { padCyclic: Math.min(1, Math.hypot(c.x, c.y)), padPedal: Math.min(1, Math.abs(pedal)), padLever: isAnalog ? Math.abs(up) : 0 };
 
-      for (const id of ['hook', 'view', 'recentre', 'pause', 'trim']) {
+      for (const id of ['hook', 'view', 'recentre', 'pause', 'trim', 'trimPedal', 'trimCyclic']) {
         const on = v(id) > 0.5;
-        if (on && !this.prev[id] && !capturing) id === 'trim' ? this.trimDown() : this.actions.push(id);
-        if (!on && this.prev[id] && id === 'trim') this.trimUp();
+        if (on && !this.prev[id] && !capturing) id.startsWith('trim') ? this.trimDown(id) : this.actions.push(id);
+        if (!on && this.prev[id] && id.startsWith('trim')) this.trimUp();
         this.prev[id] = on;
       }
       const used = Object.values(bind), nudge = i => (used.includes('b' + i) ? 0 : p.buttons[i]?.pressed ? 1 : 0);
@@ -229,7 +237,7 @@ export class Input {
       right += tilt.x; fwd += tilt.y;
     }
 
-    if (this.trimHeld !== null && (this.trimHeld += dt) > HOLD_TO_CLEAR) { this.clearTrim(); this.trimHeld = null; this.actions.push('cleared'); }
+    if (this.trimHeld !== null && (this.trimHeld += dt) > HOLD_TO_CLEAR) { this.clearTrim(this.trimWhich); this.trimHeld = null; this.actions.push('cleared'); }
     if (this.wait.cyclic) { if (Math.hypot(fwd, right) < 0.08) this.wait.cyclic = false; fwd = right = 0; }
     if (this.wait.yaw) { if (Math.abs(yaw) < 0.08) this.wait.yaw = false; yaw = 0; }
     this.fwd = clamp(fwd + this.trim.fwd, -1, 1);

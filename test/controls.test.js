@@ -59,3 +59,12 @@ test('the version on screen matches the package, and index.html was built for it
   assert.equal(JSON.parse(read('../package.json')).version, VERSION + '.0');
   for (const f of readdirSync(new URL('../src/', import.meta.url))) assert.ok(page.includes(`src/${f}?v=${VERSION}"`), `${f} is not stamped, run npm run build`);
 });
+
+test('new trim buttons fill in on old saves, but never take a button already in use', () => {
+  const old = defaults(); delete old.bind.trimPedal; delete old.bind.trimCyclic;
+  assert.equal(load(old).bind.trimPedal, 'b1');
+  old.bind.view = 'b1';
+  const s = load(old);
+  assert.equal(s.bind.view, 'b1'); assert.equal(s.bind.trimPedal, ''); assert.equal(s.bind.trimCyclic, 'b10');
+  rebind(s, 'trimPedal', 'b3'); assert.equal(load(save(s)).bind.trimPedal, 'b3');
+});
