@@ -22,7 +22,7 @@ export class Input {
     this.prev = {}; this.prevRaw = new Set(); this.capture = null;
     this.soft = { fwd: 0, right: 0, yaw: 0 }; this.padYaw = 0; this.push = 0; this.padTilt = { x: 0, y: 0 }; this.raw = {};
     this.trim = { fwd: 0, right: 0, yaw: 0 }; this.wait = { cyclic: false, yaw: false }; this.trimHeld = null;
-    this.leverTouch = null; this.stickTouch = null;
+    this.leverTouch = null; this.stickTouch = null; this.drag = { x: 0, y: 0 };
     this.dual = new DualSense(); this.dual.wanted = settings.dualSense; if (settings.dualSense) this.dual.resume();
     this.knobs = [leverKnob, stickKnob];
 
@@ -47,6 +47,8 @@ export class Input {
       t.x = e.clientX; t.y = e.clientY;
       this.drawKnobs();
     });
+    // Dragging with a mouse looks around, for flying on the keyboard.
+    surface.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && e.buttons) { this.drag.x += e.movementX; this.drag.y += e.movementY; } });
     const up = e => {
       if (this.leverTouch?.id === e.pointerId) this.leverTouch = null;
       if (this.stickTouch?.id === e.pointerId) this.stickTouch = null;

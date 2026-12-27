@@ -3,6 +3,7 @@
 import { TUNE as T } from './tuning.js';
 import { AIRCRAFT } from './aircraft.js';
 import { massOf } from './flight.js';
+import { fieldOf } from './field.js';
 import { groundHeight, riverX, WATER, BASE, FIRE, HIKER, AMBULANCE } from './terrain.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -26,7 +27,7 @@ export const newFires = () => [[0, 0], [16, -9], [-15, 7], [5, 18], [21, 13], [-
 export const rigsFor = g => Object.keys(RIGS).filter(k => (!RIGS[k].after || g.did(RIGS[k].after)) && (k !== 'hoist' || AIRCRAFT[g.craft].hoist));
 /** What the current job needs on this helicopter. A rope does the work of a winch. */
 export const rigFor = g => { const r = g.current?.rig ?? 'hook'; return r === 'hoist' && !AIRCRAFT[g.craft].hoist ? 'rope' : r; };
-export const suits = g => g.rig === rigFor(g) || (g.rig === 'rope' && g.current?.rig === 'hoist');
+export const suits = g => !!fieldOf(g) || g.rig === rigFor(g) || (g.rig === 'rope' && g.current?.rig === 'hoist');
 export const stowed = g => g.rig === 'hoist' && g.winch <= WINCH.stowed + 0.05;
 
 export function resetRig(g) {
@@ -43,7 +44,7 @@ export function fit(g, rig) {
 
 /** The body on the end of the line for these rigs. */
 export const rigLoad = g => ({ ...RIGS[g.rig], mass: RIGS[g.rig].mass + (g.rig === 'bucket' ? g.water : g.aboard ? PATIENT : 0) });
-export const rigLine = g => (g.rig === 'hoist' ? g.winch : g.rig === 'rope' ? T.rescueRope : T.lineLength);
+export const rigLine = g => (g.rig === 'hoist' ? g.winch : g.rig === 'rope' ? T.rescueRope : g.current?.line ?? T.lineLength);
 // The bucket floats just under the surface instead of sinking to the river bed.
 export const rigFloor = (g, ground) => (ground < WATER ? Math.max(ground, WATER - 1.3) : ground);
 
@@ -183,6 +184,8 @@ function stepPatient(g, dt) {
 
 export function rigTarget(g) {
   const j = g.current, base = { x: BASE.x, z: BASE.z, y: BASE.y };
+  const f = fieldOf(g);
+  if (f) return f.target(g, g.field);
   if (!suits(g)) return { ...base, label: `Land to fit the ${RIGS[rigFor(g)].name}` };
   if (j.kind === 'fire') {
     if (g.water < 60) return { x: riverX(FIRE.z), z: FIRE.z, y: WATER, label: 'Fill the bucket' };
@@ -194,7 +197,8 @@ export function rigTarget(g) {
 }
 
 export function rigBrief(g) {
-  const j = g.current;
+  const j = g.current, f = fieldOf(g);
+  if (f) return f.brief(g, g.field);
   if (!suits(g)) { const want = RIGS[rigFor(g)].name; return g.canRefit ? `Press the button on the right to fit the ${want}.` : `Land on a pad to swap to the ${want}.`; }
   if (j.kind === 'fire') {
     if (g.dipped) return g.water < g.spec.bucketSize ? 'Filling. Lift out early for a lighter load.' : 'Full. Add collective slowly, it is heavy.';

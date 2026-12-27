@@ -84,6 +84,16 @@ export const TUNE = {
   passengerNerves: 1,
   patientDrain: 0.3, // % per second
 
+  // Night jobs and the orchard
+  lampWidth: 12, // degrees across
+  lampRange: 230, // m
+  teamTime: 45, // s of steady light for the ground team to arrive
+  carSpeed: 68 / 3.6, // m/s
+  chaseTime: 85, // s of light on the suspect to finish
+  frostChill: 0.04, // °C per second
+  washWarm: 1.1, // °C per second right under the rotor
+  frostTime: 150, // s until sunrise
+
   // Mistakes
   softTouch: 2.2, // m/s with no damage
   crashSpeed: 8,

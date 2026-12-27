@@ -81,6 +81,16 @@ export const GROUPS = [
     p('patientDrain', 'Patient worsens', 0, 2, 0.05, '%/s', 'On hospital flights: how fast the patient gets worse on their own. Rough flying adds to it.'),
     p('passengerNerves', 'Tourist sensitivity', 0, 3, 0.1, '×', 'How quickly steep leans, bumps and fast drops upset passengers on tours.'),
   ] },
+  { id: 'night', set: 'flight', name: 'Searchlight and orchard', items: [
+    p('lampWidth', 'Searchlight width', 5, 30, 1, '°', 'How wide the beam is. Wider is easier to keep on a target.'),
+    p('lampRange', 'Searchlight reach', 80, 500, 10, 'm', 'The light is bright up close and too weak to use a little past this distance.'),
+    p('teamTime', 'Ground team walk', 15, 120, 5, 's', 'Night search: how long you hold the light before the team reaches the hiker.'),
+    p('carSpeed', 'Getaway car speed', 30, 130, 1, 'km/h', 'How fast the car flees on the valley road.', 3.6),
+    p('chaseTime', 'Length of the chase', 30, 240, 5, 's', 'How long the light has to be on the suspect before the patrol catches them.'),
+    p('frostChill', 'Creeping cold', 0.01, 0.12, 0.005, '°/s', 'How fast the orchard cools down.'),
+    p('washWarm', 'Warm air pushed down', 0.2, 3, 0.1, '°/s', 'How fast trees warm up right under your rotor.'),
+    p('frostTime', 'Time until sunrise', 60, 400, 10, 's', 'How long the orchard needs protecting.'),
+  ] },
   { id: 'triggers', set: 'feel', name: 'Trigger pressure (DualSense)', items: [
     p('triggerForce', 'Trigger pressure', 0, 1, 0.05, '%', 'How hard the triggers push against your finger while they fly the tail rotor. It stiffens as you pull. Zero lets them move freely.', 100),
     p('triggerLink', 'Linked triggers', 0, 1, 0.05, '%', 'Real pedals are joined, so pushing one moves the other. This is how much pulling one trigger stiffens the other.', 100),

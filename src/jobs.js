@@ -1,8 +1,11 @@
 // The jobs: what each needs first, which branch it belongs to, and how it earns medals.
-import { BASE, RIDGE, HIKER, CAMP } from './terrain.js';
+import { BASE, RIDGE, HIKER, CAMP, FARM, LOADING } from './terrain.js';
 
 const beside = z => ({ x: BASE.x + 26, z: BASE.z + z });
 const SLING = { silver: 'cargo at 90% or better', gold: 'not a scratch, set down near the middle of the ring' };
+// Bundles wait in two rows across the cut part of the farm.
+const BUNDLES = Array.from({ length: 8 }, (_, i) => ({ kind: 'trees', name: 'tree bundle', mass: 270, tough: 0.3, x: FARM.x - 30 + (i % 4) * 11, z: FARM.z - 16 + Math.floor(i / 4) * 30 }));
+const par = (silver, gold) => ({ par: [silver, gold], silver: `all loads within ${silver / 60} minutes of the first hook-up`, gold: `all loads within ${gold / 60} minutes of the first hook-up` });
 const comfort = (silver, gold, what = 'comfort') => ({ care: [silver, gold], silver: `${what} at ${silver}% or better`, gold: `${what} at ${gold}% or better` });
 
 export const BRANCHES = { start: 'First jobs', fire: 'Land and fire', rescue: 'Rescue', passengers: 'Passengers', lift: 'Lift' };
@@ -34,13 +37,29 @@ export const JOBS = [
     medal: { silver: 'no more than one drop off target', gold: 'no drops off target, and no flames fanned by flying low' },
   },
   {
+    id: 'frost', branch: 'fire', needs: ['fire'], kind: 'frost', title: 'Save the orchard from frost', about: 'Before sunrise, hover low over the blossom and push the warmer air above down onto it.',
+    done: 'There will be fruit this year.', medal: comfort(70, 90, 'blossom saved'),
+  },
+  {
     id: 'rescue', branch: 'rescue', needs: ['fuel'], kind: 'rescue', rig: 'hoist', title: 'Rescue the injured hiker', about: 'Lift a hiker off a ledge, by winch or on a long rope.',
     done: 'The hiker is safe.', drop: { x: HIKER.x, z: HIKER.z, r: 4 }, medal: comfort(60, 85),
+  },
+  {
+    id: 'search', branch: 'rescue', needs: ['rescue'], kind: 'search', title: 'Find the lost hiker at night', about: 'Infrared finds warm shapes in the dark. The searchlight, aimed with the camera, shows the ground team the way.',
+    done: 'The ground team has the hiker.', medal: comfort(60, 80, 'light on the hiker'),
+  },
+  {
+    id: 'chase', branch: 'rescue', needs: ['search'], kind: 'chase', title: 'Light up a police chase', about: 'Keep the searchlight on a fleeing car, then on the driver, until the officers catch up.',
+    done: 'Suspect in custody.', medal: comfort(50, 70, 'light on the suspect'),
   },
   { id: 'transport', branch: 'rescue', needs: ['rescue', 'canyon'], kind: 'tour', tour: 'patient', title: 'Rush a patient to the hospital', about: 'From the canyon camp to the hospital. The patient worsens with time, and faster if the ride is rough.', done: 'The patient is in good hands.', medal: comfort(35, 60, 'patient') },
   { id: 'scenic', branch: 'passengers', needs: ['fuel'], kind: 'tour', tour: 'river', title: 'Fly a scenic tour', about: 'Two tourists, smooth flying and photo stops.', done: 'Tourists are talking about you.', medal: comfort(60, 85) },
   { id: 'peaks', branch: 'passengers', needs: ['scenic'], kind: 'tour', tour: 'peaks', title: 'Fly the ridge and rim tour', about: 'A high tour. The wind is stronger up there.', done: 'What a view.', medal: comfort(60, 85) },
   { id: 'canyon', branch: 'passengers', needs: ['scenic'], kind: 'tour', tour: 'canyon', title: 'Take campers up the canyon', about: 'Five campers, a full cabin and shifting wind. Needs the Mule or larger.', done: 'You can land at the canyon camp now.', medal: comfort(60, 85) },
+  {
+    id: 'harvest', branch: 'lift', needs: ['fuel'], title: 'Bring in the Christmas trees', brief: 'Sling the bundles to the truck, one after another. Ground crews hook and unhook on the move, so find a rhythm.', about: 'Eight light bundles on a short line, against the clock. The crew hooks up on the move.', medal: par(480, 300),
+    line: 9, hookPace: 7, cargo: BUNDLES, drop: LOADING, done: 'The truck is full.',
+  },
   {
     id: 'power', branch: 'lift', needs: ['fuel'], craft: 'heavy', title: 'Power the canyon camp', brief: 'Sling the generator up the canyon. Only the Atlas can lift it.', about: 'A 1,700 kg generator. Only the Atlas can lift it.', medal: SLING,
     done: 'The camp has power, so you can land and refuel there.',
@@ -66,11 +85,12 @@ export const openJobs = g => JOBS.filter(j => !g.did(j.id) && isOpen(g, j));
 
 export const MEDALS = ['', 'Bronze', 'Silver', 'Gold'];
 /** What is remembered about one attempt at a job. */
-export const newRun = () => ({ time: 0, crashes: 0, worst: 100, inside: true, missed: 0, fanned: 0, calm: false });
+export const newRun = () => ({ time: 0, crashes: 0, worst: 100, inside: true, missed: 0, fanned: 0, calm: false, work: 0 });
 /** 1 bronze, 2 silver, 3 gold. Finishing is always worth bronze. */
 export function judge(j, run, care) {
   let silver, gold;
-  if (j.cargo) { silver = run.worst >= 90; gold = run.worst >= 99.5 && run.inside; }
+  if (j.medal.par) { silver = run.work <= j.medal.par[0]; gold = run.work <= j.medal.par[1]; }
+  else if (j.cargo) { silver = run.worst >= 90; gold = run.worst >= 99.5 && run.inside; }
   else if (j.kind === 'fire') { silver = run.missed <= 1; gold = !run.missed && run.fanned < 1; }
   else { silver = care >= j.medal.care[0]; gold = care >= j.medal.care[1]; }
   return silver && gold && !run.crashes && !run.calm ? 3 : silver ? 2 : 1;

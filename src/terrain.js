@@ -32,6 +32,12 @@ export function inCanyon(x, z) {
   return along * (1 - smooth(30, 82, Math.abs(z - canyonZ(x))));
 }
 
+// Where the night search happens, and the fields that jobs work on.
+export const SEARCH = { x: 300, z: -210, r: 100 };
+export const FARM = { x: -95, z: -190, y: 18 };
+export const LOADING = { x: FARM.x + 34, z: FARM.z + 8, r: 9 }; // beside the truck
+export const ORCHARD = { x: 5, z: 250, y: 9 };
+
 // Things worth a photo on a tour. r and h are the solid part, for collisions.
 export const LANDMARKS = {
   tower: { name: 'the lookout tower', x: 190, z: 62, r: 2.5, h: 21 },
@@ -45,6 +51,8 @@ const flats = [
   { ...HIKER, inner: 5, outer: 30 },
   { ...CAMP, inner: 30, outer: 72 },
   { ...HOSPITAL, inner: 32, outer: 60 },
+  { ...FARM, inner: 48, outer: 95 },
+  { ...ORCHARD, inner: 52, outer: 90 },
 ];
 
 const smooth = (a, b, v) => {
@@ -63,6 +71,9 @@ function noise(x, z) {
 }
 
 export const riverX = z => 80 + 60 * Math.sin(z / 180);
+// The valley road follows the river on its east bank.
+export const ROAD = { to: 545, width: 7 };
+export const roadX = z => riverX(z) + 38;
 
 function shape(x, z) {
   const d = Math.abs(x - riverX(z));

@@ -3,6 +3,7 @@ import { TUNE as T } from './tuning.js';
 import { AIRCRAFT, specOf } from './aircraft.js';
 import { newHeli, stepHeli, massOf } from './flight.js';
 import { windAt } from './wind.js';
+import { fieldOf } from './field.js';
 import { JOBS, MEDALS, ATLAS_AFTER, jobIndex, jobOf, branchJobsDone, isOpen, openJobs, newRun, judge, upgrade } from './jobs.js';
 import { board, endTour, stepTour, tourWaiting, tourTarget, tourBrief } from './tours.js';
 import { RIGS, suits, rigFor, newFires, resetRig, fit, rigsFor, rigLoad, rigLine, rigFloor, rigButton, rigLabel, stepRig, rigTarget, rigBrief, rigDone, stowed } from './missions.js';
@@ -96,6 +97,7 @@ export class Game {
     this.cargo = (this.current?.cargo ?? []).map(c => ({
       ...c, home: { x: c.x, z: c.z }, y: groundHeight(c.x, c.z), vx: 0, vy: 0, vz: 0, delivered: false, health: 100, lost: 0,
     }));
+    this.field = fieldOf(this)?.start(this) ?? null; this.ir = false;
   }
 
   returnCargo() {
@@ -141,7 +143,7 @@ export class Game {
   }
 
   /** The load a slow enough hook could grab right now. */
-  hookable() { return this.hookPace > T.hookSpeed ? null : this.loadInReach(); }
+  hookable() { return this.hookPace > Math.max(T.hookSpeed, this.current?.hookPace ?? 0) ? null : this.loadInReach(); }
   // Both ends of the line count, so neither a fast pass nor a wildly swinging hook can snatch a load.
   get hookPace() { return Math.max(Math.hypot(this.heli.vx, this.heli.vz), Math.hypot(this.hook.vx ?? 0, this.hook.vz ?? 0)); }
   loadInReach() {
@@ -149,6 +151,8 @@ export class Game {
     return this.cargo.find(c => !c.delivered && !c.lost && Math.hypot(c.x - this.hook.x, c.y + 1.2 - this.hook.y, c.z - this.hook.z) < T.hookReach) ?? null;
   }
 
+  /** On night jobs the hook button switches between searchlight and infrared. */
+  get lampOn() { return !!fieldOf(this)?.button && !this.heli.grounded; }
   // Parked on a pad with equipment, the hook button swaps what hangs underneath.
   get canRefit() {
     return !!this.pad?.fuel(this) && this.heli.grounded && this.heli.lever < 0.25 && !this.carry && !this.aboard && !this.tour && rigsFor(this).length > 1;
@@ -177,12 +181,15 @@ export class Game {
   get buttonLabel() {
     if (this.choosing && !this.carry) return 'Pick a job';
     if (tourWaiting(this)) return 'Board';
+    if (this.lampOn) return fieldOf(this).label(this);
     if (this.canRefit) return 'Fit ' + RIGS[this.nextRig].name.split(' ')[1];
+    if (this.field) return ''; // nothing to hook on these jobs
     return this.rig !== 'hook' ? rigLabel(this) : this.carry ? 'Release' : 'Hook up';
   }
   get buttonReady() {
     if (this.choosing && !this.carry) return true;
     if (tourWaiting(this)) return true;
+    if (this.lampOn) return false;
     if (this.canRefit) return !suits(this);
     return this.rig === 'bucket' ? this.water > 60 : this.rig === 'hoist' ? true : !!(this.carry || this.hookable());
   }
@@ -193,6 +200,7 @@ export class Game {
     if (this.choosing && !this.carry) return this.emit('pick', '');
     const waiting = tourWaiting(this);
     if (waiting) return board(this, waiting);
+    if (this.lampOn) return fieldOf(this).button(this);
     if (this.canRefit) return fit(this, this.nextRig);
     if (this.rig !== 'hook') return rigButton(this);
     if (this.carry) {
@@ -205,7 +213,7 @@ export class Game {
     this.carry = c;
     // The hook grabs from a few meters off, so the line starts that much longer and takes
     // itself in, instead of snatching the load into the air.
-    this.slack = Math.max(0, Math.hypot(this.heli.x - c.x, this.heli.y + 0.3 - c.y - 1.2, this.heli.z - c.z) - T.lineLength);
+    this.slack = Math.max(0, Math.hypot(this.heli.x - c.x, this.heli.y + 0.3 - c.y - 1.2, this.heli.z - c.z) - rigLine(this));
     c.grace = T.pickupGrace;
     c.vx = this.hook.vx; c.vy = Math.max(0, this.hook.vy); c.vz = this.hook.vz;
     this.emit('attach', 'Hooked ' + c.name);
@@ -278,7 +286,7 @@ export class Game {
   }
   knock(b, speed, what) {
     if (speed <= T.cargoSoft || b.shaken || b.lost || b.delivered || (b.grace > 0 && what === 'the ground') || !this.options.damage) return;
-    const harm = (speed - T.cargoSoft) * 9;
+    const harm = (speed - T.cargoSoft) * 9 * (b.tough ?? 1);
     b.shaken = 0.5;
     if (!b.kind) { this.comfort -= harm * 2 * T.discomfort; return this.emit('cargo-hit', `The patient hit ${what}`); }
     if (harm * T.cargoFragile < 0.5) return;
@@ -287,7 +295,7 @@ export class Game {
     if (b.health > 0) return this.emit('cargo-hit', `The ${b.name} hit ${what}: ${Math.ceil(b.health)}% left`);
     b.lost = 3;
     if (b === this.carry) this.letGo();
-    this.emit('cargo-lost', `The ${b.name} hit ${what} and ${/s$/.test(b.name) ? 'are' : 'is'} wrecked. A replacement will be waiting at base.`);
+    this.emit('cargo-lost', `The ${b.name} hit ${what} and ${/s$/.test(b.name) ? 'are' : 'is'} wrecked. A replacement will be waiting ${b.tough ? 'at the farm' : 'at base'}.`);
   }
 
   step(input, dt = STEP) {
@@ -329,6 +337,8 @@ export class Game {
     }
     this.service(dt);
     stepRig(this, dt);
+    if (this.current?.medal.par && (this.run.work || this.carry)) this.run.work += dt;
+    if (this.field) fieldOf(this).step(this, this.field, dt);
     stepTour(this, dt);
     this.checkJob();
   }
@@ -413,6 +423,8 @@ export class Game {
   checkJob() {
     const j = this.current;
     if (!j || j.kind === 'tour') return;
+    const f = fieldOf(this);
+    if (f) { if (f.done(this, this.field)) this.finishJob(f.result(this, this.field), f.care(this, this.field)); return; }
     if (j.kind) { if (rigDone(this)) this.finishJob(j.kind === 'rescue' ? `Patient comfort: ${Math.round(this.comfort)}%.` : '', this.comfort); return; }
     for (const c of this.cargo) {
       if (c.delivered || c === this.carry || !c.onGround || c.lost) continue;
@@ -424,6 +436,7 @@ export class Game {
       }
     }
     if (this.cargo.every(c => c.delivered)) {
+      if (j.medal.par) return this.finishJob(`All loads in ${Math.floor(this.run.work / 60)}:${String(Math.floor(this.run.work % 60)).padStart(2, '0')}.`);
       const whole = Math.ceil(this.cargo.reduce((n, c) => n + c.health, 0) / this.cargo.length);
       this.finishJob(`${whole > 99 ? 'Not a scratch on it.' : `Cargo arrived at ${whole}%.`}`);
     }
@@ -450,6 +463,12 @@ export class Game {
   }
 
   // Where the player should go next.
+  /** One extra reading for the top of the screen, for jobs that have a running score. */
+  get gauge() {
+    if (this.current?.medal.par && this.run.work) return { name: 'Time', text: `${Math.floor(this.run.work / 60)}:${String(Math.floor(this.run.work % 60)).padStart(2, '0')}`, bad: this.run.work > this.current.medal.par[0] };
+    return this.field ? fieldOf(this).gauge(this, this.field) : null;
+  }
+
   target() {
     const j = this.current;
     if (this.tour || j?.kind === 'tour') return tourTarget(this);

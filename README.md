@@ -21,6 +21,7 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | `src/game.js` | Contact, sling line, pads, saving |
 | `src/jobs.js` | The jobs, their branches, medals and old saves |
 | `src/missions.js` | Water bucket, fire, rescue by winch or on a rope |
+| `src/field.js` | Night search, police chase, orchard frost; drawn by `src/fieldview.js` |
 | `src/version.js` | The version on screen |
 | `src/terrain.js` | The valley, the canyon and the trees |
 | `src/input.js`, `src/controls.js`, `src/menu.js` | Touch, controller, keyboard, trim, remapping |

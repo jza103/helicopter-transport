@@ -9,7 +9,7 @@ import { TOURS } from '../src/tours.js';
 import { Game, STEP } from '../src/game.js';
 import { JOBS, judge, newRun, openJobs, jobOf } from '../src/jobs.js';
 import { SCENARIOS, SCENARIO_GROUPS, startScenario } from '../src/scenarios.js';
-import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, CAMP, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
+import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
 
 const still = { x: 0, y: 0, z: 0 };
 const centred = { fwd: 0, right: 0, yaw: 0 };
@@ -166,7 +166,7 @@ test('the sling jobs can be flown from start to finish and unlock in order', () 
     trips++;
   }
   assert.equal(trips, 4);
-  assert.deepEqual(openJobs(g).map(j => j.id), ['fire', 'rescue', 'scenic']); assert.ok(g.choosing);
+  assert.deepEqual(openJobs(g).map(j => j.id), ['fire', 'rescue', 'scenic', 'harvest']); assert.ok(g.choosing);
   assert.equal(g.heli.health, 100);
 });
 
@@ -591,4 +591,61 @@ test('a load can only be hooked at walking pace, whichever end of the line is mo
   const g = new Game(), c = g.cargo[0], over = (v, swing) => { g.events = []; Object.assign(g.heli, { x: c.x, z: c.z, y: c.y + 14, vx: v, vz: 0, grounded: false }); Object.assign(g.hook, { x: c.x, z: c.z, y: c.y + 1, vx: swing, vz: 0 }); g.toggleHook(); };
   for (const [v, swing] of [[12, 12], [12, 0], [0, 6]]) { over(v, swing); assert.equal(g.carry, null); assert.match(g.events[0].text, /Too fast/); assert.ok(!g.buttonReady); }
   over(1.5, 2); assert.equal(g.carry, c);
+});
+
+// Night jobs and the orchard: a pilot whose eyes trail the target a little.
+function inField(id, craft = 'medium') {
+  const g = startScenario({ search: 'infrared', chase: 'pursuit', frost: 'orchard', harvest: 'bundles' }[id], { ...all, wind: 'light' }); g.held = false; g.sight = { x: g.heli.x, z: g.heli.z };
+  return g;
+}
+const look = (g, o, lag = 0.6) => { const k = Math.min(1, STEP / lag); g.sight.x += (o.x - g.sight.x) * k; g.sight.z += (o.z - g.sight.z) * k; };
+const floor = p => Math.max(...[-30, 0, 30].flatMap(a => [-30, 0, 30].map(b => groundHeight(p.x + a, p.z + b))));
+
+test('the night search ends with the hiker found and lit', () => {
+  const g = inField('search'), h = g.heli, k = g.field.hiker;
+  g.toggleHook(); assert.equal(g.ir, false);
+  flyTo(g, k, () => floor(h) + 45, () => { look(g, k); return g.did('search'); }, 240, 14);
+  assert.ok(g.medals.search >= 2, 'medal ' + g.medals.search);
+});
+test('infrared alone finds nobody, and deer are not hikers', () => {
+  const g = inField('search'), h = g.heli, k = g.field.hiker; g.ir = true;
+  Object.assign(h, { x: k.x + 20, z: k.z, y: k.y + 40, vx: 0, vz: 0 });
+  const hold = (o, secs) => { for (let t = 0; t < secs; t += STEP) { g.sight = { x: o.x, z: o.z }; h.x = o.x + 20; h.z = o.z; h.y = o.y + 40; h.vx = h.vy = h.vz = 0; g.step({ ...centred, lever: 0.6 }); } };
+  hold(k, 5); assert.ok(!g.field.found);
+  g.ir = false; const deer = g.field.hot.find(o => o.kind === 'deer'); hold(deer, 3); assert.ok(!g.field.found && deer.known);
+  hold(k, 4); assert.ok(g.field.found);
+});
+test('a chase can be flown to the arrest', () => {
+  const g = inField('chase'), h = g.heli; let secs = 0;
+  flyTo(g, h, () => 0, () => true);
+  for (; secs < 400 && !g.did('chase'); secs += STEP) {
+    const f = g.field, o = f.runner ?? f.car; look(g, o, 0.4);
+    const v = f.runner ? 0 : f.car.speed * f.car.way, ahead = { x: roadX(o.z + v * 5) + (f.runner ? o.x - roadX(o.z) : 0), z: o.z + v * 5 };
+    g.step(pilot(g, ahead, floor(h) + 45, 30)); assert.equal(g.crashed, 0);
+  }
+  assert.ok(g.medals.chase >= 2);
+});
+test('hovering over the coldest trees saves the orchard; staying away does not', () => {
+  const care = help => {
+    const g = inField('frost'), h = g.heli; let last = 0, goal = null, wait = 0;
+    for (let t = 0; t < 400 && !g.did('frost'); t += STEP) {
+      const f = g.field; if (f.blocks) last = 100 * (1 - f.blocks.reduce((n, b) => n + b.hurt, 0) / f.blocks.length);
+      if (!goal || (Math.hypot(goal.x - h.x, goal.z - h.z) < 7 && (wait += STEP) > 1.5)) { wait = 0; goal = f.blocks.reduce((a, b) => (b.temp < a.temp ? b : a)); }
+      g.step(pilot(g, help || !f.begun ? goal : { x: ORCHARD.x + 130, z: ORCHARD.z }, help || !f.begun ? ORCHARD.y + 16 : 120, 9)); assert.equal(g.crashed, 0);
+    }
+    return { last, medal: g.medals.frost };
+  };
+  const helped = care(true), away = care(false);
+  assert.ok(helped.last > 70 && away.last < 25); assert.equal(away.medal, 1);
+});
+test('eight tree bundles can be slung to the truck on the short line', () => {
+  const g = inField('harvest'), h = g.heli, drop = g.current.drop, near = p => Math.hypot(p.x - g.hook.x, p.z - g.hook.z);
+  while (g.current?.id === 'harvest') {
+    const c = g.cargo.find(c => !c.delivered);
+    flyTo(g, c, () => c.y + (near(c) < 6 ? 10.4 : 18), () => g.hookable()); g.toggleHook();
+    flyTo(g, drop, () => 18 + 19, () => near(drop) < 6 && Math.hypot(h.vx, h.vz) < 2);
+    flyTo(g, drop, () => 18 + 8.5, () => g.carry.onGround && near(drop) < 7); g.toggleHook();
+    flyTo(g, drop, () => 18 + 19, () => c.delivered || g.current?.id !== 'harvest');
+  }
+  assert.ok(g.medals.harvest >= 1);
 });

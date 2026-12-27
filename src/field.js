@@ -1,0 +1,173 @@
+// Jobs done from the air with nothing on the hook: night search, police chase and
+// orchard frost watch. Each works on a Game through `g.field`; there is no rendering here.
+import { TUNE as T } from './tuning.js';
+import { groundHeight, groundSlope, roadX, ROAD, SEARCH, ORCHARD, WATER } from './terrain.js';
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const at = (x, z) => ({ x, z, y: groundHeight(x, z) });
+const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+const towards = (a, b) => COMPASS[(Math.round(Math.atan2(b.x - a.x, a.z - b.z) / (Math.PI / 4)) + 8) % 8];
+
+/**
+ * Where the searchlight falls. It shines from the helicopter at the middle of the view
+ * (g.sight). Close in it is small and bright, far away wide and weak.
+ */
+export function lamp(g) {
+  const h = g.heli, s = g.sight ?? at(h.x - Math.sin(h.yaw) * 40, h.z - Math.cos(h.yaw) * 40);
+  let { x, z } = s;
+  // With no way to steer the light by thumb, a crew member at the lamp helps out.
+  if (g.crewLight && !g.ir) { const near = (g.field?.hot ?? []).filter(o => far(o, s) < 45).sort((a, b) => far(a, s) - far(b, s))[0]; if (near) ({ x, z } = near); }
+  const y = groundHeight(x, z), d = Math.hypot(x - h.x, y - h.y, z - h.z);
+  return { x, y, z, d, r: 2 + d * Math.tan(T.lampWidth * Math.PI / 360), power: clamp(1.25 - d / T.lampRange, 0, 1) };
+}
+const lights = (g, o, l) => !g.ir && l.power > 0 && far(o, l) < l.r + 0.8;
+
+/** Walks about near home, slowly. */
+function wander(o, speed, dt, roam = 14) {
+  if ((o.turn = (o.turn ?? 0) - dt) < 0) { o.turn = 3 + Math.random() * 6; o.dir = far(o, o.home) > roam ? Math.atan2(o.home.x - o.x, o.home.z - o.z) : Math.random() * 6.283; o.pace = Math.random() < 0.35 ? 0 : speed; }
+  o.x += Math.sin(o.dir) * o.pace * dt; o.z += Math.cos(o.dir) * o.pace * dt; o.y = groundHeight(o.x, o.z);
+}
+const warm = (kind, p) => ({ kind, ...p, home: { x: p.x, z: p.z } });
+function spot(from, least, most, apart = []) {
+  for (let n = 0; n < 200; n++) {
+    const a = Math.random() * 6.283, r = least + Math.random() * (most - least), p = at(from.x + Math.cos(a) * r, from.z + Math.sin(a) * r), s = groundSlope(p.x, p.z);
+    if (p.y > WATER + 2 && Math.hypot(s.x, s.z) < 0.75 && apart.every(o => far(o, p) > 32)) return p;
+  }
+  return at(from.x, from.z);
+}
+const light = { button: g => { g.ir = !g.ir; }, label: g => (g.ir ? 'Searchlight' : 'Infrared') };
+const share = f => (f.total > 0 ? 100 * f.lit / f.total : 100);
+
+const search = {
+  ...light, dark: () => 1,
+  start() {
+    const hiker = warm('hiker', spot(SEARCH, 35, 92)), hot = [hiker];
+    for (let i = 0; i < 4; i++) hot.push(warm(i < 3 ? 'deer' : 'embers', spot(SEARCH, 15, 100, hot)));
+    return { hot, hiker, seen: 0, team: 0, lit: 0, total: 0, whistle: 25 };
+  },
+  step(g, f, dt) {
+    const l = (f.lamp = lamp(g)), k = f.hiker;
+    for (const o of f.hot) if (o.kind === 'deer') wander(o, 0.9, dt, 18); else if (o === k && !f.found) wander(o, 0.35, dt, 9);
+    f.on = lights(g, k, l);
+    if (f.found) {
+      f.total += dt; if (f.on) f.lit += dt;
+      // The ground team walks to the light, and stumbles along without it.
+      f.team = Math.min(1, f.team + dt / T.teamTime * (f.on ? 1 : 0.35));
+      return;
+    }
+    f.seen = clamp(f.seen + (f.on ? dt : -dt), 0, 2.5);
+    if (f.seen >= 2.5) { f.found = true; f.lit = f.total = 0; f.teamFrom = spot(k, 55, 75); return g.emit('delivered', 'That is the hiker. Keep the light on them so the ground team can find the way.'); }
+    const decoy = f.hot.find(o => o !== k && !o.known && lights(g, o, l));
+    if (decoy) { decoy.held = (decoy.held ?? 0) + dt; if (decoy.held > 1.5) { decoy.known = true; g.emit('miss', decoy.kind === 'deer' ? 'Only a deer. Keep looking.' : 'An old campfire, still warm. Keep looking.'); } }
+    if (far(g.heli, SEARCH) < SEARCH.r + 60 && (f.whistle -= dt) < 0) { f.whistle = 40; if (far(g.heli, k) > 30) g.emit('hint', `The ground team hears a whistle, ${towards(g.heli, k)} of you.`); }
+  },
+  done: (g, f) => f.team >= 1,
+  care: (g, f) => share(f),
+  result: (g, f) => `Light on the hiker ${Math.round(share(f))}% of the time.`,
+  target: (g, f) => (f.found ? { ...f.hiker, label: 'Hold the light here' } : far(g.heli, SEARCH) > SEARCH.r + 40 ? { x: SEARCH.x, z: SEARCH.z, y: groundHeight(SEARCH.x, SEARCH.z) + 10, label: 'Search area' } : null),
+  brief(g, f) {
+    if (f.found) return f.on ? `Hold it there. The ground team is ${Math.ceil(70 * (1 - f.team))} m away.` : f.lamp?.power > 0 ? 'The light slipped off. Bring it back to the hiker.' : 'Too far away for the light. Move closer.';
+    if (far(g.heli, SEARCH) > SEARCH.r + 40) return 'Someone is lost on the hills east of the river. Infrared shows anything warm.';
+    if (g.ir) return 'Warm things glow white. Put one in the middle of the view, then switch to the searchlight.';
+    return f.seen > 0.2 ? 'Someone is down there. Hold the light still.' : 'The light points at the middle of your view. Find the hiker, and check anything warm.';
+  },
+  gauge: (g, f) => (f.found ? { name: 'Light on', text: Math.round(share(f)) + '%', bad: !f.on } : null),
+};
+
+const chase = {
+  ...light, dark: () => 1,
+  start() { const z = 170; return { car: { kind: 'car', ...at(roadX(z), z), speed: 5, way: -1, swing: 0 }, hot: [], phase: 'wait', near: 0, lit: 0, total: 0, gone: 0, turn: 24, slow: 0 }; },
+  step(g, f, dt) {
+    const c = f.car, o = f.runner ?? c, l = (f.lamp = lamp(g));
+    f.hot = f.runner ? [f.runner, { ...c, kind: 'car' }] : [c];
+    f.on = lights(g, o, l);
+    if (f.phase === 'wait' && (f.on || far(g.heli, c) < 170)) { f.phase = 'drive'; g.emit('delivered', 'There is the car. Keep the light on it while the patrol cars catch up.'); }
+    if (f.phase !== 'wait') { f.total += dt; if (f.on) f.lit += dt; }
+    if (f.on) { f.gone = 0; f.last = { x: o.x, y: o.y, z: o.z }; } else f.gone += dt;
+    const lost = f.gone > 4;
+    if (f.phase !== 'foot') this.drive(g, f, c, lost, dt); else this.run(f, f.runner, lost, dt);
+    if (f.phase === 'wait') return;
+    f.near = clamp(f.near + (f.on ? dt / T.chaseTime : lost ? -dt / (T.chaseTime * 3) : 0), f.phase === 'foot' ? 0.7 : 0, 1);
+    if (f.near >= 0.7 && f.phase === 'drive') f.phase = 'stop';
+    if (f.phase === 'stop' && c.speed < 0.5) { f.phase = 'foot'; f.runner = { kind: 'runner', x: c.x + 2, z: c.z, y: c.y, dir: Math.PI / 2, turn: 2 }; f.gone = 0; f.last = { x: c.x, y: c.y, z: c.z }; g.emit('delivered', 'The driver is out and running. Stay on them.'); }
+  },
+  drive(g, f, c, lost, dt) {
+    // Slows for its own sudden turns, and when the driver thinks nobody is watching.
+    if (f.phase === 'drive' && ((f.turn -= dt) < 0 || (c.z * c.way > ROAD.to - 60))) f.slow = 1;
+    const want = f.phase === 'wait' ? 5 : f.phase === 'stop' || f.slow ? 0 : lost ? T.carSpeed * 0.4 : T.carSpeed * (0.9 + 0.2 * Math.sin((c.swing += dt * 0.7)));
+    c.speed += clamp(want - c.speed, -9 * dt, 4 * dt);
+    if (f.slow && c.speed < 0.6) { c.way = -c.way; f.slow = 0; f.turn = 22 + Math.random() * 14; }
+    const bend = (roadX(c.z + 2) - roadX(c.z - 2)) / 4;
+    c.z += c.way * c.speed / Math.hypot(1, bend) * dt; c.x = roadX(c.z); c.y = groundHeight(c.x, c.z); c.yaw = Math.atan2(-bend * c.way, -c.way);
+  },
+  run(f, r, lost, dt) {
+    if ((r.turn -= dt) < 0) { r.turn = 1.5 + Math.random() * 2.5; const home = f.car; r.dir = far(r, home) > 110 ? Math.atan2(home.x - r.x, home.z - r.z) : r.dir + (Math.random() - 0.5) * 2.2; if (r.x < roadX(r.z) + 6) r.dir = Math.PI / 2; }
+    const v = lost ? 1.2 : 4.2; r.x += Math.sin(r.dir) * v * dt; r.z += Math.cos(r.dir) * v * dt; r.y = groundHeight(r.x, r.z);
+  },
+  done: (g, f) => f.near >= 1,
+  care: (g, f) => share(f),
+  result: (g, f) => `Light on the suspect ${Math.round(share(f))}% of the time.`,
+  target(g, f) {
+    if (f.phase === 'wait') return { ...f.car, label: 'Suspect car' };
+    if (f.gone > 3 && f.last) return { ...f.last, label: 'Last seen here' };
+    const o = f.runner ?? f.car; return { x: o.x, y: o.y, z: o.z, label: f.runner ? 'Suspect' : 'Suspect car' };
+  },
+  brief(g, f) {
+    if (f.phase === 'wait') return 'A stolen car is on the valley road. Get above it and put the light on it.';
+    if (f.gone > 3) return 'Lost them. Search from where they were last seen. Infrared helps.';
+    if (!f.on) return g.ir ? 'Infrared only finds them. Switch back to the searchlight.' : f.lamp?.power > 0 ? 'Put the middle of your view on the suspect.' : 'Too far away for the light. Move closer.';
+    return f.runner ? 'Good. The officers are closing in on foot.' : 'Good. Match its speed, and be ready for a sudden turn.';
+  },
+  gauge: (g, f) => (f.phase === 'wait' ? null : { name: 'Light on', text: Math.round(share(f)) + '%', bad: !f.on }),
+};
+
+// The orchard is a grid of blocks, each with its own temperature.
+const ROWS = 5, COLS = 6, BLOCK = 14, FROST = -1; // °C where blossom starts to die
+const saved = f => 100 * (1 - f.blocks.reduce((n, b) => n + b.hurt, 0) / f.blocks.length);
+export const wash = g => {
+  const h = g.heli, high = h.y - groundHeight(h.x, h.z), v = Math.hypot(h.vx, h.vz);
+  return { reach: 15 + 5 * h.lever + T.rotorRadius * (g.spec.rotorRadius / T.rotorRadius - 1), high, strength: h.grounded ? 0 : smooth(5, 11, high) * (1 - smooth(22, 40, high)) / (1 + (v / 9) ** 2) };
+};
+const frost = {
+  dark: (g, f) => 0.85 * (1 - smooth(0.55, 1, f.time / T.frostTime)),
+  start: () => ({ time: 0, blocks: Array.from({ length: ROWS * COLS }, (_, i) => ({ ...at(ORCHARD.x + (i % COLS - (COLS - 1) / 2) * BLOCK, ORCHARD.z + (Math.floor(i / COLS) - (ROWS - 1) / 2) * BLOCK), temp: 0.6 + Math.random() * 0.8, hurt: 0 })) }),
+  step(g, f, dt) {
+    if (!f.begun) { if (far(g.heli, ORCHARD) < 75 && g.heli.agl < 70) { f.begun = true; g.emit('delivered', 'The cold is settling. Push the warm air down until sunrise.'); } return; }
+    f.time += dt;
+    const w = wash(g), h = g.heli;
+    f.low = w.high < 6 && !h.grounded; f.helping = false;
+    for (const b of f.blocks) {
+      const d = far(b, h), k = clamp(1.15 - d / w.reach, 0, 1) * w.strength;
+      if (k > 0.15) f.helping = true;
+      // The warmth fades within minutes, faster in the cold that pools at the low end.
+      b.temp = clamp(b.temp + (k * T.washWarm - T.frostChill) * dt, -5, 3);
+      if (b.temp < FROST) b.hurt = Math.min(1, b.hurt + (FROST - b.temp) * 0.03 * dt);
+      if (f.low && d < 11) b.hurt = Math.min(1, b.hurt + 0.05 * dt);
+    }
+  },
+  done: (g, f) => f.time >= T.frostTime,
+  care: (g, f) => saved(f),
+  result: (g, f) => `${Math.round(saved(f))}% of the blossom saved.`,
+  target(g, f) {
+    if (!f.begun) return { x: ORCHARD.x, z: ORCHARD.z, y: ORCHARD.y + 10, label: 'Orchard' };
+    const b = f.blocks.reduce((a, b) => (b.temp < a.temp ? b : a));
+    return { x: b.x, y: b.y + 3, z: b.z, label: `Coldest, ${b.temp.toFixed(1)}°` };
+  },
+  brief(g, f) {
+    if (!f.begun) return 'Frost is coming to the orchard. Hover low over the trees to push warmer air down onto them.';
+    const w = wash(g);
+    if (f.low) return 'Too low. Your wash is knocking the blossom off.';
+    if (w.high > 30) return 'Too high to help. The best height is 12 to 20 m.';
+    if (Math.hypot(g.heli.vx, g.heli.vz) > 9) return 'Too fast to warm anything. Slow down to about 20 km/h.';
+    return f.helping ? 'Good height. Keep moving on to the coldest trees, shown in blue.' : 'Fly over the blue trees. They are the coldest.';
+  },
+  gauge: (g, f) => (f.begun ? { name: 'Blossom', text: Math.round(saved(f)) + '%', bad: f.blocks.some(b => b.temp < FROST), extra: ['Sunrise', Math.max(0, Math.ceil(T.frostTime - f.time)) + ' s'] } : null),
+};
+
+export const FIELD = { search, chase, frost };
+/** The rules of the current job, when it is one of these. */
+export const fieldOf = g => FIELD[g.current?.kind] ?? null;
+/** 0 in daylight, 1 at night. */
+export const darkness = g => fieldOf(g)?.dark(g, g.field) ?? 0;

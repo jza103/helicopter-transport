@@ -3,15 +3,11 @@ import { TUNE as T } from './tuning.js';
 import { AIRCRAFT, specOf } from './aircraft.js';
 import { windAt } from './wind.js';
 import { TOURS } from './tours.js';
+import { FieldView } from './fieldview.js';
+import { darkness, fieldOf } from './field.js';
+import { C, mat, box, cyl, put, cast, person } from './parts.js';
 import { aim, onTarget, stowed, rigLine } from './missions.js';
 import { HIKER, AMBULANCE, HOSPITAL, COLS, ROWS, WATER, BASE, RIDGE, CAMP, WORKSHOP, LANDMARKS, gridHeight, gridX, gridZ, inCanyon, groundHeight, groundSlope, trees } from './terrain.js';
-
-const C = { haze: 0xf3c9a5, zenith: 0x6fa3bd, sun: 0xffdcae, red: 0xd9412b, cream: 0xf7ecd8, dark: 0x2a2f36, wood: 0xd59a55 };
-const mat = (color, more) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...more });
-const box = (w, h, d, m) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-const cyl = (a, b, h, m, n = 12) => new THREE.Mesh(new THREE.CylinderGeometry(a, b, h, n), m);
-const put = (parent, o, x = 0, y = 0, z = 0) => { o.position.set(x, y, z); parent.add(o); return o; };
-const cast = o => { o.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return o; };
 
 function terrain() {
   const pos = [], col = [], c = new THREE.Color();
@@ -104,6 +100,10 @@ function cargoModel(kind) {
     const wood = [mat(C.wood), mat(0xc4873f), mat(0xe2ae6b)];
     for (let y = 0; y < 3; y++) for (let x = 0; x < 4; x++) put(g, box(0.5, 0.34, 4, wood[(x + y * 2) % 3]), (x - 1.5) * 0.54, 0.2 + y * 0.37, 0);
     for (const z of [-1.2, 1.2]) put(g, box(2.24, 1.16, 0.12, mat(C.red)), 0, 0.57, z);
+  } else if (kind === 'trees') {
+    const green = [mat(0x35503f), mat(0x4c6a48)];
+    for (let i = 0; i < 6; i++) { const t = new THREE.Mesh(new THREE.ConeGeometry(0.42, 2.6, 6), green[i % 2]); t.rotation.x = i % 2 ? Math.PI / 2 : -Math.PI / 2; put(g, t, (i % 3 - 1) * 0.55, 0.45 + Math.floor(i / 3) * 0.5, i % 2 ? 0.2 : -0.2); }
+    for (const z of [-0.6, 0.6]) put(g, box(1.8, 1.15, 0.08, mat(C.red)), 0, 0.68, z);
   } else if (kind === 'crate') {
     put(g, box(1.5, 1, 1.5, mat(C.cream)), 0, 0.5, 0); for (const x of [-0.5, 0.5]) put(g, box(0.14, 1.04, 1.54, mat(0xe0a526)), x, 0.5, 0);
   } else if (kind === 'generator') {
@@ -127,12 +127,6 @@ function bucketModel() {
   for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2, l = cyl(0.03, 0.03, 1.5, mat(C.dark), 4); put(g, l, Math.cos(a) * 0.45, 2.05, Math.sin(a) * 0.45); l.rotation.set(-Math.sin(a) * 0.62, 0, Math.cos(a) * 0.62); }
   g.userData.water = water;
   return cast(g);
-}
-function person(coat) {
-  const g = new THREE.Group();
-  put(g, box(0.5, 0.75, 0.32, mat(coat)), 0, 1.05, 0); put(g, box(0.42, 0.7, 0.28, mat(C.dark)), 0, 0.35, 0);
-  put(g, new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), mat(0xd9a27a)), 0, 1.65, 0);
-  return g;
 }
 function basketModel() {
   const g = new THREE.Group(), rim = mat(C.red);
@@ -197,12 +191,12 @@ export class View {
     this.s = new THREE.Scene();
     this.s.fog = new THREE.Fog(C.haze, 260, 1500);
     this.cam = new THREE.PerspectiveCamera(60, 1, 0.5, 3000);
-    this.s.add(new THREE.HemisphereLight(0xcfe3ee, 0x8a6a48, 1.7));
+    this.hemi = new THREE.HemisphereLight(0xcfe3ee, 0x8a6a48, 1.7); this.s.add(this.hemi); this.dark = 0;
     this.sun = new THREE.DirectionalLight(C.sun, 3);
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(1024, 1024); this.sun.shadow.bias = -0.002;
     Object.assign(this.sun.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, near: 10, far: 300 });
     this.s.add(this.sun, this.sun.target);
-    this.sky(); this.s.add(terrain(), forest()); this.river(); this.socks = []; this.base(); this.ridge(); this.camp(); this.hospital(); this.landmarks();
+    this.sky(); this.s.add(terrain(), forest()); this.river(); this.socks = []; this.base(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.field = new FieldView(this.s);
 
     this.hook = new THREE.Group();
     put(this.hook, cyl(0.28, 0.28, 0.4, mat(C.red), 8), 0, 0.45, 0);
@@ -245,9 +239,9 @@ export class View {
   sky() {
     const m = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { a: { value: new THREE.Color(C.haze) }, b: { value: new THREE.Color(C.zenith) }, sun: { value: new THREE.Vector3(-0.62, 0.42, -0.66).normalize() } },
+      uniforms: { a: { value: new THREE.Color(C.haze) }, b: { value: new THREE.Color(C.zenith) }, glow: { value: 1 }, sun: { value: new THREE.Vector3(-0.62, 0.42, -0.66).normalize() } },
       vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: 'varying vec3 d;uniform vec3 a,b,sun;void main(){vec3 n=normalize(d);vec3 c=mix(a,b,smoothstep(0.,.55,n.y));float s=max(0.,dot(n,sun));c+=vec3(1.,.75,.45)*(pow(s,350.)*.9+pow(s,9.)*.22);gl_FragColor=vec4(c,1.);\n#include <colorspace_fragment>\n}',
+      fragmentShader: 'varying vec3 d;uniform vec3 a,b,sun;uniform float glow;void main(){vec3 n=normalize(d);vec3 c=mix(a,b,smoothstep(0.,.55,n.y));float s=max(0.,dot(n,sun));c+=glow*vec3(1.,.75,.45)*(pow(s,350.)*.9+pow(s,9.)*.22);gl_FragColor=vec4(c,1.);\n#include <colorspace_fragment>\n}',
     });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(2200, 24, 14), m);
     this.dome.frustumCulled = false; this.s.add(this.dome);
@@ -438,6 +432,8 @@ export class View {
       const p = s.position, w = windAt(p.x, p.y, p.z, t, game.options.wind);
       s.rotation.order = 'YXZ'; s.rotation.y = Math.atan2(-w.x, -w.z); s.rotation.x = -1.2 + Math.min(1.15, Math.hypot(w.x, w.z) * 0.2);
     }
+    this.daylight(game, dt);
+    this.field.update(game, dt, this.dark, this.ir);
     this.blowMotes(game, dt);
     this.blowDust(h, dt);
     this.moveCamera(game, h, dt);
@@ -500,6 +496,30 @@ export class View {
     p.needsUpdate = true;
   }
 
+  // Night falls and lifts over a few seconds. Infrared turns the picture gray and lifts the shadows.
+  daylight(game, dt) {
+    const want = darkness(game); this.ir = !!game.ir;
+    if (this.last !== game) { this.last = game; this.dark = want; } else this.dark += Math.sign(want - this.dark) * Math.min(Math.abs(want - this.dark), dt * 0.3);
+    this.tint ??= new THREE.Color();
+    const k = this.dark, mix = (c, day, night) => c.set(day).lerp(this.tint.set(night), k);
+    this.hemi.intensity = this.ir ? 1.7 : 1.7 - 1.35 * k; mix(this.hemi.color, 0xcfe3ee, 0x6f8fd0); mix(this.hemi.groundColor, 0x8a6a48, 0x1c2740);
+    this.sun.intensity = 3 - 2.55 * k; mix(this.sun.color, C.sun, 0x9fbcf0);
+    const u = this.dome.material.uniforms; mix(u.a.value, C.haze, 0x1b2a44); mix(u.b.value, C.zenith, 0x070c18); u.glow.value = 1 - 0.93 * k;
+    mix(this.s.fog.color, C.haze, 0x142036);
+    const f = this.ir ? 'grayscale(1) contrast(1.05) brightness(1.15)' : ''; if (this.filter !== f) { this.filter = f; this.r.domElement.style.filter = f; }
+  }
+
+  /** The point on the ground in the middle of the view, where the searchlight goes. */
+  sight(h) {
+    const d = this.cam.getWorldDirection(new THREE.Vector3()), p = this.cam.position, from = Math.hypot(h.x - p.x, h.y - p.y, h.z - p.z);
+    let t = from;
+    for (; t < from + 420; t += 3) if (p.y + d.y * t < groundHeight(p.x + d.x * t, p.z + d.z * t)) break;
+    return { x: p.x + d.x * t, z: p.z + d.z * t };
+  }
+
+  /** Mouse drag, in pixels. */
+  drag(x, y) { this.turnCamera({ x: -x / 300, y: y / 190 }, 1, 1); }
+
   /** look: { x, y } in -1..1, right and up positive. */
   turnCamera(look, speed, dt) {
     if (this.mode === 'cockpit') {
@@ -547,7 +567,9 @@ export class View {
       this.eye.x = v.x; this.eye.z = v.z; this.eye.y += (v.y - this.eye.y) * (this.follows ? 1 - Math.exp(-6 * dt) : 1);
       this.cam.position.copy(this.eye);
       if (h.shake > 0.05) this.cam.position.y += Math.sin(game.time * 43) * 0.22 * h.shake;
-      this.cam.lookAt(h.x - s * 5, h.y + 1.5 - 9.5 * out, h.z - c * 5);
+      // When the view aims the searchlight, the helicopter always sits above the middle, never in the way.
+      if (fieldOf(game)?.button) this.cam.lookAt(h.x + s * 10 * Math.sin(rise), h.y + 1.5 - 10 * Math.cos(rise), h.z + c * 10 * Math.sin(rise));
+      else this.cam.lookAt(h.x - s * 5, h.y + 1.5 - 9.5 * out, h.z - c * 5);
     }
     this.cam.updateMatrixWorld();
   }

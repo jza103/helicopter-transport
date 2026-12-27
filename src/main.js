@@ -338,6 +338,11 @@ function hud(dt) {
   extra.hidden = !(comfort || game.rig === 'bucket');
   num('extraName', !comfort ? 'Water' : TOURS[game.tour]?.patient ? 'Patient' : 'Comfort');
   num('extra', comfort ? Math.ceil(mood) + '%' : Math.round(game.water) + ' kg');
+  const gauge = game.gauge, more = gauge?.extra;
+  $('fieldA').parentNode.hidden = !gauge; $('fieldB').parentNode.hidden = !more;
+  if (gauge) { num('fieldAName', gauge.name); num('fieldA', gauge.text); $('fieldA').parentNode.classList.toggle('bad', gauge.bad); }
+  if (more) { num('fieldBName', more[0]); num('fieldB', more[1]); }
+  $('sight').hidden = !game.lampOn; $('sight').classList.toggle('on', !!game.field?.on);
   $('fireNow').parentNode.hidden = j?.kind !== 'fire';
   if (j?.kind === 'fire') num('fireNow', Math.ceil(fireLeft(game)) + '%');
   extra.classList.toggle('bad', comfort && mood < 40);
@@ -405,6 +410,7 @@ function frame(now) {
     if (game.held && (Math.hypot(input.fwd, input.right, input.yaw) > 0.05 || Math.abs(input.lever - game.heli.lever) > 0.01)) game.held = false;
     bank = game.held ? 0 : bank + dt;
     // A mistake in the rules must never stop the picture: skip the rest of this frame and say so.
+    if (game.field) { game.sight = view.sight(game.heli); game.crewLight = input.device === 'touch'; }
     try { while (bank >= STEP) { game.step(input, STEP); bank -= STEP; } } catch (e) { bank = 0; report(e); }
     handleEvents();
     if ((saveIn -= dt) < 0) { saveIn = 5; saveGame(); }
@@ -413,6 +419,7 @@ function frame(now) {
   view.follows = input.device !== 'gamepad' || input.settings.cameraFollows;
   view.level = input.settings.cockpitLevel;
   view.turnCamera(input.look, input.feel.lookSpeed, flying() ? dt : 0);
+  if (input.drag.x || input.drag.y) { if (flying()) view.drag(input.drag.x, input.drag.y); input.drag = { x: 0, y: 0 }; }
   view.update(game, flying() ? dt : 0);
   hud(flying() ? dt : 0);
 }

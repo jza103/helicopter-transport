@@ -6,7 +6,7 @@ import { board } from './tours.js';
 import { Game } from './game.js';
 import { BRANCHES, JOBS } from './jobs.js';
 import { fit, rigLine } from './missions.js';
-import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, riverX, canyonZ, groundHeight } from './terrain.js';
+import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, roadX, riverX, canyonZ, groundHeight } from './terrain.js';
 
 const facingRidge = Math.atan2(BASE.x - RIDGE.x, BASE.z - RIDGE.z);
 // Towards the ridge from the valley, the last stretch of the usual route.
@@ -35,6 +35,22 @@ const JOB_FLIGHTS = {
     { id: 'fill', name: 'Fill the bucket at the river', rig: 'bucket', face: FIRE, at: { x: riverX(FIRE.z), z: FIRE.z, up: 20, over: WATER } },
     { id: 'douse', name: 'Drop water on the fire', rig: 'bucket', water: 1, face: FIRE, at: { x: FIRE.x - 60, z: FIRE.z + 30, up: 60, over: 21 } },
     { id: 'douseSmall', name: 'Drop water in the Wren', craft: 'small', rig: 'bucket', water: 1, face: FIRE, at: { x: FIRE.x - 60, z: FIRE.z + 30, up: 60, over: 21 } },
+  ],
+  frost: [
+    { id: 'frost', name: 'From the pad' },
+    { id: 'orchard', name: 'Warm the orchard', face: ORCHARD, at: { x: ORCHARD.x, z: ORCHARD.z + 60, up: 22 } },
+  ],
+  search: [
+    { id: 'search', name: 'From the pad' },
+    { id: 'infrared', name: 'Search the hills with infrared', face: SEARCH, ir: true, at: { x: SEARCH.x - 95, z: SEARCH.z + 60, up: 70 } },
+  ],
+  chase: [
+    { id: 'chase', name: 'From the pad' },
+    { id: 'pursuit', name: 'Close behind the car', speed: 8, turn: 0, at: { x: roadX(215), z: 215, up: 45 } },
+  ],
+  harvest: [
+    { id: 'harvest', name: 'From the pad' },
+    { id: 'bundles', name: 'Start over the farm', turn: 0, at: { x: FARM.x, z: FARM.z + 45, up: 24 } },
   ],
   rescue: [
     { id: 'rescue', name: 'With the winch, from the pad' },
@@ -98,8 +114,9 @@ export function startScenario(id, options) {
     g.carry = g.cargo[0];
     Object.assign(g.carry, below, { y: h.y + 0.3 - T.lineLength - 1.28 });
     Object.assign(g.hook, below, { y: g.carry.y + 1.2 });
-  } else Object.assign(g.hook, below, { y: h.y - 0.6 - (s.rig ? rigLine(g) : T.lineLength) });
+  } else Object.assign(g.hook, below, { y: h.y - 0.6 - rigLine(g) });
   if (s.tour) { board(g, s.tour); g.mood = s.mood ?? 100; g.stop = s.stop ?? 0; g.events = []; }
+  if (s.ir) g.ir = true;
   h.wear = s.wear ?? 0;
   if (s.dead) h.engineOut = true;
   if (s.sway) g.carry.vx += s.sway;
