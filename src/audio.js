@@ -49,6 +49,15 @@ export class Sound {
     s.connect(f).connect(g).connect(this.out); s.start(t); s.stop(t + 1.2);
   }
 
+  /** An avalanche running out, after the bang. */
+  rumble(vol) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.noiseBuf; s.loop = true; f.type = 'lowpass'; f.frequency.value = 170;
+    g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(0.9 * vol, t + 1.5); g.gain.exponentialRampToValueAtTime(0.001, t + 9);
+    s.connect(f).connect(g).connect(this.out); s.start(t); s.stop(t + 9.2);
+  }
+
   update(h, alive, warn) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, set = (p, v) => p.setTargetAtTime(v, t, 0.08), on = alive ? 1 : 0;

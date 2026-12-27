@@ -16,6 +16,7 @@ const float = (g, f) => {
 };
 
 export const ship = {
+  restart: true, // the pilot starts over with you
   dark: () => 0,
   start(g) { const f = { x: LANE.x, z: LANE.from, y: DECK, speed: 0, phase: 'board', held: 0 }; g.movers = []; float(g, f); return f; },
   step(g, f, dt) {

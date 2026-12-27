@@ -13,3 +13,49 @@ export function person(coat) {
   put(g, new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), mat(0xd9a27a)), 0, 1.65, 0);
   return g;
 }
+
+let blob;
+/** A round puff that fades out towards its edge. */
+function softBlob() {
+  if (blob) return blob;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const c = cv.getContext('2d'), g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,0.7)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = g; c.fillRect(0, 0, 64, 64);
+  return (blob = new THREE.CanvasTexture(cv));
+}
+// A pool of square puffs, or soft round ones, for smoke, flames, water, dust and snow alike.
+export class Puffs {
+  constructor(scene, n, color, size, opacity, soft = false) {
+    this.p = Array.from({ length: n }, () => ({ life: 0 })); this.next = 0;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3).fill(-999), 3));
+    this.pts = new THREE.Points(g, new THREE.PointsMaterial({ color, size, transparent: true, opacity, depthWrite: false, ...(soft && { map: softBlob() }) })); this.pts.frustumCulled = false;
+    scene.add(this.pts);
+  }
+  add(o) { Object.assign(this.p[this.next], o); this.next = (this.next + 1) % this.p.length; }
+  update(dt, pull = 0, wind) {
+    const a = this.pts.geometry.attributes.position;
+    this.p.forEach((o, i) => {
+      if ((o.life -= dt) <= 0) return a.setXYZ(i, 0, -999, 0);
+      o.vy -= pull * dt; o.x += (o.vx + (wind?.x ?? 0)) * dt; o.y += o.vy * dt; o.z += (o.vz + (wind?.z ?? 0)) * dt;
+      a.setXYZ(i, o.x, o.y, o.z);
+    });
+    a.needsUpdate = true;
+  }
+}
+
+/** Many plain boxes as one mesh. Each is [x, y, z, width, height, depth, color], y at its foot. */
+export function pile(list) {
+  const pos = [], nor = [], col = [], c = new THREE.Color(), unit = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), p = unit.attributes.position, n = unit.attributes.normal;
+  for (const [x, y, z, w, h, d, color] of list) {
+    c.set(color);
+    for (let i = 0; i < p.count; i++) { pos.push(x + p.getX(i) * w, y + (p.getY(i) + 0.5) * h, z + p.getZ(i) * d); nor.push(n.getX(i), n.getY(i), n.getZ(i)); col.push(c.r, c.g, c.b); }
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [k, a] of [['position', pos], ['normal', nor], ['color', col]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3));
+  return cast(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })));
+}
+/** A thin beam between two points, for masts, booms and braces. */
+export function beam(g, a, b, w, m) {
+  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), o = box(w, A.distanceTo(B), w, m);
+  o.position.copy(A).lerp(B, 0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.sub(A).normalize()); g.add(o);
+}

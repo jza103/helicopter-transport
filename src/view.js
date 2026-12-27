@@ -8,13 +8,15 @@ import { SawView } from './sawview.js';
 import { BLADES } from './saw.js';
 import { gameCamera, mirrorCamera } from './slingview.js';
 import { darkness, fieldOf, lamp } from './field.js';
-import { C, mat, box, cyl, put, cast, person } from './parts.js';
+import { C, mat, box, cyl, put, cast, person, Puffs } from './parts.js';
+import { dropPoint } from './snow.js';
 import { aim, onTarget, stowed, rigLine } from './missions.js';
 import { HIKER, AMBULANCE, HOSPITAL, WATER, BASE, RIDGE, CAMP, WORKSHOP, MILL, LANDMARKS, VALLEY, groundHeight, groundSlope } from './terrain.js';
 import { useWorld, clearTo } from './world.js';
 import { floorAt } from './maps.js';
 import { landMesh, valleyPaint, forest, padDecal, shopDecal, windsock } from './landview.js';
 import { CityView } from './cityview.js';
+import { ArcticView } from './arcticview.js';
 
 function helicopter(craft) {
   const { scale, body, blades } = AIRCRAFT[craft].look, R = specOf(craft).rotorRadius / scale;
@@ -79,6 +81,11 @@ function cargoModel(kind) {
     put(g, box(2.6, 1.6, 2, mat(0xdfe5e6)), 0, 0.95, 0); put(g, box(2.7, 0.18, 2.1, mat(C.dark)), 0, 0.09, 0);
     for (const x of [-0.65, 0.65]) put(g, cyl(0.52, 0.52, 0.16, mat(0x39454d), 12), x, 1.82, 0);
     for (const y of [0.6, 0.95, 1.3]) put(g, box(2.64, 0.12, 2.04, mat(0xa9b7bc)), 0, y, 0);
+  } else if (kind === 'tower') {
+    const steel = mat(0xb9c1c2), red = mat(C.red), dark = mat(C.dark);
+    put(g, box(1.8, 0.3, 1.8, dark), 0, 0.15, 0); put(g, cyl(0.28, 0.45, 9, steel, 8), 0, 4.6, 0); put(g, box(5.6, 0.35, 0.5, red), 0, 9.1, 0);
+    for (const s of [-1, 1]) { put(g, box(0.35, 0.5, 2.6, dark), s * 2.6, 9.4, 0); put(g, box(0.1, 5, 0.1, dark), s * 0.5, 2.8, 0); } for (let y = 1; y < 8; y += 0.8) put(g, box(1, 0.06, 0.08, dark), 0, y, 0.42);
+    put(g, cyl(0.06, 0.06, 0.8, dark, 5), 0, 9.65, 0);
   } else if (kind === 'pump') {
     put(g, box(1.8, 0.25, 3.6, mat(C.dark)), 0, 0.13, 0); const body = cyl(0.62, 0.62, 1.9, mat(0x2f7e94)); body.rotation.x = Math.PI / 2; put(g, body, 0, 0.9, 0.6);
     put(g, cyl(0.75, 0.75, 1, mat(C.red)), 0, 0.8, -0.9); put(g, cyl(0.24, 0.24, 0.8, mat(C.cream), 8), 0, 1.6, -0.9);
@@ -110,28 +117,8 @@ function basketModel() {
   return cast(g);
 }
 
-// A pool of soft square puffs, for smoke, flames, water and dust alike.
-class Puffs {
-  constructor(scene, n, color, size, opacity) {
-    this.p = Array.from({ length: n }, () => ({ life: 0 })); this.next = 0;
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3).fill(-999), 3));
-    this.pts = new THREE.Points(g, new THREE.PointsMaterial({ color, size, transparent: true, opacity, depthWrite: false })); this.pts.frustumCulled = false;
-    scene.add(this.pts);
-  }
-  add(o) { Object.assign(this.p[this.next], o); this.next = (this.next + 1) % this.p.length; }
-  update(dt, pull = 0, wind) {
-    const a = this.pts.geometry.attributes.position;
-    this.p.forEach((o, i) => {
-      if ((o.life -= dt) <= 0) return a.setXYZ(i, 0, -999, 0);
-      o.vy -= pull * dt; o.x += (o.vx + (wind?.x ?? 0)) * dt; o.y += o.vy * dt; o.z += (o.vz + (wind?.z ?? 0)) * dt;
-      a.setXYZ(i, o.x, o.y, o.z);
-    });
-    a.needsUpdate = true;
-  }
-}
-
 // Maps other than the valley, built the first time they are shown.
-const VIEWS = { city: CityView };
+const VIEWS = { city: CityView, arctic: ArcticView };
 const VALLEY_TONES = { haze: C.haze, zenith: C.zenith, sun: C.sun, above: 0xcfe3ee, below: 0x8a6a48, near: 260, far: 1500 };
 
 export class View {
@@ -356,7 +343,7 @@ export class View {
     for (const k in this.maps) this.maps[k].group.visible = k === this.map;
     if (!this.maps[this.map].group.parent) this.s.add(this.maps[this.map].group);
     this.socks = this.maps[this.map].socks; this.tones = this.maps[this.map].tones ?? VALLEY_TONES;
-    this.s.fog.near = this.tones.near; this.s.fog.far = this.tones.far;
+    this.dustPts.material.color.set(this.tones.dust ?? 0xe9cfa6);
     this.eye = null; this.close = 1;
   }
 
@@ -517,7 +504,10 @@ export class View {
     for (const f of game.fires) if (f.steam > 0 && Math.random() < dt * 22) this.steam.add({ life: 1.6 + Math.random(), x: f.x + rnd(7), y: f.y + 1, z: f.z + rnd(7), vx: rnd(4), vy: 7 + Math.random() * 5, vz: rnd(4) });
     this.steam.update(dt, 1.5, game.wind);
     const aiming = burning && game.rig === 'bucket' && (game.water > 20 || game.open) && !game.dipped && !game.crashed;
-    this.aimRing.visible = aiming;
+    // An avalanche charge gets the same ring, over the spot where it would come down.
+    const f0 = game.current?.kind === 'blast' && !game.crashed && fieldOf(game).tool(game) && game.field.slabs.some(s => !s.gone) ? dropPoint(game) : null;
+    this.aimRing.visible = aiming || !!f0;
+    if (f0) { this.aimRing.position.set(f0.x, f0.y + 1, f0.z); this.aimRing.scale.setScalar(5); this.aimRing.material.color.set(fieldOf(game).ready(game, game.field) ? 0x8dff7a : 0x2f9fe0); }
     if (aiming) { const a = aim(game); this.aimRing.position.set(a.x, groundHeight(a.x, a.z) + 1, a.z); this.aimRing.scale.setScalar(a.r); this.aimRing.material.color.set(onTarget(game, a) ? 0x8dff7a : 0x6fd6f0); }
     this.smoke.update(dt, 0.8, game.wind);
     if (game.current?.kind === 'rescue' && !game.aboard && Math.random() < dt * 8) this.flare.add({ life: 4, x: HIKER.x + 3.2, y: HIKER.y + 0.5, z: HIKER.z - 1, vx: rnd(0.6), vy: 3.4, vz: rnd(0.6) });
@@ -565,6 +555,10 @@ export class View {
     this.sun.intensity = 3 - 2.55 * k; mix(this.sun.color, tone.sun, 0x9fbcf0);
     const u = this.dome.material.uniforms; mix(u.a.value, tone.haze, 0x1b2a44); mix(u.b.value, tone.zenith, 0x070c18); u.glow.value = 1 - 0.93 * k;
     mix(this.s.fog.color, tone.haze, 0x142036);
+    // In a whiteout only what is close shows. The helicopter itself stays visible from behind.
+    const cloud = game.snow.cloud ** 0.7, inside = this.mode === 'cockpit', veil = c => c.lerp(this.tint.set(0xeef3f7), cloud);
+    this.s.fog.near = tone.near + ((inside ? 1 : 11) - tone.near) * cloud ** 0.25; this.s.fog.far = tone.far + ((inside ? 30 : 50) - tone.far) * cloud ** 0.25;
+    if (cloud > 0.01) { veil(this.s.fog.color); veil(u.a.value); veil(u.b.value); u.glow.value *= 1 - cloud; }
     const f = this.ir ? 'grayscale(1) contrast(1.05) brightness(1.15)' : ''; if (this.filter !== f) { this.filter = f; this.r.domElement.style.filter = f; }
   }
 

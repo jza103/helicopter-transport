@@ -34,6 +34,8 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | `src/terrain.js` | The autumn valley, the canyon and the trees |
 | `src/city.js` | The harbor city, loading dock and oil rig; drawn by `src/cityview.js` |
 | `src/ship.js` | The harbor pilot job and its moving ship |
+| `src/arctic.js` | The frozen north: village, lift, ridge and ice station; drawn by `src/arcticview.js` |
+| `src/snow.js` | Whiteout, lift towers, heli-skiing, avalanche charges and the beacon search |
 | `src/input.js`, `src/controls.js`, `src/menu.js` | Touch, controller, keyboard, trim, remapping |
 | `src/dualsense.js` | Trigger resistance on a DualSense, over WebHID |
 | `src/view.js`, `src/parts.js` | Drawing, and the shapes models are built from |

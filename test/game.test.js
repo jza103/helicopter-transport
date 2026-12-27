@@ -15,6 +15,7 @@ import { Game, STEP } from '../src/game.js';
 import { JOBS, judge, newRun, isOpen, openJobs, jobOf, standing } from '../src/jobs.js';
 import { SCENARIOS, SCENARIO_GROUPS, startScenario } from '../src/scenarios.js';
 import { HIGHRISE, HELIPORT, RIG, RIG_DROP, LANE } from '../src/city.js';
+import { VILLAGE, STATION, STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, CLINIC } from '../src/arctic.js';
 import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, MILL, POWER, powerAt, alongPower, wireY, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
 
 const still = { x: 0, y: 0, z: 0 };
@@ -137,7 +138,7 @@ function steer(g, h, ax, az, height) {
   const stick = (want, now, rate) => clamp((T.selfLevel * want + 1.2 * (want - now / S.maxTilt) - 0.15 * rate) / (0.2 + 0.8 * T.selfLevel), -1, 1);
   return {
     fwd: stick(-ax * s - az * c, -h.pitch, -h.pitchV), right: stick(ax * c - az * s, -h.roll, -h.rollV), yaw: clamp(-(g.face === undefined ? 0 : Math.atan2(Math.sin(g.face - h.yaw), Math.cos(g.face - h.yaw)) * 0.8) + h.yawV * 0.5, -1, 1),
-    lever: Math.min(g.cap, mass * 9.81 / S.fullThrust + S.heaveDamping * (climb - g.wind.y) / S.fullThrust + (climb - h.vy) * 0.08),
+    lever: Math.min(g.cap, mass * 9.81 / S.fullThrust / h.air + S.heaveDamping * (climb - g.wind.y) / S.fullThrust + (climb - h.vy) * 0.08),
   };
 }
 function flyTo(g, goal, height, until, limit = 200, speed) {
@@ -698,6 +699,78 @@ test('the harbor pilot is lowered onto the ship while it sails, by winch and by 
     assert.ok(g.medals.ship >= 2, `${craft}: medal ${g.medals.ship}, comfort ${g.comfort}`);
     assert.ok(f.z < LANE.from - 100, 'it kept sailing');
   }
+});
+const over = (g, p, r = 2) => Math.hypot(p.x - g.heli.x, p.z - g.heli.z) < r && Math.hypot(g.heli.vx, g.heli.vz) < 1.2;
+test('both loads for the ice station can be slung across the pack ice', () => {
+  const g = inCity('icebase'), h = g.heli; assert.equal(g.map, 'arctic'); g.craft = 'medium';
+  while (g.current?.id === 'icebase') {
+    const c = g.cargo.find(c => !c.delivered), hook = p => Math.hypot(p.x - g.hook.x, p.z - g.hook.z);
+    flyTo(g, h, () => 70, () => h.y > 60); flyTo(g, c, () => 60, () => hook(c) < 2 && Math.hypot(h.vx, h.vz) < 1.5); flyTo(g, c, () => c.y + 15.6, () => g.hookable()); g.toggleHook();
+    flyTo(g, { x: c.x, z: c.z }, () => 75, () => h.y > 65); flyTo(g, STATION_DROP, () => 75, () => hook(STATION_DROP) < 2.5 && Math.hypot(h.vx, h.vz) < 1.2, 300);
+    flyTo(g, STATION_DROP, () => Math.max(16, h.y - 2.5), () => g.carry.onGround && hook(STATION_DROP) < 5); g.toggleHook(); flyTo(g, STATION_DROP, () => 75, () => h.y > 60); h.fuel = g.spec.fuelMax;
+  }
+  assert.ok(g.medals.icebase >= 2, `medal ${g.medals.icebase}`);
+});
+test('ski lift towers are held on their footings until bolted; one let go early falls over', () => {
+  const g = inCity('towers'), h = g.heli, hook = p => Math.hypot(p.x - g.hook.x, p.z - g.hook.z);
+  const fetch = () => { const c = g.cargo.find(c => !c.delivered); flyTo(g, h, () => 175, () => h.y > 60); flyTo(g, c, () => 60, () => hook(c) < 2 && Math.hypot(h.vx, h.vz) < 1.5); flyTo(g, c, () => c.y + 24.4, () => g.hookable()); g.toggleHook(); assert.equal(g.carry, c); flyTo(g, { x: c.x, z: c.z }, () => 175, () => h.y > 80); return c; };
+  while (g.current?.id === 'towers') {
+    const c = fetch(), to = g.spot, y = groundHeight(to.x, to.z), n = g.cargo.filter(c => c.delivered).length;
+    flyTo(g, to, () => 175, () => hook(to) < 2.5 && Math.hypot(h.vx, h.vz) < 1, 300);
+    flyTo(g, to, () => Math.max(y + 23.6, h.y - 2.5), () => c.delivered, 120);
+    assert.ok(!g.carry); assert.ok(n === 2 || g.spot === FOOTINGS[n + 1]); h.fuel = g.spec.fuelMax;
+  }
+  assert.ok(g.medals.towers >= 2, `medal ${g.medals.towers}: ${g.events.filter(e => /hit|hurt|lost/.test(e.type)).map(e => e.text)}`);
+  const b = startScenario('footing', { fuel: true, damage: true, wind: 'off' }), c = b.carry; b.toggleHook(); for (let t = 0; t < 9; t += STEP) b.step({ ...centred, lever: 0.55 });
+  assert.ok(b.run.worst === 0 && Math.hypot(c.x - c.home.x, c.z - c.home.z) < 1, 'a new one waits in the village');
+});
+test('heli-skiing: a toe-in on a slope too steep to land on, then a pickup in deep snow', () => {
+  const g = inCity('heliski'), h = g.heli, f = g.field; settle(g, 5); assert.equal(f.phase, 'up'); assert.ok(h.cabin > 400);
+  const full = h.cabin, top = groundHeight(SKI_TOP.x, SKI_TOP.z); assert.equal(g.canSwitch, false); assert.equal(g.canPick, false);
+  g.face = 0; flyTo(g, VILLAGE, () => 235, () => h.y > 60); flyTo(g, { x: SKI_TOP.x, z: SKI_TOP.z + 60 }, () => 240, () => over(g, { x: SKI_TOP.x, z: SKI_TOP.z + 60 }, 6), 300);
+  flyTo(g, SKI_TOP, () => top + 12, () => over(g, SKI_TOP, 1.5) && h.y < top + 14, 120); 
+  flyTo(g, SKI_TOP, () => Math.max(top + 0.35, h.y - 1.2), () => { if (f.out === 2) assert.ok(h.cabin < full); return f.phase === 'meet'; }, 90);
+  assert.ok(h.cabin === 0 && !g.crashes); const s = { x: SKI_TOP.x, z: SKI_TOP.z + 30 }; flyTo(g, s, () => top + 25, () => h.z > SKI_TOP.z + 20);
+  flyTo(g, SKI_END, () => Math.max(groundHeight(h.x, h.z) + 40, 130), () => near(g, SKI_END), 200); landAt(g, { ...SKI_END, y: groundHeight(SKI_END.x, SKI_END.z) }); settle(g, 6); assert.equal(f.phase, 'home');
+  flyTo(g, SKI_END, () => 150, () => h.y > 130); flyTo(g, VILLAGE, () => 120, () => near(g, VILLAGE), 200); landAt(g, VILLAGE);
+  assert.ok(g.medals.heliski >= 2 && h.cabin === 0, `medal ${g.medals.heliski}, comfort ${g.comfort}`);
+});
+test('avalanche charges: one on each slope and away in time is gold; staying is not', () => {
+  const g = inCity('blast'), h = g.heli, f = g.field; flyTo(g, VILLAGE, () => 240, () => h.y > 90);
+  for (let i = 0; i < 4; i++) {
+    const s = CORNICES[i], n = f.slabs.filter(s => s.gone).length; flyTo(g, s, () => s.y ?? 245, () => over(g, s, 3) && g.buttonReady, 300); assert.equal(g.buttonLabel, 'Drop charge'); g.toggleHook();
+    flyTo(g, { x: s.x, z: s.z + 160 }, () => 250, () => f.slabs.filter(s => s.gone).length > n, 30);
+  }
+  flyTo(g, { x: 0, z: -300 }, () => 250, () => g.did('blast'), 60); assert.ok(!g.run.missed); assert.equal(g.medals.blast, 3);
+  const b = startScenario('charge', { fuel: true, damage: true, wind: 'off' }), s = b.field.slabs[3]; Object.assign(b.heli, { x: s.x, z: s.z, vx: 0 }); b.toggleHook();
+  flyTo(b, s, () => s.y + 25, () => s.gone, 20); assert.ok(b.run.close === 1 && b.heli.health < 100);
+});
+test('a buried skier is found by the beacon alone, dug out and lifted to the clinic, by winch and by rope', () => {
+  for (const craft of ['medium', 'small']) {
+    const g = inCity('beacon'), rope = craft === 'small'; g.craft = craft; g.heli.craft = craft; g.placeAtPad(); settle(g, 0.5); g.toggleHook(); assert.equal(g.rig, rope ? 'rope' : 'hoist');
+    const f = g.field, h = g.heli, high = rope ? 45 : 32, up = () => Math.max(groundHeight(h.x, h.z), groundHeight(DEBRIS.x, DEBRIS.z)) + high;
+    flyTo(g, VILLAGE, () => 90, () => h.y > 50); flyTo(g, { x: DEBRIS.x, z: DEBRIS.z }, up, () => Math.hypot(h.x - DEBRIS.x, h.z - DEBRIS.z) < 25, 200, 30);
+    // Goes only by what the receiver says: stronger to the front, rear, left or right.
+    let to = { x: h.x, z: h.z }, wait = 0; const ways = { front: 0, left: 1, rear: 2, right: 3 };
+    flyTo(g, { get x() { return to.x; }, get z() { return to.z; } }, up, () => { const way = /stronger to the (\w+)/.exec(g.brief)?.[1]; if (way && (wait -= STEP) < 0) { wait = 0.8; const a = h.yaw + ways[way] * Math.PI / 2; to = { x: h.x - Math.sin(a) * 11, z: h.z - Math.cos(a) * 11 }; } return g.buttonReady; }, 200);
+    g.toggleHook(); assert.equal(f.phase, 'dig'); const s = f.skier; flyTo(g, s, () => s.y + high, () => f.phase === 'lift', 60);
+    if (!rope) g.toggleHook(); const hang = rope ? T.rescueRope : 14;
+    flyTo(g, s, () => (Math.hypot(g.hook.x - s.x, g.hook.z - s.z) > 3 && !f.held ? s.y + hang + 6 : s.y + hang - 1), () => f.phase === 'home', 120);
+    if (!rope) { if (g.winchDir >= 0) { g.toggleHook(); if (g.winchDir > 0) g.toggleHook(); } }
+    flyTo(g, s, () => s.y + 50, () => h.y > s.y + 35); const end = rope ? CLINIC : VILLAGE; flyTo(g, end, () => 85, () => over(g, end, 3), 200, 14);
+    if (rope) flyTo(g, end, () => Math.max(end.y + 29.5, h.y - 2), () => g.did('beacon'), 90); else landAt(g, VILLAGE);
+    assert.ok(g.medals.beacon >= 2, `${craft}: medal ${g.medals.beacon}, ${f.left}`);
+  }
+});
+test('whiteout: loose snow closes in when low, blows clear in place, and leaves packed pads and other maps alone', () => {
+  const low = (g, p, up = 4) => { g.rig = 'none'; Object.assign(g.heli, { x: p.x, z: p.z, y: groundHeight(p.x, p.z) + up, vx: 0, vy: 0, vz: 0, grounded: false, fuel: 200 }); let most = 0; for (let t = 0; t < 40; t += STEP) { g.step(pilot(g, p, groundHeight(p.x, p.z) + up)); most = Math.max(most, g.snow.cloud); } return most; };
+  const g = startScenario('freeArctic', { fuel: false, damage: false, wind: 'off' });
+  assert.ok(low(g, SKI_END) > 0.6, 'deep snow'); assert.ok(g.snow.cloud < 0.25, `blown clear: ${g.snow.cloud}`); assert.ok(g.events.some(e => /Whiteout/.test(e.text)));
+  assert.ok(low(g, VILLAGE) < 0.3, 'packed pad'); assert.ok(low(g, { x: 60, z: 250 }, 30) < 0.05, 'high up');
+  const v = new Game(); assert.equal(low(v, BASE), 0);
+});
+test('cold air lifts more', () => {
+  const g = startScenario('freeArctic', { wind: 'off' }), warm = startScenario('free', { wind: 'off' }); g.heli.y = warm.heli.y = 50; assert.ok(g.canLift() > warm.canLift() * 1.1);
 });
 test('roofs are for landing on, walls are not, and there is room to fly under the rig', () => {
   const g = new Game(); assert.ok(g.travel('city')); const h = g.heli, put = o => { g.rig = 'none'; Object.assign(g.heli, { vx: 0, vy: 0, vz: 0, pitch: 0, roll: 0, grounded: false }, o); };
