@@ -189,8 +189,8 @@ function stepPatient(g, dt) {
 export function rigTarget(g) {
   const j = g.current, base = { x: BASE.x, z: BASE.z, y: BASE.y };
   const f = fieldOf(g);
-  if (!rigsFor(g).includes(rigFor(g))) return { ...base, label: `Too much for the ${AIRCRAFT[g.craft].name}. Land and take the Mule` };
   if (f && suits(g)) return f.target(g, g.field);
+  if (!rigsFor(g).includes(rigFor(g))) return { ...base, label: `Too much for the ${AIRCRAFT[g.craft].name}. Land and take the Mule` };
   if (!suits(g)) return { ...base, label: `Land to fit the ${RIGS[rigFor(g)].name}` };
   if (j.kind === 'fire') {
     if (g.water < 60) return { x: riverX(FIRE.z), z: FIRE.z, y: WATER, label: 'Fill the bucket' };
@@ -203,8 +203,8 @@ export function rigTarget(g) {
 
 export function rigBrief(g) {
   const j = g.current, f = fieldOf(g);
-  if (!rigsFor(g).includes(rigFor(g))) return 'Land on a pad with a fuel crew, open the Hangar and take the Mule.';
   if (f && suits(g)) return f.brief(g, g.field);
+  if (!rigsFor(g).includes(rigFor(g))) return 'Land on a pad with a fuel crew, open the Hangar and take the Mule.';
   if (!suits(g)) { const want = RIGS[rigFor(g)].name; return g.canRefit ? `Press the button on the right to fit the ${want}.` : `Land on a pad to swap to the ${want}.`; }
   if (j.kind === 'fire') {
     if (g.dipped) return g.water < g.spec.bucketSize ? 'Filling. Lift out early for a lighter load.' : 'Full. Add collective slowly, it is heavy.';

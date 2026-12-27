@@ -11,7 +11,9 @@ const BUNDLES = Array.from({ length: 8 }, (_, i) => ({ kind: 'trees', name: 'tre
 const par = (silver, gold) => ({ par: [silver, gold], silver: `all loads within ${silver / 60} minutes of the first hook-up`, gold: `all loads within ${gold / 60} minutes of the first hook-up` });
 const comfort = (silver, gold, what = 'comfort') => ({ care: [silver, gold], silver: `${what} at ${silver}% or better`, gold: `${what} at ${gold}% or better` });
 
-export const BRANCHES = { start: 'First jobs', fire: 'Land and fire', rescue: 'Rescue', passengers: 'Passengers', lift: 'Lift' };
+export const BRANCHES = { start: 'First jobs', fire: 'Land and fire', rescue: 'Rescue', passengers: 'Passengers', lift: 'Lift', school: 'Flight school' };
+// `marks` is what earns full marks, shown with the medals.
+const lesson = (id, title, about, marks, done, more) => ({ id, branch: 'school', needs: [], kind: 'lesson', title, about, marks, done, medal: { care: [60, 85], silver: 'score 60 or better', gold: `score 85 or better. Full marks: ${marks}` }, ...more });
 export const ATLAS_AFTER = 3; // branch jobs
 
 // The first three run in order, because each builds what the next one needs. After
@@ -74,11 +76,22 @@ export const JOBS = [
     cargo: [{ kind: 'generator', name: 'generator', mass: 1700, grade: 'fragile', ...beside(-12) }],
     drop: { x: CAMP.x - 17, z: CAMP.z + 4, r: 7 }, guided: true, crew: around(CAMP, [-26, 0], [-25, 9]),
   },
+  // Flight school (school.js): always open, flown in a borrowed Mule, in this order.
+  lesson('liftoff', 'Lift off to a hover', 'Rise gently to 5 m and hold it for 5 seconds.', 'within 2 m of the start, nose within 8°, climbing under 1.5 m/s', 'Small, early corrections beat big, late ones.'),
+  lesson('spots', 'Hover over three spots', 'Slide sideways between three rings and hold 6 seconds over each, with the nose still.', 'under 1.5 m off center, height within 1 m, nose within 6°', 'Look far ahead, not straight down, and drift shows sooner.'),
+  lesson('takeoff', 'Two ways to take off', 'With a full cabin, first go straight up, then use speed for extra lift.', 'no over-torque straight up, then 87% torque or less with speed', 'Speed gives you lift for free. Use it whenever you are heavy and have room.'),
+  lesson('level', 'Fly level and turn', 'Fly straight at 90 km/h, make a half turn, and fly straight back.', 'height within 5 m, speed within 9 km/h, side slip under 5 km/h, on average', 'Bank and nose together make a clean turn.'),
+  lesson('landing', 'Land from a hover', 'Stop in a hover above the pad for 3 seconds, then set it down.', 'a full hover, touchdown under 0.8 m/s with no slide, within 2 m of the middle', 'If it looks wrong near the ground, go back to the hover.'),
+  lesson('quick', 'Stop quickly and land', 'Come in low at over 100 km/h, stop, and get down fast.', 'down within 28 seconds, touchdown under 0.8 m/s, within 2 m of the middle', 'Nose up, collective down. Then the reverse, early.'),
+  lesson('tactical', 'Spiral down to the pad', 'From 250 m, get on the ground quickly without leaving the area. Real crews do this to stay out of danger.', 'down within 65 seconds, never over 220 m away, no vortex ring, touchdown under 0.8 m/s', 'Speed is what keeps a fast descent safe.'),
+  lesson('calm', 'Calm a swinging load', 'A 500 kg weight is swinging below you. Get it under 5° for 4 seconds.', 'calm within 16 seconds', 'Move over the load as it reaches the end of its swing.', { rig: 'hook' }),
+  lesson('ring', 'Escape a vortex ring', 'You start already sinking in your own downwash. Get out with height to spare.', 'out within 25 m of height', 'Sideways with power is the quickest way out. Not getting in is better.'),
+  lesson('glide', 'Land without an engine', 'The engine has failed at 120 m. Glide down, flare and cushion the landing.', 'touchdown under 2.5 m/s, sliding under 15 km/h', 'The turning rotor is all the energy you have. Save it for the last few meters.'),
 ];
 export const jobIndex = id => { const i = JOBS.findIndex(j => j.id === id); return i < 0 ? JOBS.length : i; };
 export const jobOf = id => JOBS.find(j => j.id === id);
 
-export const branchJobsDone = g => JOBS.filter(j => j.branch !== 'start' && g.did(j.id)).length;
+export const branchJobsDone = g => JOBS.filter(j => !['start', 'school'].includes(j.branch) && g.did(j.id)).length;
 /** Open to fly: everything it builds on is finished. */
 export const isOpen = (g, j) => g.openAll || j.needs.every(n => g.did(n)) && (!j.craft || g.owns(j.craft));
 /** Why a job is still locked, in words. */
@@ -88,8 +101,8 @@ export function lockedBy(g, j) {
   const left = ATLAS_AFTER - branchJobsDone(g);
   return `Needs the Atlas, which arrives after ${left} more branch ${left > 1 ? 'jobs' : 'job'}.`;
 }
-/** Unfinished jobs that can be started now. */
-export const openJobs = g => JOBS.filter(j => !g.did(j.id) && isOpen(g, j));
+/** Unfinished jobs that can be started now. Lessons are always there, so they do not count. */
+export const openJobs = g => JOBS.filter(j => j.kind !== 'lesson' && !g.did(j.id) && isOpen(g, j));
 
 export const MEDALS = ['', 'Bronze', 'Silver', 'Gold'];
 /** What is remembered about one attempt at a job. */
@@ -103,20 +116,20 @@ function targets(j, run, care) {
   else if (j.kind === 'fire') { silver = run.missed <= 1; gold = !run.missed && run.fanned < 1; }
   else { silver = care >= j.medal.care[0]; gold = care >= j.medal.care[1]; }
   if (run.hurt) silver = false;
-  return { silver, gold: silver && gold && !run.crashes && !run.calm };
+  return { silver, gold: silver && gold && (j.kind === 'lesson' || (!run.crashes && !run.calm)) };
 }
 export function judge(j, run, care) { const t = targets(j, run, care); return t.gold ? 3 : t.silver ? 2 : 1; }
 
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 /** What each medal on this job takes, in words, best first. */
-export const medalRows = j => [[3, `${j.medal.gold}, wind on, no crash`], [2, j.medal.silver + (j.crew ? ', nobody hurt' : '')], [1, 'finish the job']];
+export const medalRows = j => [[3, j.kind === 'lesson' ? j.medal.gold : `${j.medal.gold}, wind on, no crash`], [2, j.medal.silver + (j.crew ? ', nobody hurt' : '')], [1, j.kind === 'lesson' ? 'finish the lesson' : 'finish the job']];
 /** How the current attempt stands: the medal it would earn right now, and why. Null when there is no job. */
 export function standing(g) {
   const j = g.current, run = g.run;
   if (!j) return null;
   const care = g.care ?? 100, t = targets(j, run, care), medal = t.gold ? 3 : t.silver ? 2 : 1;
-  const now = j.medal.par ? (run.work ? clock(run.work) : '') : j.cargo ? `load ${Math.floor(run.worst)}%` : j.kind === 'fire' ? `${run.missed} missed` : j.kind === 'saw' ? (run.snags ? `${run.snags} ${run.snags > 1 ? 'snags' : 'snag'}` : '') : g.care === null ? '' : `${Math.floor(care)}%`;
-  const out = run.hurt ? 'bronze at best after someone was hurt' : run.crashes ? 'no gold after a crash' : run.calm ? 'no gold with the wind off' : '';
+  const now = j.medal.par ? (run.work ? clock(run.work) : '') : j.cargo ? `load ${Math.floor(run.worst)}%` : j.kind === 'fire' ? `${run.missed} missed` : j.kind === 'saw' ? (run.snags ? `${run.snags} ${run.snags > 1 ? 'snags' : 'snag'}` : '') : g.care === null ? '' : j.kind === 'lesson' ? `score ${Math.floor(care)}` : `${Math.floor(care)}%`;
+  const out = j.kind === 'lesson' ? '' : run.hurt ? 'bronze at best after someone was hurt' : run.crashes ? 'no gold after a crash' : run.calm ? 'no gold with the wind off' : '';
   return { medal, now, out, rows: medalRows(j).map(([m, text]) => ({ medal: m, text, met: m <= medal })) };
 }
 

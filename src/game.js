@@ -6,6 +6,7 @@ import { windAt } from './wind.js';
 import { fieldOf } from './field.js';
 import { newCrew, stepCrew } from './crew.js';
 import { stepWires } from './saw.js';
+import { setUp, borrow, giveBack } from './school.js';
 import { JOBS, LOADS, MEDALS, ATLAS_AFTER, jobIndex, jobOf, branchJobsDone, isOpen, openJobs, newRun, judge, upgrade } from './jobs.js';
 import { board, endTour, stepTour, tourWaiting, tourTarget, tourBrief } from './tours.js';
 import { RIGS, suits, rigFor, needsNoLine, newFires, resetRig, fit, rigsFor, rigLoad, rigLine, rigFloor, rigButton, rigLabel, stepRig, rigTarget, rigBrief, rigDone, stowed } from './missions.js';
@@ -30,7 +31,7 @@ export class Game {
   constructor(saved) {
     this.options = { fuel: true, damage: true, wind: 'light' };
     this.time = 0; this.job = 0; this.crashes = 0; this.flown = 0; this.lastPad = 'base'; this.rig = 'hook'; this.hook = {}; this.fires = newFires();
-    this.craft = 'small'; this.fleet = {}; this.tour = null;
+    this.craft = 'small'; this.fleet = {}; this.tour = null; this.loan = null; this.schooled = false;
     this.done = []; this.medals = {}; this.best = {}; this.run = newRun();
     this.events = []; this.crashed = 0; this.carry = null; this.wind = { x: 0, y: 0, z: 0 };
     if (saved) saved = upgrade(saved);
@@ -38,7 +39,7 @@ export class Game {
     if (saved) {
       this.done = JOBS.map(j => j.id).filter(id => saved.done?.includes(id)); this.medals = { ...saved.medals }; this.best = { ...saved.best };
       const j = jobOf(saved.job);
-      this.job = j && isOpen(this, j) ? jobIndex(j.id) : JOBS.length; Object.assign(this.run, saved.run);
+      this.job = j && j.kind !== 'lesson' && isOpen(this, j) ? jobIndex(j.id) : JOBS.length; Object.assign(this.run, saved.run);
       this.crashes = saved.crashes; this.flown = saved.flown; this.lastPad = saved.lastPad;
       if (saved.craft in AIRCRAFT && this.owns(saved.craft)) this.craft = saved.craft;
       if (rigsFor(this).includes(saved.rig)) this.rig = saved.rig;
@@ -59,15 +60,20 @@ export class Game {
   owns(craft) { const a = AIRCRAFT[craft].after; return !a || this.openAll || (a === 'branches' ? branchJobsDone(this) >= ATLAS_AFTER : this.did(a)); }
 
   // Between jobs, the player picks the next one unless only one is left.
-  get choosing() { return !this.current && !this.tour && openJobs(this).length > 0; }
-  get canPick() { return !this.carry && !this.aboard && !this.tour && !this.crashed; }
+  get choosing() { return !this.current && !this.tour && (this.schooled || openJobs(this).length > 0); }
+  get inLesson() { return this.current?.kind === 'lesson'; }
+  get canPick() { return (!this.carry || this.inLesson) && !this.aboard && !this.tour && !this.crashed; }
   moveOn() {
     const open = openJobs(this);
     if (open.length === 1) this.begin(open[0].id); else { this.job = JOBS.length; this.loadCargo(); }
   }
   /** Starts a job from the top, whether it is new or a replay for a better medal. */
   begin(id) {
-    this.job = jobIndex(id); this.run = newRun(); this.loadCargo();
+    if (jobOf(id).kind === 'lesson' && !this.loan) borrow(this);
+    this.job = jobIndex(id); this.run = newRun(); this.schooled = false;
+    if (this.loan && !this.inLesson) giveBack(this);
+    this.loadCargo();
+    if (this.inLesson) return this.placeAtPad();
     if (this.rig === 'saw' && this.current?.kind !== 'saw') this.rig = 'none'; // the pole is for the power line only
     if (this.current?.kind === 'fire') this.fires = newFires();
   }
@@ -80,7 +86,8 @@ export class Game {
   }
   /** For test flights: as if everything before this job had been flown. */
   skipTo(id) {
-    const done = new Set(JOBS.slice(0, jobIndex(id)).map(j => j.id)), add = j => j?.needs.forEach(n => { done.add(n); add(jobOf(n)); });
+    // Flight school asks for nothing first, so it is tried out as a new player would find it.
+    const done = new Set(JOBS.slice(0, jobIndex(id)).filter(j => j.branch !== 'school' && jobOf(id)?.kind !== 'lesson').map(j => j.id)), add = j => j?.needs.forEach(n => { done.add(n); add(jobOf(n)); });
     add(jobOf(id));
     this.done = [...done];
     if (jobOf(id)) this.begin(id); else { this.job = JOBS.length; this.loadCargo(); }
@@ -90,10 +97,12 @@ export class Game {
   stable() { const { fuel, health, wear } = this.heli; this.fleet[this.craft] = { fuel, health, wear }; }
 
   save() {
-    this.stable();
+    // A lesson is not saved, only its medal. The player's own helicopter and job are.
+    const own = this.loan ?? this;
+    if (!this.loan) this.stable();
     return {
-      v: 3, openAll: this.openAll, craft: this.craft, fleet: this.fleet, done: this.done, medals: this.medals, best: this.best, run: this.run, job: this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: this.lastPad, rig: this.rig, fires: this.fires.map(f => f.heat), cut: this.field?.trees?.map(t => +t.cut),
-      cargo: this.cargo.map(({ x, y, z, delivered, health }) => ({ x, y, z, delivered, health })),
+      v: 3, openAll: this.openAll, craft: own.craft, fleet: own.fleet, done: this.done, medals: this.medals, best: this.best, run: this.loan ? {} : this.run, job: this.loan ? this.loan.job : this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: own.lastPad, rig: own.rig, fires: this.fires.map(f => f.heat), cut: this.field?.trees?.map(t => +t.cut),
+      cargo: (this.loan ? [] : this.cargo).map(({ x, y, z, delivered, health }) => ({ x, y, z, delivered, health })),
     };
   }
 
@@ -127,12 +136,14 @@ export class Game {
     this.carry = null;
     // Crews fill the tank and patch a wreck up enough to fly. Wear stays until the workshop sees it.
     this.heli = Object.assign(newHeli(p.x, y, p.z, 0, this.craft), { health: Math.max(60, health), wear });
+    this.held = false;
     if (this.tour) endTour(this);
     this.hook = { x: p.x + 3, y, z: p.z - 1, vx: 0, vy: 0, vz: 0 };
     resetRig(this);
     this.crashed = 0;
     // A patient or passengers start over with you. Cargo and fires do not.
     if (['tour', 'rescue'].includes(this.current?.kind)) this.run = newRun();
+    if (this.inLesson) { this.run = newRun(); setUp(this); }
   }
 
   crash(why) {
@@ -197,6 +208,7 @@ export class Game {
   }
 
   get buttonLabel() {
+    if (this.inLesson) return 'Start over';
     if (this.choosing && !this.carry) return 'Pick a job';
     if (tourWaiting(this)) return 'Board';
     if (this.offered) return 'Fly the Mule';
@@ -207,6 +219,7 @@ export class Game {
     return this.rig !== 'hook' ? rigLabel(this) : this.carry ? 'Release' : 'Hook up';
   }
   get buttonReady() {
+    if (this.inLesson) return false;
     if (this.choosing && !this.carry) return true;
     if (tourWaiting(this) || this.offered) return true;
     if (this.toolOn) return fieldOf(this).ready?.(this, this.field) ?? false;
@@ -228,6 +241,7 @@ export class Game {
 
   toggleHook() {
     if (this.crashed) return;
+    if (this.inLesson) return this.placeAtPad();
     if (this.choosing && !this.carry) return this.emit('pick', '');
     const waiting = tourWaiting(this);
     if (waiting) return board(this, waiting);
@@ -339,7 +353,7 @@ export class Game {
     if (this.crashed) {
       this.crashed -= dt;
       for (const c of this.cargo) if (!c.delivered) { c.vy -= T.gravity * dt; this.moveBody(c, dt); }
-      if (this.crashed <= 0) { this.placeAtPad(); this.emit('respawn', 'Back at the pad. Your cargo is where it fell.'); }
+      if (this.crashed <= 0) { this.placeAtPad(); this.emit('respawn', this.inLesson ? 'Mistakes are free here. From the top.' : 'Back at the pad. Your cargo is where it fell.'); }
       return;
     }
     this.wind = windAt(h.x, h.y, h.z, t, this.options.wind);
@@ -441,8 +455,9 @@ export class Game {
 
   service(dt) {
     const h = this.heli, p = this.padUnder();
-    this.pad = p;
+    this.pad = this.loan ? null : p; // the school's helicopter is not refueled, swapped or refitted
     this.servicing = '';
+    if (this.loan) return;
     if (!p) {
       if (h.fuel <= 0 && h.grounded) { this.emptyFor = (this.emptyFor ?? 0) + dt; if (this.emptyFor > 3) { this.emptyFor = 0; this.placeAtPad(); this.emit('respawn', 'Out of fuel, so you were towed back to the pad.'); } }
       return;
@@ -485,11 +500,14 @@ export class Game {
     if (j.kind === 'rescue') resetRig(this);
     if (first) this.done.push(j.id);
     this.medals[j.id] = Math.max(old, medal);
-    if (medal >= old) this.best[j.id] = Math.min(medal > old ? Infinity : this.best[j.id] ?? Infinity, Math.round(this.run.time));
+    if (this.inLesson) this.best[j.id] = Math.max(this.best[j.id] ?? 0, Math.floor(care));
+    else if (medal >= old) this.best[j.id] = Math.min(medal > old ? Infinity : this.best[j.id] ?? Infinity, Math.round(this.run.time));
     const fresh = openJobs(this).filter(o => !before.has(o)).map(o => o.title);
     const news = [first ? j.done : medal > old ? 'Your best so far.' : '', !atlas && this.owns('heavy') ? 'The Atlas heavy lifter has arrived in the hangar.' : '', fresh.length ? `New: ${fresh.join(', ')}.` : ''];
     this.emit('job', [`${MEDALS[medal]} medal.`, text, ...news].filter(Boolean).join(' '), { result: { title: j.title, medal, lines: [text, ...news].filter(Boolean) } });
-    this.moveOn();
+    if (!this.inLesson) return this.moveOn();
+    // After a lesson the player picks what comes next, even if only one job is open.
+    this.job = JOBS.length; giveBack(this); this.loadCargo(); this.schooled = true;
   }
 
   get brief() { return this.tour || this.current?.kind === 'tour' ? tourBrief(this) : this.current?.kind ? rigBrief(this) : this.current?.brief; }
@@ -497,6 +515,7 @@ export class Game {
   // The ring on the ground, if the job has one right now.
   get zone() {
     if (this.tour) { const t = tourTarget(this), at = t.zone ?? t; return { x: at.x, z: at.z, r: at.r ?? 9 }; }
+    if (this.inLesson) return fieldOf(this).zone(this, this.field);
     return this.aboard ? AMBULANCE : this.current?.drop ?? null;
   }
 

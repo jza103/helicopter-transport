@@ -84,6 +84,8 @@ const JOB_FLIGHTS = {
   power: [
     { id: 'heavy', name: 'From the pad, in the Atlas', craft: 'heavy' },
   ],
+  // A lesson sets up its own start, on the pad or in the air.
+  ...Object.fromEntries(JOBS.filter(j => j.kind === 'lesson').map(j => [j.id, [{ id: 'school-' + j.id, name: 'The whole lesson', carry: j.rig === 'hook' }]])),
 };
 const SKILLS = [
   { id: 'hover', name: 'Hover with no load', job: 'lumber', at: { x: BASE.x, z: BASE.z, up: 18 } },

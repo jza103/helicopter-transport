@@ -6,9 +6,11 @@ import { AIRCRAFT, specOf } from '../src/aircraft.js';
 import { windAt } from '../src/wind.js';
 import { fireLeft } from '../src/missions.js';
 import { stepCrew } from '../src/crew.js';
+import { fieldOf } from '../src/field.js';
+import { LESSONS } from '../src/school.js';
 import { TOURS } from '../src/tours.js';
 import { Game, STEP } from '../src/game.js';
-import { JOBS, judge, newRun, openJobs, jobOf, standing } from '../src/jobs.js';
+import { JOBS, judge, newRun, isOpen, openJobs, jobOf, standing } from '../src/jobs.js';
 import { SCENARIOS, SCENARIO_GROUPS, startScenario } from '../src/scenarios.js';
 import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, MILL, POWER, powerAt, alongPower, wireY, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
 
@@ -744,4 +746,93 @@ test('the saw: too fast jams, climbing frees it, wires take it, and cut trees st
 });
 test('the saw takes the Mule: the Wren is told so', () => {
   const g = onPad('saw', 'small'); assert.match(g.target().label, /Mule/); assert.ok(!/saw/.test(g.buttonLabel));
+});
+
+// Flight school. Each lesson is flown once with care and once badly.
+function lessonFrom(id, wind = 'light') { const g = new Game(); g.options.wind = wind; assert.ok(g.pick(id)); return g; }
+const graded = (g, id) => g.did(id) && { medal: g.medals[id], score: g.best[id], text: g.events.findLast(e => e.type === 'job').text };
+// Hands that raise the collective smoothly.
+const gently = (g, c) => { g.hand = Math.min(c.lever, (g.hand ?? 0) + 0.2 * STEP); if (g.heli.grounded && !g.heli.lever) g.hand = 0.01; return { ...c, lever: g.hand }; };
+const pads = { x: BASE.x, z: BASE.z };
+/** Holds a heading, speed and height the way a pilot in cruise does. The lean sets the turn. */
+function cruise(g, speed, height, bank = 0, sink = 4) {
+  const h = g.heli, S = g.spec, v = -(h.vx * Math.sin(h.yaw) + h.vz * Math.cos(h.yaw)), lean = clamp((speed - v) * 0.06, -0.8, 0.6);
+  const stick = (want, now, rate) => clamp((T.selfLevel * want + 1.2 * (want - now / S.maxTilt) - 0.15 * rate) / (0.2 + 0.8 * T.selfLevel), -1, 1);
+  const climb = clamp((height - h.y) * 0.4, -sink, 3);
+  return { fwd: stick(lean, -h.pitch, -h.pitchV), right: stick(bank, -h.roll, -h.rollV), yaw: 0, lever: clamp(massOf(h) * 9.81 / S.fullThrust / (1 + T.translationalLift * h.lift) + S.heaveDamping * climb / S.fullThrust + (climb - h.vy) * 0.08, 0, 1) };
+}
+const SCHOOL = {
+  liftoff(g) { flyTo(g, pads, () => Math.min(9, g.heli.y + 2.2), () => g.did('liftoff'), 60); },
+  spots(g) { for (const n of [0, 1, 2]) flyTo(g, g.zone, () => 9, () => g.did('spots') || g.field.n > n, 60); },
+  takeoff(g) {
+    for (let t = 0; t < 60 && g.field.first === undefined; t += STEP) g.step(gently(g, pilot(g, pads, g.heli.y + 4)));
+    for (let t = 0; t < 60 && !g.did('takeoff'); t += STEP) { const h = g.heli; g.step(gently(g, pilot(g, { x: BASE.x, z: BASE.z - 400 }, h.lift < 0.9 ? 6 : h.y + 4))); assert.equal(g.crashed, 0); }
+  },
+  level(g) {
+    for (let t = 0; t < 120 && !g.did('level'); t += STEP) { const goal = g.field.leg ? Math.PI : 0, turn = Math.atan2(Math.sin(goal - g.heli.yaw), Math.cos(goal - g.heli.yaw)); g.step(cruise(g, 25, 230, g.field.leg === 1 && Math.abs(g.field.turned) < 2 ? 0.6 : clamp(-turn * 1.5, -0.6, 0.6))); assert.equal(g.crashed, 0); }
+  },
+  landing(g) {
+    flyTo(g, pads, () => (Math.hypot(g.heli.x - BASE.x, g.heli.z - BASE.z) > 20 ? 20 : BASE.y + 4), () => g.field.held >= 3, 90);
+    flyTo(g, pads, () => g.heli.y - 1.4, () => g.heli.grounded, 40); settle(g, 3);
+  },
+  quick(g) {
+    const h = g.heli, d = () => Math.hypot(h.x - BASE.x, h.z - BASE.z);
+    for (let t = 0; t < 20 && d() > 130; t += STEP) g.step(cruise(g, 30, 30));
+    flyTo(g, pads, () => (d() > 14 ? 14 : Math.max(BASE.y - 1, h.y - 1.8)), () => h.grounded, 60, 30); settle(g, 3);
+  },
+  tactical(g) {
+    const h = g.heli;
+    for (let t = 0; t < 90 && h.agl > 45; t += STEP) g.step(cruise(g, 18, 0, 0.7, 6.5));
+    g.face = h.yaw; flyTo(g, pads, () => (Math.hypot(h.x - BASE.x, h.z - BASE.z) > 14 ? 24 : Math.max(BASE.y - 1, h.y - 2)), () => h.grounded, 90); settle(g, 3);
+  },
+  calm(g) {
+    for (let t = 0; t < 90 && !g.did('calm'); t += STEP) { const h = g.heli, b = g.carry; g.step(steer(g, h, clamp((b.x - h.x) * 0.05 + (b.vx - h.vx) * 0.03 - h.vx * 0.03, -0.6, 0.6), clamp((b.z - h.z) * 0.05 + (b.vz - h.vz) * 0.03 - h.vz * 0.03, -0.6, 0.6), 74)); }
+  },
+  ring(g) { for (let t = 0; t < 20 && !g.did('ring'); t += STEP) g.step(g.heli.vrs > 0.02 ? { fwd: 0, right: 0.8, yaw: -0.6, lever: 0.8 } : { ...cruise(g, 5, g.heli.y + 5), yaw: 0 }); },
+  glide(g) {
+    const h = g.heli;
+    for (let t = 0; t < 90 && !g.did('glide') && !g.crashed; t += STEP) {
+      const v = -(h.vx * Math.sin(h.yaw) + h.vz * Math.cos(h.yaw)), want = h.agl > 28 ? 25 : h.agl > 7 ? 9 : 4, lean = clamp((want - v) * 0.05, -0.85, 0.5);
+      const lever = h.agl > 28 ? 0.32 + (h.rpm - 1) * 2 : h.agl < 6 ? 1 : clamp(0.4 + (-4 - h.vy) * 0.1, 0.2, 1);
+      g.step({ fwd: clamp((0.5 * lean + 1.4 * (lean + h.pitch / T.maxTilt)) / 0.6, -1, 1), right: clamp(2 * h.roll / T.maxTilt, -1, 1), yaw: 0, lever: h.grounded ? 0 : lever });
+    }
+  },
+};
+for (const id in SCHOOL) test('lesson flown with care: ' + id, () => {
+  const g = lessonFrom(id); assert.ok(g.held && g.craft === 'medium' && g.buttonLabel === 'Start over');
+  SCHOOL[id](g); const r = graded(g, id);
+  assert.ok(r && g.crashes === 0, `not finished: ${JSON.stringify(g.field)}`); assert.ok(r.medal >= (id === 'glide' ? 2 : 3), r.text);
+  assert.ok(g.choosing && !g.loan && g.craft === 'small');
+});
+test('every lesson is covered, open from the start, and left out of the job count', () => {
+  const g = new Game(), lessons = JOBS.filter(j => j.kind === 'lesson');
+  assert.deepEqual(lessons.map(j => j.id), Object.keys(SCHOOL)); assert.deepEqual(Object.keys(LESSONS), Object.keys(SCHOOL)); assert.ok(lessons.every(j => isOpen(g, j)));
+  g.done = lessons.map(j => j.id); assert.deepEqual(openJobs(g).map(j => j.id), ['survey']); assert.ok(!g.owns('heavy'));
+});
+test('careless flying costs points: a drifting lift-off, no hover before landing, a load left to swing, a late escape', () => {
+  const run = (id, input, secs = 90) => { const g = lessonFrom(id, 'off'); for (let t = 0; t < secs && !g.did(id) && !g.crashes; t += STEP) g.step(input(g, t)); return g; };
+  const drift = run('liftoff', g => pilot(g, { x: BASE.x + 7, z: BASE.z }, 9)); assert.ok(drift.medals.liftoff < 3, `${drift.best.liftoff}`);
+  const h = g => Math.hypot(g.heli.x - BASE.x, g.heli.z - BASE.z), straight = run('landing', g => ({ ...pilot(g, pads, h(g) > 5 ? 20 : g.heli.y - 2.4), ...(g.heli.grounded && { lever: 0 }) }));
+  assert.ok(straight.medals.landing < 3 && straight.best.landing < 90, `${straight.best.landing}`);
+  const swing = run('calm', g => { const k = g.heli; return steer(g, k, clamp(-k.vx * 0.05, -0.5, 0.5), clamp(-k.vz * 0.05, -0.5, 0.5), 74); }, 200); assert.ok(!swing.did('calm') || swing.medals.calm < 3, `${swing.best.calm}`);
+  const late = run('ring', (g, t) => (t < 3 ? { ...centred, lever: g.heli.lever } : g.heli.vrs > 0.02 ? { fwd: 0, right: 0.8, yaw: -0.6, lever: 0.8 } : cruise(g, 5, g.heli.y + 5))); assert.ok(late.medals.ring < 3, `${late.best.ring}`);
+});
+test('strictness takes points away faster', () => {
+  const g = lessonFrom('liftoff', 'off'), at = () => { Object.assign(g.heli, { x: BASE.x + 5, z: BASE.z, y: BASE.y + 5, grounded: false }); fieldOf(g).step(g, g.field, STEP); return fieldOf(g).care(g, g.field); };
+  const usual = at(); T.schoolStrict = 2; const strict = at(); T.schoolStrict = 1; assert.ok(strict < usual, `${strict} ${usual}`);
+});
+test('the school lends a Mule, and gives your own helicopter, line and job back', () => {
+  const g = new Game(); g.skipTo('fire'); g.craft = 'small'; g.placeAtPad('ridge'); g.lastPad = 'ridge'; g.rig = 'bucket'; Object.assign(g.heli, { fuel: 50, health: 80, wear: 12 });
+  settle(g, 0.5); assert.ok(g.canSwitch); g.heli.fuel = 50; assert.ok(g.pick('spots')); assert.ok(!g.canSwitch); assert.deepEqual([g.craft, g.rig, g.heli.health, g.heli.wear], ['medium', 'none', 100, 0]);
+  settle(g, 1); assert.ok(!g.canSwitch && !g.canRefit); assert.equal(g.lastPad, 'base');
+  const n = new Game(JSON.parse(JSON.stringify(g.save()))); assert.deepEqual([n.craft, n.rig, n.lastPad, n.current.id, Math.round(n.fleet.small.fuel)], ['small', 'bucket', 'ridge', 'fire', 50]);
+  g.toggleHook(); assert.equal(g.current.id, 'spots');
+  assert.ok(g.pick('calm') && g.carry && g.canPick); assert.equal(g.craft, 'medium');
+  assert.ok(g.pick('fire')); assert.deepEqual([g.craft, g.rig, g.carry, g.loan, Math.round(g.heli.fuel), g.heli.health, g.heli.wear], ['small', 'bucket', null, null, 50, 80, 12]); assert.ok(Math.abs(g.heli.x - RIDGE.x) < 1);
+});
+test('a crash or a dropped load starts the lesson over at no cost', () => {
+  const g = lessonFrom('glide'); for (let t = 0; t < 40 && !g.crashes; t += STEP) g.step({ fwd: 1, right: 0, yaw: 0, lever: 0 });
+  assert.equal(g.crashes, 1); g.held = false; for (let t = 0; t < 3; t += STEP) if (!g.held) g.step({ ...centred, lever: 0 });
+  assert.ok(g.held && g.heli.agl > 100 && g.heli.engineOut && !g.run.crashes && !g.did('glide')); assert.ok(standing(g).medal === 3);
+  const c = lessonFrom('calm'), load = c.carry; c.step({ ...centred, lever: 0.6 }); c.letGo(); c.step({ ...centred, lever: 0.6 }); assert.ok(c.carry && c.carry !== load);
 });
