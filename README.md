@@ -14,6 +14,7 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | --- | --- |
 | `src/flight.js` | Power, tilt, ground effect, vortex ring state |
 | `src/game.js` | Contact, sling line, jobs, pads, saving |
+| `src/missions.js` | Water bucket, fire, rescue hoist |
 | `src/terrain.js` | The valley and its trees |
 | `src/input.js`, `src/controls.js`, `src/menu.js` | Touch, controller, keyboard, trim, remapping |
 | `src/view.js`, `src/audio.js`, `src/main.js` | Drawing, sound, readouts |

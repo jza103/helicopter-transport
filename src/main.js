@@ -125,28 +125,29 @@ function hint(step) {
 
 function handleEvents() {
   for (const e of game.events.splice(0)) {
-    if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'respawn'].includes(e.type));
+    if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'job-failed', 'respawn'].includes(e.type));
     if (e.type === 'hit') { toast(`${e.text}. Helicopter at ${Math.max(0, Math.round(game.heli.health))}%`); input.rumble(0.8, 250); sound.tone(90, 0.25, 0.4, 'sawtooth', 40); }
     if (e.type === 'crash') { input.rumble(1, 600); sound.tone(120, 0.7, 0.6, 'sawtooth', 28); }
     if (e.type === 'respawn' && game.test) { fly(startScenario(game.test, options)); toast('Test flight restarted'); return; }
     if (e.type === 'respawn') { input.setLever(0); input.clearTrim(); }
     if (e.type === 'attach' || e.type === 'release') { sound.tone(e.type === 'attach' ? 300 : 420, 0.1, 0.18, 'triangle', e.type === 'attach' ? 520 : 240); input.rumble(0.4, 90); }
     if (e.type === 'job') [523, 659, 784].forEach((f, i) => setTimeout(() => sound.tone(f, 0.4, 0.12, 'triangle'), i * 140));
-    if (['job', 'delivered', 'pad'].includes(e.type)) saveGame();
+    if (['job', 'delivered', 'pad', 'attach'].includes(e.type)) saveGame();
   }
 }
 
 const num = (id, v) => { if ($(id).textContent !== v) $(id).textContent = v; };
 function hud(dt) {
   const h = game.heli, j = game.current;
-  num('job', j ? j.title : 'Both jobs done');
+  num('job', j ? j.title : 'All jobs done');
   const left = game.cargo.filter(c => !c.delivered).length;
-  let line = j ? j.brief : 'Fly free, or start over from the menu.';
+  let line = j ? game.brief : 'Fly free, or start over from the menu.';
   if (game.held) line = 'Test flight. Move any control to start.';
   else if (game.servicing) line = game.servicing + '…';
   else if (h.grounded && h.lever < 0.3 && game.flown < 5) line = hint(0);
   else if (game.flown > 1 && game.flown < 12) line = hint(1);
   else if (game.flown > 1 && game.flown < 22) line = hint(2);
+  else if (j?.kind) line = game.brief;
   else if (j && game.carry) line = 'Lower the load into the red ring, then release it.';
   else if (j && !h.grounded && game.hookable()) line = 'The hook is in reach. Hook up now.';
   else if (j && left < game.cargo.length) line = `${left} more ${left > 1 ? 'loads' : 'load'} to deliver.`;
@@ -186,15 +187,20 @@ function hud(dt) {
   else if (h.rpm < 0.94 && !h.grounded) { warn = 'rpm'; text = 'Rotor slowing: lower the collective'; }
   else if (h.fuel < T.fuelMax * 0.1 && !h.grounded) text = 'Fuel low: land at a pad';
   else if (risk && h.sinkRatio > T.vrsEnter) text = 'Sinking too fast';
+  else if (game.spin > 2.5 && game.aboard) text = 'Basket spinning: fly forward or lower it';
   else if (game.outside) text = 'Leaving the valley: turn back';
   if (game.crashed) warn = text = '';
   num('warn', text); $('warn').classList.toggle('on', !!text);
   if (warn === 'vrs' && (hud.buzz = (hud.buzz ?? 0) - dt) < 0) { hud.buzz = 0.25; input.rumble(0.3 + 0.5 * h.vrs, 220); }
   sound.update(h, !game.crashed, warn);
 
-  const reach = game.hookable();
-  $('hook').textContent = game.carry ? 'Release' : 'Hook up';
-  $('hook').classList.toggle('ready', !!reach || !!game.carry);
+  num('hook', game.buttonLabel);
+  $('hook').classList.toggle('ready', game.buttonReady);
+  const comfort = game.rig === 'hoist' && game.aboard, extra = $('extra').parentNode;
+  extra.hidden = !(comfort || game.rig === 'bucket');
+  num('extraName', comfort ? 'Comfort' : 'Water');
+  num('extra', comfort ? Math.ceil(game.comfort) + '%' : Math.round(game.water) + ' kg');
+  extra.classList.toggle('bad', comfort && game.comfort < 40);
 
   const t = game.target(), mk = $('marker');
   mk.hidden = !t || !!game.crashed;
@@ -203,7 +209,7 @@ function hud(dt) {
     // Keep the marker clear of the readouts and the buttons.
     const top = $('top').getBoundingClientRect().bottom + 54, buttons = $('actions').getBoundingClientRect(), half = mk.offsetWidth / 2 + 8;
     const tall = innerHeight > innerWidth, right = (tall ? innerWidth : buttons.left) - half, low = tall ? buttons.top - 8 : innerHeight * 0.75;
-    const x = Math.min(right, Math.max(half, p.x)), y = Math.min(low, Math.max(top, p.y));
+    const x = Math.min(right, Math.max(half + 64, p.x)), y = Math.min(low, Math.max(top, p.y));
     mk.style.translate = `${x}px ${y}px`;
     num('markText', t.label); num('markDist', Math.round(Math.hypot(t.x - h.x, t.z - h.z)) + ' m');
   }

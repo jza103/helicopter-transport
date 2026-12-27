@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Helicopter Transport</title>
-<meta name="claude:search" content="A 3D helicopter flying game in a low-poly autumn mountain valley. The player sling-loads lumber and fuel drums from a base to a ridge, and each finished job changes the map. Hovering, swinging loads, limited engine power and vortex ring state are the challenge. Plays with touch, a controller or a keyboard. Similar in spirit to SnowRunner, as a flight sim.">
+<meta name="claude:search" content="A 3D helicopter flying game in a low-poly autumn mountain valley. The player sling-loads cargo to a ridge, fights a forest fire with a water bucket and rescues a hiker with a hoist, and each finished job unlocks the next. Hovering, swinging loads and engine limits are the challenge, with sliders to tune the feel. Plays with touch, a controller or a keyboard. Similar in spirit to SnowRunner, as a flight sim.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="src/style.css">
@@ -20,6 +20,7 @@
     <div><dt>Speed</dt><dd id="speed">0 km/h</dd></div>
     <div><dt>Climb</dt><dd id="climb">0.0 m/s</dd></div>
     <div><dt>Fuel</dt><dd id="fuel">100%</dd></div>
+    <div hidden><dt id="extraName">Water</dt><dd id="extra">0 kg</dd></div>
     <div hidden><dt>Condition</dt><dd id="health">100%</dd></div>
   </dl>
 </div>
@@ -43,7 +44,7 @@
 
 <section id="start" class="sheet">
   <h1>Helicopter Transport</h1>
-  <p>Haul lumber up to the ridge and build a helipad. Then keep it stocked.</p>
+  <p>Build a helipad on the ridge, fight a forest fire and bring an injured hiker home.</p>
   <div class="how touch"><p><b id="leverThumb">Left thumb</b> Slide up or down for collective, sideways for the tail rotor.</p><p><b id="stickThumb">Right thumb</b> Cyclic. Letting go levels you, but you keep drifting.</p></div>
   <div class="how keys"><p><b>Controller</b> Left stick for cyclic, triggers for the tail rotor, bumpers for collective, right stick for the camera. X trims, A hooks. Change these under Pause, Controls.</p><p><b>Keyboard</b> W and S for collective, A and D for the tail rotor, arrows for cyclic, T to trim, Space to hook, C to look down.</p></div>
   <button id="go" class="main" disabled>Loading the valley…</button>

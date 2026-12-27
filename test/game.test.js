@@ -4,7 +4,7 @@ import { TUNE as T } from '../src/tuning.js';
 import { newHeli, stepHeli, powerNeeded, engineLimit } from '../src/flight.js';
 import { Game, STEP } from '../src/game.js';
 import { SCENARIOS, startScenario } from '../src/scenarios.js';
-import { BASE, RIDGE, groundHeight } from '../src/terrain.js';
+import { BASE, RIDGE, FIRE, HIKER, WATER, riverX, groundHeight } from '../src/terrain.js';
 
 const still = { x: 0, y: 0, z: 0 };
 const centred = { fwd: 0, right: 0, yaw: 0 };
@@ -117,7 +117,7 @@ function pilot(g, goal, height, maxSpeed = 24) {
 function steer(g, h, ax, az, height) {
   const s = Math.sin(h.yaw), c = Math.cos(h.yaw);
   const climb = clamp((height - h.y) * 0.4, -2.5, 3.5);
-  const mass = T.emptyMass + h.fuel + (g.lineTaut ? T.hookMass + (g.carry?.mass ?? 0) : 0);
+  const mass = T.emptyMass + h.fuel + (g.lineTaut ? g.slungMass : 0);
   return { fwd: -ax * s - az * c, right: ax * c - az * s, yaw: 0, lever: mass * 9.81 / T.fullThrust + (climb - h.vy) * 0.08 };
 }
 function flyTo(g, goal, height, until, limit = 200, speed) {
@@ -129,11 +129,11 @@ function flyTo(g, goal, height, until, limit = 200, speed) {
   assert.fail(`never arrived: heli ${g.heli.x.toFixed(0)},${g.heli.y.toFixed(0)},${g.heli.z.toFixed(0)}`);
 }
 
-test('both jobs can be flown from start to finish and unlock in order', () => {
+test('both sling jobs can be flown from start to finish and unlock in order', () => {
   const g = new Game();
   const ground = p => groundHeight(p.x, p.z);
   let trips = 0;
-  while (g.current) {
+  while (!g.current.kind) {
     const c = g.cargo.find(c => !c.delivered), drop = g.current.drop, h = g.heli;
     const near = p => Math.hypot(p.x - g.hook.x, p.z - g.hook.z);
     const high = () => h.z > BASE.z - 80 && Math.hypot(h.x - c.x, h.z - c.z) < 60 ? ground(c) + 45 : 165;
@@ -217,4 +217,68 @@ test('lifting off with the cyclic hard over rolls the helicopter', () => {
   const g = new Game();
   for (let t = 0; t < 4; t += STEP) g.step({ fwd: 0, right: 1, yaw: 0, lever: Math.min(0.57, t * 0.2) });
   assert.equal(g.crashes, 1);
+});
+
+const settle = (g, secs, lever = 0) => { for (let t = 0; t < secs; t += STEP) g.step({ ...centred, lever }); };
+function onPad(job) { const g = new Game(); g.job = job; g.loadCargo(); settle(g, 0.5); return g; }
+
+test('attachments are swapped on a pad, and only once they are unlocked', () => {
+  const g = onPad(0); assert.equal(g.canRefit, false);
+  const f = onPad(2); assert.equal(f.buttonLabel, 'Fit bucket');
+  f.toggleHook(); assert.equal(f.rig, 'bucket');
+  f.heli.y += 30; f.heli.grounded = false; f.step({ ...centred, lever: 0.6 });
+  assert.equal(f.canRefit, false);
+});
+test('the fire can be put out by filling the bucket at the river and dropping it, in a few trips', () => {
+  const g = onPad(2), h = g.heli; g.toggleHook();
+  const river = { x: riverX(FIRE.z), z: FIRE.z };
+  let trips = 0, heaviest = 0;
+  flyTo(g, river, () => 90, () => Math.hypot(g.hook.x - river.x, g.hook.z - river.z) < 4 && Math.hypot(h.vx, h.vz) < 2);
+  while (g.current.kind === 'fire') {
+    assert.ok(++trips <= 6, 'too many trips: ' + g.fires.map(f => f.heat.toFixed(0)));
+    flyTo(g, river, () => WATER + 14, () => g.water >= T.bucketSize);
+    flyTo(g, river, () => 60, () => h.y > 45);
+    heaviest = Math.max(heaviest, h.torque);
+    const f = g.fires.reduce((a, b) => (b.heat > a.heat ? b : a));
+    flyTo(g, f, () => Math.max(100, f.y + 45), () => Math.hypot(g.hook.x - f.x, g.hook.z - f.z) < 4 && Math.hypot(h.vx, h.vz) < 2);
+    g.toggleHook();
+    flyTo(g, f, () => Math.max(100, f.y + 45), () => g.water === 0 || !g.current.kind || g.current.kind !== 'fire');
+    h.fuel = T.fuelMax;
+    if (g.current.kind === 'fire') flyTo(g, river, () => 60, () => Math.hypot(g.hook.x - river.x, g.hook.z - river.z) < 4 && Math.hypot(h.vx, h.vz) < 2);
+  }
+  assert.ok(trips >= 2, 'trips ' + trips);
+  assert.equal(g.current.kind, 'rescue');
+});
+
+function pickUpHiker() {
+  const g = onPad(3), h = g.heli, top = groundHeight(HIKER.x, HIKER.z); g.toggleHook();
+  assert.equal(g.rig, 'hoist');
+  flyTo(g, BASE, () => 30, () => h.y > 20);
+  flyTo(g, { x: 150, z: 100 }, () => 170, () => h.y > 120);
+  flyTo(g, HIKER, () => top + 40, () => Math.hypot(h.x - HIKER.x, h.z - HIKER.z) < 2.5 && Math.hypot(h.vx, h.vz) < 1);
+  flyTo(g, HIKER, () => top + 20, () => h.y < top + 21);
+  g.toggleHook();
+  flyTo(g, HIKER, () => top + 20, () => g.aboard);
+  return g;
+}
+test('raising the basket in a hover spins the patient; raising it in forward flight does not', () => {
+  const still = pickUpHiker(), top = groundHeight(HIKER.x, HIKER.z);
+  still.toggleHook(); let worst = 0;
+  flyTo(still, HIKER, () => top + 24, () => { worst = Math.max(worst, still.spin); return still.winch < 1.5 || !still.aboard; });
+  const moving = pickUpHiker(), away = { x: 60, z: 0 };
+  flyTo(moving, away, () => top + 30, () => moving.heli.airspeed > 11, 200, 14);
+  moving.toggleHook(); let calm = 0;
+  flyTo(moving, away, () => top + 30, () => { calm = Math.max(calm, moving.spin); return moving.winch < 1.5; }, 200, 14);
+  assert.ok(worst > 3 && calm < 1, `spin ${worst.toFixed(1)} hovering, ${calm.toFixed(1)} moving`);
+  assert.ok(still.comfort < moving.comfort - 15, `comfort ${still.comfort.toFixed(0)} hovering, ${moving.comfort.toFixed(0)} moving`);
+  // And the smooth one can be flown home.
+  flyTo(moving, BASE, () => 60, () => Math.hypot(moving.heli.x - BASE.x, moving.heli.z - BASE.z) < 3 && Math.hypot(moving.heli.vx, moving.heli.vz) < 1, 300, 18);
+  flyTo(moving, BASE, () => BASE.y - 6, () => moving.heli.grounded);
+  settle(moving, 1);
+  assert.equal(moving.current, null);
+});
+test('fires and the fitted attachment survive saving', () => {
+  const g = onPad(2); g.toggleHook(); g.fires[1].heat = 0;
+  const n = new Game(JSON.parse(JSON.stringify(g.save())));
+  assert.equal(n.rig, 'bucket'); assert.equal(n.fires[1].heat, 0);
 });

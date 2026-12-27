@@ -10,10 +10,10 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 
 #top { position: fixed; inset: 10px 10px auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; pointer-events: none; }
 #top button { pointer-events: auto; align-self: start; }
-#task { background: var(--panel); border-radius: 8px; padding: 7px 12px; }
+#task { align-self: start; background: var(--panel); border-radius: 8px; padding: 7px 12px; }
 #job { display: block; font-size: 21px; font-weight: 700; line-height: 1.1; }
 #brief { font-weight: 500; }
-dl { grid-column: 1 / -1; margin: 0; display: flex; gap: 6px; }
+dl { grid-column: 1 / -1; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 dl div { flex: 1 0 auto; max-width: 120px; background: var(--panel); border-radius: 8px; padding: 4px 8px 5px; }
 dt { font-size: 14px; font-weight: 500; line-height: 1.1; }
 dd { margin: 0; font-size: 20px; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }

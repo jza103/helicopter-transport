@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.min.js';
 import { TUNE as T } from './tuning.js';
-import { CELLS, SIZE, WATER, BASE, RIDGE, gridHeight, gridPos, groundHeight, groundSlope, trees } from './terrain.js';
+import { stowed } from './missions.js';
+import { HIKER, CELLS, SIZE, WATER, BASE, RIDGE, gridHeight, gridPos, groundHeight, groundSlope, trees } from './terrain.js';
 
 const C = { haze: 0xf3c9a5, zenith: 0x6fa3bd, sun: 0xffdcae, red: 0xd9412b, cream: 0xf7ecd8, dark: 0x2a2f36, wood: 0xd59a55 };
 const mat = (color, more) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...more });
@@ -96,6 +97,52 @@ function cargoModel(kind) {
   return cast(g);
 }
 
+function bucketModel() {
+  const g = new THREE.Group(), shell = mat(0xe8782a, { side: THREE.DoubleSide });
+  put(g, new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.7, 1.5, 12, 1, true), shell), 0, 0.75, 0);
+  put(g, new THREE.Mesh(new THREE.CircleGeometry(0.7, 12), shell), 0, 0.03, 0).rotation.x = -Math.PI / 2;
+  const water = new THREE.Mesh(new THREE.CircleGeometry(0.88, 16), new THREE.MeshLambertMaterial({ color: 0x4fb0c4 }));
+  water.rotation.x = -Math.PI / 2; put(g, water, 0, 1, 0);
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2, l = cyl(0.03, 0.03, 1.5, mat(C.dark), 4); put(g, l, Math.cos(a) * 0.45, 2.05, Math.sin(a) * 0.45); l.rotation.set(-Math.sin(a) * 0.62, 0, Math.cos(a) * 0.62); }
+  g.userData.water = water;
+  return cast(g);
+}
+function person(coat) {
+  const g = new THREE.Group();
+  put(g, box(0.5, 0.75, 0.32, mat(coat)), 0, 1.05, 0); put(g, box(0.42, 0.7, 0.28, mat(C.dark)), 0, 0.35, 0);
+  put(g, new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), mat(0xd9a27a)), 0, 1.65, 0);
+  return g;
+}
+function basketModel() {
+  const g = new THREE.Group(), rim = mat(C.red);
+  put(g, box(0.95, 0.16, 2.6, mat(C.cream)), 0, 0.12, 0);
+  for (const s of [-1, 1]) { put(g, box(0.1, 0.36, 2.7, rim), s * 0.5, 0.3, 0); put(g, box(1.1, 0.36, 0.1, rim), 0, 0.3, s * 1.32); }
+  for (const s of [-1, 1]) { const l = cyl(0.025, 0.025, 1.65, mat(C.dark), 4); put(g, l, 0, 1, s * 0.62); l.rotation.x = -s * 0.86; }
+  const p = person(0x2f7e94); p.rotation.x = -Math.PI / 2; put(g, p, 0, 0.35, 0.9);
+  g.userData.patient = p;
+  return cast(g);
+}
+
+// A pool of soft square puffs, for smoke, flames, water and dust alike.
+class Puffs {
+  constructor(scene, n, color, size, opacity) {
+    this.p = Array.from({ length: n }, () => ({ life: 0 })); this.next = 0;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3).fill(-999), 3));
+    this.pts = new THREE.Points(g, new THREE.PointsMaterial({ color, size, transparent: true, opacity, depthWrite: false })); this.pts.frustumCulled = false;
+    scene.add(this.pts);
+  }
+  add(o) { Object.assign(this.p[this.next], o); this.next = (this.next + 1) % this.p.length; }
+  update(dt, pull = 0, wind) {
+    const a = this.pts.geometry.attributes.position;
+    this.p.forEach((o, i) => {
+      if ((o.life -= dt) <= 0) return a.setXYZ(i, 0, -999, 0);
+      o.vy -= pull * dt; o.x += (o.vx + (wind?.x ?? 0)) * dt; o.y += o.vy * dt; o.z += (o.vz + (wind?.z ?? 0)) * dt;
+      a.setXYZ(i, o.x, o.y, o.z);
+    });
+    a.needsUpdate = true;
+  }
+}
+
 function decal(draw, size) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 256;
   const c = cv.getContext('2d'); c.translate(128, 128); draw(c);
@@ -148,6 +195,12 @@ export class View {
     this.dustPts = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0xe9cfa6, size: 0.7, transparent: true, opacity: 0.5, depthWrite: false }));
     this.dustPts.frustumCulled = false; this.s.add(this.dustPts);
 
+    this.bucket = bucketModel(); this.basket = basketModel(); this.s.add(this.bucket, this.basket);
+    this.hiker = person(0xf2c230); put(this.s, this.hiker, HIKER.x + 1.6, HIKER.y, HIKER.z); cast(this.hiker);
+    this.smoke = new Puffs(this.s, 150, 0x6b6460, 9, 0.34); this.flare = new Puffs(this.s, 40, 0xff7a3c, 2.2, 0.5);
+    this.water = new Puffs(this.s, 220, 0xbfe6ee, 0.7, 0.75);
+    const flame = new THREE.ConeGeometry(1, 1, 5); flame.translate(0, 0.5, 0);
+    this.flames = [0xf2622a, 0xffc861].map(c => { const m = new THREE.InstancedMesh(flame, new THREE.MeshBasicMaterial({ color: c }), 30); m.frustumCulled = false; this.s.add(m); return m; });
     this.cargo = []; this.camYaw = 0; this.orbit = { yaw: 0, pitch: 0, idle: 0 }; this.mode = 'chase'; this.eye = null; this.shown = {};
     this.resize();
   }
@@ -231,18 +284,26 @@ export class View {
       if (c === game.carry) { m.rotation.x = (h.z - c.z) * 0.06; m.rotation.z = -(h.x - c.x) * 0.06; } else { const s = groundSlope(c.x, c.z); m.rotation.x = c.onGround ? Math.atan(s.z) : 0; m.rotation.z = c.onGround ? -Math.atan(s.x) : 0; }
     });
     this.hook.position.set(game.hook.x, game.hook.y, game.hook.z);
-    this.drawRope(h, game.hook);
-    this.rope.visible = this.mode !== 'down'; // it would run straight into the lens
+    this.hook.visible = game.rig === 'hook'; this.bucket.visible = game.rig === 'bucket';
+    const inside = stowed(game); this.basket.visible = game.rig === 'hoist' && !inside;
+    this.bucket.position.copy(this.hook.position); this.basket.position.copy(this.hook.position); this.basket.rotation.y = game.angle;
+    const fill = game.water / T.bucketSize; this.bucket.userData.water.visible = fill > 0.02;
+    this.bucket.userData.water.position.y = 0.1 + fill * 1.25; this.bucket.userData.water.scale.setScalar(0.8 + fill * 0.24);
+    this.basket.userData.patient.visible = game.aboard;
+    this.hiker.visible = game.current?.kind === 'rescue' && !game.aboard;
+    this.missionEffects(game, dt);
+    this.drawRope(h, game.rig === 'hook' ? game.hook : { ...game.hook, y: game.hook.y + (game.rig === 'bucket' ? 2 : 0.9) }, game.rig === 'hoist' ? game.winch : T.lineLength);
+    this.rope.visible = this.mode !== 'down' && !inside; // it would run straight into the lens
 
     const low = game.carry ?? game.hook, lg = Math.max(WATER, groundHeight(low.x, low.z));
     this.under.position.set(low.x, lg + 0.25, low.z);
-    this.under.visible = !h.grounded && !game.crashed && low.y - lg > 0.8;
+    this.under.visible = !h.grounded && !inside && !game.crashed && low.y - lg > 0.8;
     this.under.scale.setScalar(1 + Math.min(2.2, (low.y - lg) / 40));
     this.under.material.color.set(game.hookable() ? 0x9dff8a : 0xffffff);
 
     const j = game.current;
-    this.zone.visible = !!j;
-    if (j) { this.zone.position.set(j.drop.x, groundHeight(j.drop.x, j.drop.z) + 0.3, j.drop.z); this.zoneRing.scale.setScalar(j.drop.r); this.beam.scale.set(j.drop.r, 1, j.drop.r); }
+    this.zone.visible = !!j?.drop && !game.aboard;
+    if (this.zone.visible) { this.zone.position.set(j.drop.x, groundHeight(j.drop.x, j.drop.z) + 0.3, j.drop.z); this.zoneRing.scale.setScalar(j.drop.r); this.beam.scale.set(j.drop.r, 1, j.drop.r); }
     this.before.visible = game.job < 1; this.built.visible = game.job >= 1; this.depot.visible = game.job >= 2;
     // New buildings rise out of the ground.
     this.grow ??= { built: this.built.visible ? 1 : 0, depot: this.depot.visible ? 1 : 0 };
@@ -258,9 +319,31 @@ export class View {
     this.r.render(this.s, this.cam);
   }
 
-  drawRope(h, k) {
+  missionEffects(game, dt) {
+    const t = game.time, burning = game.current?.kind === 'fire', m = new THREE.Matrix4(), rnd = n => (Math.random() - 0.5) * n;
+    this.flames.forEach((mesh, layer) => {
+      for (let i = 0; i < 30; i++) {
+        const f = game.fires[i % 6], k = Math.floor(i / 6), heat = burning ? f.heat / 100 : 0, a = i * 2.4;
+        const r = k ? 3.6 : 0, x = f.x + Math.cos(a) * r, z = f.z + Math.sin(a) * r;
+        const size = heat > 0 ? (0.35 + 0.65 * heat) * (0.8 + 0.25 * Math.sin(t * 9 + i * 1.7)) * (layer ? 0.55 : 1) : 0;
+        m.makeScale(size * 2.1 + 1e-4, size * (k ? 6 : 9) + 1e-4, size * 2.1 + 1e-4).setPosition(x, groundHeight(x, z), z); mesh.setMatrixAt(i, m);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    });
+    if (burning) for (const f of game.fires) if (Math.random() < dt * 5 * f.heat / 100) this.smoke.add({ life: 4 + Math.random() * 2, x: f.x + rnd(5), y: f.y + 7, z: f.z + rnd(5), vx: rnd(2), vy: 8 + Math.random() * 3, vz: rnd(2) });
+    this.smoke.update(dt, 0.8, game.wind);
+    if (game.current?.kind === 'rescue' && !game.aboard && Math.random() < dt * 8) this.flare.add({ life: 4, x: HIKER.x + 3.2, y: HIKER.y + 0.5, z: HIKER.z - 1, vx: rnd(0.6), vy: 3.4, vz: rnd(0.6) });
+    this.flare.update(dt, 0.2, game.wind);
+    const b = game.hook;
+    if (dt && game.open) for (let i = 0; i < 5; i++) this.water.add({ life: 2.6, x: b.x + rnd(1.2), y: b.y, z: b.z + rnd(1.2), vx: b.vx + rnd(5), vy: b.vy - 2 - Math.random() * 3, vz: b.vz + rnd(5) });
+    else if (dt && game.dipped && game.water < T.bucketSize) this.water.add({ life: 0.6, x: b.x + rnd(2), y: WATER, z: b.z + rnd(2), vx: rnd(3), vy: 3.5, vz: rnd(3) });
+    for (const o of this.water.p) if (o.life > 0 && o.y < groundHeight(o.x, o.z)) o.life = 0;
+    this.water.update(dt, 9.8);
+  }
+
+  drawRope(h, k, line) {
     const p = this.rope.geometry.attributes.position, d = Math.hypot(h.x - k.x, h.y - k.y, h.z - k.z);
-    const slack = Math.max(0, T.lineLength - d) * 0.35, w = 0.045;
+    const slack = Math.max(0, line - d) * 0.35, w = 0.045;
     for (let i = 0; i <= 16; i++) {
       const u = i / 16, sag = Math.sin(u * Math.PI) * slack;
       const x = h.x + (k.x - h.x) * u, z = h.z + (k.z - h.z) * u;

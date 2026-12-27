@@ -1,7 +1,8 @@
 // Game rules: contact, sling line, jobs, saving. No rendering in here.
 import { TUNE as T } from './tuning.js';
 import { newHeli, stepHeli } from './flight.js';
-import { groundHeight, groundSlope, treesNear, WATER, BASE, RIDGE } from './terrain.js';
+import { RIGS, newFires, resetRig, fit, rigsFor, rigLoad, rigLine, rigFloor, rigButton, rigLabel, stepRig, rigTarget, rigBrief, rigDone, stowed } from './missions.js';
+import { groundHeight, groundSlope, treesNear, WATER, BASE, RIDGE, HIKER } from './terrain.js';
 
 export const STEP = 1 / 120;
 const EDGE = 790;
@@ -22,6 +23,14 @@ export const JOBS = [
     cargo: [{ kind: 'drums', name: 'fuel drums', mass: 760, x: BASE.x + 26, z: BASE.z - 12 }],
     drop: { x: RIDGE.x + 15, z: RIDGE.z + 6, r: 6 },
   },
+  {
+    id: 'fire', kind: 'fire', rig: 'bucket', title: 'Put out the forest fire',
+    done: 'The fire is out. With the smoke gone, a lost hiker has been spotted.',
+  },
+  {
+    id: 'rescue', kind: 'rescue', rig: 'hoist', title: 'Rescue the injured hiker',
+    done: 'The hiker is safe.', drop: { x: HIKER.x, z: HIKER.z, r: 4 },
+  },
 ];
 
 export const PADS = [
@@ -34,10 +43,12 @@ const OBSTACLES = [{ x: BASE.x - 27, z: BASE.z + 4, r: 10, h: 9 }];
 export class Game {
   constructor(saved) {
     this.options = { fuel: true, damage: true, wind: true };
-    this.time = 0; this.job = 0; this.crashes = 0; this.flown = 0; this.lastPad = 'base';
+    this.time = 0; this.job = 0; this.crashes = 0; this.flown = 0; this.lastPad = 'base'; this.rig = 'hook'; this.hook = {}; this.fires = newFires();
     this.events = []; this.crashed = 0; this.carry = null; this.wind = { x: 0, y: 0, z: 0 };
     if (saved?.v === 1) {
       this.job = saved.job; this.crashes = saved.crashes; this.flown = saved.flown; this.lastPad = saved.lastPad;
+      if (saved.rig in RIGS && this.job >= RIGS[saved.rig].from) this.rig = saved.rig;
+      this.fires.forEach((f, i) => { f.heat = saved.fires?.[i] ?? f.heat; });
     }
     this.loadCargo();
     if (saved?.v === 1) this.cargo.forEach((c, i) => { if (saved.cargo?.[i]) Object.assign(c, saved.cargo[i]); });
@@ -46,7 +57,7 @@ export class Game {
 
   save() {
     return {
-      v: 1, job: this.job, crashes: this.crashes, flown: this.flown, lastPad: this.lastPad,
+      v: 1, job: this.job, crashes: this.crashes, flown: this.flown, lastPad: this.lastPad, rig: this.rig, fires: this.fires.map(f => f.heat),
       cargo: this.cargo.map(({ x, y, z, delivered }) => ({ x, y, z, delivered })),
     };
   }
@@ -71,6 +82,7 @@ export class Game {
     this.carry = null;
     this.heli = newHeli(p.x, y, p.z, 0);
     this.hook = { x: p.x + 3, y, z: p.z - 1, vx: 0, vy: 0, vz: 0 };
+    resetRig(this);
     this.crashed = 0;
   }
 
@@ -88,12 +100,32 @@ export class Game {
   }
 
   hookable() {
-    if (this.carry) return null;
+    if (this.carry || this.rig !== 'hook') return null;
     return this.cargo.find(c => !c.delivered && Math.hypot(c.x - this.hook.x, c.y + 1.2 - this.hook.y, c.z - this.hook.z) < T.hookReach) ?? null;
   }
 
+  // Parked on a pad with equipment, the hook button swaps what hangs underneath.
+  get canRefit() {
+    return !!this.pad?.fuel(this) && this.heli.grounded && this.heli.lever < 0.25 && !this.carry && !this.aboard && rigsFor(this).length > 1;
+  }
+  get nextRig() {
+    const all = rigsFor(this), want = this.current?.rig ?? 'hook';
+    return this.rig !== want ? want : all[(all.indexOf(this.rig) + 1) % all.length];
+  }
+  get buttonLabel() {
+    if (this.canRefit) return 'Fit ' + RIGS[this.nextRig].name.split(' ')[1];
+    return this.rig !== 'hook' ? rigLabel(this) : this.carry ? 'Release' : 'Hook up';
+  }
+  get buttonReady() {
+    if (this.canRefit) return this.rig !== (this.current?.rig ?? 'hook');
+    return this.rig === 'bucket' ? this.water > 60 : this.rig === 'hoist' ? true : !!(this.carry || this.hookable());
+  }
+  get slungMass() { return this.rig === 'hook' ? T.hookMass + (this.carry?.mass ?? 0) : rigLoad(this).mass; }
+
   toggleHook() {
     if (this.crashed) return;
+    if (this.canRefit) return fit(this, this.nextRig);
+    if (this.rig !== 'hook') return rigButton(this);
     if (this.carry) {
       const c = this.carry;
       this.carry = null;
@@ -111,32 +143,38 @@ export class Game {
   // One end of the line is the helicopter, the other the hook or the hooked load.
   stepLine(dt) {
     const h = this.heli, b = this.carry ?? this.hook;
-    const mass = T.hookMass + (this.carry?.mass ?? 0), top = this.carry ? 1.2 : 0;
+    const load = this.rig === 'hook' ? null : rigLoad(this), mass = this.slungMass, line = rigLine(this);
+    const top = load ? load.top : this.carry ? 1.2 : 0;
+    if (stowed(this)) {
+      Object.assign(b, { x: h.x, y: h.y, z: h.z, vx: h.vx, vy: h.vy, vz: h.vz, onGround: false });
+      this.lineTaut = true;
+      return { x: 0, y: h.grounded ? 0 : -T.gravity * mass, z: 0 };
+    }
     const dx = h.x - b.x, dy = h.y + 0.3 - (b.y + top), dz = h.z - b.z;
     const len = Math.hypot(dx, dy, dz) || 1e-6;
     const pull = { x: 0, y: 0, z: 0 };
     let fx = 0, fy = -T.gravity * mass, fz = 0;
-    if (len > T.lineLength) {
+    if (len > line) {
       const nx = dx / len, ny = dy / len, nz = dz / len;
       const rate = (h.vx - b.vx) * nx + (h.vy - b.vy) * ny + (h.vz - b.vz) * nz;
-      const t = Math.max(0, mass * (T.lineStiffness * (len - T.lineLength) + T.lineDamping * rate));
+      const t = Math.max(0, mass * (T.lineStiffness * (len - line) + T.lineDamping * rate));
       fx += t * nx; fy += t * ny; fz += t * nz;
       pull.x = -t * nx; pull.y = -t * ny; pull.z = -t * nz;
     }
-    this.lineTaut = len > T.lineLength;
-    const area = this.carry ? 2.2 : 0.3;
+    this.lineTaut = len > line;
+    const area = load ? load.area : this.carry ? 2.2 : 0.3;
     const rx = b.vx - this.wind.x, rz = b.vz - this.wind.z;
     const d = 0.6 * area * Math.hypot(rx, b.vy, rz) + mass * T.swingDrag;
     fx -= d * rx; fy -= d * b.vy; fz -= d * rz;
     b.vx += fx / mass * dt; b.vy += fy / mass * dt; b.vz += fz / mass * dt;
-    this.moveBody(b, dt);
+    this.moveBody(b, dt, this.rig === 'bucket');
     if (this.carry) Object.assign(this.hook, { x: b.x, y: b.y + 1.2, z: b.z, vx: b.vx, vy: b.vy, vz: b.vz });
     return pull;
   }
 
-  moveBody(b, dt) {
+  moveBody(b, dt, floats = false) {
     b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
-    const g = groundHeight(b.x, b.z);
+    const bed = groundHeight(b.x, b.z), g = floats ? rigFloor(this, bed) : bed;
     b.onGround = b.y <= g + 0.02;
     if (b.y < g) {
       if (b.vy < -3 && b.kind) this.emit('thud', '');
@@ -177,6 +215,7 @@ export class Game {
 
     for (const c of this.cargo) if (c !== this.carry && !c.delivered) { c.vy -= T.gravity * dt; this.moveBody(c, dt); }
     this.service(dt);
+    stepRig(this, dt);
     this.checkJob();
   }
 
@@ -248,6 +287,7 @@ export class Game {
   checkJob() {
     const j = this.current;
     if (!j) return;
+    if (j.kind) { if (rigDone(this)) this.finishJob(j.kind === 'rescue' ? `${j.done} Patient comfort: ${Math.round(this.comfort)}%.` : j.done); return; }
     for (const c of this.cargo) {
       if (c.delivered || c === this.carry || !c.onGround) continue;
       if (Math.hypot(c.vx, c.vz) < 0.4 && Math.hypot(c.x - j.drop.x, c.z - j.drop.z) < j.drop.r) {
@@ -256,17 +296,24 @@ export class Game {
         if (left) this.emit('delivered', `Delivered. ${left} more to go.`);
       }
     }
-    if (this.cargo.every(c => c.delivered)) {
-      this.job++;
-      this.emit('job', j.done);
-      this.loadCargo();
-    }
+    if (this.cargo.every(c => c.delivered)) this.finishJob(j.done);
   }
+
+  finishJob(text) {
+    if (this.current.kind === 'rescue') resetRig(this);
+    this.job++;
+    this.emit('job', text);
+    this.loadCargo();
+  }
+
+  get brief() { return this.current?.kind ? rigBrief(this) : this.current?.brief; }
 
   // Where the player should go next.
   target() {
     const j = this.current;
     if (!j) return null;
+    if (j.kind) return rigTarget(this);
+    if (this.rig !== 'hook') return { x: BASE.x, z: BASE.z, y: BASE.y, label: 'Land to fit the cargo hook' };
     if (this.carry) return { x: j.drop.x, z: j.drop.z, y: groundHeight(j.drop.x, j.drop.z), label: 'Drop here' };
     let best = null, bd = Infinity;
     for (const c of this.cargo) {

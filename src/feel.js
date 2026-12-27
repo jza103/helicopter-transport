@@ -5,7 +5,7 @@ import { TUNE } from './tuning.js';
 
 const DEG = 180 / Math.PI;
 const p = (key, name, min, max, step, unit, about, scale = 1) => {
-  const k = unit === '%' ? 100 : 1; // percentages are written as shares below
+  const k = unit === '%' && scale === 100 ? 100 : 1; // percentages are written as shares below
   return { key, name, min: min * k, max: max * k, step: step * k, unit, about, scale };
 };
 
@@ -47,6 +47,14 @@ export const GROUPS = [
     p('hookReach', 'Hook reach', 1, 6, 0.25, 'm', 'How close the hook must be to a load to grab it.'),
     p('softTouch', 'Softest landing that hurts', 1, 6, 0.1, 'm/s', 'Touching down faster than this costs condition.'),
     p('crashSpeed', 'Crash speed', 4, 16, 0.5, 'm/s', 'Hitting the ground or an obstacle faster than this is a crash.'),
+  ] },
+  { id: 'missions', set: 'flight', name: 'Fire and rescue', items: [
+    p('bucketSize', 'Bucket size', 200, 1000, 20, 'kg', 'Water in a full bucket. More puts out more fire but is harder to lift.'),
+    p('fillRate', 'Fill speed', 40, 500, 10, 'kg/s', 'How quickly the bucket fills. Slower means a longer low hover.'),
+    p('waterPower', 'Water strength', 0.1, 1, 0.05, '', 'How much fire each kilogram puts out. Higher means fewer trips.'),
+    p('fireGrowth', 'Fire growth', 0, 2, 0.05, '%/s', 'How fast spot fires recover between drops.'),
+    p('basketSpin', 'Basket spin', 0, 5, 0.1, '', 'How hard your rotor wash spins the rescue basket in a hover.'),
+    p('discomfort', 'Patient sensitivity', 0, 3, 0.1, '×', 'How quickly spinning, swinging and rough flying wear the patient down.'),
   ] },
   { id: 'pad', set: 'feel', name: 'Controller feel', curves: [['Cyclic', 'padCyclic'], ['Tail rotor', 'padPedal'], ['Collective', 'padLever']], items: [
     p('padCyclicSens', 'Cyclic sensitivity', 0.2, 1.5, 0.05, '%', 'Output at full stick. Below 100% you never reach full tilt.', 100),

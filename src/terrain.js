@@ -8,9 +8,14 @@ export const WATER = -2.5;
 export const BASE = { x: 10, z: 430, y: 4 };
 export const RIDGE = { x: -300, z: -320, y: 125 };
 
+// The fire burns on a lower slope by the river; the hiker waits on a small ledge.
+export const FIRE = { x: 235, z: -85 };
+export const HIKER = { x: 345, z: -345, y: 86 };
+
 const flats = [
   { ...BASE, inner: 48, outer: 95 },
   { ...RIDGE, inner: 24, outer: 62 },
+  { ...HIKER, inner: 5, outer: 30 },
 ];
 
 const smooth = (a, b, v) => {
