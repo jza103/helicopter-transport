@@ -114,6 +114,13 @@ export const GROUPS = [
     p('blastSafe', 'Safe distance from a blast', 20, 120, 5, 'm', 'Any closer than this and the blast counts against your medal. Within half of it, the helicopter is damaged.'),
     p('airDrain', 'Buried skier weakens', 0, 1, 0.05, '%/s', 'How fast someone under the snow gets worse until the team has dug them out.'),
   ] },
+  { id: 'jungle', set: 'flight', name: 'Jungle', items: [
+    p('rainThick', 'Rain blocks the view', 0, 1.5, 0.1, '×', 'How little you can see in a downpour. Zero leaves the view clear.'),
+    p('rainSink', 'Rain pushes down', 0, 5, 0.1, 'm/s', 'How fast the air sinks in the middle of a downpour. It has no effect with the wind switched off.'),
+    p('iceMelt', 'Ice melts', 0, 1, 0.05, '%/s', 'How fast the ice around the medicine melts in the heat by the river. It melts slower higher up and in the rain.'),
+    p('pourRate', 'Concrete pours', 30, 300, 5, 'kg/s', 'How fast the skip fills under the mixer and empties over a pier. Slower means a longer steady hover.'),
+    p('concreteSets', 'Concrete sets in', 40, 300, 10, 's', 'How long you have from the mixer until the concrete in the skip is hard and wasted.'),
+  ] },
   { id: 'slingview', set: 'feel', name: 'Sling view', items: [
     p('slingSize', 'Sling view size', 0.7, 1.6, 0.05, '%', 'How big the second view is on screen. Small screens limit it.', 100),
     p('slingWidth', 'Game camera: width of view', 3, 14, 0.5, 'm', 'How much shows to each side of the load. Lower zooms in on the load, higher shows more of what is around it.'),

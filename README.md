@@ -36,6 +36,8 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | `src/ship.js` | The harbor pilot job and its moving ship |
 | `src/arctic.js` | The frozen north: village, lift, ridge and ice station; drawn by `src/arcticview.js` |
 | `src/snow.js` | Whiteout, lift towers, heli-skiing, avalanche charges and the beacon search |
+| `src/jungle.js` | The deep jungle: canopy, temple, villages, gorge and bridge site; drawn by `src/jungleview.js` |
+| `src/rain.js` | Downpours, the long line, medicine on ice, pouring concrete |
 | `src/input.js`, `src/controls.js`, `src/menu.js` | Touch, controller, keyboard, trim, remapping |
 | `src/dualsense.js` | Trigger resistance on a DualSense, over WebHID |
 | `src/view.js`, `src/parts.js` | Drawing, and the shapes models are built from |

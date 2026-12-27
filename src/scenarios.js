@@ -9,6 +9,8 @@ import { fit, needsNoLine, rigLine } from './missions.js';
 import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, POWER, powerAt, riverX, canyonZ, groundHeight } from './terrain.js';
 import { HIGHRISE, RIG, RIG_DROP, LANE, streetX, streetZ } from './city.js';
 import { STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS } from './arctic.js';
+import { DIG, VILLAGES, FORMS } from './jungle.js';
+import { SKIP, stepRain } from './rain.js';
 import { floorAt } from './maps.js';
 
 const facingRidge = Math.atan2(BASE.x - RIDGE.x, BASE.z - RIDGE.z);
@@ -92,6 +94,22 @@ const JOB_FLIGHTS = {
     { id: 'digout', name: 'Lift the skier out', rig: 'hoist', dug: true, face: DEBRIS, at: { x: DEBRIS.x - 25, z: DEBRIS.z + 50, up: 30, over: 35 } },
     { id: 'beaconrope', name: 'With a rope in the Wren, from the village', craft: 'small' },
   ],
+  canopy: [
+    { id: 'canopy', name: 'From the trading post' },
+    { id: 'hole', name: 'Lower a load through the hole in the canopy', carry: true, fuel: 0.7, face: DIG, at: { x: DIG.x + 25, z: DIG.z + 45, up: 95, over: DIG.y } },
+  ],
+  medicine: [
+    { id: 'medicine', name: 'From the trading post' },
+    { id: 'clearing', name: 'Land in the clearing at the hill farm', ice: 60, face: VILLAGES.hills, at: { x: VILLAGES.hills.x - 110, z: VILLAGES.hills.z + 60, up: 70, over: VILLAGES.hills.y } },
+  ],
+  relief: [
+    { id: 'relief', name: 'From the trading post' },
+    { id: 'reliefdrop', name: 'Set food down in the fishing village', carry: true, fuel: 0.7, face: VILLAGES.fishers, at: { x: VILLAGES.fishers.x - 90, z: VILLAGES.fishers.z - 60, up: 65 } },
+  ],
+  bridge: [
+    { id: 'bridge', name: 'From the bridge site', pad: 'site' },
+    { id: 'pour', name: 'Pour concrete into a pier', carry: true, mix: SKIP.full, fuel: 0.7, face: FORMS[0], at: { x: FORMS[0].x - 25, z: FORMS[0].z + 20, up: 28, over: FORMS[0].top } },
+  ],
   harvest: [
     { id: 'harvest', name: 'From the pad' },
     { id: 'bundles', name: 'Start over the farm', turn: 0, at: { x: FARM.x, z: FARM.z + 45, up: 24 } },
@@ -139,6 +157,7 @@ const SKILLS = [
   { id: 'lowfuel', name: 'Low on fuel, far from the pad', job: 'fuel', at: { ...back(60), up: 40, over: RIDGE.y }, fuel: 0.12 },
   { id: 'worn', name: 'Worn gearbox, land at the workshop', job: 'fuel', wear: 60, at: { x: BASE.x, z: BASE.z - 60, up: 30 } },
   { id: 'whiteout', name: 'Whiteout: land in untouched snow', job: 'end', map: 'arctic', rig: 'none', turn: 0, at: { x: SKI_END.x, z: SKI_END.z + 50, up: 25, over: 98 } },
+  { id: 'downpour', name: 'Fly through a downpour', job: 'end', map: 'jungle', rig: 'none', speed: 15, squall: 105, turn: Math.PI / 2, at: { x: 520, z: -280, up: 100, over: 40 } },
   { id: 'engine', name: 'Engine failure, glide to a landing', job: 'end', speed: 26, dead: true, at: { x: BASE.x, z: BASE.z - 330, up: 122 }, turn: Math.PI },
 ];
 
@@ -146,7 +165,7 @@ const SKILLS = [
 export const SCENARIO_GROUPS = [
   ...JOBS.map((j, i) => ({ job: j.id, name: j.branch === 'start' ? `Job ${i + 1}: ${j.title}` : `${BRANCHES[j.branch]}: ${j.title}`, items: JOB_FLIGHTS[j.id].map(s => ({ ...s, job: j.id })) })),
   { name: 'Flying skills', items: SKILLS },
-  { name: 'Free flight', items: [{ id: 'free', name: 'Autumn valley, everything unlocked', job: 'end' }, { id: 'freeCity', name: 'Harbor city, everything unlocked', job: 'end', map: 'city' }, { id: 'freeArctic', name: 'Frozen north, everything unlocked', job: 'end', map: 'arctic' }] },
+  { name: 'Free flight', items: [{ id: 'free', name: 'Autumn valley, everything unlocked', job: 'end' }, { id: 'freeCity', name: 'Harbor city, everything unlocked', job: 'end', map: 'city' }, { id: 'freeArctic', name: 'Frozen north, everything unlocked', job: 'end', map: 'arctic' }, { id: 'freeJungle', name: 'Deep jungle, everything unlocked', job: 'end', map: 'jungle' }] },
 ];
 export const SCENARIOS = SCENARIO_GROUPS.flatMap(g => g.items);
 
@@ -169,11 +188,14 @@ export function startScenario(id, options) {
   const below = { x: h.x, z: h.z, vx: h.vx, vy: 0, vz: h.vz };
   if (s.carry) {
     g.carry = g.cargo[0];
-    Object.assign(g.carry, below, { y: h.y + 0.3 - T.lineLength - (g.carry.tall ?? 1.2) - 0.08 });
+    Object.assign(g.carry, below, { y: h.y + 0.3 - rigLine(g) - (g.carry.tall ?? 1.2) - 0.08 });
     Object.assign(g.hook, below, { y: g.carry.y + (g.carry.tall ?? 1.2) });
   } else Object.assign(g.hook, below, { y: h.y - 0.6 - rigLine(g) });
   if (s.tour) { board(g, s.tour); g.mood = s.mood ?? 100; g.stop = s.stop ?? 0; g.events = []; }
   if (s.ski) { g.field.phase = s.ski; if (s.ski === 'up') h.cabin = 475; else g.field.run = 0.7; }
+  if (s.ice) { Object.assign(g.field, { phase: 'fly', stop: 1, ice: s.ice }); h.cabin = 35; }
+  if (s.mix) { g.field.mix = s.mix; g.field.age = 10; }
+  if (s.squall) g.time = s.squall; // a downpour is right ahead
   if (s.dug) Object.assign(g.field, { phase: 'lift', left: 75, begun: true });
   if (s.blades) { g.field.on = true; g.field.spin = 1; }
   if (s.jam) { g.field.snag = { x: h.x, y: g.hook.y, z: h.z, dx: POWER.ux, dz: POWER.uz }; g.run.snags = 1; }
@@ -187,6 +209,7 @@ export function startScenario(id, options) {
   if (s.sinking) { h.vy = -9; h.vrs = 0.7; h.blade = h.lever *= 0.7; }
   // Readouts for the frozen moment before the first step.
   h.agl = h.y - Math.max(WATER, floorAt(g, h.x, h.z, h.y)); h.torque = s.dead ? 0 : 0.6; h.power = s.dead ? 0 : powerNeeded(mass * T.gravity, v, h.vy, h.agl, T);
+  stepRain(g, 0); // rain shows from the start
   g.held = true; // frozen in the air until the player moves a control
   return g;
 }

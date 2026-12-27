@@ -1,7 +1,7 @@
 // Draws the frozen north: village, lift, ridge, ice station, avalanches and the blowing snow.
 import * as THREE from '../vendor/three.min.js';
-import { C, mat, box, cyl, put, cast, person, pile, beam, Puffs } from './parts.js';
-import { landMesh, forest, padDecal, shopDecal, windsock } from './landview.js';
+import { C, mat, box, cyl, put, cast, person, pile, beam, gables, Puffs } from './parts.js';
+import { landMesh, forest, padDecal, shopDecal, windsock, ribbon, overlay } from './landview.js';
 import { freighter } from './cityview.js';
 import { ARCTIC, VILLAGE, SNOW_SHOP, CLINIC, STATION, STATION_DROP, LIFT, FOOTINGS, SKI_TOP, SKI_END, CORNICES, HAMLET, DEBRIS, CHURCH, BREAKER, crestZ, leadX } from './arctic.js';
 import { landHeight, groundHeight, hash, noise, WATER } from './world.js';
@@ -10,30 +10,6 @@ const TONES = [0xb5493a, 0x3f6f86, 0xd9a441, 0x6d7f5c], SNOW = 0xe6eef5;
 const rnd = n => (Math.random() - 0.5) * n;
 const paint = c => new THREE.Color(c);
 
-/** Snowy gable roofs as one mesh. Each is [x, y, z, width, height, depth], the ridge along its depth. */
-function gables(list) {
-  const pos = [];
-  for (const [x, y, z, w, h, d] of list) {
-    const a = x - w / 2, b = x + w / 2, f = z + d / 2, k = z - d / 2, t = y + h;
-    const tri = (...p) => pos.push(...p);
-    tri(a, y, f, b, y, f, x, t, f); tri(b, y, k, a, y, k, x, t, k);
-    tri(b, y, f, b, y, k, x, t, k, b, y, f, x, t, k, x, t, f); tri(a, y, k, a, y, f, x, t, f, a, y, k, x, t, f, x, t, k);
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
-  return cast(new THREE.Mesh(g, mat(SNOW)));
-}
-/** A strip laid over the ground through these points, for the road and for slide paths. */
-function ribbon(points, width, material, lift = 0.3) {
-  const pos = [], idx = [], across = [-0.5, -0.25, 0, 0.25, 0.5];
-  points.forEach((p, n) => {
-    const q = points[Math.min(points.length - 1, n + 1)], o = points[Math.max(0, n - 1)], l = Math.hypot(q.x - o.x, q.z - o.z) || 1, nx = -(q.z - o.z) / l, nz = (q.x - o.x) / l, w = typeof width === 'function' ? width(n / (points.length - 1)) : width;
-    for (const a of across) { const x = p.x + nx * a * w, z = p.z + nz * a * w; pos.push(x, landHeight(x, z) + (typeof lift === 'function' ? lift(n / (points.length - 1), a) : lift), z); }
-    if (n) for (let i = 0; i < 4; i++) { const a = (n - 1) * 5 + i, b = n * 5 + i; idx.push(a, b, a + 1, a + 1, b, b + 1); }
-  });
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  const m = new THREE.Mesh(g, material); m.receiveShadow = true; return m;
-}
-const overlay = (color, n = 2) => new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n });
 /** Lumps of broken snow lying about. */
 function lumps(at, count, wide, deep, seed) {
   const m = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), mat(0xdfe8f0), count), t = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
@@ -84,7 +60,7 @@ export class ArcticView {
     this.rack = pile([22, 26, 29, 33, 36, 40].flatMap(x => [[VILLAGE.x + x, y, VILLAGE.z - 10, 0.25, 4.2, 0.25, C.wood], [VILLAGE.x + x, y, VILLAGE.z - 6, 0.25, 4.2, 0.25, C.wood]]).concat([[VILLAGE.x + 31, y + 4, VILLAGE.z - 10, 19, 0.25, 0.25, C.wood], [VILLAGE.x + 31, y + 4, VILLAGE.z - 6, 19, 0.25, 0.25, C.wood]])); g.add(this.rack);
     list.push([SNOW_SHOP.x - 15, y + 4.3, SNOW_SHOP.z, 7, 0.5, 8, SNOW]); for (const a of [-18, -12]) for (const b of [-3.5, 3.5]) list.push([SNOW_SHOP.x + a, y, SNOW_SHOP.z + b, 0.25, 4.4, 0.25, C.dark]);
     list.push([SNOW_SHOP.x - 16.5, y, SNOW_SHOP.z, 1, 1.3, 3, 0xe0a526], [VILLAGE.x - 17, y, VILLAGE.z - 14, 5, 2.4, 2.4, C.cream]);
-    g.add(pile(list), gables(roofs));
+    g.add(pile(list), gables(roofs, SNOW));
     put(g, padDecal(), VILLAGE.x, y + 0.1, VILLAGE.z); put(g, shopDecal(), SNOW_SHOP.x, y + 0.11, SNOW_SHOP.z); this.sock(VILLAGE.x + 13, VILLAGE.z - 15, y);
     // The road runs up to the hamlet, right under the ridge.
     const road = []; for (let k = 0; k <= 1.0001; k += 0.012) road.push({ x: VILLAGE.x + 74 + (HAMLET.x + 6 - VILLAGE.x - 74) * k + 26 * Math.sin(k * 5), z: VILLAGE.z + 60 + (HAMLET.z - 150 - VILLAGE.z - 60) * k });

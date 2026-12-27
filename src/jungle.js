@@ -1,0 +1,96 @@
+// The deep jungle: a trading post on a brown river, a temple under the trees, three villages,
+// and a gorge where a bridge is going up. The canopy closes over everything else.
+import { makeWorld, smooth, hash, noise, landHeight, useWorld, CELL } from './world.js';
+
+export const riverZ = x => 215 + 75 * Math.sin(x / 215) + 26 * Math.sin(x / 83 + 1);
+export const creekX = z => 330 + 34 * Math.sin(z / 125) + 9 * Math.sin(z / 47);
+export const FALLS = { z: -610 }; // the creek drops into its gorge here
+const BRIDGE_Z = -260, RIM = 30;
+
+export const POST = { x: -110, z: 55, y: 9 };
+export const JUNGLE_SHOP = { x: POST.x - 36, z: POST.z + 4, y: POST.y };
+export const TEMPLE = { x: -440, z: -390, y: 38, wide: 46, steps: 6, rise: 5.6 };
+/** The hole in the canopy, at the foot of the temple stairs. */
+export const DIG = { x: TEMPLE.x + 2, z: TEMPLE.z + 48, y: TEMPLE.y, r: 6, hole: 12 };
+
+export const BRIDGE = { x: creekX(BRIDGE_Z), z: BRIDGE_Z, y: RIM };
+export const YARD = { x: BRIDGE.x - 108, z: BRIDGE_Z + 6, y: RIM }; // the pad beside the site
+export const CHUTE = { x: YARD.x + 27, z: YARD.z - 20, y: RIM, r: 3 };
+export const FORMS = [-46, 0, 46].map((x, i) => ({ x: BRIDGE.x + x, z: BRIDGE_Z, top: RIM + 6, w: 5, name: ['the near pier', 'the middle pier', 'the far pier'][i] }));
+
+// Each village has an open place in the middle. `r` is the ring for a load or a landing.
+export const VILLAGES = {
+  fishers: { name: 'the fishing village', x: 570, z: riverZ(570) + 98, y: 8, r: 8, clear: 40 },
+  school: { name: 'the school', x: -400, z: 500, y: 16, r: 8, clear: 34 },
+  hills: { name: 'the hill farm', x: 770, z: -300, y: 64, r: 8, clear: 32 },
+};
+const { fishers, school, hills } = VILLAGES;
+
+// Steep-sided hills of bare rock with trees on top: x, z, radius, height.
+const DOMES = [[-690, -120, 120, 150], [-640, -610, 150, 175], [-180, -690, 120, 140], [40, -520, 95, 105], [620, -640, 150, 180], [930, -560, 130, 150], [1040, -60, 135, 165], [1010, 420, 110, 120], [130, 620, 120, 125], [-720, 330, 115, 120], [800, 690, 130, 135]];
+const level = (p, inner, outer) => ({ x: p.x, z: p.z, y: p.y, inner, outer });
+const flats = [level(POST, 52, 96), level(TEMPLE, 36, 100), level(DIG, 18, 60), level(YARD, 44, 78), level({ ...BRIDGE, x: BRIDGE.x + 62 }, 26, 60), level(fishers, 42, 80), level(school, 36, 72), level(hills, 34, 74)];
+
+function raw(x, z) {
+  const north = smooth(40, 420, -z);
+  let h = 8 + 7 * noise(x / 90, z / 90) + north * (20 + 46 * noise(x / 170 + 3, z / 170)) + smooth(330, 640, z) * 34 * noise(x / 130, z / 130 + 8) + (noise(x / 34, z / 34) - 0.5) * 5;
+  h += smooth(600, 850, -x) * 90 + smooth(1080, 1300, x) * 110 + smooth(620, 850, Math.abs(z)) * 90;
+  for (const [a, b, r, high] of DOMES) {
+    const d = Math.hypot(x - a, z - b) * (0.86 + 0.3 * noise(x / 45 + a, z / 45));
+    if (d < r) h += high * (1 - smooth(r * 0.45, r, d)) * (0.9 + 0.2 * noise(x / 30, z / 30 + b));
+  }
+  return h;
+}
+function shape(x, z) {
+  let h = raw(x, z);
+  for (const f of flats) h += (f.y - h) * (1 - smooth(f.inner, f.outer, Math.hypot(x - f.x, z - f.z)));
+  const river = 1 - smooth(34, 66, Math.abs(z - riverZ(x)));
+  h += (-7 - h) * river;
+  // The creek has cut a gorge, from the waterfall down to the river.
+  if (z < riverZ(x) && z > FALLS.z) h += (-6 - h) * (1 - smooth(13, 34, Math.abs(x - creekX(z))));
+  return h;
+}
+
+const at = (p, x, z, w, d, high, kind, tone, name) => ({ x: p.x + x, z: p.z + z, w, d, top: p.y + high, kind, tone, name });
+const hut = (p, x, z, w = 9, d = 8, tone = 0) => at(p, x, z, w, d, 6.2, 'hut', tone, 'a hut');
+const huts = [
+  hut(fishers, -25, -8, 9, 8, 1), hut(fishers, -23, 13, 9, 9, 0), hut(fishers, 24, 14, 10, 8, 2), hut(fishers, 26, -7, 8, 9, 0), hut(fishers, 2, 28, 11, 8, 1),
+  { ...at(school, -21, -4, 9, 24, 6.5, 'school', 0, 'the school') }, hut(school, 20, -14, 8, 8, 1), hut(school, 21, 9, 8, 9, 2),
+  hut(hills, -20, 9, 9, 8, 0), hut(hills, 19, 13, 9, 9, 2), hut(hills, 4, -22, 10, 7, 1),
+];
+const post = [at(POST, -30, -20, 13, 20, 7.5, 'store', 0, 'the trading post'), hut(POST, 6, -38, 10, 8, 1), hut(POST, 38, -26, 9, 9, 2)];
+const temple = Array.from({ length: TEMPLE.steps }, (_, i) => { const w = TEMPLE.wide - i * 7; return at(TEMPLE, 0, 0, w, w, TEMPLE.rise * (i + 1), 'step', i, 'the temple'); });
+temple.push(at(TEMPLE, 0, 0, 8, 8, TEMPLE.rise * TEMPLE.steps + 5, 'shrine', 0, 'the temple'));
+const site = [at(CHUTE, 0, -8, 5, 5, 9.5, 'mixer', 0, 'the concrete mixer'), hut(YARD, -26, -10, 10, 7, 2)];
+const piers = FORMS.map(f => ({ x: f.x, z: f.z, w: f.w, d: f.w, top: f.top, kind: 'pier', name: 'the formwork' }));
+
+/** The gorge funnels the wind a little. */
+const breeze = (x, z) => { const slot = z < 60 && z > FALLS.z ? 1 - smooth(25, 60, Math.abs(x - creekX(z))) : 0; return { faster: 1 + 0.15 * slot, rough: 0.1 * slot - 0.05 }; };
+export const JUNGLE = makeWorld({ cols: 215, rows: 170, shape, solids: [...post, ...huts, ...temple, ...site, ...piers], breeze });
+
+// Trees here are [x, z, height, ground, crown]: bare trunks under wide crowns (see treeReach).
+useWorld(JUNGLE);
+const near = (p, x, z) => Math.hypot(p.x - x, p.z - z);
+const clearings = [[POST, 58], [{ x: POST.x + 10, z: POST.z + 70 }, 50], [YARD, 48], [{ x: CHUTE.x + 14, z: CHUTE.z }, 30], ...Object.values(VILLAGES).map(v => [v, v.clear])];
+const grow = (x, z, h, crown) => JUNGLE.trees.push([x, z, h, landHeight(x, z), crown]);
+const slope = (x, z) => Math.hypot(landHeight(x + 5, z) - landHeight(x - 5, z), landHeight(x, z + 5) - landHeight(x, z - 5)) / 10;
+// A ring of tall trees leaves just enough room over the dig.
+for (let i = 0; i < 9; i++) { const a = i * 0.698 + 0.35, crown = 8.2 + hash(i, 5) * 1.6, r = DIG.hole + crown + hash(i, 6) * 1.5; const x = DIG.x + Math.cos(a) * r, z = DIG.z + Math.sin(a) * r; if (Math.max(Math.abs(x - TEMPLE.x), Math.abs(z - TEMPLE.z)) > TEMPLE.wide / 2 + 3) grow(x, z, 27 + hash(i, 7) * 4, crown); }
+const ring = JUNGLE.trees.length;
+const GAP = 16;
+for (let j = 0; j < 1690 / GAP; j++) for (let i = 0; i < 2140 / GAP; i++) {
+  const x = JUNGLE.west + 5 + (i + 0.15 + 0.7 * hash(i, j)) * GAP, z = JUNGLE.north + 5 + (j + 0.15 + 0.7 * hash(j + 40, i)) * GAP, y = landHeight(x, z), big = hash(i + 9, j + 3);
+  const crown = 7.5 + 3 * big, h = big > 0.95 ? 37 + 5 * hash(j, i) : 21 + 9 * hash(i + 2, j);
+  if (y < 1.5 || slope(x, z) > 1.15) continue;
+  if (Math.abs(x - creekX(z)) < 44 && Math.abs(z - BRIDGE.z) < 34 || Math.abs(z - BRIDGE.z) < 26 && x > YARD.x && x < BRIDGE.x + 78) continue;
+  if (clearings.some(([p, r]) => near(p, x, z) < r + crown * 0.8) || near(DIG, x, z) < DIG.hole + crown + 1) continue;
+  if (Math.max(Math.abs(x - TEMPLE.x), Math.abs(z - TEMPLE.z)) < TEMPLE.wide / 2 + 4) continue;
+  if (JUNGLE.trees.slice(0, ring).some(t => Math.hypot(t[0] - x, t[1] - z) < 9)) continue;
+  grow(x, z, h, crown);
+}
+/** Palms are ordinary trees with a small crown. */
+export const PALM = 3.2;
+for (const [p, n, r] of [[POST, 12, 50], [fishers, 12, 36], [school, 7, 31], [hills, 6, 29], [YARD, 5, 42]]) for (let i = 0; i < n; i++) {
+  const a = i / n * 6.283 + hash(i, r), x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
+  if (landHeight(x, z) > 0.5 && !JUNGLE.solids.some(s => Math.abs(s.x - x) < s.w / 2 + 3 && Math.abs(s.z - z) < s.d / 2 + 3) && !FORMS.some(f => Math.abs(f.z - z) < 15 && x > YARD.x + 20)) grow(x, z, 9 + 4 * hash(n, i), PALM);
+}

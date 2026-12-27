@@ -110,6 +110,13 @@ export const TUNE = {
   blastSafe: 60, // m to stay away from it
   airDrain: 0.25, // % per second someone under the snow loses
 
+  // Jungle
+  rainThick: 1, // how much a downpour hides
+  rainSink: 2.2, // m/s the falling rain pushes the air down
+  iceMelt: 0.3, // % per second at the river, where it is hottest
+  pourRate: 95, // kg of concrete per second, in and out of the skip
+  concreteSets: 110, // s until a skip of concrete has set
+
   // Tree saw
   sawPole: 18, // m
   sawSnag: 6, // m/s of the blades through a branch where they stick

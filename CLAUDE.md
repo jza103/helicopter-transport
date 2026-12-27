@@ -7,7 +7,7 @@ The README above has the commands and the file map. Use the map to open only the
 ## How the code fits together
 
 - Plain JavaScript modules, no framework. three.js is the only library.
-- Rules never draw and drawing never decides rules. `flight.js`, `game.js`, `field.js`, `saw.js`, `school.js`, `crew.js`, `ship.js`, `snow.js`, `missions.js` and `tours.js` run without a browser, which is how the tests fly whole jobs.
+- Rules never draw and drawing never decides rules. `flight.js`, `game.js`, `field.js`, `saw.js`, `school.js`, `crew.js`, `ship.js`, `snow.js`, `rain.js`, `missions.js` and `tours.js` run without a browser, which is how the tests fly whole jobs.
 - `Game` in `game.js` holds all state. The other rule files are functions that take a `Game`.
 - Jobs flown with nothing on the hook, or with their own state, are entries in `FIELD` in `field.js`.
 - Units are SI. Every flight number belongs in `tuning.js`.
@@ -19,7 +19,9 @@ The README above has the commands and the file map. Use the map to open only the
 - Solids are boxes: you can land on them, hit their sides, and fly under them when they have a `bottom`. Use `floorAt(g, x, z, y)` for what something stands on; it includes moving decks in `g.movers`.
 - Adding a map: a land file like `city.js`, an entry in `maps.js` whose first pad has the id `base`, and a view like `cityview.js`, listed in `VIEWS` in `view.js`.
 - A map entry can set `air` (density, 1 is the valley; cold air lifts more, hot air less) and `loose` (snow the rotor blows up, which turns on whiteouts).
-- A sling job can have `spots` (one drop place per load) and `bolted` (each load is held until the crew has fixed it).
+- `rain: true` on a map sends downpours across it; `storm: true` on a job keeps it raining.
+- A tree with a fifth value is a jungle tree: a bare trunk under a crown that wide (`treeReach` in `world.js`).
+- A sling job can have its own `line` length, `spots` (one drop place per load) and `bolted` (each load is held until the crew has fixed it).
 - `free: true` opens everything on a map. Jason has not decided how players reach maps in the main game.
 - Jason loves how the autumn valley looks. Leave its look alone.
 

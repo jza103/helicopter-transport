@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.min.js';
 import { C, mat, box, cyl, put, cast } from './parts.js';
 import { inCanyon } from './terrain.js';
-import { CELL } from './world.js';
+import { CELL, landHeight } from './world.js';
 
 /** The valley's colors for one triangle: its middle, and how steep it is. */
 export function valleyPaint() {
@@ -83,3 +83,16 @@ export function windsock() {
   for (let i = 0; i < 4; i++) { const s = cyl(0.55 - i * 0.08, 0.63 - i * 0.08, 1, mat(i % 2 ? C.cream : C.red), 8); s.rotation.x = Math.PI / 2; put(g, s, 0, 0, -0.6 - i); }
   return g;
 }
+
+/** A strip laid over the ground through these points, for the road and for slide paths. */
+export function ribbon(points, width, material, lift = 0.3) {
+  const pos = [], idx = [], across = [-0.5, -0.25, 0, 0.25, 0.5];
+  points.forEach((p, n) => {
+    const q = points[Math.min(points.length - 1, n + 1)], o = points[Math.max(0, n - 1)], l = Math.hypot(q.x - o.x, q.z - o.z) || 1, nx = -(q.z - o.z) / l, nz = (q.x - o.x) / l, w = typeof width === 'function' ? width(n / (points.length - 1)) : width;
+    for (const a of across) { const x = p.x + nx * a * w, z = p.z + nz * a * w; pos.push(x, landHeight(x, z) + (typeof lift === 'function' ? lift(n / (points.length - 1), a) : lift), z); }
+    if (n) for (let i = 0; i < 4; i++) { const a = (n - 1) * 5 + i, b = n * 5 + i; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, material); m.receiveShadow = true; return m;
+}
+export const overlay = (color, n = 2) => new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n });
