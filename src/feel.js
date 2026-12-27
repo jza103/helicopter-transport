@@ -70,6 +70,10 @@ export const GROUPS = [
     p('softTouch', 'Softest landing that hurts', 1, 6, 0.1, 'm/s', 'Touching down faster than this costs condition.'),
     p('crashSpeed', 'Crash speed', 4, 16, 0.5, 'm/s', 'Hitting the ground or an obstacle faster than this is a crash.'),
   ] },
+  { id: 'saw', set: 'flight', name: 'Tree saw', items: [
+    p('sawPole', 'Saw pole length', 12, 28, 1, 'm', 'From the belly to the tip of the saw. The lowest 6 m cut. A longer pole keeps the rotor further from the wires but swings more slowly.'),
+    p('sawSnag', 'Speed that jams the saw', 2, 15, 0.5, 'm/s', 'Pushing the blades through a branch faster than this jams them. Two thirds of it or slower cuts fastest.'),
+  ] },
   { id: 'missions', set: 'flight', name: 'Fire, rescue and tours', items: [
     p('bucketSize', 'Bucket size', 200, 1000, 20, 'kg', 'Water in a full bucket. More puts out more fire but is harder to lift.'),
     p('fillRate', 'Fill speed', 40, 500, 10, 'kg/s', 'How quickly the bucket fills. Slower means a longer low hover.'),

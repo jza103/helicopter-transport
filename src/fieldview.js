@@ -138,7 +138,7 @@ export class FieldView {
     this.heat.forEach((m, i) => { const o = hot[i], s = o && size[o.kind]; m.visible = !!o; if (o) { m.scale.set(s[0] * 1.5, s[1] * 1.4, s[2] * 1.5); m.position.set(o.x, groundHeight(o.x, o.z) + s[3], o.z); } });
 
     // Searchlight
-    const lit = !!fieldOf(game)?.button && dark > 0.3 && !ir && !h.grounded && !game.crashed, l = lit ? lamp(game) : null;
+    const lit = !!fieldOf(game)?.lamp && dark > 0.3 && !ir && !h.grounded && !game.crashed, l = lit ? lamp(game) : null;
     this.beam.visible = lit && l.power > 0; this.spot.intensity = lit ? 9 * l.power : 0;
     if (!lit) return;
     const y = h.y + 0.3;

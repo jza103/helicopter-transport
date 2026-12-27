@@ -3,6 +3,8 @@
 import { TUNE as T } from './tuning.js';
 import { groundHeight, groundSlope, roadX, ROAD, SEARCH, ORCHARD, WATER } from './terrain.js';
 
+import { saw } from './saw.js';
+
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -37,7 +39,7 @@ function spot(from, least, most, apart = []) {
   }
   return at(from.x, from.z);
 }
-const light = { button: g => { g.ir = !g.ir; }, label: g => (g.ir ? 'Searchlight' : 'Infrared') };
+const light = { lamp: true, button: g => { g.ir = !g.ir; }, label: g => (g.ir ? 'Searchlight' : 'Infrared') };
 const share = f => (f.total > 0 ? 100 * f.lit / f.total : 100);
 
 const search = {
@@ -166,7 +168,7 @@ const frost = {
   gauge: (g, f) => (f.begun ? { name: 'Blossom', text: Math.round(saved(f)) + '%', bad: f.blocks.some(b => b.temp < FROST), extra: ['Sunrise', Math.max(0, Math.ceil(T.frostTime - f.time)) + ' s'] } : null),
 };
 
-export const FIELD = { search, chase, frost };
+export const FIELD = { search, chase, frost, saw };
 /** The rules of the current job, when it is one of these. */
 export const fieldOf = g => FIELD[g.current?.kind] ?? null;
 /** 0 in daylight, 1 at night. */

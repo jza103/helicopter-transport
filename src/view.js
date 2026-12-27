@@ -4,7 +4,9 @@ import { AIRCRAFT, specOf } from './aircraft.js';
 import { windAt } from './wind.js';
 import { TOURS } from './tours.js';
 import { FieldView } from './fieldview.js';
-import { darkness, fieldOf } from './field.js';
+import { SawView } from './sawview.js';
+import { BLADES } from './saw.js';
+import { darkness, fieldOf, lamp } from './field.js';
 import { C, mat, box, cyl, put, cast, person } from './parts.js';
 import { aim, onTarget, stowed, rigLine } from './missions.js';
 import { HIKER, AMBULANCE, HOSPITAL, COLS, ROWS, WATER, BASE, RIDGE, CAMP, WORKSHOP, MILL, LANDMARKS, gridHeight, gridX, gridZ, inCanyon, groundHeight, groundSlope, trees } from './terrain.js';
@@ -201,7 +203,7 @@ export class View {
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(1024, 1024); this.sun.shadow.bias = -0.002;
     Object.assign(this.sun.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, near: 10, far: 300 });
     this.s.add(this.sun, this.sun.target);
-    this.sky(); this.s.add(terrain(), forest()); this.river(); this.socks = []; this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.field = new FieldView(this.s);
+    this.sky(); this.s.add(terrain(), forest()); this.river(); this.socks = []; this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.field = new FieldView(this.s); this.sawView = new SawView(this.s);
 
     this.hook = new THREE.Group();
     put(this.hook, cyl(0.28, 0.28, 0.4, mat(C.red), 8), 0, 0.45, 0);
@@ -236,6 +238,12 @@ export class View {
     this.water = new Puffs(this.s, 220, 0xbfe6ee, 0.7, 0.75);
     const flame = new THREE.ConeGeometry(1, 1, 5); flame.translate(0, 0.5, 0);
     this.flames = [0xf2622a, 0xffc861].map(c => { const m = new THREE.InstancedMesh(flame, new THREE.MeshBasicMaterial({ color: c }), 30); m.frustumCulled = false; this.s.add(m); return m; });
+    this.chips = new Puffs(this.s, 60, 0xe2ae6b, 0.45, 0.9);
+    // Points where the nose points, for when the camera looks another way.
+    const tri = new THREE.Shape(); tri.moveTo(0, 2.1); tri.lineTo(1.25, 0); tri.lineTo(0, 0.55); tri.lineTo(-1.25, 0);
+    this.nose = new THREE.Group(); this.noseMat = new THREE.MeshBasicMaterial({ color: 0xffc861, transparent: true, side: THREE.DoubleSide, depthTest: false, depthWrite: false, fog: false });
+    for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.ShapeGeometry(tri), this.noseMat); m.rotation.x = -Math.PI / 2; m.renderOrder = 6; m.scale.setScalar(1 - i * 0.14); put(this.nose, m, 0, 1.4, -4.2 - i * 2.1); const up = m.clone(); up.rotation.set(-Math.PI / 2, Math.PI / 2, 0); this.nose.add(up); }
+    this.s.add(this.nose); this.noseCue = true; this.small = new THREE.PerspectiveCamera(40, 1, 0.3, 1500);
     this.motes = new Puffs(this.s, 110, 0xfff6e6, 0.42, 0.55);
     this.cargo = []; this.camYaw = 0; this.orbit = { yaw: 0, pitch: 0 }; this.head = { yaw: 0, pitch: 0 }; this.level = false; this.follows = true; this.mode = 'chase'; this.eye = null; this.shown = {};
     this.resize();
@@ -433,7 +441,7 @@ export class View {
     this.missionEffects(game, dt);
     const end = this.basket.visible ? this.basket.position : game.hook;
     this.drawRope({ x: h.x + arm.x, y: h.y + arm.y, z: h.z + arm.z }, { x: end.x, y: end.y + ({ hook: 0, bucket: 2 }[game.rig] ?? 0.9), z: end.z }, rigLine(game) + arm.y);
-    this.rope.visible = this.mode !== 'down' && !inside; // it would run straight into the lens
+    this.rope.visible = this.mode !== 'down' && !inside && game.rig !== 'saw'; // it would run straight into the lens
 
     const low = game.carry ?? game.hook, lg = Math.max(WATER, groundHeight(low.x, low.z));
     this.under.position.set(low.x, lg + 0.25, low.z);
@@ -457,13 +465,49 @@ export class View {
     }
     this.daylight(game, dt);
     this.field.update(game, dt, this.dark, this.ir);
+    this.sawView.update(game, dt, this.chips); this.chips.update(dt, 9.8);
     this.blowMotes(game, dt);
     this.blowDust(h, dt);
     this.moveCamera(game, h, dt);
     this.sun.target.position.set(h.x, lg, h.z);
     this.sun.position.copy(this.sun.target.position).add(new THREE.Vector3(-62, 95, -40));
     this.dome.position.copy(this.cam.position);
+    const off = h.yaw - this.camYaw - this.orbit.yaw, apart = Math.abs(Math.atan2(Math.sin(off), Math.cos(off)));
+    const show = this.noseCue && this.mode === 'chase' && !game.crashed ? Math.min(1, Math.max(0, (apart - 0.4) / 0.5)) : 0;
+    this.nose.visible = show > 0; this.noseMat.opacity = 0.9 * show; this.nose.position.set(h.x, h.y, h.z); this.nose.rotation.y = h.yaw; this.nose.scale.setScalar(AIRCRAFT[h.craft].look.scale);
     this.r.render(this.s, this.cam);
+    if (this.inset) this.renderInset(game, h);
+  }
+
+  /** What the small second view would show right now, or '' when there is nothing to look at. */
+  insetFor(game) {
+    if (game.crashed || game.heli.grounded) return '';
+    if (fieldOf(game)?.lamp) return game.ir ? 'Infrared, zoomed' : 'Spotlight, zoomed';
+    if (stowed(game) || this.mode === 'down') return '';
+    return game.rig === 'saw' ? 'Saw view' : 'Sling view';
+  }
+  // A camera under the belly that follows the load, with the nose at the top, or one beside
+  // the searchlight that zooms in on what it lights.
+  renderInset(game, h) {
+    const { x, y, w, h: tall } = this.inset, c = this.small, sin = Math.sin(h.yaw), cos = Math.cos(h.yaw), r = this.r;
+    let hidden = [this.heli.g, this.nose, this.zone];
+    if (fieldOf(game)?.lamp) {
+      const l = lamp(game); c.up.set(0, 1, 0); c.position.set(h.x, h.y - 0.5, h.z); c.lookAt(l.x, l.y + 0.8, l.z);
+      c.fov = Math.min(60, Math.max(3, 2 * Math.atan(l.r * 1.15 / l.d) * 180 / Math.PI)); hidden = [this.heli.g, this.nose];
+    } else {
+      const b = game.carry ?? (this.basket.visible ? this.basket.position : game.hook), saw = game.rig === 'saw', side = saw ? 1.6 : 1;
+      c.up.set(-sin, 0, -cos); c.position.set(h.x + cos * side, h.y - 0.4, h.z - sin * side);
+      c.lookAt(b.x, b.y + (saw ? BLADES / 2 : 0), b.z);
+      // Wide enough beside a power line to keep the wires in the picture.
+      c.fov = saw ? 74 : Math.min(80, Math.max(25, 2 * Math.atan(6.5 / Math.max(4, h.y - b.y)) * 180 / Math.PI));
+    }
+    c.aspect = w / tall; c.updateProjectionMatrix();
+    const were = hidden.map(o => o.visible); hidden.forEach(o => { o.visible = false; });
+    const low = innerHeight - y - tall; this.dome.position.copy(c.position); r.shadowMap.autoUpdate = false;
+    r.setScissorTest(true); r.setScissor(x, low, w, tall); r.setViewport(x, low, w, tall);
+    r.render(this.s, c);
+    r.setScissorTest(false); r.setViewport(0, 0, innerWidth, innerHeight); r.shadowMap.autoUpdate = true;
+    hidden.forEach((o, i) => { o.visible = were[i]; });
   }
 
   missionEffects(game, dt) {
@@ -591,7 +635,7 @@ export class View {
       this.cam.position.copy(this.eye);
       if (h.shake > 0.05) this.cam.position.y += Math.sin(game.time * 43) * 0.22 * h.shake;
       // When the view aims the searchlight, the helicopter always sits above the middle, never in the way.
-      if (fieldOf(game)?.button) this.cam.lookAt(h.x + s * 10 * Math.sin(rise), h.y + 1.5 - 10 * Math.cos(rise), h.z + c * 10 * Math.sin(rise));
+      if (fieldOf(game)?.lamp) this.cam.lookAt(h.x + s * 10 * Math.sin(rise), h.y + 1.5 - 10 * Math.cos(rise), h.z + c * 10 * Math.sin(rise));
       else this.cam.lookAt(h.x - s * 5, h.y + 1.5 - 9.5 * out, h.z - c * 5);
     }
     this.cam.updateMatrixWorld();

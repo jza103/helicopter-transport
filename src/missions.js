@@ -10,6 +10,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 export const RIGS = {
+  saw: { name: 'tree saw', after: 'harvest', mass: 380, top: 0, area: 1 },
   none: { name: 'nothing', after: 'fuel', mass: 0, top: 0, area: 0 },
   hook: { name: 'cargo hook' },
   bucket: { name: 'water bucket', after: 'fuel', mass: 60, top: 0.9, area: 1.4 },
@@ -25,12 +26,12 @@ export const newFires = () => [[0, 0], [16, -9], [-15, 7], [5, 18], [21, 13], [-
   x: FIRE.x + x, z: FIRE.z + z, y: groundHeight(FIRE.x + x, FIRE.z + z), heat: 100,
 }));
 
-export const rigsFor = g => Object.keys(RIGS).filter(k => (!RIGS[k].after || g.openAll || g.did(RIGS[k].after)) && (k !== 'hoist' || AIRCRAFT[g.craft].hoist));
+export const rigsFor = g => Object.keys(RIGS).filter(k => (!RIGS[k].after || g.openAll || g.did(RIGS[k].after)) && (k !== 'hoist' || AIRCRAFT[g.craft].hoist) && (k !== 'saw' || g.craft !== 'small'));
 /** What the current job needs on this helicopter. A rope does the work of a winch. */
 export const rigFor = g => { const r = g.current?.rig ?? (needsNoLine(g) ? 'none' : 'hook'); return r === 'hoist' && !AIRCRAFT[g.craft].hoist ? 'rope' : r; };
 /** Passenger flights, night jobs and the orchard are flown with nothing underneath. */
-export const needsNoLine = g => g.current?.kind === 'tour' || !!fieldOf(g);
-export const suits = g => !!fieldOf(g) || g.rig === rigFor(g) || (g.rig === 'rope' && g.current?.rig === 'hoist');
+export const needsNoLine = g => g.current?.kind === 'tour' || (!!fieldOf(g) && !g.current.rig);
+export const suits = g => (!!fieldOf(g) && !g.current.rig) || g.rig === rigFor(g) || (g.rig === 'rope' && g.current?.rig === 'hoist');
 export const stowed = g => g.rig === 'none' || g.rig === 'hoist' && g.winch <= WINCH.stowed + 0.05;
 
 export function resetRig(g) {
@@ -42,21 +43,21 @@ export function fit(g, rig) {
   g.rig = rig; g.carry = null; resetRig(g);
   const out = rig === 'hoist' || rig === 'none' ? 0 : 3;
   Object.assign(g.hook, { x: h.x + out, z: h.z - (out ? 1 : 0), y: groundHeight(h.x + out, h.z - 1), vx: 0, vy: 0, vz: 0 });
-  g.emit('attach', rig === 'none' ? 'Line taken off. Any pad with a fuel crew can fit it again.' : `Fitted the ${RIGS[rig].name}`);
+  g.emit('attach', rig === 'saw' ? 'Fitted the tree saw. Lift straight up, the pole is long.' : rig === 'none' ? 'Line taken off. Any pad with a fuel crew can fit it again.' : `Fitted the ${RIGS[rig].name}`);
 }
 
 /** The body on the end of the line for these rigs. */
 export const rigLoad = g => ({ ...RIGS[g.rig], mass: RIGS[g.rig].mass + (g.rig === 'bucket' ? g.water : g.aboard ? PATIENT : 0) });
-export const rigLine = g => (g.rig === 'none' ? 0 : g.rig === 'hoist' ? g.winch : g.rig === 'rope' ? T.rescueRope : g.current?.line ?? T.lineLength);
+export const rigLine = g => (g.rig === 'none' ? 0 : g.rig === 'hoist' ? g.winch : g.rig === 'rope' ? T.rescueRope : g.rig === 'saw' ? T.sawPole : g.current?.line ?? T.lineLength);
 // The bucket floats just under the surface instead of sinking to the river bed.
 export const rigFloor = (g, ground) => (ground < WATER ? Math.max(ground, WATER - 1.3) : ground);
 
 export function rigButton(g) {
   if (g.rig === 'bucket') { if (g.water < 5) return g.emit('miss', 'The bucket is empty. Dip it in the river.'); g.open = !g.open; if (g.open) g.emit('release', ''); return; }
-  if (g.rig === 'rope' || g.rig === 'none') return;
+  if (g.rig === 'rope' || g.rig === 'none' || g.rig === 'saw') return;
   g.winchDir = stowed(g) ? 1 : g.winchDir === 0 ? -1 : -g.winchDir;
 }
-export const rigLabel = g => (g.rig === 'rope' || g.rig === 'none' ? '' : g.rig === 'bucket' ? (g.open ? 'Close bucket' : 'Drop water') : stowed(g) || g.winchDir < 0 ? 'Lower basket' : 'Raise basket');
+export const rigLabel = g => (g.rig === 'rope' || g.rig === 'none' || g.rig === 'saw' ? '' : g.rig === 'bucket' ? (g.open ? 'Close bucket' : 'Drop water') : stowed(g) || g.winchDir < 0 ? 'Lower basket' : 'Raise basket');
 
 export function stepRig(g, dt) {
   if (g.rig === 'bucket') stepBucket(g, dt);
@@ -188,7 +189,8 @@ function stepPatient(g, dt) {
 export function rigTarget(g) {
   const j = g.current, base = { x: BASE.x, z: BASE.z, y: BASE.y };
   const f = fieldOf(g);
-  if (f) return f.target(g, g.field);
+  if (!rigsFor(g).includes(rigFor(g))) return { ...base, label: `Too much for the ${AIRCRAFT[g.craft].name}. Land and take the Mule` };
+  if (f && suits(g)) return f.target(g, g.field);
   if (!suits(g)) return { ...base, label: `Land to fit the ${RIGS[rigFor(g)].name}` };
   if (j.kind === 'fire') {
     if (g.water < 60) return { x: riverX(FIRE.z), z: FIRE.z, y: WATER, label: 'Fill the bucket' };
@@ -201,7 +203,8 @@ export function rigTarget(g) {
 
 export function rigBrief(g) {
   const j = g.current, f = fieldOf(g);
-  if (f) return f.brief(g, g.field);
+  if (!rigsFor(g).includes(rigFor(g))) return 'Land on a pad with a fuel crew, open the Hangar and take the Mule.';
+  if (f && suits(g)) return f.brief(g, g.field);
   if (!suits(g)) { const want = RIGS[rigFor(g)].name; return g.canRefit ? `Press the button on the right to fit the ${want}.` : `Land on a pad to swap to the ${want}.`; }
   if (j.kind === 'fire') {
     if (g.dipped) return g.water < g.spec.bucketSize ? 'Filling. Lift out early for a lighter load.' : 'Full. Add collective slowly, it is heavy.';

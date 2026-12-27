@@ -1,5 +1,5 @@
 // The jobs: what each needs first, which branch it belongs to, and how it earns medals.
-import { BASE, RIDGE, HIKER, CAMP, FARM, LOADING, MILL } from './terrain.js';
+import { BASE, RIDGE, HIKER, CAMP, FARM, LOADING, MILL, powerAt } from './terrain.js';
 
 const beside = z => ({ x: BASE.x + 26, z: BASE.z + z });
 /** How much a load can take. soft scales the speed it can hit something without harm, tough the harm after that. */
@@ -64,6 +64,11 @@ export const JOBS = [
     crew: [...around(LOADING, [-10.5, 3], [-10, -5], [9, 6]), ...around(FARM, [-36, -4], [8, 2])], line: 9, hookPace: 7, cargo: BUNDLES, drop: LOADING, done: 'The truck is full.',
   },
   {
+    id: 'saw', branch: 'lift', needs: ['harvest'], kind: 'saw', rig: 'saw', title: 'Trim the power line', about: 'A spinning saw on an 18 m pole. Cut the orange branches on both sides without touching a wire. Needs the Mule or larger.',
+    medal: { silver: 'no wire touched, no saw lost, one snag at most', gold: 'no snags, no healthy trees cut, crew never at risk' }, crew: [powerAt(-4, -25), powerAt(-9, -25)].map(p => [p.x, p.z]),
+    done: 'The lines are clear for another year.',
+  },
+  {
     id: 'power', branch: 'lift', needs: ['fuel'], craft: 'heavy', title: 'Power the canyon camp', brief: 'Sling the generator up the canyon. Only the Atlas can lift it.', about: 'A 1,700 kg generator. Only the Atlas can lift it.', medal: SLING,
     done: 'The camp has power, so you can land and refuel there.',
     cargo: [{ kind: 'generator', name: 'generator', mass: 1700, grade: 'fragile', ...beside(-12) }],
@@ -88,12 +93,13 @@ export const openJobs = g => JOBS.filter(j => !g.did(j.id) && isOpen(g, j));
 
 export const MEDALS = ['', 'Bronze', 'Silver', 'Gold'];
 /** What is remembered about one attempt at a job. */
-export const newRun = () => ({ time: 0, crashes: 0, worst: 100, inside: true, missed: 0, fanned: 0, hurt: 0, calm: false, work: 0 });
+export const newRun = () => ({ time: 0, crashes: 0, worst: 100, inside: true, missed: 0, fanned: 0, hurt: 0, wires: 0, lost: 0, snags: 0, healthy: 0, risk: 0, calm: false, work: 0 });
 /** 1 bronze, 2 silver, 3 gold. Finishing is always worth bronze. */
 function targets(j, run, care) {
   let silver, gold;
   if (j.medal.par) { silver = run.work <= j.medal.par[0]; gold = run.work <= j.medal.par[1]; }
   else if (j.cargo) { silver = run.worst >= 90; gold = run.worst >= 99.5 && run.inside; }
+  else if (j.kind === 'saw') { silver = !run.wires && !run.lost && run.snags <= 1; gold = !run.snags && !run.healthy && !run.risk; }
   else if (j.kind === 'fire') { silver = run.missed <= 1; gold = !run.missed && run.fanned < 1; }
   else { silver = care >= j.medal.care[0]; gold = care >= j.medal.care[1]; }
   if (run.hurt) silver = false;
@@ -109,7 +115,7 @@ export function standing(g) {
   const j = g.current, run = g.run;
   if (!j) return null;
   const care = g.care ?? 100, t = targets(j, run, care), medal = t.gold ? 3 : t.silver ? 2 : 1;
-  const now = j.medal.par ? (run.work ? clock(run.work) : '') : j.cargo ? `load ${Math.floor(run.worst)}%` : j.kind === 'fire' ? `${run.missed} missed` : g.care === null ? '' : `${Math.floor(care)}%`;
+  const now = j.medal.par ? (run.work ? clock(run.work) : '') : j.cargo ? `load ${Math.floor(run.worst)}%` : j.kind === 'fire' ? `${run.missed} missed` : j.kind === 'saw' ? (run.snags ? `${run.snags} ${run.snags > 1 ? 'snags' : 'snag'}` : '') : g.care === null ? '' : `${Math.floor(care)}%`;
   const out = run.hurt ? 'bronze at best after someone was hurt' : run.crashes ? 'no gold after a crash' : run.calm ? 'no gold with the wind off' : '';
   return { medal, now, out, rows: medalRows(j).map(([m, text]) => ({ medal: m, text, met: m <= medal })) };
 }

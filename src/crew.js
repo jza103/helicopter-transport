@@ -41,7 +41,7 @@ export function stepCrew(g, dt) {
       const a = Math.atan2(p.home.z - b.z, p.home.x - b.x);
       walk(p, { x: b.x + Math.cos(a) * (reach + 0.7), z: b.z + Math.sin(a) * (reach + 0.7) }, 1.5, dt); p.face = Math.atan2(p.x - b.x, p.z - b.z);
     } else if (hanging && low < 9 && d < 6 && pace > 0.8) walk(p, { x: p.x * 2 - b.x, z: p.z * 2 - b.z }, 1.9, dt); // look out!
-    else walk(p, p.home, 1.3, dt);
+    else walk(p, p.home, p.brisk ?? 1.3, dt);
     p.y = groundHeight(p.x, p.z);
   });
 }

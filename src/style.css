@@ -68,6 +68,8 @@ dl .lift { position: relative; min-width: 104px; max-width: 150px; overflow: hid
 #pedalTrim { width: 9px; height: 9px; rotate: 45deg; border: 2px solid #7fdcf2; margin-top: 15px; }
 #pedals.short #pedalNeed { border-color: var(--red); background: var(--red); }
 #pedals span { position: absolute; bottom: 100%; left: 50%; translate: -50% -3px; font-size: 14px; line-height: 1; white-space: nowrap; text-shadow: 0 1px 4px #000a; }
+#inset { position: fixed; left: 20px; bottom: 244px; width: clamp(130px, 100vh - 480px, 260px); aspect-ratio: 1; border: 2px solid #fff6e6cc; border-radius: 4px; pointer-events: none; }
+#inset span { position: absolute; left: 6px; top: 3px; font-size: 15px; line-height: 1.1; text-shadow: 0 1px 4px #000, 0 0 3px #000; }
 #sight { position: fixed; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px; border: 2px solid #fff9; border-radius: 50%; pointer-events: none; } #sight.on { border-color: #8dff7a; box-shadow: 0 0 0 2px #8dff7a66; }
 #flash { position: fixed; inset: 0; background: radial-gradient(circle at 50% 45%, #fff9 0, #fff0 45%); opacity: 0; pointer-events: none; }
 #flash.on { animation: flash .35s ease-out; }
@@ -127,7 +129,7 @@ h1, h2 { margin: 0; font-size: 42px; line-height: 1; font-weight: 700; }
 .how { display: grid; gap: 8px; border-top: 1px solid #fff6e633; padding-top: 10px; }
 .sheet button { background: #fff6e61f; } .sheet .main { background: var(--red); min-height: 56px; font-size: 23px; }
 [data-device=touch] .keys, body:not([data-device=touch]) .touch { display: none; }
-body:not(.playing) :is(#trims, #top, #actions, #sight, #live, #marker, #gauge, #drift, #windBox, #pedals, #warn, #toast) { visibility: hidden; }
+body:not(.playing) :is(#trims, #top, #actions, #sight, #inset, #live, #marker, #gauge, #drift, #windBox, #pedals, #warn, #toast) { visibility: hidden; }
 
 #live { position: fixed; right: 20px; top: 84px; width: 330px; max-height: calc(100% - 310px); display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 6px; background: #23313ae0; border-radius: 12px; padding: 10px; }
 #live button { background: #fff6e61f; min-height: 40px; }
@@ -167,3 +169,5 @@ body:not(.playing) :is(#trims, #top, #actions, #sight, #live, #marker, #gauge, #
   #left:has(#medalRows > span) { z-index: 3; } #task { grid-column: 1; } #left:has(#medals[hidden]) #task { grid-column: 1 / -1; }
   #result { position: fixed; left: 12px; bottom: 26px; width: 312px; font-size: 14px; line-height: 1.15; padding: 5px 10px; } #result strong { font-size: 17px; }
 }
+@media (max-width: 699px) and (min-height: 560px) { #inset { left: auto; right: 12px; bottom: 366px; width: 124px; } }
+@media (max-height: 559px) { #inset { left: auto; right: 160px; bottom: auto; top: 118px; width: 126px; } }

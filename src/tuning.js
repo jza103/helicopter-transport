@@ -95,6 +95,10 @@ export const TUNE = {
   washWarm: 1.1, // °C per second right under the rotor
   frostTime: 150, // s until sunrise
 
+  // Tree saw
+  sawPole: 18, // m
+  sawSnag: 6, // m/s of the blades through a branch where they stick
+
   // Mistakes
   softTouch: 2.2, // m/s with no damage
   crashSpeed: 8,

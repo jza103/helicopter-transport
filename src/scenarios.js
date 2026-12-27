@@ -6,7 +6,7 @@ import { board } from './tours.js';
 import { Game } from './game.js';
 import { BRANCHES, JOBS } from './jobs.js';
 import { fit, needsNoLine, rigLine } from './missions.js';
-import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, roadX, riverX, canyonZ, groundHeight } from './terrain.js';
+import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, POWER, powerAt, roadX, riverX, canyonZ, groundHeight } from './terrain.js';
 
 const facingRidge = Math.atan2(BASE.x - RIDGE.x, BASE.z - RIDGE.z);
 // Towards the ridge from the valley, the last stretch of the usual route.
@@ -52,6 +52,11 @@ const JOB_FLIGHTS = {
   harvest: [
     { id: 'harvest', name: 'From the pad' },
     { id: 'bundles', name: 'Start over the farm', turn: 0, at: { x: FARM.x, z: FARM.z + 45, up: 24 } },
+  ],
+  saw: [
+    { id: 'saw', name: 'From the pad' },
+    { id: 'trim', name: 'Beside the power line with the blades running', rig: 'saw', blades: true, turn: Math.atan2(-POWER.ux, -POWER.uz), at: { ...powerAt(-14, 4.3), up: 25 } },
+    { id: 'jammed', name: 'Free a saw that is stuck in a branch', rig: 'saw', blades: true, jam: true, turn: Math.atan2(-POWER.ux, -POWER.uz), at: { ...powerAt(14, 4.3), up: 24.5 } },
   ],
   rescue: [
     { id: 'rescue', name: 'With the winch, from the pad' },
@@ -118,6 +123,8 @@ export function startScenario(id, options) {
     Object.assign(g.hook, below, { y: g.carry.y + 1.2 });
   } else Object.assign(g.hook, below, { y: h.y - 0.6 - rigLine(g) });
   if (s.tour) { board(g, s.tour); g.mood = s.mood ?? 100; g.stop = s.stop ?? 0; g.events = []; }
+  if (s.blades) { g.field.on = true; g.field.spin = 1; }
+  if (s.jam) { g.field.snag = { x: h.x, y: g.hook.y, z: h.z, dx: POWER.ux, dz: POWER.uz }; g.run.snags = 1; }
   if (s.ir) g.ir = true;
   h.wear = s.wear ?? 0;
   if (s.dead) h.engineOut = true;

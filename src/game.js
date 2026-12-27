@@ -5,10 +5,11 @@ import { newHeli, stepHeli, massOf, hoverMass } from './flight.js';
 import { windAt } from './wind.js';
 import { fieldOf } from './field.js';
 import { newCrew, stepCrew } from './crew.js';
+import { stepWires } from './saw.js';
 import { JOBS, LOADS, MEDALS, ATLAS_AFTER, jobIndex, jobOf, branchJobsDone, isOpen, openJobs, newRun, judge, upgrade } from './jobs.js';
 import { board, endTour, stepTour, tourWaiting, tourTarget, tourBrief } from './tours.js';
 import { RIGS, suits, rigFor, needsNoLine, newFires, resetRig, fit, rigsFor, rigLoad, rigLine, rigFloor, rigButton, rigLabel, stepRig, rigTarget, rigBrief, rigDone, stowed } from './missions.js';
-import { groundHeight, groundSlope, treesNear, WATER, BASE, RIDGE, AMBULANCE, HOSPITAL, CAMP, WORKSHOP, MILL, FARM, LANDMARKS } from './terrain.js';
+import { groundHeight, groundSlope, treesNear, WATER, BASE, RIDGE, AMBULANCE, HOSPITAL, CAMP, WORKSHOP, MILL, FARM, POLES, LANDMARKS } from './terrain.js';
 
 export { JOBS, jobIndex } from './jobs.js';
 export const STEP = 1 / 120;
@@ -23,7 +24,7 @@ export const PADS = [
   { id: 'hospital', name: 'The hospital', x: HOSPITAL.x, z: HOSPITAL.z, r: 9, fuel: () => false, open: () => true },
 ];
 
-const OBSTACLES = [{ x: BASE.x - 27, z: BASE.z + 4, r: 10, h: 9 }, { x: HOSPITAL.x + 21, z: HOSPITAL.z, r: 9, h: 10, name: 'the hospital' }, { x: MILL.x - 31, z: MILL.z + 4, r: 9, h: 8, name: 'the sawmill' }, ...Object.values(LANDMARKS)];
+const OBSTACLES = [{ x: BASE.x - 27, z: BASE.z + 4, r: 10, h: 9 }, { x: HOSPITAL.x + 21, z: HOSPITAL.z, r: 9, h: 10, name: 'the hospital' }, { x: MILL.x - 31, z: MILL.z + 4, r: 9, h: 8, name: 'the sawmill' }, ...Object.values(LANDMARKS), ...POLES.map(p => ({ ...p, r: 0.4, h: 14, name: 'a power pole' }))];
 
 export class Game {
   constructor(saved) {
@@ -45,6 +46,7 @@ export class Game {
       this.fires.forEach((f, i) => { f.heat = saved.fires?.[i] ?? f.heat; });
     }
     this.loadCargo();
+    if (saved?.cut) this.field?.trees?.forEach((t, i) => { t.cut = !!saved.cut[i]; });
     if (saved) this.cargo.forEach((c, i) => { if (saved.cargo?.[i]) Object.assign(c, saved.cargo[i]); });
     const run = this.run;
     this.placeAtPad();
@@ -66,6 +68,7 @@ export class Game {
   /** Starts a job from the top, whether it is new or a replay for a better medal. */
   begin(id) {
     this.job = jobIndex(id); this.run = newRun(); this.loadCargo();
+    if (this.rig === 'saw' && this.current?.kind !== 'saw') this.rig = 'none'; // the pole is for the power line only
     if (this.current?.kind === 'fire') this.fires = newFires();
   }
   pick(id) {
@@ -89,7 +92,7 @@ export class Game {
   save() {
     this.stable();
     return {
-      v: 3, openAll: this.openAll, craft: this.craft, fleet: this.fleet, done: this.done, medals: this.medals, best: this.best, run: this.run, job: this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: this.lastPad, rig: this.rig, fires: this.fires.map(f => f.heat),
+      v: 3, openAll: this.openAll, craft: this.craft, fleet: this.fleet, done: this.done, medals: this.medals, best: this.best, run: this.run, job: this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: this.lastPad, rig: this.rig, fires: this.fires.map(f => f.heat), cut: this.field?.trees?.map(t => +t.cut),
       cargo: this.cargo.map(({ x, y, z, delivered, health }) => ({ x, y, z, delivered, health })),
     };
   }
@@ -157,9 +160,11 @@ export class Game {
   }
 
   /** On night jobs the hook button switches between searchlight and infrared. */
-  get lampOn() { return !!fieldOf(this)?.button && !this.heli.grounded; }
+  get lampOn() { return !!fieldOf(this)?.lamp && !this.heli.grounded; }
+  /** The hook button works a lamp or a saw. */
+  get toolOn() { return this.lampOn || (this.rig === 'saw' && this.current?.kind === 'saw' && !this.heli.grounded); }
   /** A line that only gets in the way can also be let go in the air. */
-  get canDropLine() { return !!this.field && !this.lampOn && this.rig !== 'none'; }
+  get canDropLine() { return !!this.field && !this.current.rig && !this.lampOn && this.rig !== 'none'; }
   /** How well the job is going for whoever it is done for, 0 to 100, or null before that starts. */
   get care() { const j = this.current; return this.tour ? this.mood : this.field ? (fieldOf(this).gauge(this, this.field) ? fieldOf(this).care(this, this.field) : null) : j?.kind === 'rescue' && this.aboard ? this.comfort : null; }
   // Parked on a pad with equipment, the hook button swaps what hangs underneath.
@@ -195,16 +200,16 @@ export class Game {
     if (this.choosing && !this.carry) return 'Pick a job';
     if (tourWaiting(this)) return 'Board';
     if (this.offered) return 'Fly the Mule';
-    if (this.lampOn) return fieldOf(this).label(this);
+    if (this.toolOn) return fieldOf(this).label(this, this.field);
     if (this.canRefit) return this.nextRig === 'none' ? 'Take line off' : 'Fit ' + RIGS[this.nextRig].name.split(' ')[1];
     if (this.canDropLine) return 'Take line off';
-    if (this.field) return ''; // nothing to hook on these jobs
+    if (this.field && !this.current.rig) return ''; // nothing to hook on these jobs
     return this.rig !== 'hook' ? rigLabel(this) : this.carry ? 'Release' : 'Hook up';
   }
   get buttonReady() {
     if (this.choosing && !this.carry) return true;
     if (tourWaiting(this) || this.offered) return true;
-    if (this.lampOn) return false;
+    if (this.toolOn) return fieldOf(this).ready?.(this, this.field) ?? false;
     if (this.canRefit) return this.rig !== rigFor(this) && !(suits(this) && this.rig === 'rope');
     return this.rig === 'bucket' ? this.water > 60 : this.rig === 'hoist' ? true : !!(this.carry || this.hookable());
   }
@@ -227,7 +232,7 @@ export class Game {
     const waiting = tourWaiting(this);
     if (waiting) return board(this, waiting);
     if (this.offered) return this.switchTo('medium');
-    if (this.lampOn) return fieldOf(this).button(this);
+    if (this.toolOn) return fieldOf(this).button(this);
     if (this.canRefit) return fit(this, this.nextRig);
     if (this.canDropLine) return fit(this, 'none');
     if (this.rig !== 'hook') return rigButton(this);
@@ -264,14 +269,16 @@ export class Game {
     const len = Math.hypot(dx, dy, dz) || 1e-6;
     const pull = { x: 0, y: 0, z: 0 };
     let fx = 0, fy = -T.gravity * mass, fz = 0;
-    if (len > line) {
+    // The saw hangs on a stiff pole, so it pushes back as well as pulls, once it is off the ground.
+    const stiff = this.rig === 'saw' && !b.onGround && !this.heli.grounded;
+    if (len > line || stiff) {
       const nx = dx / len, ny = dy / len, nz = dz / len;
       const rate = (h.vx - b.vx) * nx + (h.vy - b.vy) * ny + (h.vz - b.vz) * nz;
-      const t = Math.max(0, mass * (T.lineStiffness * (len - line) + T.lineDamping * rate));
+      const t = Math.max(stiff ? -mass * 60 : 0, mass * (T.lineStiffness * (len - line) + T.lineDamping * rate));
       fx += t * nx; fy += t * ny; fz += t * nz;
       pull.x = -t * nx; pull.y = -t * ny; pull.z = -t * nz;
     }
-    this.lineTaut = len > line;
+    this.lineTaut = len > line || stiff;
     const area = load ? load.area : this.carry ? 2.2 : 0.3;
     const rx = b.vx - this.wind.x, rz = b.vz - this.wind.z;
     const d = 0.6 * area * Math.hypot(rx, b.vy, rz) + mass * T.swingDrag;
@@ -366,6 +373,8 @@ export class Game {
     this.service(dt);
     stepRig(this, dt);
     stepCrew(this, dt);
+    stepWires(this, dt);
+    if (this.crashed) return;
     if (this.current?.medal.par && (this.run.work || this.carry)) this.run.work += dt;
     if (this.field) fieldOf(this).step(this, this.field, dt);
     stepTour(this, dt);

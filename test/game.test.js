@@ -10,7 +10,7 @@ import { TOURS } from '../src/tours.js';
 import { Game, STEP } from '../src/game.js';
 import { JOBS, judge, newRun, openJobs, jobOf, standing } from '../src/jobs.js';
 import { SCENARIOS, SCENARIO_GROUPS, startScenario } from '../src/scenarios.js';
-import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, MILL, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
+import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, MILL, POWER, powerAt, alongPower, wireY, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
 
 const still = { x: 0, y: 0, z: 0 };
 const centred = { fwd: 0, right: 0, yaw: 0 };
@@ -699,4 +699,49 @@ test('people: a swinging hook knocks them down and costs the medal, a quiet load
 test('lumber shrugs off a knock that hurts fuel drums', () => {
   const after = (id, v) => { const g = new Game(); g.skipTo(id); const c = g.cargo[0]; g.knock(c, v, 'a tree'); return c.health; };
   assert.equal(after('lumber', 4), 100); assert.ok(after('fuel', 4) < 75, `${after('fuel', 4)}`); assert.ok(after('fuel', 1.6) === 100 && after('lumber', 7) > 85);
+});
+
+// Flies the saw down one side of the power line and back up the other, tracking a moving point.
+function trimAll(g, pace = 2) {
+  const h = g.heli, f = g.field, I = { x: 0, z: 0 }; g.face = Math.atan2(-POWER.ux, -POWER.uz);
+  let at = alongPower(h.x, h.z);
+  const go = (s, off, height, speed, until = () => false) => {
+    for (let n = 0; n < 200 / STEP; n++) {
+      const ds = s - at.s, dOff = off - at.off, d = Math.hypot(ds, dOff), v = Math.min(speed, d / STEP);
+      if (d > 0.01) { at.s += ds / d * v * STEP; at.off += dOff / d * v * STEP; }
+      const p = powerAt(at.s, at.off), ex = clamp(p.x - h.x, -3, 3), ez = clamp(p.z - h.z, -3, 3), k = d > 0.01 ? speed / d : 0;
+      const vx = (POWER.ux * ds - POWER.uz * dOff) * k, vz = (POWER.uz * ds + POWER.ux * dOff) * k;
+      I.x = clamp(I.x + ex * 0.02 * STEP, -0.3, 0.3); I.z = clamp(I.z + ez * 0.02 * STEP, -0.3, 0.3);
+      g.step(steer(g, h, clamp(ex * 0.05 + (vx - h.vx) * 0.13 + I.x, -0.5, 0.5), clamp(ez * 0.05 + (vz - h.vz) * 0.13 + I.z, -0.5, 0.5), height));
+      assert.equal(g.crashed, 0, g.events.findLast(e => e.type === 'crash')?.text);
+      if (until() || g.run.lost || (d < 0.01 && Math.hypot(ex, ez) < 0.8 && Math.abs(h.y - height) < 1.5)) return;
+    }
+  };
+  if (!f.on) g.toggleHook();
+  for (const side of [1, -1]) {
+    const row = f.trees.filter(t => t.side === side && !t.cut).sort((a, b) => (a.s - b.s) * side);
+    if (row.length && side < 0) { const up = wireY(POWER.length) + T.sawPole + 6; go(at.s, at.off, up, pace); go(row[0].s + 8, -4.3, up, 4); }
+    for (const t of row) { go(t.s - side * 6, 4.3 * side, t.by + T.sawPole - 3, pace); for (let n = 0; n < 4 && !t.cut && !g.run.lost; n++) go(t.s, 4.3 * side, t.by + T.sawPole - 3, 1, () => t.cut); }
+  }
+}
+test('the saw job: both sides trimmed at a gentle pace, no wire touched, and the crew stays clear', () => {
+  const g = startScenario('trim', { ...all, wind: 'light' });
+  assert.equal(g.buttonLabel, 'Stop blades');
+  trimAll(g);
+  assert.ok(g.did('saw'), `left ${g.field?.trees?.filter(t => !t.cut).length}, run ${JSON.stringify(g.run)}`);
+  assert.ok(g.medals.saw >= 2, `${g.medals.saw} ${JSON.stringify(g.run)} ${g.events.filter(e => e.text).map(e => e.text).slice(-6)}`);
+});
+test('the saw: too fast jams, climbing frees it, wires take it, and cut trees stay cut in the save', () => {
+  const g = startScenario('jammed', { ...all, wind: 'off' }), h = g.heli; assert.equal(g.buttonLabel, 'Drop the saw');
+  flyTo(g, powerAt(10, 4.3), () => h.y + 6, () => !g.field?.snag, 40);
+  assert.equal(g.rig, 'saw'); assert.equal(g.run.lost, 0);
+  g.field.trees[3].cut = true;
+  const n = new Game(JSON.parse(JSON.stringify(g.save()))); assert.equal(n.current.id, 'saw'); assert.ok(n.field.trees[3].cut && !n.field.trees[4].cut);
+  const w = startScenario('trim', { ...all, wind: 'off' }); flyTo(w, powerAt(60, -3), () => 44.5 + 26, () => w.rig === 'none', 60, 5);
+  assert.equal(w.run.wires, 1); assert.equal(w.run.lost, 1); assert.equal(judge(w.current, w.run), 1); assert.equal(w.crashes, 0);
+  settle(w, 0.1); w.placeAtPad('base'); settle(w, 0.5); assert.equal(w.buttonLabel, 'Fit saw'); w.toggleHook(); assert.equal(w.rig, 'saw');
+  const s = startScenario('trim', { ...all, wind: 'off' }); Object.assign(s.heli, powerAt(20, 0), { y: wireY(20) + 0.2 }); s.step({ ...centred, lever: 0.6 }); assert.equal(s.crashes, 1);
+});
+test('the saw takes the Mule: the Wren is told so', () => {
+  const g = onPad('saw', 'small'); assert.match(g.target().label, /Mule/); assert.ok(!/saw/.test(g.buttonLabel));
 });

@@ -41,6 +41,15 @@ export const FARM = { x: -95, z: -190, y: 18 };
 export const LOADING = { x: FARM.x + 34, z: FARM.z + 8, r: 9 }; // beside the truck
 export const ORCHARD = { x: 5, z: 250, y: 9 };
 
+// A power line on the slopes southwest of base, on ground cleared for it.
+// Positions beside it are given as s, meters along, and off, meters to one side.
+export const POWER = { a: { x: -105, z: 385 }, b: { x: -175, z: 705 }, wires: [-1.5, 0, 1.5], height: 13, clear: 15 };
+POWER.length = Math.hypot(POWER.b.x - POWER.a.x, POWER.b.z - POWER.a.z);
+POWER.ux = (POWER.b.x - POWER.a.x) / POWER.length; POWER.uz = (POWER.b.z - POWER.a.z) / POWER.length;
+export const powerAt = (s, off) => ({ x: POWER.a.x + POWER.ux * s - POWER.uz * off, z: POWER.a.z + POWER.uz * s + POWER.ux * off });
+export const alongPower = (x, z) => ({ s: (x - POWER.a.x) * POWER.ux + (z - POWER.a.z) * POWER.uz, off: -(x - POWER.a.x) * POWER.uz + (z - POWER.a.z) * POWER.ux });
+const powerFloor = s => { const u = Math.min(1.1, Math.max(-0.1, s / POWER.length)); return 50 - 42 * u + 64 * u * u; };
+
 // Things worth a photo on a tour. r and h are the solid part, for collisions.
 export const LANDMARKS = {
   tower: { name: 'the lookout tower', x: 190, z: 62, r: 2.5, h: 21 },
@@ -92,6 +101,8 @@ function shape(x, z) {
     const step = cut * 5, ledge = Math.floor(step) + smooth(0.15, 0.7, step % 1);
     h += (floor - h) * Math.min(1, ledge / 5);
   }
+  const line = alongPower(x, z), past = Math.max(0, -line.s, line.s - POWER.length), clearing = 1 - smooth(POWER.clear, 60, Math.hypot(line.off, past));
+  if (clearing > 0) h += (powerFloor(line.s) - h) * clearing;
   for (const f of flats) {
     const k = 1 - smooth(f.inner, f.outer, Math.hypot(x - f.x, z - f.z));
     h += (f.y - h) * k;
@@ -124,12 +135,21 @@ export function groundSlope(x, z) {
   };
 }
 
+const SPANS = 6;
+export const POLES = Array.from({ length: SPANS + 1 }, (_, i) => { const p = powerAt(i * POWER.length / SPANS, 0); return { ...p, y: groundHeight(p.x, p.z) }; });
+/** Height of the wires at s meters along, sagging between the poles. */
+export function wireY(s) {
+  const n = Math.min(SPANS - 1e-6, Math.max(0, s / POWER.length * SPANS)), i = Math.floor(n), u = n - i;
+  return POLES[i].y + (POLES[i + 1].y - POLES[i].y) * u + POWER.height - 4 * u * (1 - u);
+}
+
 // Trees: [x, z, height, ground]
 export const trees = [];
 for (let n = 0; n < 5200 && trees.length < 1300; n++) {
   const x = (hash(n, 1) - 0.5) * 1500, z = (hash(n, 2) - 0.5) * 1500;
   if (Math.abs(x - riverX(z)) < 42 || noise(x / 90 + 40, z / 90) < 0.47 || inCanyon(x, z) > 0) continue;
   if (Object.values(LANDMARKS).some(l => Math.hypot(x - l.x, z - l.z) < l.r + 16)) continue;
+  const line = alongPower(x, z); if (Math.abs(line.off) < 34 && line.s > -30 && line.s < POWER.length + 30) continue;
   if (flats.some(f => Math.hypot(x - f.x, z - f.z) < f.inner + 14)) continue;
   const y = groundHeight(x, z), s = groundSlope(x, z);
   if (y > 190 || Math.hypot(s.x, s.z) > 0.95) continue;
