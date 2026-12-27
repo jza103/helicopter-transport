@@ -8,7 +8,7 @@ A browser prototype: SnowRunner's job loop, with the difficulty in flying a heli
 
 Pause, then Test flights, jumps straight to a job stage or a practice situation without touching saved progress. The list is in `src/scenarios.js`.
 
-Every number that changes how it feels is in `src/tuning.js`.
+Pause, then Tune the feel, has presets and a slider for almost everything, plus an export. Flight numbers live in `src/tuning.js`; the sliders, control defaults and presets are in `src/feel.js`. To make an export the new default, copy its `tune.flight` values into `tuning.js`, `tune.feel` into `FEEL_DEFAULTS`, and the rest into `defaults()` in `controls.js`.
 
 | File | What it holds |
 | --- | --- |

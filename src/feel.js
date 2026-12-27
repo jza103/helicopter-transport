@@ -1,0 +1,143 @@
+// Everything the Tune screen can change, with its range and a plain description.
+// Values are stored in the units of tuning.js; ranges are in the units shown, which
+// are the stored value times `scale`.
+import { TUNE } from './tuning.js';
+
+const DEG = 180 / Math.PI;
+const p = (key, name, min, max, step, unit, about, scale = 1) => {
+  const k = unit === '%' ? 100 : 1; // percentages are written as shares below
+  return { key, name, min: min * k, max: max * k, step: step * k, unit, about, scale };
+};
+
+export const GROUPS = [
+  { id: 'hover', set: 'flight', name: 'Takeoff and hover', items: [
+    p('hoverWander', 'Hover unsteadiness', 0, 5, 0.1, '°', 'How far the helicopter leans about on its own in a hover. Zero sits still.', DEG),
+    p('translatingDrift', 'Sideways drift', 0, 1.2, 0.05, 'm/s²', 'The tail rotor that stops the spin also pushes you to the right. You hold it with a little left cyclic. Pilots call it translating tendency.'),
+    p('pullDroop', 'Penalty for yanking the collective', 0, 4, 0.1, '', 'A fast pull asks the engine for more than it can give. The rotor slows, the nose kicks round and the liftoff goes messy.'),
+    p('pullFree', 'How fast you can pull safely', 0.1, 1.5, 0.05, 'of range/s', 'Collective speed that brings no penalty. Lower means you must be gentler.'),
+    p('pullLurch', 'Lurch from a yank', 0, 1.5, 0.05, '', 'How hard a yank throws the helicopter onto its right side.'),
+    p('collectiveLag', 'Collective delay', 0, 0.8, 0.05, 's', 'Time for lift to follow the lever. More delay means you must think ahead.'),
+    p('heaveDamping', 'Climb and sink resistance', 600, 3500, 50, '', 'Higher makes each collective position settle at a gentle climb or sink. Lower makes height harder to hold.'),
+    p('groundCushion', 'Ground cushion', 0, 0.35, 0.01, '%', 'Extra lift close to the ground, from air trapped under the rotor. Pilots call it ground effect.', 100),
+    p('rollover', 'Rollover lean', 10, 45, 1, '°', 'How far you can lean with one skid still on the ground before you tip over. Pilots call it dynamic rollover.', DEG),
+  ] },
+  { id: 'tilt', set: 'flight', name: 'Tilt and drift', items: [
+    p('maxTilt', 'Most tilt', 12, 45, 1, '°', 'Lean at full stick. More tilt means harder acceleration and braking.', DEG),
+    p('tiltResponse', 'Tilt quickness', 2, 11, 0.1, '', 'How eagerly it leans after the stick moves. Low feels heavy, high feels nervous.'),
+    p('tiltDamping', 'Tilt steadiness', 1.5, 10, 0.1, '', 'How quickly a lean settles. Low values overshoot and wobble.'),
+    p('selfLevel', 'Self-leveling', 0.15, 1, 0.05, '%', 'At 100% it levels when you let go. Lower levels more slowly and leans further for the same stick, so you must fly it back yourself. Real helicopters barely level at all.', 100),
+    p('linearDrag', 'Drift braking', 10, 400, 5, '', 'How quickly drift dies away without you doing anything. Real helicopters have very little.'),
+  ] },
+  { id: 'torque', set: 'flight', name: 'Tail rotor and torque', items: [
+    p('yawRate', 'Tail rotor strength', 30, 145, 1, '°/s', 'Turning speed at full pedal.', DEG),
+    p('torqueYaw', 'Torque swing', 0, 3, 0.05, '', 'How hard engine torque swings the nose when assist is off. If it beats the tail rotor strength, you cannot hold heading under full load.'),
+    p('torqueNeutral', 'Torque with centered pedals', 0.2, 0.8, 0.01, '%', 'The torque at which the nose stays straight without pedal. Below it you need right pedal, above it left.', 100),
+    p('enginePower', 'Engine power', 300, 700, 5, 'kW', 'More power means more in hand for heavy loads and high places.', 0.001),
+  ] },
+  { id: 'air', set: 'flight', name: 'Air and vortex ring state', items: [
+    p('translationalLift', 'Translational lift', 0, 0.4, 0.01, '%', 'Extra lift once you fly fast enough to leave your own downwash behind.', 100),
+    p('vrsEnter', 'Sink rate that starts vortex ring state', 3.5, 12, 0.1, 'm/s', 'Sinking this fast with little airspeed drops you into your own downwash. Shown for an empty helicopter; heavier can sink faster.', 8.6),
+    p('vrsBuild', 'How fast it develops', 0.1, 1.5, 0.05, '', 'Higher gives you less time to react.'),
+    p('vrsMaxAirspeed', 'Airspeed that keeps you clear', 10, 50, 1, 'km/h', 'Above this speed vortex ring state cannot start.', 3.6),
+    p('windScale', 'Wind', 0, 3, 0.1, '×', 'Strength of the wind and its gusts.'),
+  ] },
+  { id: 'sling', set: 'flight', name: 'Sling load and mistakes', items: [
+    p('lineLength', 'Line length', 6, 35, 1, 'm', 'Longer keeps you clear of trees but swings more slowly and is harder to place.'),
+    p('swingDrag', 'Swing settling', 0, 0.4, 0.01, '', 'How quickly a swinging load calms down by itself.'),
+    p('hookReach', 'Hook reach', 1, 6, 0.25, 'm', 'How close the hook must be to a load to grab it.'),
+    p('softTouch', 'Softest landing that hurts', 1, 6, 0.1, 'm/s', 'Touching down faster than this costs condition.'),
+    p('crashSpeed', 'Crash speed', 4, 16, 0.5, 'm/s', 'Hitting the ground or an obstacle faster than this is a crash.'),
+  ] },
+  { id: 'pad', set: 'feel', name: 'Controller feel', curves: [['Cyclic', 'padCyclic'], ['Tail rotor', 'padPedal'], ['Collective', 'padLever']], items: [
+    p('padCyclicSens', 'Cyclic sensitivity', 0.2, 1.5, 0.05, '%', 'Output at full stick. Below 100% you never reach full tilt.', 100),
+    p('padCyclicCurve', 'Cyclic curve', 1, 4, 0.1, '', '1 is a straight line. Higher is finer near the center and steeper at the edge.'),
+    p('padCyclicDead', 'Cyclic dead zone', 0, 0.4, 0.01, '%', 'Stick movement near the center that is ignored. Raise it if the helicopter drifts with the stick released.', 100),
+    p('padPedalSens', 'Tail rotor sensitivity', 0.2, 1.5, 0.05, '%', 'Output with the trigger fully pulled.', 100),
+    p('padPedalCurve', 'Tail rotor curve', 1, 4, 0.1, '', '1 is a straight line. Higher is finer for small pulls.'),
+    p('padPedalDead', 'Tail rotor dead zone', 0, 0.4, 0.01, '%', 'Trigger travel that is ignored at the start of the pull.', 100),
+    p('padPedalRamp', 'Tail rotor on buttons', 0.5, 8, 0.1, '/s', 'Only when the tail rotor is on plain buttons: how fast pedal builds while you hold one.'),
+    p('padLeverSens', 'Collective speed', 0.1, 1.5, 0.05, 'of range/s', 'How fast the collective moves at full input. One second at 1 takes it from bottom to top.'),
+    p('padLeverCurve', 'Collective curve', 1, 4, 0.1, '', 'Only for triggers and sticks. Higher is finer for small inputs.'),
+    p('padLeverDead', 'Collective dead zone', 0, 0.4, 0.01, '%', 'Only for triggers and sticks.', 100),
+    p('padLeverStart', 'Bumper tap size', 0.02, 0.6, 0.02, 'of range/s', 'Only for buttons: collective speed at the moment you press. Lower gives finer taps.'),
+    p('padLeverRamp', 'Bumper build-up', 0, 3, 0.1, 's', 'Only for buttons: how long you hold before the collective reaches full speed.'),
+    p('padSmooth', 'Stick smoothing', 0, 0.5, 0.02, 's', 'Softens quick cyclic movements. Too much feels laggy.'),
+    p('padTrimStep', 'D-pad trim speed', 0.05, 1, 0.05, '/s', 'How fast the D-pad nudges the trim.'),
+    p('lookSpeed', 'Camera speed', 0.5, 6, 0.1, '', 'How fast the camera turns at full stick.'),
+    p('lookCurve', 'Camera curve', 1, 4, 0.1, '', 'Higher is slower near the center.'),
+  ] },
+  { id: 'touch', set: 'feel', name: 'Touch feel', curves: [['Cyclic', 'touchCyclic'], ['Tail rotor', 'touchPedal']], items: [
+    p('touchCyclicSens', 'Cyclic sensitivity', 0.2, 1.5, 0.05, '%', 'Output with your thumb at the edge of the circle.', 100),
+    p('touchCyclicCurve', 'Cyclic curve', 1, 4, 0.1, '', '1 is a straight line. Higher is finer near the center.'),
+    p('touchCyclicDead', 'Cyclic dead zone', 0, 0.4, 0.01, '%', 'Thumb movement near the center that is ignored.', 100),
+    p('touchReach', 'Thumb travel', 40, 140, 2, 'px', 'Distance from the center to full cyclic or pedal. Longer is more precise.'),
+    p('touchLeverFine', 'Collective, slow slide', 150, 1200, 10, 'px', 'Thumb travel for the full collective range when you move slowly. Longer is finer.'),
+    p('touchLeverFast', 'Collective, quick swipe', 80, 800, 10, 'px', 'Thumb travel for the full range when you swipe fast. Set it equal to the slow slide to switch this off.'),
+    p('touchPedalSens', 'Tail rotor sensitivity', 0.2, 1.5, 0.05, '%', 'Pedal with your thumb fully sideways.', 100),
+    p('touchPedalCurve', 'Tail rotor curve', 1, 4, 0.1, '', 'Higher is finer for small sideways movements.'),
+    p('touchPedalDead', 'Tail rotor dead zone', 0, 0.6, 0.02, '%', 'Sideways movement that is ignored, so sliding the collective does not turn you.', 100),
+  ] },
+  { id: 'keys', set: 'feel', name: 'Keyboard feel', items: [
+    p('keyCyclicSens', 'Cyclic strength', 0.2, 1, 0.05, '%', 'Cyclic while an arrow key is held.', 100),
+    p('keyCyclicRamp', 'Cyclic and pedal build-up', 0.5, 8, 0.1, '/s', 'How fast cyclic and pedal grow while a key is held.'),
+    p('keyCyclicBack', 'Return to center', 0.5, 12, 0.1, '/s', 'How fast they return when you let go.'),
+    p('keyLeverSens', 'Collective speed', 0.05, 1, 0.01, 'of range/s', 'How fast W and S move the collective.'),
+  ] },
+];
+
+const FEEL_DEFAULTS = {
+  padCyclicSens: 1, padCyclicCurve: 1.5, padCyclicDead: 0.12, padPedalSens: 1, padPedalCurve: 1.3, padPedalDead: 0.02, padPedalRamp: 2.4,
+  padLeverSens: 0.42, padLeverCurve: 1.5, padLeverDead: 0.05, padLeverStart: 0.1, padLeverRamp: 0.9, padSmooth: 0, padTrimStep: 0.3, lookSpeed: 2.4, lookCurve: 1.5,
+  touchCyclicSens: 1, touchCyclicCurve: 1.5, touchCyclicDead: 0, touchReach: 74, touchLeverFine: 430, touchLeverFast: 190, touchPedalSens: 1, touchPedalCurve: 1.5, touchPedalDead: 0.3,
+  keyCyclicSens: 1, keyCyclicRamp: 1.8, keyCyclicBack: 5, keyLeverSens: 0.26,
+};
+const items = GROUPS.flatMap(g => g.items.map(i => ({ ...i, set: g.set })));
+export const DEFAULTS = {
+  flight: Object.fromEntries(items.filter(i => i.set === 'flight').map(i => [i.key, TUNE[i.key]])),
+  feel: FEEL_DEFAULTS,
+};
+
+// Presets change only how the helicopter flies, never your controls.
+export const PRESETS = [
+  { id: 'relaxed', name: 'Relaxed', about: 'Steady hover, little drift, forgiving takeoffs.', flight: {
+    hoverWander: 0.004, translatingDrift: 0, pullDroop: 0.4, pullFree: 0.8, pullLurch: 0.2, collectiveLag: 0.05, heaveDamping: 2000, rollover: 0.6,
+    maxTilt: 0.4, tiltDamping: 5, linearDrag: 160, torqueYaw: 0.7, vrsEnter: 0.95, vrsBuild: 0.25, windScale: 0.5, swingDrag: 0.14 } },
+  { id: 'balanced', name: 'Balanced', about: 'The default. Hovering and smooth takeoffs take some practice.', flight: {} },
+  { id: 'demanding', name: 'Demanding', about: 'Barely levels itself, drifts freely and punishes rough hands.', flight: {
+    hoverWander: 0.035, translatingDrift: 0.6, pullDroop: 2.4, pullFree: 0.3, pullLurch: 0.7, collectiveLag: 0.25, heaveDamping: 1250, rollover: 0.24,
+    selfLevel: 0.5, linearDrag: 30, torqueYaw: 1.7, vrsEnter: 0.64, vrsBuild: 0.6, windScale: 1.5, swingDrag: 0.04 } },
+];
+
+export const freshTune = () => ({ flight: { ...DEFAULTS.flight }, feel: { ...DEFAULTS.feel } });
+
+// Keeps known keys, in range. Anything else falls back to the default.
+export function cleanTune(saved) {
+  const out = freshTune();
+  for (const i of items) {
+    const v = saved?.[i.set]?.[i.key];
+    if (typeof v === 'number' && Number.isFinite(v)) out[i.set][i.key] = Math.min(i.max / i.scale, Math.max(i.min / i.scale, v));
+  }
+  return out;
+}
+// Only what differs from the defaults, so better defaults still reach old saves.
+export function changedOnly(tune) {
+  const out = { flight: {}, feel: {} };
+  for (const i of items) if (tune[i.set][i.key] !== DEFAULTS[i.set][i.key]) out[i.set][i.key] = tune[i.set][i.key];
+  return out;
+}
+export const applyFlight = tune => Object.assign(TUNE, tune.flight);
+export function usePreset(tune, id) { tune.flight = { ...DEFAULTS.flight, ...PRESETS.find(p => p.id === id).flight }; }
+export const presetOf = tune => PRESETS.find(p => Object.keys(DEFAULTS.flight).every(k => tune.flight[k] === (p.flight[k] ?? DEFAULTS.flight[k])))?.id ?? 'custom';
+
+export function show(item, v) {
+  const n = v * item.scale, digits = Math.min(2, Math.max(0, -Math.floor(Math.log10(item.step) + 1e-9)));
+  return n.toFixed(digits) + (item.unit ? (/^[°%×]/.test(item.unit) ? '' : ' ') + item.unit : '');
+}
+
+/** Stick or trigger travel to output: dead zone, then curve, then sensitivity. */
+export function respond(v, sens, curve, dead) {
+  const a = Math.abs(v);
+  if (a <= dead) return 0;
+  return Math.sign(v) * Math.min(1, ((a - dead) / (1 - dead)) ** curve * sens);
+}
+export const respondAs = (feel, name, v) => respond(v, name === 'padLever' ? 1 : feel[name + 'Sens'], feel[name + 'Curve'], feel[name + 'Dead']);

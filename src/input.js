@@ -1,18 +1,14 @@
 // Touch, controller and keyboard all end up as the same numbers: lever (the
 // collective, 0..1, stays where you leave it) and yaw, fwd and right (-1..1).
 import { rebind } from './controls.js';
+import { respondAs } from './feel.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const curve = v => Math.sign(v) * Math.abs(v) ** 1.5;
-const dead = (v, d = 0.12) => (Math.abs(v) < d ? 0 : (v - Math.sign(v) * d) / (1 - d));
 
 // The collective follows your thumb finely when you move slowly and coarsely when
 // you move fast, so small corrections are easy and a big pull is still one swipe.
-const LEVER_FINE = 430, LEVER_COARSE = 190; // px of thumb travel for the full range
 const FAST_THUMB = 700; // px per second
-const STICK_REACH = 74;
 const HOLD_TO_CLEAR = 0.6; // seconds
-const TRIM_NUDGE = 0.3; // per second on the D-pad
 
 export class Input {
   constructor(surface, leverKnob, stickKnob, settings) {
@@ -23,7 +19,7 @@ export class Input {
     this.padState = 'none';
     this.keys = new Set(); this.actions = []; this.menu = [];
     this.prev = {}; this.prevRaw = new Set(); this.capture = null;
-    this.soft = { fwd: 0, right: 0, yaw: 0 }; this.padYaw = 0; this.push = 0;
+    this.soft = { fwd: 0, right: 0, yaw: 0 }; this.padYaw = 0; this.push = 0; this.padTilt = { x: 0, y: 0 }; this.raw = {};
     this.trim = { fwd: 0, right: 0, yaw: 0 }; this.wait = { cyclic: false, yaw: false }; this.trimHeld = null;
     this.leverTouch = null; this.stickTouch = null;
     this.knobs = [leverKnob, stickKnob];
@@ -43,7 +39,7 @@ export class Input {
       if (t === this.leverTouch) {
         const up = t.y - e.clientY, speed = Math.abs(up) / Math.max(4, e.timeStamp - t.at) * 1000;
         const k = Math.min(1, speed / FAST_THUMB);
-        this.lever = clamp(this.lever + up / (LEVER_FINE + (LEVER_COARSE - LEVER_FINE) * k), 0, 1);
+        this.lever = clamp(this.lever + up / (this.feel.touchLeverFine + (this.feel.touchLeverFast - this.feel.touchLeverFine) * k), 0, 1);
         t.at = e.timeStamp;
       }
       t.x = e.clientX; t.y = e.clientY;
@@ -59,7 +55,7 @@ export class Input {
     const once = { Space: 'hook', KeyC: 'view', KeyP: 'pause', Escape: 'pause', KeyR: 'recentre' };
     const game = [...Object.keys(once), 'KeyT', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
     addEventListener('keydown', e => {
-      if (!game.includes(e.code) || e.metaKey || e.ctrlKey) return;
+      if (e.target.matches?.('input, textarea') || !game.includes(e.code) || e.metaKey || e.ctrlKey) return;
       if (e.target.closest?.('button') && e.code === 'Space') return;
       e.preventDefault();
       if (!e.repeat && once[e.code]) this.actions.push(once[e.code]);
@@ -69,6 +65,14 @@ export class Input {
     });
     addEventListener('keyup', e => { this.keys.delete(e.code); if (e.code === 'KeyT') this.trimUp(); });
     addEventListener('blur', () => this.release());
+  }
+
+  get feel() { return this.settings.tune.feel; }
+  /** A raw input run through one of the curves on the Tune screen. */
+  shape(name, v) { return respondAs(this.feel, name, v); }
+  shapeStick(name, x, y) {
+    const m = Math.hypot(x, y), k = m > 1e-4 ? this.shape(name, Math.min(1, m)) / m : 0;
+    return { x: x * k, y: y * k };
   }
 
   release() { this.keys.clear(); this.leverTouch = this.stickTouch = null; this.trimUp(); this.drawKnobs(); }
@@ -94,7 +98,8 @@ export class Input {
       if (!t) { k.style.translate = ''; k.firstElementChild.style.translate = ''; return; }
       k.style.translate = `${t.x0}px ${i ? t.y0 : t.y}px`;
       const dx = t.x - t.x0, dy = i ? t.y - t.y0 : 0;
-      const m = Math.hypot(dx, dy), s = m > STICK_REACH ? STICK_REACH / m : 1;
+      const m = Math.hypot(dx, dy), reach = this.feel.touchReach, s = m > reach ? reach / m : 1;
+      k.style.setProperty('--reach', reach + 'px');
       k.firstElementChild.style.translate = `${dx * s}px ${dy * s}px`;
     });
   }
@@ -118,7 +123,7 @@ export class Input {
       const b = p.buttons[n];
       return b ? b.value || (b.pressed ? 1 : 0) : 0;
     }
-    const v = dead(p.axes[n] ?? 0);
+    const v = p.axes[n] ?? 0;
     return Math.max(0, token.endsWith('-') ? -v : v);
   }
   // Triggers and stick halves can be held part way; other buttons cannot.
@@ -127,7 +132,7 @@ export class Input {
   // A whole stick, leaving out any half that has been given its own job.
   stick(p, token) {
     const n = token === 's0' ? 0 : 2, used = Object.values(this.settings.bind);
-    const axis = i => (used.includes(`a${i}-`) || used.includes(`a${i}+`) ? 0 : dead(p.axes[i] ?? 0));
+    const axis = i => (used.includes(`a${i}-`) || used.includes(`a${i}+`) ? 0 : p.axes[i] ?? 0);
     return { x: axis(n), y: axis(n + 1) };
   }
 
@@ -160,9 +165,15 @@ export class Input {
     const now = new Set(), b = i => p.buttons[i]?.pressed;
     if (b(12) || p.axes[1] < -0.6) now.add('up');
     if (b(13) || p.axes[1] > 0.6) now.add('down');
+    if (b(14) || p.axes[0] < -0.6) now.add('left');
+    if (b(15) || p.axes[0] > 0.6) now.add('right');
     if (b(0)) now.add('ok');
     if (b(1)) now.add('back');
     for (const m of now) if (!this.prevRaw.has(m)) this.menu.push(m);
+    // Held left or right keeps going, for sliders.
+    const side = now.has('left') ? 'left' : now.has('right') ? 'right' : null, t = performance.now();
+    if (!side || !this.prevRaw.has(side)) this.repeatAt = t + 350;
+    else if (t > this.repeatAt) { this.menu.push(side); this.repeatAt = t + 60; }
     this.prevRaw = now;
   }
 
@@ -177,19 +188,24 @@ export class Input {
       if (capturing) this.runCapture(p);
       else this.readMenu(p);
 
-      const c = this.stick(p, bind.cyclic), l = this.stick(p, bind.look);
-      right += curve(c.x); fwd -= curve(c.y);
-      this.look = { x: curve(l.x) * (this.settings.invertX ? -1 : 1), y: -curve(l.y) * (this.settings.invertY ? -1 : 1) };
+      const f = this.feel, c = this.stick(p, bind.cyclic), l = this.stick(p, bind.look);
+      const tilt = this.shapeStick('padCyclic', c.x, c.y), ease = f.padSmooth > 0 ? Math.min(1, dt / f.padSmooth) : 1;
+      this.padTilt.x += (tilt.x - this.padTilt.x) * ease; this.padTilt.y += (tilt.y - this.padTilt.y) * ease;
+      right += this.padTilt.x; fwd -= this.padTilt.y;
+      const lm = Math.hypot(l.x, l.y), lk = lm > 0.12 ? ((Math.min(1, lm) - 0.12) / 0.88) ** f.lookCurve / lm : 0;
+      this.look = { x: l.x * lk * (this.settings.invertX ? -1 : 1), y: -l.y * lk * (this.settings.invertY ? -1 : 1) };
 
       // Collective: analog sources set the speed directly; buttons start gently and build up.
       const up = v('colUp') - v('colDown'), isAnalog = this.analog(bind[up > 0 ? 'colUp' : 'colDown']);
-      this.push = up && !isAnalog ? Math.min(1, this.push + dt / 0.9) : 0;
-      this.lever = clamp(this.lever + (isAnalog ? curve(up) * 0.45 : up * (0.1 + 0.32 * this.push)) * dt, 0, 1);
+      this.push = up && !isAnalog ? Math.min(1, this.push + dt / Math.max(0.01, f.padLeverRamp)) : 0;
+      const start = Math.min(f.padLeverStart, f.padLeverSens);
+      this.lever = clamp(this.lever + (isAnalog ? this.shape('padLever', up) * f.padLeverSens : up * (start + (f.padLeverSens - start) * this.push)) * dt, 0, 1);
 
       const pedal = v('pedalR') - v('pedalL');
-      if (this.analog(bind.pedalR) && this.analog(bind.pedalL)) this.padYaw = Math.sign(pedal) * Math.abs(pedal) ** 1.3;
-      else this.padYaw += clamp(pedal - this.padYaw, -2.4 * dt, 2.4 * dt);
+      if (this.analog(bind.pedalR) && this.analog(bind.pedalL)) this.padYaw = this.shape('padPedal', pedal);
+      else this.padYaw += clamp(pedal * f.padPedalSens - this.padYaw, -f.padPedalRamp * dt, f.padPedalRamp * dt);
       yaw += this.padYaw;
+      this.raw = { padCyclic: Math.min(1, Math.hypot(c.x, c.y)), padPedal: Math.min(1, Math.abs(pedal)), padLever: isAnalog ? Math.abs(up) : 0 };
 
       for (const id of ['hook', 'view', 'recentre', 'pause', 'trim']) {
         const on = v(id) > 0.5;
@@ -198,19 +214,19 @@ export class Input {
         this.prev[id] = on;
       }
       const used = Object.values(bind), nudge = i => (used.includes('b' + i) ? 0 : p.buttons[i]?.pressed ? 1 : 0);
-      this.trim.fwd = clamp(this.trim.fwd + (nudge(12) - nudge(13)) * TRIM_NUDGE * dt, -0.8, 0.8);
-      this.trim.right = clamp(this.trim.right + (nudge(15) - nudge(14)) * TRIM_NUDGE * dt, -0.8, 0.8);
-    } else this.padYaw = 0;
+      this.trim.fwd = clamp(this.trim.fwd + (nudge(12) - nudge(13)) * this.feel.padTrimStep * dt, -0.8, 0.8);
+      this.trim.right = clamp(this.trim.right + (nudge(15) - nudge(14)) * this.feel.padTrimStep * dt, -0.8, 0.8);
+    } else { this.padYaw = 0; this.padTilt = { x: 0, y: 0 }; this.raw = {}; }
 
-    this.lever = clamp(this.lever + (k('KeyW') - k('KeyS')) * 0.26 * dt, 0, 1);
-    const want = { fwd: k('ArrowUp') - k('ArrowDown'), right: k('ArrowRight') - k('ArrowLeft'), yaw: k('KeyD') - k('KeyA') };
-    for (const n in want) this.soft[n] += clamp(want[n] - this.soft[n], -(want[n] ? 1.8 : 5) * dt, (want[n] ? 1.8 : 5) * dt);
+    const f = this.feel;
+    this.lever = clamp(this.lever + (k('KeyW') - k('KeyS')) * f.keyLeverSens * dt, 0, 1);
+    const hold = f.keyCyclicSens, want = { fwd: (k('ArrowUp') - k('ArrowDown')) * hold, right: (k('ArrowRight') - k('ArrowLeft')) * hold, yaw: k('KeyD') - k('KeyA') };
+    for (const n in want) { const most = (want[n] ? f.keyCyclicRamp : f.keyCyclicBack) * dt; this.soft[n] += clamp(want[n] - this.soft[n], -most, most); }
     fwd += this.soft.fwd; right += this.soft.right; yaw += this.soft.yaw;
-    if (this.leverTouch) yaw += curve(dead(clamp((this.leverTouch.x - this.leverTouch.x0) / STICK_REACH, -1, 1), 0.3));
+    if (this.leverTouch) yaw += this.shape('touchPedal', clamp((this.leverTouch.x - this.leverTouch.x0) / f.touchReach, -1, 1));
     if (this.stickTouch) {
-      const t = this.stickTouch;
-      const x = (t.x - t.x0) / STICK_REACH, y = (t.y0 - t.y) / STICK_REACH, m = Math.max(1, Math.hypot(x, y));
-      right += curve(x / m); fwd += curve(y / m);
+      const t = this.stickTouch, tilt = this.shapeStick('touchCyclic', (t.x - t.x0) / f.touchReach, (t.y0 - t.y) / f.touchReach);
+      right += tilt.x; fwd += tilt.y;
     }
 
     if (this.trimHeld !== null && (this.trimHeld += dt) > HOLD_TO_CLEAR) { this.clearTrim(); this.trimHeld = null; this.actions.push('cleared'); }

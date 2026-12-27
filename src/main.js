@@ -4,8 +4,9 @@ import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { View } from './view.js';
 import { SCENARIOS, startScenario } from './scenarios.js';
-import { load, tokenName } from './controls.js';
-import { ControlsMenu, moveFocus } from './menu.js';
+import { TuneMenu } from './tune.js';
+import { load, save as packControls, tokenName } from './controls.js';
+import { ControlsMenu, moveFocus, nudge } from './menu.js';
 
 const $ = id => document.getElementById(id);
 const KEY = 'helicopter-transport';
@@ -37,9 +38,11 @@ function setView(mode) {
 }
 function pause(on) {
   running = !on;
-  $('pause').hidden = !on;
+  $('pause').hidden = !on || tuning;
+  if (on && tuning) { $('tunePanel').hidden = false; tuner.refresh(); }
+  if (!on) { tuning = false; document.activeElement?.blur(); }
   document.body.classList.toggle('playing', running);
-  if (on) { saveGame(); input.release(); $('resume').focus({ preventScroll: true }); sound.ctx?.suspend(); } else { sound.start(); last = 0; }
+  if (on) { saveGame(); input.release(); $(tuning ? 'tuneFly' : 'resume').focus({ preventScroll: true }); sound.ctx?.suspend(); } else { sound.start(); last = 0; }
 }
 const padText = () => ({
   connected: 'Controller connected.',
@@ -50,7 +53,14 @@ const padText = () => ({
 $('go').onclick = () => { $('start').hidden = true; pause(false); };
 $('menu').onclick = () => pause(true);
 $('resume').onclick = () => pause(false);
-const menu = new ControlsMenu($('bindings'), input, () => { controls.set(input.settings); thumbs(); });
+const menu = new ControlsMenu($('bindings'), input, () => { saveControls(); tuner?.save(); });
+function saveControls() { controls.set(packControls(input.settings)); thumbs(); }
+let tuner = null;
+tuner = new TuneMenu($('tuneList'), input, () => { saveControls(); menu.show(); });
+let tuning = false; // flying from the Tune screen, so pausing goes back to it
+$('tuneBtn').onclick = () => { $('pause').hidden = true; $('tunePanel').hidden = false; tuner.open(); };
+$('tuneBack').onclick = () => { tuning = false; $('tunePanel').hidden = true; $('pause').hidden = false; };
+$('tuneFly').onclick = () => { $('tunePanel').hidden = true; pause(false); tuning = true; };
 function thumbs() {
   const s = input.settings.swapThumbs;
   $('leverThumb').textContent = s ? 'Right thumb' : 'Left thumb';
@@ -99,7 +109,7 @@ $('wipe').onclick = () => {
 };
 addEventListener('resize', () => view.resize());
 document.addEventListener('visibilitychange', () => { if (document.hidden && running) pause(true); });
-document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('contextmenu', e => { if (!e.target.matches('textarea')) e.preventDefault(); });
 
 function hint(step) {
   const b = input.settings.bind, swap = input.settings.swapThumbs, lever = swap ? 'right' : 'left', stick = swap ? 'left' : 'right';
@@ -201,7 +211,11 @@ function hud(dt) {
 }
 
 function menus(actions, moves) {
-  const panel = ['start', 'pause', 'controlsPanel', 'testPanel'].map($).find(p => !p.hidden);
+  const panel = ['start', 'pause', 'controlsPanel', 'testPanel', 'tunePanel'].map($).find(p => !p.hidden);
+  if (panel?.id === 'tunePanel') {
+    tuner.tick();
+    if (actions.includes('pause')) return $('tuneFly').click();
+  }
   if (panel?.id === 'controlsPanel') {
     num('padNote', padText());
     if (menu.seen !== input.padState) { menu.seen = input.padState; menu.show(); }
@@ -212,8 +226,9 @@ function menus(actions, moves) {
   for (const m of moves) {
     if (m === 'up') moveFocus(panel, -1);
     if (m === 'down') moveFocus(panel, 1);
-    if (m === 'ok') { const b = document.activeElement; (panel.contains(b) && b.tagName === 'BUTTON' ? b : panel.querySelector('.main')).click(); return; }
-    if (m === 'back') { if (panel.id === 'controlsPanel') $('controlsDone').click(); else if (panel.id === 'testPanel') $('testDone').click(); else if (panel.id === 'pause') $('resume').click(); return; }
+    if (m === 'left' || m === 'right') nudge(panel, m === 'right' ? 1 : -1);
+    if (m === 'ok') { const b = document.activeElement; (panel.contains(b) && /BUTTON|SUMMARY/.test(b.tagName) ? b : panel.querySelector('.main')).click(); return; }
+    if (m === 'back') { if (panel.id === 'controlsPanel') $('controlsDone').click(); else if (panel.id === 'tunePanel') $('tuneBack').click(); else if (panel.id === 'testPanel') $('testDone').click(); else if (panel.id === 'pause') $('resume').click(); return; }
   }
 }
 
@@ -241,7 +256,7 @@ function frame(now) {
     handleEvents();
     if ((saveIn -= dt) < 0) { saveIn = 5; saveGame(); }
   }
-  view.turnCamera(input.look, input.settings.cameraReturns, flying() ? dt : 0);
+  view.turnCamera(input.look, input.settings.cameraReturns, input.feel.lookSpeed, flying() ? dt : 0);
   view.update(game, flying() ? dt : 0);
   hud(flying() ? dt : 0);
 }

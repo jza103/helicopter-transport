@@ -40,7 +40,8 @@ export function startScenario(id, options) {
   } else Object.assign(g.hook, below, { y: h.y + 0.3 - T.lineLength });
   const mass = T.emptyMass + h.fuel + T.hookMass + (g.carry?.mass ?? 0);
   h.lever = mass * T.gravity / T.fullThrust / (v ? 1 + T.translationalLift : 1);
-  if (s.sinking) { h.vy = -9; h.vrs = 0.7; h.lever *= 0.7; }
+  h.blade = h.lever;
+  if (s.sinking) { h.vy = -9; h.vrs = 0.7; h.blade = h.lever *= 0.7; }
   // Readouts for the frozen moment before the first step.
   h.agl = h.y - groundHeight(h.x, h.z); h.torque = 0.6; h.power = powerNeeded(mass * T.gravity, v, h.vy, h.agl);
   g.held = true; // frozen in the air until the player moves a control

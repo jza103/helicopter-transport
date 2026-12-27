@@ -1,6 +1,8 @@
 // Controller bindings and control settings: defaults, names, saving. No page code.
 // A binding is a token: "b6" is a button or trigger, "a3-" half a stick axis,
 // "s0" and "s1" are the whole left and right sticks.
+import { changedOnly, cleanTune, freshTune } from './feel.js';
+
 export const ACTIONS = [
   { id: 'cyclic', name: 'Cyclic', stick: true },
   { id: 'look', name: 'Camera', stick: true },
@@ -23,6 +25,7 @@ export const defaults = () => ({
   bind: { cyclic: 's0', look: 's1', ...PEDALS_ON_TRIGGERS, trim: 'b2', hook: 'b0', view: 'b3', recentre: 'b11', pause: 'b9' },
   invertX: false, invertY: false, cameraReturns: true,
   assistPad: false, assistOther: true, swapThumbs: false,
+  tune: freshTune(),
 });
 
 export function load(saved) {
@@ -30,9 +33,21 @@ export function load(saved) {
   if (saved?.v !== 1) return d;
   const bind = { ...d.bind };
   for (const a of ACTIONS) if (/^(s[01]|b\d+|a\d+[+-])$/.test(saved.bind?.[a.id]) && !!a.stick === saved.bind[a.id].startsWith('s')) bind[a.id] = saved.bind[a.id];
-  const out = { ...d, bind };
+  const out = { ...d, bind, tune: cleanTune(saved.tune) };
   for (const k in d) if (typeof d[k] === 'boolean' && typeof saved[k] === 'boolean') out[k] = saved[k];
   return out;
+}
+
+export const save = s => ({ ...s, tune: changedOnly(s.tune) });
+
+// The text a player copies out. It carries every value, so it can become the new default.
+export const exportText = s => JSON.stringify({ game: 'helicopter-transport', ...s }, null, 1);
+export function importText(text) {
+  const at = text.indexOf('{'), end = text.lastIndexOf('}');
+  let data;
+  try { data = JSON.parse(text.slice(at, end + 1)); } catch { throw new Error('That is not a settings export.'); }
+  if (data?.game !== 'helicopter-transport' || data.v !== 1) throw new Error('That is not a settings export from this game.');
+  return load(data);
 }
 
 // Binding something that is already in use swaps the two, so nothing is ever lost.

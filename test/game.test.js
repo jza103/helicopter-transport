@@ -12,7 +12,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 function airborne(lever) {
   const h = newHeli(0, 300, 0);
-  h.grounded = false; h.lever = lever;
+  h.grounded = false; h.lever = h.blade = lever; h.torque = 0.6;
   return h;
 }
 const fly = (h, secs, c = centred, each = () => {}) => {
@@ -195,4 +195,26 @@ test('fuel burn and damage can be switched off', () => {
   for (let t = 0; t < 2; t += STEP) g.step({ ...centred, lever });
   g.hurt(500, 'Test');
   assert.equal(g.heli.fuel, f); assert.equal(g.heli.health, 100); assert.equal(g.wind.x + g.wind.z, 0);
+});
+
+test('yanking the collective sags the rotor and kicks the nose; a smooth pull does not', () => {
+  const lift = secs => {
+    const g = new Game(), h = g.heli; let rotor = 1, sideways = 0;
+    for (let t = 0; t < 6; t += STEP) { g.step({ ...centred, lever: Math.min(1, t / secs) * 0.66, assist: true }); rotor = Math.min(rotor, h.rpm); }
+    return { rotor, turn: Math.abs(h.yaw), h };
+  };
+  const yank = lift(0.15), smooth = lift(4);
+  assert.ok(yank.rotor < 0.95 && smooth.rotor > 0.99, `rotor ${yank.rotor} and ${smooth.rotor}`);
+  assert.ok(yank.turn > 0.1 && smooth.turn < 0.06, `turn ${yank.turn} and ${smooth.turn}`);
+});
+test('hands off in the hover, the helicopter wanders away', () => {
+  const g = startScenario('hover', { ...all, wind: false }), h = g.heli, x = h.x, z = h.z, lever = h.lever;
+  for (let t = 0; t < 8; t += STEP) g.step({ ...centred, lever });
+  const d = Math.hypot(h.x - x, h.z - z);
+  assert.ok(d > 3 && d < 25, `drifted ${d} m`);
+});
+test('lifting off with the cyclic hard over rolls the helicopter', () => {
+  const g = new Game();
+  for (let t = 0; t < 4; t += STEP) g.step({ fwd: 0, right: 1, yaw: 0, lever: Math.min(0.57, t * 0.2) });
+  assert.equal(g.crashes, 1);
 });

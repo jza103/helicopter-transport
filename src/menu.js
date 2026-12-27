@@ -34,8 +34,8 @@ export class ControlsMenu {
       };
       return [b, a];
     });
-    this.reset = row('reset', 'Reset all controls');
-    this.reset.onclick = () => { this.cancel(); Object.assign(input.settings, defaults()); this.save(); };
+    this.reset = row('reset', 'Reset buttons and options');
+    this.reset.onclick = () => { this.cancel(); Object.assign(input.settings, defaults(), { tune: input.settings.tune }); this.save(); };
     this.show();
   }
   cancel() { this.input.capture = null; this.show(); }
@@ -53,9 +53,18 @@ export class ControlsMenu {
 }
 
 export function moveFocus(panel, step) {
-  const all = [...panel.querySelectorAll('button')].filter(b => !b.disabled && b.offsetParent);
+  const all = [...panel.querySelectorAll('button, input, summary')].filter(b => !b.disabled && b.offsetParent && b.style.visibility !== 'hidden');
   const at = all.indexOf(document.activeElement), next = all[(at + step + all.length) % all.length] ?? all[0];
   panel.querySelectorAll('.focus').forEach(b => b.classList.remove('focus'));
   next.focus({ preventScroll: true }); next.classList.add('focus');
-  next.scrollIntoView({ block: 'nearest' });
+  next.scrollIntoView({ block: next.type === 'range' ? 'center' : 'nearest' });
+}
+
+/** Moves the focused slider one step. Returns false when nothing there slides. */
+export function nudge(panel, dir) {
+  const s = document.activeElement;
+  if (!panel.contains(s) || s.type !== 'range') return false;
+  dir > 0 ? s.stepUp() : s.stepDown();
+  s.dispatchEvent(new Event('input'));
+  return true;
 }

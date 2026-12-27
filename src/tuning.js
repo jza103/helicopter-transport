@@ -1,4 +1,5 @@
-// Every number that changes how the game feels lives here. SI units.
+// Every number that changes how the helicopter flies lives here. SI units.
+// The Tune screen changes the ones listed in feel.js while the game runs.
 export const TUNE = {
   gravity: 9.81,
   airDensity: 1.15,
@@ -16,6 +17,15 @@ export const TUNE = {
   maxTilt: 0.46, // rad
   tiltResponse: 5.5, // higher follows the stick faster
   tiltDamping: 4.2,
+  selfLevel: 1, // 1: the stick sets a tilt. Lower: the stick sets how fast it keeps tilting
+  hoverWander: 0.018, // rad of slow, random lean while hovering
+  translatingDrift: 0.3, // m/s2 of sideways push from the tail rotor at full torque
+  collectiveLag: 0.15, // s for the blades to follow the lever
+  pullDroop: 1.6, // extra torque when the collective is pulled up faster than pullFree
+  pullFree: 0.4, // share of the full range per second that costs nothing
+  pullLurch: 0.5, // rad of sideways lean asked for by that extra torque
+  groundCushion: 0.13, // extra lift with the skids on the ground
+  rollover: 0.3, // rad of lean on one skid before it tips over
   yawRate: 1.15, // rad/s
   linearDrag: 55, // N per m/s
   flatPlateArea: 2.2, // m2
@@ -44,6 +54,7 @@ export const TUNE = {
   hookMass: 40,
   lineStiffness: 120, // per kg carried
   lineDamping: 9,
+  swingDrag: 0.06, // per second
   hookReach: 3,
 
   // Mistakes
@@ -52,5 +63,6 @@ export const TUNE = {
   repairRate: 8, // % per second on the base pad
   refuelRate: 20, // kg per second
 
+  windScale: 1,
   wind: { x: 2.4, z: 1.1, gust: 1.6 },
 };

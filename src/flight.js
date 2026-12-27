@@ -10,7 +10,7 @@ export function newHeli(x, y, z, yaw = 0) {
     x, y, z, vx: 0, vy: 0, vz: 0,
     yaw, pitch: 0, roll: 0, yawV: 0, pitchV: 0, rollV: 0,
     lever: 0, rpm: 1, vrs: 0, fuel: T.fuelMax, health: 100, grounded: true,
-    power: 0, powerLimit: T.enginePower, thrust: 0, airspeed: 0, induced: 0, agl: 0, lift: 0, torque: 0,
+    power: 0, powerLimit: T.enginePower, thrust: 0, airspeed: 0, induced: 0, agl: 0, lift: 0, torque: 0, blade: 0, pull: 0,
   };
 }
 
@@ -42,23 +42,39 @@ export function stepHeli(h, c, dt, ground, pull, wind, time) {
   const flat = Math.hypot(ax, az);
   h.airspeed = flat;
 
+  // The blades follow the lever with a short lag. A fast pull drags the rotor down
+  // and kicks the nose round before anyone's feet can react.
+  const lag = Math.max(0.02, T.collectiveLag), rate = (h.lever - h.blade) / lag;
+  h.blade += (h.lever - h.blade) * Math.min(1, dt / lag);
+  h.pull += (Math.max(0, rate) - h.pull) * Math.min(1, 4 * dt);
+  const jerk = T.pullDroop * Math.max(0, h.pull - T.pullFree);
+
+  // How much of the weight is off the skids, 0 to 1.
+  const light = h.grounded ? smooth(0.6, 1, h.thrust / (T.gravity * mass)) : 1;
+
   // Attitude: the stick asks for a tilt and the machine leans into it.
   // Translational lift arrives with airspeed. The machine shudders as it passes
   // through, and the nose rides up a little.
   const lift = smooth(T.liftFrom, T.liftFull, flat);
   h.lift = lift;
   const shake = h.vrs * 0.9 + (h.grounded ? 0 : 1.1 * lift * (1 - lift));
-  const wantP = -c.fwd * T.maxTilt + 0.02 * lift, wantR = -c.right * T.maxTilt;
-  const w2 = T.tiltResponse ** 2 * 0.5;
-  h.pitchV += ((wantP - h.pitch) * w2 - h.pitchV * T.tiltDamping + shake * Math.sin(time * 19)) * dt;
-  h.rollV += ((wantR - h.roll) * w2 - h.rollV * T.tiltDamping + shake * Math.sin(time * 23 + 1)) * dt;
   const cruise = smooth(8, 20, flat);
+  const wander = h.grounded ? 0 : T.hoverWander * (1 - cruise);
+  const reach = T.maxTilt * (0.5 + 0.5 * T.selfLevel) * light, hold = T.selfLevel;
+  const wantP = -c.fwd * reach + 0.02 * lift + wander * (Math.sin(time * 0.9) + 0.6 * Math.sin(time * 1.7 + 2));
+  // A yank also throws it onto its right skid.
+  const wantR = -c.right * reach - T.pullLurch * jerk * light + wander * (Math.sin(time * 0.77 + 1) + 0.6 * Math.sin(time * 2.1));
+  const w2 = T.tiltResponse ** 2 * 0.5;
+  h.pitchV += ((wantP - hold * h.pitch) * w2 - h.pitchV * T.tiltDamping + shake * Math.sin(time * 19)) * dt;
+  h.rollV += ((wantR - hold * h.roll) * w2 - h.rollV * T.tiltDamping + shake * Math.sin(time * 23 + 1)) * dt;
   const turn = cruise * clamp(T.gravity * Math.tan(h.roll) / Math.max(flat, 8), -0.7, 0.7);
-  // Skids carrying weight hold the nose still.
-  const light = h.grounded ? smooth(0.7, 1, h.thrust / (T.gravity * mass)) : 1;
-  const swing = c.assist === false ? light * T.torqueYaw * (clamp(h.torque, 0, 1.2) - T.torqueNeutral) * (1 - 0.65 * cruise) : 0;
+  // Assist cancels steady torque, but nobody can cancel a sudden yank.
+  const steady = c.assist === false ? clamp(h.torque, 0, 1.2) - T.torqueNeutral : 0;
+  const swing = light * T.torqueYaw * (steady + 1.3 * jerk) * (1 - 0.65 * cruise);
   h.yawV += (-(c.yaw * T.yawRate + swing) * (1 - 0.4 * cruise) + turn - h.yawV) * Math.min(1, 3.5 * dt);
-  h.pitch += h.pitchV * dt; h.roll += h.rollV * dt; h.yaw += h.yawV * dt;
+  h.pitch += h.pitchV * dt; h.roll += h.rollV * dt;
+  h.pitch = clamp(h.pitch, -0.9, 0.9); h.roll = clamp(h.roll, -0.9, 0.9);
+  h.yaw += h.yawV * dt;
 
   const sy = Math.sin(h.yaw), cy = Math.cos(h.yaw);
   const bx = -Math.sin(h.roll), by = Math.cos(h.roll) * Math.cos(h.pitch), bz = Math.cos(h.roll) * Math.sin(h.pitch);
@@ -67,15 +83,15 @@ export function stepHeli(h, c, dt, ground, pull, wind, time) {
   // Thrust, and the engine's struggle to keep the rotor turning.
   // Forward speed through a tilted disc counts for less, or it would eat the translational lift.
   const axial = ay * by + 0.3 * (ax * ux + az * uz);
-  const groundLift = 1 + 0.13 * Math.exp(-(h.agl + T.rotorHeight) / (0.75 * T.rotorRadius)) * (1 - cruise);
-  const raw = Math.max(0, h.lever * T.fullThrust * groundLift * (1 + T.translationalLift * lift));
+  const groundLift = 1 + T.groundCushion * Math.exp(-(h.agl + T.rotorHeight) / (0.75 * T.rotorRadius)) * (1 - cruise);
+  const raw = Math.max(0, h.blade * T.fullThrust * groundLift * (1 + T.translationalLift * lift));
   const vi = inducedVelocity(raw * h.rpm ** 2, flat);
   h.induced = vi;
   const damping = T.heaveDamping * axial * (1 - 0.75 * h.vrs);
-  const needed = powerNeeded(Math.max(0, raw - damping), flat, ay, h.agl);
+  const needed = powerNeeded(Math.max(0, raw - damping), flat, ay, h.agl) + jerk * T.enginePower;
   h.powerLimit = engineLimit(h.y, h.fuel);
   const rpmGoal = needed <= h.powerLimit ? 1 : clamp((h.powerLimit / needed) ** (1 / 3), 0.55, 1);
-  h.rpm += (rpmGoal - h.rpm) * Math.min(1, dt * (rpmGoal < h.rpm ? 0.9 : 1.6));
+  h.rpm += (rpmGoal - h.rpm) * Math.min(1, dt * (rpmGoal < h.rpm ? 0.9 + 9 * jerk : 1.6));
   h.power = needed;
   h.torque += (needed / Math.max(1, h.powerLimit) - h.torque) * Math.min(1, 6 * dt);
 
@@ -92,8 +108,10 @@ export function stepHeli(h, c, dt, ground, pull, wind, time) {
   // Fuselage drag, plus side force that makes banked turns carve instead of skid.
   const drag = T.linearDrag + 0.5 * T.airDensity * T.flatPlateArea * flat;
   const side = (ax * cy - az * sy) * 0.55 * mass * cruise;
-  const fx = h.thrust * ux - drag * ax - side * cy + pull.x;
-  const fz = h.thrust * uz - drag * az + side * sy + pull.z;
+  // The tail rotor that stops the spin also pushes the whole machine to the right.
+  const drift = T.translatingDrift * mass * Math.min(1.2, h.torque) * light * (1 - cruise);
+  const fx = h.thrust * ux - drag * ax - (side - drift) * cy + pull.x;
+  const fz = h.thrust * uz - drag * az + (side - drift) * sy + pull.z;
   const fy = h.thrust * by - T.gravity * mass - 40 * ay + pull.y;
   h.vx += fx / mass * dt; h.vy += fy / mass * dt; h.vz += fz / mass * dt;
   h.x += h.vx * dt; h.y += h.vy * dt; h.z += h.vz * dt;

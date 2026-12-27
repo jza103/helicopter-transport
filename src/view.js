@@ -285,12 +285,12 @@ export class View {
   }
 
   /** look: { x, y } in -1..1, right and up positive. */
-  turnCamera(look, returns, dt) {
+  turnCamera(look, returns, speed, dt) {
     const o = this.orbit;
     if (look.x || look.y) {
       o.idle = 0;
-      o.yaw -= look.x * 2.4 * dt;
-      o.pitch = Math.min(0.95, Math.max(-0.5, o.pitch - look.y * 1.5 * dt));
+      o.yaw -= look.x * speed * dt;
+      o.pitch = Math.min(0.95, Math.max(-0.5, o.pitch - look.y * speed * 0.62 * dt));
     } else if ((o.idle += dt) > 1.5 && returns) this.recentre(1 - Math.exp(-2.5 * dt));
   }
   recentre(k = 1) {

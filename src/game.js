@@ -126,7 +126,7 @@ export class Game {
     this.lineTaut = len > T.lineLength;
     const area = this.carry ? 2.2 : 0.3;
     const rx = b.vx - this.wind.x, rz = b.vz - this.wind.z;
-    const d = 0.6 * area * Math.hypot(rx, b.vy, rz) + mass * 0.06;
+    const d = 0.6 * area * Math.hypot(rx, b.vy, rz) + mass * T.swingDrag;
     fx -= d * rx; fy -= d * b.vy; fz -= d * rz;
     b.vx += fx / mass * dt; b.vy += fy / mass * dt; b.vz += fz / mass * dt;
     this.moveBody(b, dt);
@@ -155,7 +155,7 @@ export class Game {
       return;
     }
     const lift = 0.5 + Math.min(1, Math.max(0, h.y) / 130);
-    const blow = this.options.wind ? lift : 0;
+    const blow = this.options.wind ? lift * T.windScale : 0;
     const gust = w.gust * (Math.sin(t * 0.7) * Math.sin(t * 0.23 + 2) + 0.4 * Math.sin(t * 1.9));
     this.wind = { x: (w.x + gust) * blow, y: 0, z: (w.z + gust * 0.5) * blow };
 
@@ -204,6 +204,7 @@ export class Game {
       const weight = Math.max(0, 1 - h.thrust / (T.gravity * (T.emptyMass + h.fuel)));
       const f = Math.exp(-(0.4 + 6 * weight) * dt);
       h.vx *= f; h.vz *= f;
+      if (was && weight < 0.6 && Math.abs(h.roll - Math.atan(s.x * Math.cos(h.yaw) - s.z * Math.sin(h.yaw))) > T.rollover) return this.crash('One skid stuck and the helicopter rolled over. Lift off level.');
       const settle = Math.min(1, 7 * weight * dt), cy = Math.cos(h.yaw), sy = Math.sin(h.yaw);
       h.pitch += (-Math.atan(s.x * sy + s.z * cy) - h.pitch) * settle;
       h.roll += (Math.atan(s.x * cy - s.z * sy) - h.roll) * settle;
