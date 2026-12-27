@@ -46,6 +46,7 @@ dl .bad { background: var(--red); }
 #windBox svg { display: block; } #windBox .disc { fill: var(--panel); }
 #windBox .craft { fill: #fff6e6; }
 #windMark { fill: none; stroke: #7fdcf2; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+#photoSide { fill: #ffc86155; } #photoSide.ok { fill: #8dff7a77; } #photoDot { fill: var(--gold); stroke: #23313a; stroke-width: 1.5; }
 #windNow { position: absolute; top: 100%; left: 50%; translate: -50% 0; white-space: nowrap; line-height: 1.1; text-shadow: 0 1px 4px #000a; }
 #windBox.up b { color: #9dffb0; } #windBox.down b { color: #ffb39e; }
 #pedals { position: fixed; bottom: 146px; left: 50%; width: 172px; margin-left: -86px; height: 9px; border-radius: 5px; background: var(--panel); pointer-events: none; }
@@ -55,6 +56,10 @@ dl .bad { background: var(--red); }
 #pedalTrim { width: 9px; height: 9px; rotate: 45deg; border: 2px solid #7fdcf2; margin-top: 15px; }
 #pedals.short #pedalNeed { border-color: var(--red); background: var(--red); }
 #pedals span { position: absolute; bottom: 100%; left: 50%; translate: -50% -3px; font-size: 14px; line-height: 1; white-space: nowrap; text-shadow: 0 1px 4px #000a; }
+#flash { position: fixed; inset: 0; background: radial-gradient(circle at 50% 45%, #fff9 0, #fff0 45%); opacity: 0; pointer-events: none; }
+#flash.on { animation: flash .35s ease-out; }
+@keyframes flash { from { opacity: .8; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #flash.on { animation: none; } }
 #version { position: fixed; left: 8px; bottom: 5px; z-index: 10; font-size: 15px; line-height: 1; text-shadow: 0 0 3px #000, 0 1px 3px #000; pointer-events: none; }
 #trims { position: fixed; left: 78px; bottom: 232px; display: grid; gap: 8px; justify-items: start; }
 #trims .set { background: #fff6e6; color: #23313a; }
@@ -126,4 +131,4 @@ body:not(.playing) :is(#trims, #top, #actions, #marker, #gauge, #drift, #windBox
   #tunePanel, #controlsPanel, #testPanel, #hangar { height: calc(100% - 16px); max-height: none; }
   #pause { grid-template-columns: 1fr 1fr; } #pause :is(h2, .main, p) { grid-column: 1 / -1; }
 }
-@media (pointer: fine) and (min-height: 560px) { #gauge, #actions { bottom: 20px; } #gauge { left: 20px; } #trims { left: 88px; bottom: 20px; } #actions { right: 20px; } }
+@media (pointer: fine) and (min-height: 560px) and (min-width: 700px) { #gauge, #actions { bottom: 20px; } #gauge { left: 20px; } #trims { left: 88px; bottom: 20px; } #actions { right: 20px; } }

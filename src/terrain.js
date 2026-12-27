@@ -26,6 +26,13 @@ export function inCanyon(x, z) {
   return along * (1 - smooth(30, 82, Math.abs(z - canyonZ(x))));
 }
 
+// Things worth a photo on a tour. r and h are the solid part, for collisions.
+export const LANDMARKS = {
+  tower: { name: 'the lookout tower', x: 190, z: 62, r: 2.5, h: 21 },
+  spires: { name: 'the twin spires', x: 98, z: -452, r: 7, h: 34 },
+  arch: { name: 'the stone arch', x: 505, z: 92, r: 9, h: 20 },
+};
+
 const flats = [
   { ...BASE, inner: 48, outer: 95 },
   { ...RIDGE, inner: 24, outer: 62 },
@@ -100,6 +107,7 @@ export const trees = [];
 for (let n = 0; n < 5200 && trees.length < 1300; n++) {
   const x = (hash(n, 1) - 0.5) * 1500, z = (hash(n, 2) - 0.5) * 1500;
   if (Math.abs(x - riverX(z)) < 42 || noise(x / 90 + 40, z / 90) < 0.47 || inCanyon(x, z) > 0) continue;
+  if (Object.values(LANDMARKS).some(l => Math.hypot(x - l.x, z - l.z) < l.r + 16)) continue;
   if (flats.some(f => Math.hypot(x - f.x, z - f.z) < f.inner + 14)) continue;
   const y = groundHeight(x, z), s = groundSlope(x, z);
   if (y > 190 || Math.hypot(s.x, s.z) > 0.95) continue;

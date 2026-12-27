@@ -16,6 +16,7 @@ export const SCENARIOS = [
   { id: 'job1', name: 'Job 2: lumber, from the pad', job: 'lumber' },
   { id: 'job2', name: 'Job 3: fuel drums, from the pad', job: 'fuel' },
   { id: 'scenic', name: 'Job 6: scenic tour, from the pad', job: 'scenic', craft: 'small' },
+  { id: 'photo', name: 'Photo stop: put the spires on one side', job: 'scenic', craft: 'small', tour: 'river', stop: 2, at: { x: riverX(-330), z: -330, up: 50 }, turn: 0 },
   { id: 'canyon', name: 'Job 7: campers to the canyon, from the pad', job: 'canyon' },
   { id: 'heavy', name: 'Job 8: generator in the Atlas, from the pad', job: 'power', craft: 'heavy' },
   { id: 'free', name: 'All jobs done, free flight', job: 'end' },
@@ -60,7 +61,7 @@ export function startScenario(id, options) {
     Object.assign(g.carry, below, { y: h.y + 0.3 - T.lineLength - 1.28 });
     Object.assign(g.hook, below, { y: g.carry.y + 1.2 });
   } else Object.assign(g.hook, below, { y: h.y - 0.6 - (s.rig ? rigLine(g) : T.lineLength) });
-  if (s.tour) { board(g, s.tour); g.events = []; }
+  if (s.tour) { board(g, s.tour); g.stop = s.stop ?? 0; g.events = []; }
   h.wear = s.wear ?? 0;
   if (s.dead) h.engineOut = true;
   if (s.sway) g.carry.vx += s.sway;

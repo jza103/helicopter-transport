@@ -3,20 +3,32 @@
 import { TUNE as T } from './tuning.js';
 import { AIRCRAFT } from './aircraft.js';
 import { massOf } from './flight.js';
-import { groundHeight, riverX, canyonZ, BASE, RIDGE, FIRE, CAMP } from './terrain.js';
+import { groundHeight, riverX, canyonZ, BASE, RIDGE, FIRE, CAMP, LANDMARKS } from './terrain.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const PERSON = 85; // kg with a bag
 const stop = (name, x, z, r = 55, most = 110) => ({ name, x, z, r, most });
+// A photo stop wants a hover. With a landmark it may also want that landmark out of
+// one side: 'left', 'right', or 'either' to let the passengers choose on the day.
+const photo = (name, x, z, landmark, side, most = 110) => ({ name, x, z, r: 32, most, photo: true, landmark, side });
+const PHOTO = { seconds: 5, speed: 3, angle: 40 * Math.PI / 180 };
 
 export const TOURS = {
   river: {
     name: 'River tour', people: 2, end: BASE, look: 'Show two tourists the valley.',
-    stops: [stop('the river bends', riverX(120), 120), stop('the burned forest', FIRE.x - 30, FIRE.z), stop('the narrows', riverX(-430), -430)],
+    stops: [
+      photo('the lookout tower', 128, 70, LANDMARKS.tower, null),
+      stop('the burned forest', FIRE.x - 30, FIRE.z),
+      photo('the twin spires', riverX(-430), -430, LANDMARKS.spires, 'either'),
+    ],
   },
   peaks: {
     name: 'Ridge and rim tour', people: 2, end: BASE, look: 'A high tour. The wind is stronger up there.',
-    stops: [stop('the ridge helipad', RIDGE.x, RIDGE.z, 70), stop('the north wall', -60, -640, 70), stop('the canyon rim', 480, 60, 70)],
+    stops: [
+      stop('the ridge helipad', RIDGE.x, RIDGE.z, 70),
+      photo('the north wall', -60, -640),
+      photo('the stone arch', 468, 45, LANDMARKS.arch, 'either'),
+    ],
   },
   canyon: {
     name: 'Canyon camp shuttle', people: 5, end: CAMP, look: 'Fly five campers up the canyon to the camp.',
@@ -37,10 +49,29 @@ export function board(g, id) {
   const t = TOURS[id], h = g.heli;
   if (g.carry || g.aboard) return g.emit('miss', 'Put your load down first');
   if (AIRCRAFT[h.craft].seats < t.people) return g.emit('miss', `The ${AIRCRAFT[h.craft].name} has ${AIRCRAFT[h.craft].seats} seats. ${t.people} people are waiting.`);
-  g.tour = id; g.stop = 0; g.seen = 0; g.mood = 100; g.gripe = ''; g.felt = 1;
+  g.tour = id; g.stop = 0; g.sides = t.stops.map(s => (s.side === 'either' ? (Math.random() < 0.5 ? 'left' : 'right') : s.side ?? null)); g.seen = 0; g.mood = 100; g.gripe = ''; g.felt = 1;
   h.cabin = t.people * PERSON;
   g.emit('attach', `${t.people} passengers on board. Fly gently.`);
 }
+/** Where the landmark is from the pilot's seat: 0 ahead, positive to the right. */
+export function bearing(h, at) {
+  const dx = at.x - h.x, dz = at.z - h.z, s = Math.sin(h.yaw), c = Math.cos(h.yaw);
+  return Math.atan2(dx * c - dz * s, -(dx * s + dz * c));
+}
+/** What the current photo stop still needs, or null when this is not one. */
+export function photoStop(g) {
+  const s = seated(g)?.stops[g.stop], h = g.heli;
+  if (!s?.photo) return null;
+  const side = g.sides[g.stop], at = s.landmark ? bearing(h, s.landmark) : 0;
+  const off = side ? at - (side === 'left' ? -Math.PI / 2 : Math.PI / 2) : 0;
+  return {
+    s, side, at,
+    here: Math.hypot(h.x - s.x, h.z - s.z) < s.r && !h.grounded, low: h.agl < s.most,
+    still: Math.hypot(h.vx, h.vz) < PHOTO.speed && Math.abs(h.vy) < 2, faces: Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < PHOTO.angle,
+    done: g.seen / PHOTO.seconds,
+  };
+}
+
 export function endTour(g) { g.tour = null; g.heli.cabin = 0; g.gripe = ''; }
 
 export function stepTour(g, dt) {
@@ -70,10 +101,13 @@ export function stepTour(g, dt) {
 
   const s = t.stops[g.stop];
   if (s) {
-    const near = Math.hypot(h.x - s.x, h.z - s.z) < s.r && h.agl < s.most && !h.grounded;
-    g.seen = clamp(g.seen + (near ? dt : -0.3 * dt), 0, 3);
-    if (g.seen >= 3) {
+    const p = photoStop(g), need = p ? PHOTO.seconds : 3, before = Math.floor(g.seen * 1.2);
+    const near = p ? p.here && p.low && p.still && p.faces : Math.hypot(h.x - s.x, h.z - s.z) < s.r && h.agl < s.most && !h.grounded;
+    g.seen = clamp(g.seen + (near ? dt : -0.3 * dt), 0, need);
+    if (p && near && Math.floor(g.seen * 1.2) > before) g.emit('click', '');
+    if (g.seen >= need) {
       g.stop++; g.seen = 0;
+      if (p) g.mood = Math.min(100, g.mood + 6); // good photos make up for a bump or two
       g.emit('delivered', g.stop < t.stops.length ? `They loved ${s.name}.` : `They loved ${s.name}. Now ${t.end === BASE ? 'take them home' : 'land at the camp'}.`);
     }
     return;
@@ -87,10 +121,15 @@ export function stepTour(g, dt) {
   }
 }
 
+const upper = t => t.replace(/^the /, '').replace(/^./, c => c.toUpperCase());
 export function tourTarget(g) {
   const t = seated(g);
   if (!t) return { x: BASE.x, z: BASE.z, y: BASE.y, label: 'Pick up passengers' };
   const s = t.stops[g.stop];
+  // Once in place, point at the landmark so the pilot knows what to line up.
+  const p = photoStop(g);
+  if (p?.here && s.landmark) return { x: s.landmark.x, z: s.landmark.z, y: groundHeight(s.landmark.x, s.landmark.z) + s.landmark.h, label: p.side ? `${upper(s.name)}, on your ${p.side}` : upper(s.name), zone: s };
+  if (s?.photo) return { x: s.x, z: s.z, y: groundHeight(s.x, s.z) + 25, label: 'Photo stop: ' + s.name, r: s.r };
   if (s) return { x: s.x, z: s.z, y: groundHeight(s.x, s.z) + 25, label: 'Show them ' + s.name, r: s.r };
   return { x: t.end.x, z: t.end.z, y: t.end.y, label: 'Land gently' };
 }
@@ -103,6 +142,13 @@ export function tourBrief(g) {
   if (g.gripe) return `“${g.gripe}!”`;
   const s = t.stops[g.stop];
   if (!s) return 'Bring them down softly.';
+  const p = photoStop(g);
+  if (p?.here) {
+    if (!p.low) return 'Too high for a good photo. Come down slowly.';
+    if (!p.faces) return `Turn until ${s.name} is on your ${p.side}.`;
+    return p.still ? 'Hold the hover while they take photos.' : 'Slow to a hover for the photos.';
+  }
+  if (p) return `They want photos of ${s.name}. Stop in a hover inside the ring${p.side ? `, with it on your ${p.side}` : ''}.`;
   if (g.seen > 0) return 'Hold it here while they look.';
   return g.heli.agl > s.most && Math.hypot(g.heli.x - s.x, g.heli.z - s.z) < s.r ? 'Too high to see. Come down slowly.' : 'Gentle leans, slow climbs and no sudden power.';
 }

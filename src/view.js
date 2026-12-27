@@ -4,7 +4,7 @@ import { AIRCRAFT, specOf } from './aircraft.js';
 import { windAt } from './wind.js';
 import { TOURS } from './tours.js';
 import { aim, onTarget, stowed } from './missions.js';
-import { HIKER, COLS, ROWS, WATER, BASE, RIDGE, CAMP, WORKSHOP, gridHeight, gridX, gridZ, inCanyon, groundHeight, groundSlope, trees } from './terrain.js';
+import { HIKER, COLS, ROWS, WATER, BASE, RIDGE, CAMP, WORKSHOP, LANDMARKS, gridHeight, gridX, gridZ, inCanyon, groundHeight, groundSlope, trees } from './terrain.js';
 
 const C = { haze: 0xf3c9a5, zenith: 0x6fa3bd, sun: 0xffdcae, red: 0xd9412b, cream: 0xf7ecd8, dark: 0x2a2f36, wood: 0xd59a55 };
 const mat = (color, more) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...more });
@@ -195,7 +195,7 @@ export class View {
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(1024, 1024); this.sun.shadow.bias = -0.002;
     Object.assign(this.sun.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, near: 10, far: 300 });
     this.s.add(this.sun, this.sun.target);
-    this.sky(); this.s.add(terrain(), forest()); this.river(); this.socks = []; this.base(); this.ridge(); this.camp();
+    this.sky(); this.s.add(terrain(), forest()); this.river(); this.socks = []; this.base(); this.ridge(); this.camp(); this.landmarks();
 
     this.hook = new THREE.Group();
     put(this.hook, cyl(0.28, 0.28, 0.4, mat(C.red), 8), 0, 0.45, 0);
@@ -276,6 +276,21 @@ export class View {
     const px = at.x + x, pz = at.z + z, y = groundHeight(px, pz);
     put(this.s, cast(cyl(0.12, 0.16, 9, mat(C.dark), 6)), px, y + 4.5, pz);
     const s = cast(windsock()); put(this.s, s, px, y + 8.8, pz); this.socks.push(s);
+  }
+
+  landmarks() {
+    const at = (l, g) => { put(this.s, cast(g), l.x, groundHeight(l.x, l.z) - 0.5, l.z); return g; };
+    const { tower, spires, arch } = LANDMARKS, wood = mat(C.wood), dark = mat(0x7a4d2c), rock = mat(0xb4573a), pale = mat(0xd98c58);
+    const t = new THREE.Group();
+    for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const leg = cyl(0.16, 0.22, 16.6, dark, 5); put(t, leg, x * 2, 8, z * 2); leg.rotation.set(-z * 0.06, 0, x * 0.06); }
+    for (const y of [4, 8, 12]) for (const s of [-1, 1]) { put(t, box(4.2, 0.14, 0.14, dark), 0, y, s * 2.1); put(t, box(0.14, 0.14, 4.2, dark), s * 2.1, y, 0); }
+    put(t, box(5.6, 0.3, 5.6, wood), 0, 16, 0); put(t, box(3.6, 2.6, 3.6, mat(C.cream)), 0, 17.4, 0); put(t, box(3.7, 0.9, 3.7, mat(0x24404d)), 0, 17.9, 0);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(3.9, 2.2, 4), mat(C.red)); roof.rotation.y = Math.PI / 4; put(t, roof, 0, 19.8, 0);
+    at(tower, t);
+    const pillar = (g, x, z, h, r) => { for (let i = 0; i < 5; i++) { const k = i / 5, m = cyl(r * (0.95 - 0.55 * k) * (i % 2 ? 1.12 : 0.94), r * (1.1 - 0.55 * k), h / 5 + 0.1, i % 2 ? pale : rock, 7); m.rotation.y = i; put(g, m, x + Math.sin(i * 2 + x) * 0.3, h * (k + 0.1), z); } };
+    const sp = new THREE.Group(); pillar(sp, -3.4, 0, 34, 3.6); pillar(sp, 3.8, 1, 26, 3); at(spires, sp);
+    const ar = new THREE.Group(), ring = new THREE.Mesh(new THREE.TorusGeometry(8.5, 2.3, 6, 12, Math.PI), pale); ring.scale.set(1, 1.75, 1.2);
+    put(ar, ring, 0, 1, 0); for (const s of [-1, 1]) put(ar, cyl(2.4, 3.6, 5, rock, 7), s * 8.5, 1.5, 0); ar.rotation.y = 0.5; at(arch, ar);
   }
 
   camp() {

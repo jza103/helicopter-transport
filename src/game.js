@@ -5,7 +5,7 @@ import { newHeli, stepHeli, massOf } from './flight.js';
 import { windAt } from './wind.js';
 import { TOURS, board, endTour, stepTour, tourWaiting, tourTarget, tourBrief } from './tours.js';
 import { RIGS, newFires, resetRig, fit, rigsFor, rigLoad, rigLine, rigFloor, rigButton, rigLabel, stepRig, rigTarget, rigBrief, rigDone, stowed } from './missions.js';
-import { groundHeight, groundSlope, treesNear, WATER, BASE, RIDGE, HIKER, CAMP, WORKSHOP } from './terrain.js';
+import { groundHeight, groundSlope, treesNear, WATER, BASE, RIDGE, HIKER, CAMP, WORKSHOP, LANDMARKS } from './terrain.js';
 
 export const STEP = 1 / 120;
 const EDGES = { x: [-790, 1240], z: [-790, 790] };
@@ -58,7 +58,7 @@ export const PADS = [
   { id: 'camp', name: 'Canyon camp', x: CAMP.x, z: CAMP.z, r: 9, fuel: g => g.did('power'), open: g => g.did('canyon') },
 ];
 
-const OBSTACLES = [{ x: BASE.x - 27, z: BASE.z + 4, r: 10, h: 9 }];
+const OBSTACLES = [{ x: BASE.x - 27, z: BASE.z + 4, r: 10, h: 9 }, ...Object.values(LANDMARKS)];
 
 // Saves from before there was a choice of helicopter. Their first job was the lumber.
 function upgrade(s) {
@@ -390,7 +390,7 @@ export class Game {
 
   // The ring on the ground, if the job has one right now.
   get zone() {
-    if (this.tour) { const t = tourTarget(this); return { x: t.x, z: t.z, r: t.r ?? 9 }; }
+    if (this.tour) { const t = tourTarget(this), at = t.zone ?? t; return { x: at.x, z: at.z, r: at.r ?? 9 }; }
     return this.aboard ? null : this.current?.drop ?? null;
   }
 

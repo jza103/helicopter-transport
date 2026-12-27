@@ -129,7 +129,7 @@ function steer(g, h, ax, az, height) {
   // The stick only starts a lean, so watch the attitude and take each correction back out.
   const stick = (want, now, rate) => clamp((T.selfLevel * want + 1.2 * (want - now / S.maxTilt) - 0.15 * rate) / (0.2 + 0.8 * T.selfLevel), -1, 1);
   return {
-    fwd: stick(-ax * s - az * c, -h.pitch, -h.pitchV), right: stick(ax * c - az * s, -h.roll, -h.rollV), yaw: clamp(-h.yawV * 0.5, -1, 1),
+    fwd: stick(-ax * s - az * c, -h.pitch, -h.pitchV), right: stick(ax * c - az * s, -h.roll, -h.rollV), yaw: clamp(-(g.face === undefined ? 0 : Math.atan2(Math.sin(g.face - h.yaw), Math.cos(g.face - h.yaw)) * 0.8) + h.yawV * 0.5, -1, 1),
     lever: Math.min(g.cap, mass * 9.81 / S.fullThrust + S.heaveDamping * (climb - g.wind.y) / S.fullThrust + (climb - h.vy) * 0.08),
   };
 }
@@ -390,9 +390,36 @@ function tour(id, craft, speed = 17) {
 }
 test('the scenic tour can be flown in the small helicopter, and smooth flying earns stars', () => {
   const { g, h, t, speed } = tour('scenic', 'small');
-  while (g.stop < t.stops.length) { const s = t.stops[g.stop], n = g.stop; flyTo(g, s, () => groundHeight(h.x, h.z) + 75, () => g.stop > n, 200, speed); }
+  while (g.stop < t.stops.length) {
+    const s = t.stops[g.stop], n = g.stop, side = g.sides[n];
+    // Yaw grows to the left, so a landmark on the left means turning the nose right of it.
+    g.face = side ? Math.atan2(s.x - s.landmark.x, s.z - s.landmark.z) + (side === 'left' ? -1 : 1) * Math.PI / 2 : undefined;
+    flyTo(g, s, () => groundHeight(h.x, h.z) + 75, () => g.stop > n, 200, speed);
+  }
+  g.face = undefined;
   landAt(g, BASE);
   assert.equal(g.current.id, 'canyon'); assert.ok(g.stars.river >= 2, 'stars ' + g.stars.river);
+});
+test('the high tour, with its photo stops, can be flown too', () => {
+  const g = onPad('canyon', 'small'), h = g.heli; g.startTour('peaks'); assert.equal(g.tour, 'peaks');
+  flyTo(g, BASE, () => 200, () => h.y > 180);
+  for (const [n, s] of TOURS.peaks.stops.entries()) {
+    const side = g.sides[n];
+    g.face = side ? Math.atan2(s.x - s.landmark.x, s.z - s.landmark.z) + (side === 'left' ? -1 : 1) * Math.PI / 2 : undefined;
+    const close = () => Math.hypot(h.x - s.x, h.z - s.z) < 45;
+    flyTo(g, s, () => (close() ? groundHeight(s.x, s.z) + 75 : 270), () => g.stop > n, 300, 17);
+    flyTo(g, s, () => 270, () => h.y > 250);
+  }
+  g.face = undefined; flyTo(g, BASE, () => 150, () => near(g, BASE), 300, 17); landAt(g, BASE);
+  assert.ok(g.stars.peaks >= 1); assert.equal(g.current.id, 'canyon');
+});
+test('a photo stop needs a hover with the landmark out of the chosen side', () => {
+  const g = startScenario('photo', { ...all, wind: 'off' }), h = g.heli, s = TOURS.river.stops[2];
+  const hold = (yaw, vx, side) => { g.sides[2] = side; g.stop = 2; g.seen = 0; for (let t = 0; t < 2; t += STEP) { Object.assign(h, { x: s.x, z: s.z, y: 60, vx, vy: 0, vz: 0, yaw, pitch: 0, roll: 0, grounded: false }); g.step({ ...centred, lever: 0.6 }); } return g.seen; };
+  const to = Math.atan2(s.x - s.landmark.x, s.z - s.landmark.z);
+  assert.ok(hold(to - Math.PI / 2, 0, 'left') > 1.5, 'left side towards it');
+  assert.equal(hold(to + Math.PI / 2, 0, 'left'), 0); assert.ok(hold(to + Math.PI / 2, 0, 'right') > 1.5);
+  assert.equal(hold(to, 0, 'left'), 0); assert.equal(hold(to - Math.PI / 2, 8, 'left'), 0);
 });
 test('five campers do not fit in the small helicopter; the medium one takes them up the canyon', () => {
   const small = onPad('canyon', 'small'); small.toggleHook(); assert.equal(small.tour, null);

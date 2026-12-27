@@ -38,6 +38,8 @@ export class Sound {
     o.connect(g).connect(this.out); o.start(t); o.stop(t + len);
   }
 
+  shutter() { this.tone(2100, 0.025, 0.1); setTimeout(() => this.tone(1500, 0.03, 0.08), 70); }
+
   // Water boiling off a fire.
   hiss() {
     if (!this.ctx) return;

@@ -2,7 +2,7 @@ import { TUNE as T } from './tuning.js';
 import { Game, JOBS, STEP } from './game.js';
 import { AIRCRAFT } from './aircraft.js';
 import { WEATHER } from './wind.js';
-import { TOURS } from './tours.js';
+import { TOURS, photoStop } from './tours.js';
 import { fireLeft } from './missions.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
@@ -185,6 +185,7 @@ function handleEvents() {
     if (e.type === 'respawn') { input.setLever(0); input.clearTrim(); }
     if (e.type === 'attach' || e.type === 'release') { sound.tone(e.type === 'attach' ? 300 : 420, 0.1, 0.18, 'triangle', e.type === 'attach' ? 520 : 240); input.rumble(0.4, 90); }
     if (e.type === 'doused') { sound.hiss(); sound.tone(660, 0.18, 0.1, 'triangle', 880); input.rumble(0.3, 120); }
+    if (e.type === 'click') { sound.shutter(); $('flash').classList.remove('on'); void $('flash').offsetWidth; $('flash').classList.add('on'); }
     if (e.type === 'missed') sound.tone(240, 0.25, 0.1, 'triangle', 150);
     if (e.type === 'job') [523, 659, 784].forEach((f, i) => setTimeout(() => sound.tone(f, 0.4, 0.12, 'triangle'), i * 140));
     if (['job', 'delivered', 'doused', 'pad', 'attach', 'switch'].includes(e.type)) saveGame();
@@ -243,6 +244,15 @@ function hud(dt) {
   $('windMark').style.display = blow > 0.5 ? '' : 'none';
   $('windMark').setAttribute('transform', `rotate(${Math.atan2(w.x * c - w.z * s, -(w.x * s + w.z * c)) * 180 / Math.PI + 180})`);
   $('windMark').style.strokeWidth = 3 + Math.min(5, blow / 2);
+
+  // Photo stops: the wedge is where the landmark should be, the gold dot where it is.
+  const shot = photoStop(game), deg = 180 / Math.PI;
+  $('photoSide').style.display = shot?.side ? '' : 'none'; $('photoDot').style.display = shot?.s.landmark ? '' : 'none';
+  if (shot) {
+    $('photoSide').setAttribute('transform', `rotate(${shot.side === 'left' ? -90 : 90})`); $('photoSide').setAttribute('class', shot.faces ? 'ok' : '');
+    $('photoDot').setAttribute('transform', `rotate(${shot.at * deg})`);
+  }
+  $('photosNow').parentNode.hidden = !shot; if (shot) num('photosNow', Math.round(shot.done * 100) + '%');
 
   // Tail rotor: the white mark is your pedal, the gold box is where it has to be to hold the nose.
   const pedal = h.pedal ?? 0, need = h.pedalNeed ?? 0, at = v => 50 + 47 * Math.max(-1, Math.min(1, v)) + '%';
