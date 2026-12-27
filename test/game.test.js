@@ -577,3 +577,18 @@ test('picking up a load is gentle: no snatch, and bumps on the way up are forgiv
   c.grace = 0; g.knock(c, 6, 'the ground'); assert.ok(c.health < 80);
   const n = new Game(), d = n.cargo[0]; d.grace = 1; n.knock(d, 6, 'a tree'); assert.ok(d.health < 80);
 });
+
+test('a load can be carried after landing first', () => {
+  const g = new Game(), c = g.cargo[0]; g.options.wind = 'off'; g.heli.y += 0.5; g.heli.grounded = false;
+  for (let t = 0; t < 2; t += STEP) g.step({ fwd: 0, right: 0, yaw: 0, lever: 0 });
+  assert.ok(g.heli.grounded);
+  Object.assign(g.heli, { x: c.x, z: c.z, y: c.y + 30, grounded: false }); g.carry = c; c.y += 14;
+  for (let t = 0; t < 1; t += STEP) g.step({ fwd: 0, right: 0, yaw: 0, lever: 0.6, assist: true });
+  assert.equal(g.carry, c); assert.ok(!c.onGround);
+});
+
+test('a load can only be hooked at walking pace, whichever end of the line is moving', () => {
+  const g = new Game(), c = g.cargo[0], over = (v, swing) => { g.events = []; Object.assign(g.heli, { x: c.x, z: c.z, y: c.y + 14, vx: v, vz: 0, grounded: false }); Object.assign(g.hook, { x: c.x, z: c.z, y: c.y + 1, vx: swing, vz: 0 }); g.toggleHook(); };
+  for (const [v, swing] of [[12, 12], [12, 0], [0, 6]]) { over(v, swing); assert.equal(g.carry, null); assert.match(g.events[0].text, /Too fast/); assert.ok(!g.buttonReady); }
+  over(1.5, 2); assert.equal(g.carry, c);
+});

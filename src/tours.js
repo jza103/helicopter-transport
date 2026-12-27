@@ -98,8 +98,8 @@ export function stepTour(g, dt) {
   for (const b of bothers) { cost += b[1]; if (b[1] > 0.4 && b[1] > (worst?.[1] ?? 0)) worst = b; }
   // Calm flying slowly wins them back.
   g.mood = clamp(g.mood + ((cost > 0 ? -cost * T.passengerNerves : h.grounded || sick ? 0 : 0.35) - (sick ? T.patientDrain : 0)) * dt, 0, 100);
-  if (sick && g.bump > 1) g.mood = Math.max(0, g.mood - (g.bump - 1) * 12);
-  g.bump = 0;
+  if (sick && g.touchdown > 1) g.mood = Math.max(0, g.mood - (g.touchdown - 1) * 12);
+  g.touchdown = 0;
   if (worst) { g.gripe = worst[0]; g.gripeFor = 1.6; } else if ((g.gripeFor = (g.gripeFor ?? 0) - dt) < 0) g.gripe = '';
 
   if (g.mood <= 0) {

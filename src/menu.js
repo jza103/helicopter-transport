@@ -1,7 +1,7 @@
 // The controls panel, and moving through any panel with a controller.
 import { ACTIONS, defaults, tokenName, triggersHold, setTriggers } from './controls.js';
 
-const TOGGLES = [
+export const TOGGLES = [
   ['dpadPedals', 'D-pad left and right nudge the tail rotor, not the cyclic'],
   ['invertX', 'Invert camera left and right'],
   ['invertY', 'Invert camera up and down'],
@@ -26,8 +26,9 @@ export class ControlsMenu {
     head('Controller buttons');
     this.swap = row('triggers', 'Triggers control');
     this.swap.onclick = () => { setTriggers(input.settings, triggersHold(input.settings) === 'pedals' ? 'collective' : 'pedals'); this.save(); };
-    this.dual = row('dualSense', 'DualSense trigger resistance');
-    this.dual.onclick = () => { const s = input.settings, d = input.dual; if (d.on) { s.dualSense = false; d.release(true); } else { s.dualSense = true; d.connect(); } d.wanted = s.dualSense; this.save(); };
+    this.duals = [];
+    this.dualButton(row('dualSense', 'DualSense trigger resistance'));
+    this.pressure = row('pressure', 'DualSense trigger pressure'); this.pressure.lastChild.textContent = 'Adjust';
     input.dual.changed = () => this.show();
     this.binds = ACTIONS.map(a => {
       const b = row('bind-' + a.id, a.name);
@@ -43,13 +44,19 @@ export class ControlsMenu {
     this.reset.onclick = () => { this.cancel(); Object.assign(input.settings, defaults(), { tune: input.settings.tune }); this.save(); };
     this.show();
   }
+  /** Makes a button connect and disconnect the DualSense. There is one on every settings screen. */
+  dualButton(b = Object.assign(document.createElement('button'), { innerHTML: '<span>DualSense trigger resistance</span><b></b>' })) {
+    b.onclick = () => { const s = this.input.settings, d = this.input.dual; if (d.on) { s.dualSense = false; d.release(true); } else { s.dualSense = true; d.connect(); } d.wanted = s.dualSense; this.save(); };
+    this.duals.push(b);
+    return b;
+  }
   cancel() { this.input.capture = null; this.show(); }
   save() { this.changed(); this.show(); }
   show() {
     const s = this.input.settings, c = this.input.capture;
     for (const [b, key] of this.toggles) { b.lastChild.textContent = s[key] ? 'On' : 'Off'; b.setAttribute('aria-pressed', s[key]); }
     this.swap.lastChild.textContent = { pedals: 'Tail rotor', collective: 'Collective', custom: 'Custom' }[triggersHold(s)];
-    const d = this.input.dual; this.dual.lastChild.textContent = d.on ? 'On' : d.note || (d.supported ? 'Connect' : 'Needs Chrome or Edge on a computer');
+    const d = this.input.dual; for (const b of this.duals) b.lastChild.textContent = d.on ? 'On' : d.note || (d.supported ? 'Connect' : 'Needs Chrome or Edge on a computer');
     for (const [b, a] of this.binds) {
       const on = c?.action === a;
       b.classList.toggle('listening', on);

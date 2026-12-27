@@ -140,7 +140,11 @@ export class Game {
     this.emit('hit', what);
   }
 
-  hookable() {
+  /** The load a slow enough hook could grab right now. */
+  hookable() { return this.hookPace > T.hookSpeed ? null : this.loadInReach(); }
+  // Both ends of the line count, so neither a fast pass nor a wildly swinging hook can snatch a load.
+  get hookPace() { return Math.max(Math.hypot(this.heli.vx, this.heli.vz), Math.hypot(this.hook.vx ?? 0, this.hook.vz ?? 0)); }
+  loadInReach() {
     if (this.carry || this.rig !== 'hook') return null;
     return this.cargo.find(c => !c.delivered && !c.lost && Math.hypot(c.x - this.hook.x, c.y + 1.2 - this.hook.y, c.z - this.hook.z) < T.hookReach) ?? null;
   }
@@ -197,7 +201,7 @@ export class Game {
       return;
     }
     const c = this.hookable();
-    if (!c) return this.emit('miss', 'Bring the hook closer to a load');
+    if (!c) return this.emit('miss', this.loadInReach() ? 'Too fast to hook up. Slow to a hover over the load' : 'Bring the hook closer to a load');
     this.carry = c;
     // The hook grabs from a few meters off, so the line starts that much longer and takes
     // itself in, instead of snatching the load into the air.
@@ -340,7 +344,7 @@ export class Game {
       const into = -(v.y - v.x * s.x - v.z * s.z);
       const tilt = Math.max(Math.abs(h.pitch), Math.abs(h.roll)), slope = Math.atan(Math.hypot(s.x, s.z));
       if (!was) {
-        this.bump = Math.max(into, 0);
+        this.touchdown = Math.max(into, 0);
         if (into > T.crashSpeed) return this.crash('You hit the ground too fast.');
         if (slope > 0.42 && h.lever < 0.35) return this.crash('The slope was too steep to land on.');
         if (tilt > 0.42 && into > 2) return this.crash('The rotor struck the ground.');

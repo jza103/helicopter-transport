@@ -6,8 +6,8 @@
 <meta name="claude:search" content="A 3D helicopter flying game in a low-poly autumn mountain valley. The player sling-loads cargo to a ridge, fights a forest fire with a water bucket and rescues a hiker with a hoist or a long rope, flies tourists on scenic tours and shuttles campers up a windy canyon. Jobs earn medals and open a choice of branches and larger helicopters. Hovering, mountain wind, swinging loads and engine limits are the challenge, with sliders to tune the feel. Plays with touch, a controller or a keyboard. Similar in spirit to SnowRunner, as a flight sim.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="src/style.css?v=0.11">
-<script type="importmap">{"imports":{"./src/aircraft.js":"./src/aircraft.js?v=0.11","./src/audio.js":"./src/audio.js?v=0.11","./src/controls.js":"./src/controls.js?v=0.11","./src/dualsense.js":"./src/dualsense.js?v=0.11","./src/feel.js":"./src/feel.js?v=0.11","./src/flight.js":"./src/flight.js?v=0.11","./src/game.js":"./src/game.js?v=0.11","./src/input.js":"./src/input.js?v=0.11","./src/jobs.js":"./src/jobs.js?v=0.11","./src/main.js":"./src/main.js?v=0.11","./src/menu.js":"./src/menu.js?v=0.11","./src/missions.js":"./src/missions.js?v=0.11","./src/scenarios.js":"./src/scenarios.js?v=0.11","./src/terrain.js":"./src/terrain.js?v=0.11","./src/tours.js":"./src/tours.js?v=0.11","./src/tune.js":"./src/tune.js?v=0.11","./src/tuning.js":"./src/tuning.js?v=0.11","./src/version.js":"./src/version.js?v=0.11","./src/view.js":"./src/view.js?v=0.11","./src/wind.js":"./src/wind.js?v=0.11","./vendor/three.min.js":"./vendor/three.min.js?v=0.11"}}</script>
+<link rel="stylesheet" href="src/style.css?v=0.12">
+<script type="importmap">{"imports":{"./src/aircraft.js":"./src/aircraft.js?v=0.12","./src/audio.js":"./src/audio.js?v=0.12","./src/controls.js":"./src/controls.js?v=0.12","./src/dualsense.js":"./src/dualsense.js?v=0.12","./src/feel.js":"./src/feel.js?v=0.12","./src/flight.js":"./src/flight.js?v=0.12","./src/game.js":"./src/game.js?v=0.12","./src/input.js":"./src/input.js?v=0.12","./src/jobs.js":"./src/jobs.js?v=0.12","./src/main.js":"./src/main.js?v=0.12","./src/menu.js":"./src/menu.js?v=0.12","./src/missions.js":"./src/missions.js?v=0.12","./src/scenarios.js":"./src/scenarios.js?v=0.12","./src/terrain.js":"./src/terrain.js?v=0.12","./src/tours.js":"./src/tours.js?v=0.12","./src/tune.js":"./src/tune.js?v=0.12","./src/tuning.js":"./src/tuning.js?v=0.12","./src/version.js":"./src/version.js?v=0.12","./src/view.js":"./src/view.js?v=0.12","./src/wind.js":"./src/wind.js?v=0.12","./vendor/three.min.js":"./vendor/three.min.js?v=0.12"}}</script>
 </head>
 <body>
 <canvas id="scene"></canvas>
@@ -58,6 +58,8 @@
 <div id="stickL" class="stick lever"><i></i></div>
 <div id="stickR" class="stick"><i></i></div>
 
+<aside id="live" aria-label="Settings while flying" hidden></aside>
+
 <section id="start" class="sheet">
   <h1>Helicopter Transport</h1>
   <p>Build a helipad on the ridge, then choose your own way: fires, rescues, passengers or heavy lifting.</p>
@@ -74,6 +76,7 @@
   <button id="wind">Wind</button>
   <button id="controls">Controls</button>
   <button id="tuneBtn">Tune the feel</button>
+  <button id="liveBtn">Settings while flying</button>
   <button id="tests">Test flights</button>
   <button id="restart">Back to the last pad</button>
   <button id="cargoBack">Return cargo to base</button>
@@ -90,7 +93,7 @@
 <section id="tunePanel" class="sheet" hidden>
   <h2>Tune the feel</h2>
   <div id="tuneList" class="rows"></div>
-  <div class="pair"><button id="tuneBack">Back</button><button id="tuneFly" class="main">Fly</button></div>
+  <div class="pair"><button id="tuneBack">Back</button><button id="tuneLive">Tune while flying</button><button id="tuneFly" class="main">Fly</button></div>
 </section>
 
 <section id="jobsPanel" class="sheet" hidden>
@@ -113,6 +116,6 @@
   <div id="testList" class="rows"></div>
   <button id="testDone" class="main">Back</button>
 </section>
-<script type="module" src="src/main.js?v=0.11"></script>
+<script type="module" src="src/main.js?v=0.12"></script>
 </body>
 </html>

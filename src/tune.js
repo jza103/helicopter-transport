@@ -1,13 +1,17 @@
 // The Tune screen: presets, sliders, live curves, export and import.
+import { TOGGLES } from './menu.js';
 import { DEFAULTS, GROUPS, PRESETS, applyFlight, presetOf, respondAs, show, usePreset } from './feel.js';
 import { exportText, importText } from './controls.js';
 
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const NS = 'http://www.w3.org/2000/svg';
 
+const mine = device => ({ gamepad: ['triggers', 'pad'], touch: ['touch'], keyboard: ['keys'] })[device];
+
 export class TuneMenu {
-  constructor(root, input, changed) {
-    Object.assign(this, { root, input, changed, rows: [], graphs: [] });
+  /** extras: per section, a function that makes one more button for it. */
+  constructor(root, input, changed, extras = {}) {
+    Object.assign(this, { root, input, changed, extras, rows: [], graphs: [] });
     this.presets = PRESETS.map(p => {
       const b = el('button', { id: 'preset-' + p.id, onclick: () => { usePreset(this.tune, p.id); this.save(); } }, el('b', { textContent: p.name }), el('span', { textContent: p.about }));
       return [b, p.id];
@@ -18,6 +22,7 @@ export class TuneMenu {
     for (const g of GROUPS) {
       const box = el('details', { id: 'tune-' + g.id }, el('summary', { textContent: g.name }));
       if (g.curves) box.append(el('div', { className: 'curves' }, ...g.curves.map(([name, key]) => this.graph(name, key))));
+      if (extras[g.id]) box.append(extras[g.id]());
       for (const i of g.items) box.append(this.row(g.set, i));
       box.append(el('button', { textContent: 'Reset this section', onclick: () => { for (const i of g.items) this.tune[g.set][i.key] = DEFAULTS[g.set][i.key]; this.save(); } }));
       this.groups[g.id] = box;
@@ -34,9 +39,9 @@ export class TuneMenu {
   }
   get tune() { return this.input.settings.tune; }
 
-  row(set, i) {
+  row(set, i, id = 'tune-') {
     const value = el('output'), reset = el('button', { className: 'undo', textContent: 'Reset', ariaLabel: 'Reset ' + i.name, onclick: () => { this.tune[set][i.key] = DEFAULTS[set][i.key]; this.save(); } });
-    const slider = el('input', { type: 'range', id: 'tune-' + i.key, min: i.min, max: i.max, step: i.step, ariaLabel: i.name });
+    const slider = el('input', { type: 'range', id: id + i.key, min: i.min, max: i.max, step: i.step, ariaLabel: i.name });
     slider.oninput = () => { this.tune[set][i.key] = slider.valueAsNumber / i.scale; this.save(); };
     this.rows.push({ set, i, value, reset, slider });
     return el('div', { className: 'tune' }, el('label', { htmlFor: slider.id, textContent: i.name }), value, reset, slider, el('p', { textContent: i.about }));
@@ -60,7 +65,7 @@ export class TuneMenu {
     for (const r of this.rows) {
       const v = this.tune[r.set][r.i.key], text = show(r.i, v);
       if (r.value.textContent !== text) r.value.textContent = text;
-      r.slider.valueAsNumber = v * r.i.scale;
+      if (r.slider.valueAsNumber !== v * r.i.scale) r.slider.valueAsNumber = v * r.i.scale;
       r.reset.style.visibility = text === show(r.i, DEFAULTS[r.set][r.i.key]) ? 'hidden' : '';
     }
     for (const g of this.graphs) {
@@ -81,8 +86,7 @@ export class TuneMenu {
 
   open() {
     // The section for the controls in your hands comes first.
-    const mine = { gamepad: 'pad', touch: 'touch', keyboard: 'keys' }[this.input.device];
-    this.groups.hover.before(this.groups[mine]);
+    this.groups.hover.before(...mine(this.input.device).map(id => this.groups[id]));
     this.result.textContent = '';
     this.refresh();
   }
@@ -99,3 +103,81 @@ export class TuneMenu {
     } catch (e) { this.result.textContent = e.message; }
   }
 }
+
+/**
+ * The same sliders in a small panel over the running game. A mouse or thumb works it
+ * directly; on a controller the D-pad does, while everything else keeps flying.
+ */
+export class LivePanel {
+  constructor(root, tuner, options) {
+    Object.assign(this, { root, tuner, options, at: 0, picked: 0 });
+    const step = (label, text, click) => el('button', { ariaLabel: label, textContent: text, onclick: click });
+    this.title = el('b');
+    this.close = el('button', { id: 'liveClose', textContent: 'Close', onclick: () => this.show(false) });
+    this.head = el('div', { className: 'liveHead' }, step('Previous section', '◀', () => this.section(-1)), this.title, step('Next section', '▶', () => this.section(1)));
+    this.note = el('p', { className: 'liveNote' });
+    this.sections = [{ id: 'options', name: 'Options', box: el('div', {}, ...options.map(o => this.switch(o))) }];
+    for (const g of GROUPS) {
+      const box = el('div');
+      if (g.curves) box.append(el('div', { className: 'curves' }, ...g.curves.map(([name, key]) => tuner.graph(name, key))));
+      if (tuner.extras[g.id]) { const b = tuner.extras[g.id](); b.classList.add('live'); box.append(b); }
+      for (const i of g.items) { const r = tuner.row(g.set, i, 'live-'); r.classList.add('live'); box.append(r); }
+      this.sections.push({ id: g.id, name: g.name, box });
+    }
+    this.list = el('div', { className: 'rows' }, ...this.sections.map(s => s.box));
+    root.append(this.head, this.list, el('div', { className: 'liveMove' }, step('Previous setting', '▲', () => this.pick(this.picked - 1)), step('Next setting', '▼', () => this.pick(this.picked + 1))), this.note, this.close);
+    // Pointing at a setting selects it. Letting go hands the keyboard back to the helicopter.
+    this.list.addEventListener('pointerdown', e => { const r = e.target.closest('button.live, div.live'); if (r) this.pick(this.rows.indexOf(r)); });
+    root.addEventListener('pointerup', () => setTimeout(() => root.contains(document.activeElement) && document.activeElement.blur()));
+    root.hidden = true;
+    this.section(0);
+  }
+  switch(o) {
+    const b = el('button', { className: 'live', onclick: () => { o.flip(); this.refresh(); } }, el('span', { textContent: o.name }), el('b'));
+    (this.switches ??= []).push([b, o]);
+    return b;
+  }
+  refresh() { for (const [b, o] of this.switches) b.lastChild.textContent = o.value(); }
+  get open() { return !this.root.hidden; }
+  get rows() { return [...this.sections[this.at].box.querySelectorAll('button.live, div.live')]; }
+
+  show(on = !this.open) {
+    if (on === this.open) return;
+    this.root.hidden = !on;
+    if (!on) return;
+    // It opens on the section for the controls in your hands the first time.
+    if (!this.used) { this.section(this.sections.findIndex(s => s.id === mine(this.tuner.input.device)[0])); this.used = true; }
+    const pad = this.tuner.input.device === 'gamepad';
+    this.note.textContent = pad ? 'D-pad up and down picks a setting, left and right changes it. D-pad trim is off while this is open.' : '';
+    this.tuner.refresh(); this.refresh();
+  }
+  section(by) {
+    const n = this.sections.length;
+    this.rows.forEach(r => r.classList.remove('picked', 'shown'));
+    this.at = (this.at + by + n) % n;
+    this.sections.forEach((s, i) => { s.box.hidden = i !== this.at; });
+    this.title.textContent = this.sections[this.at].name;
+    this.pick(by && this.used ? -1 : 0);
+    this.list.scrollTop = 0;
+  }
+  /** -1 is the section name at the top, so the D-pad can change section there. */
+  pick(i) {
+    const rows = this.rows;
+    this.picked = i < -1 ? rows.length - 1 : i >= rows.length ? -1 : i;
+    this.head.classList.toggle('picked', this.picked < 0);
+    rows.forEach((r, n) => r.classList.toggle('picked', n === this.picked));
+    rows.forEach((r, n) => r.classList.toggle('shown', n === Math.max(0, this.picked)));
+    rows[this.picked]?.scrollIntoView({ block: 'nearest' });
+  }
+  move(m) {
+    if (m === 'up') this.pick(this.picked - 1);
+    if (m === 'down') this.pick(this.picked + 1);
+    if (m !== 'left' && m !== 'right') return;
+    const row = this.rows[this.picked], slider = row?.querySelector('input');
+    if (!row) return this.section(m === 'left' ? -1 : 1);
+    if (slider) { m === 'right' ? slider.stepUp() : slider.stepDown(); slider.dispatchEvent(new Event('input')); }
+    else if (!this.tuner.extras[this.sections[this.at].id]) row.click(); // connecting a controller needs a real click
+  }
+}
+/** The Controls switches, for the panel. */
+export const switchesFor = (settings, save) => TOGGLES.map(([key, name]) => ({ name, value: () => (settings[key] ? 'On' : 'Off'), flip: () => { settings[key] = !settings[key]; save(); } }));

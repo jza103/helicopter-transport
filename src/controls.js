@@ -16,6 +16,7 @@ export const ACTIONS = [
   { id: 'hook', name: 'Hook or release' },
   { id: 'view', name: 'Change view' },
   { id: 'recentre', name: 'Centre the camera' },
+  { id: 'live', name: 'Settings while flying' },
   { id: 'pause', name: 'Pause' },
 ];
 
@@ -24,7 +25,7 @@ const COLLECTIVE_ON_TRIGGERS = { pedalL: 'b4', pedalR: 'b5', colUp: 'b7', colDow
 
 export const defaults = () => ({
   v: 1,
-  bind: { cyclic: 's0', look: 's1', ...PEDALS_ON_TRIGGERS, trim: 'b2', trimPedal: 'b1', trimCyclic: 'b10', hook: 'b0', view: 'b3', recentre: 'b11', pause: 'b9' },
+  bind: { cyclic: 's0', look: 's1', ...PEDALS_ON_TRIGGERS, trim: 'b2', trimPedal: 'b1', trimCyclic: 'b10', hook: 'b0', view: 'b3', recentre: 'b11', live: 'b8', pause: 'b9' },
   dpadPedals: true, dualSense: true, invertX: false, invertY: false, cameraFollows: false, cockpitLevel: false,
   assistPad: false, assistOther: true, swapThumbs: false,
   tune: freshTune(),

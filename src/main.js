@@ -9,7 +9,7 @@ import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { View } from './view.js';
 import { SCENARIO_GROUPS, startScenario } from './scenarios.js';
-import { TuneMenu } from './tune.js';
+import { LivePanel, TuneMenu, switchesFor } from './tune.js';
 import { VERSION } from './version.js';
 import { load, save as packControls, tokenName } from './controls.js';
 import { ControlsMenu, moveFocus, nudge } from './menu.js';
@@ -67,7 +67,9 @@ $('resume').onclick = () => pause(false);
 const menu = new ControlsMenu($('bindings'), input, () => { saveControls(); tuner?.save(); });
 function saveControls() { controls.set(packControls(input.settings)); thumbs(); }
 let tuner = null;
-tuner = new TuneMenu($('tuneList'), input, () => { saveControls(); menu.show(); });
+tuner = new TuneMenu($('tuneList'), input, () => { saveControls(); menu.show(); live?.refresh(); }, { triggers: () => menu.dualButton() });
+let live = null;
+menu.show();
 let tuning = false; // flying from the Tune screen, so pausing goes back to it
 $('tuneBtn').onclick = () => { $('pause').hidden = true; $('tunePanel').hidden = false; tuner.open(); };
 $('tuneBack').onclick = () => { tuning = false; $('tunePanel').hidden = true; $('pause').hidden = false; };
@@ -92,6 +94,12 @@ function setWind(id) {
 const nextWind = () => { setWind(WEATHER[(WEATHER.findIndex(w => w.id === options.wind) + 1) % WEATHER.length].id); weather.set(options.wind); };
 $('wind').onclick = nextWind;
 setWind(weather.get());
+
+// Settings over the running game
+live = new LivePanel($('live'), tuner, [{ name: 'Wind', value: windName, flip: nextWind }, ...switchesFor(input.settings, () => menu.save())]);
+const flyLive = () => { for (const id of ['pause', 'tunePanel']) $(id).hidden = true; tuning = false; live.show(true); pause(false); };
+$('liveBtn').onclick = flyLive; $('tuneLive').onclick = flyLive;
+menu.pressure.onclick = () => { $('controlsPanel').hidden = true; $('tunePanel').hidden = false; tuner.open(); tuner.groups.triggers.open = true; tuner.groups.triggers.scrollIntoView(); };
 
 const cardsIn = list => (title, lines, tag, click, medal) => {
   const b = document.createElement('button'), h = document.createElement('strong'), v = document.createElement('b');
@@ -238,6 +246,7 @@ function hud(dt) {
   else if (game.flown > 1 && game.flown < 22) line = hint(2);
   else if (j?.kind || game.tour) line = game.brief;
   else if (j && game.carry) line = 'Lower the load into the red ring, then release it.';
+  else if (j && !h.grounded && game.loadInReach() && !game.hookable()) line = 'Too fast to hook up. Slow to a hover over the load.';
   else if (j && !h.grounded && game.hookable()) line = 'The hook is in reach. Hook up now.';
   else if (j && left < game.cargo.length) line = `${left} more ${left > 1 ? 'loads' : 'load'} to deliver.`;
   num('brief', toastFor > 0 ? notice : line);
@@ -375,12 +384,14 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, last ? (now - last) / 1000 : 0.016);
   last = now;
+  input.live = live.open && flying();
   input.update(flying() ? dt : 0);
   const actions = input.take(), moves = input.takeMenu();
   if (flying()) {
     for (const a of actions) {
       if (a === 'pause') { pause(true); break; }
       if (a === 'hook') game.toggleHook();
+      if (a === 'live') live.show();
       if (a === 'view') $('camera').click();
       if (a === 'recentre') view.recentre(game.heli.yaw);
       if (a === 'trimmed') { toast({ trim: input.assist ? 'Trim set' : 'Cyclic and tail rotor trimmed', trimPedal: 'Tail rotor trimmed', trimCyclic: 'Cyclic trimmed' }[input.trimWhich]); sound.tone(700, 0.04, 0.08); }
@@ -388,11 +399,13 @@ function frame(now) {
       if (a === 'cleared') { toast({ trim: 'Trim cleared', trimPedal: 'Tail rotor trim cleared', trimCyclic: 'Cyclic trim cleared' }[input.trimWhich]); sound.tone(420, 0.06, 0.08); }
     }
   } else menus(actions, moves);
+  if (flying() && live.open) { for (const m of moves) live.move(m); tuner.tick(); $('live').style.setProperty('--under', $('top').getBoundingClientRect().bottom + 8 + 'px'); }
   if (flying()) {
     // Test flights that begin in the air wait for the first touch of a control.
     if (game.held && (Math.hypot(input.fwd, input.right, input.yaw) > 0.05 || Math.abs(input.lever - game.heli.lever) > 0.01)) game.held = false;
     bank = game.held ? 0 : bank + dt;
-    while (bank >= STEP) { game.step(input, STEP); bank -= STEP; }
+    // A mistake in the rules must never stop the picture: skip the rest of this frame and say so.
+    try { while (bank >= STEP) { game.step(input, STEP); bank -= STEP; } } catch (e) { bank = 0; report(e); }
     handleEvents();
     if ((saveIn -= dt) < 0) { saveIn = 5; saveGame(); }
   }
@@ -405,6 +418,10 @@ function frame(now) {
 }
 
 $('version').textContent = 'v' + VERSION;
+// Anything that breaks shows next to the version number, so it can be read out.
+let told = '';
+function report(e) { const text = e?.message ?? String(e); if (text === told) return; told = text; console.error(e); $('version').textContent = `v${VERSION} error: ${text}`; }
+addEventListener('error', e => report(e.error ?? e.message));
 document.body.dataset.device = input.device;
 setInterval(() => { document.body.dataset.device = input.device; }, 300);
 $('go').textContent = store.get()?.flown > 5 ? 'Continue flying' : 'Start flying';

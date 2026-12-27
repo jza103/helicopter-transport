@@ -62,6 +62,7 @@ export const GROUPS = [
     p('swingDrag', 'Swing settling', 0, 0.4, 0.01, '', 'How quickly a swinging load calms down by itself.'),
     p('loadTilt', 'Load tilts the helicopter', 0, 3, 0.1, '×', 'A load hanging off to one side pulls on the belly and tips the body towards the line. Heavier loads and wider swings tip you more. Zero turns it off.', 2),
     p('hookReach', 'Hook reach', 1, 6, 0.25, 'm', 'How close the hook must be to a load to grab it.'),
+    p('hookSpeed', 'Fastest hook-up', 3, 100, 1, 'km/h', 'A load can only be hooked while you and the hook move slower than this over the ground. 100 all but switches the rule off.', 3.6),
     p('cargoSoft', 'Softest knock that hurts cargo', 0.5, 6, 0.1, 'm/s', 'Loads can be set down or brushed against something up to this speed without a scratch.'),
     p('cargoFragile', 'Fragile cargo', 0, 3, 0.1, '×', 'Damage to a load that hits the ground, a tree or a rock. A wrecked load is replaced at base. Zero turns it off.'),
     p('pickupGrace', 'Forgiving pickup', 0, 6, 0.5, 's', 'Bumping the ground does not hurt a load you have just hooked up, until it has hung clear of the ground for this long.'),
@@ -80,6 +81,10 @@ export const GROUPS = [
     p('patientDrain', 'Patient worsens', 0, 2, 0.05, '%/s', 'On hospital flights: how fast the patient gets worse on their own. Rough flying adds to it.'),
     p('passengerNerves', 'Tourist sensitivity', 0, 3, 0.1, '×', 'How quickly steep leans, bumps and fast drops upset passengers on tours.'),
   ] },
+  { id: 'triggers', set: 'feel', name: 'Trigger pressure (DualSense)', items: [
+    p('triggerForce', 'Trigger pressure', 0, 1, 0.05, '%', 'How hard the triggers push against your finger while they fly the tail rotor. It stiffens as you pull. Zero lets them move freely.', 100),
+    p('triggerLink', 'Linked triggers', 0, 1, 0.05, '%', 'Real pedals are joined, so pushing one moves the other. This is how much pulling one trigger stiffens the other.', 100),
+  ] },
   { id: 'pad', set: 'feel', name: 'Controller feel', curves: [['Cyclic', 'padCyclic'], ['Tail rotor', 'padPedal'], ['Collective', 'padLever']], items: [
     p('padCyclicSens', 'Cyclic sensitivity', 0.2, 1.5, 0.05, '%', 'Output at full stick. Below 100% you never reach full tilt.', 100),
     p('padCyclicCurve', 'Cyclic curve', 1, 4, 0.1, '', '1 is a straight line. Higher is finer near the center and steeper at the edge.'),
@@ -87,8 +92,6 @@ export const GROUPS = [
     p('padPedalSens', 'Tail rotor sensitivity', 0.2, 1.5, 0.05, '%', 'Output with the trigger fully pulled.', 100),
     p('padPedalCurve', 'Tail rotor curve', 1, 4, 0.1, '', '1 is a straight line. Higher is finer for small pulls.'),
     p('padPedalDead', 'Tail rotor dead zone', 0, 0.4, 0.01, '%', 'Trigger travel that is ignored at the start of the pull.', 100),
-    p('triggerForce', 'DualSense: pedal resistance', 0, 1, 0.05, '%', 'How hard the triggers push against your finger while they fly the tail rotor. It stiffens as you pull. Turn it on under Pause, Controls.', 100),
-    p('triggerLink', 'DualSense: linked pedals', 0, 1, 0.05, '%', 'Real pedals are joined, so pushing one moves the other. This is how much pulling one trigger stiffens the other.', 100),
     p('padPedalRamp', 'Tail rotor on buttons', 0.5, 8, 0.1, '/s', 'Only when the tail rotor is on plain buttons: how fast pedal builds while you hold one.'),
     p('padLeverSens', 'Collective speed', 0.1, 1.5, 0.05, 'of range/s', 'How fast the collective moves at full input. One second at 1 takes it from bottom to top.'),
     p('padLeverCurve', 'Collective curve', 1, 4, 0.1, '', 'Only for triggers and sticks. Higher is finer for small inputs.'),

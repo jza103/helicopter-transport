@@ -87,7 +87,7 @@ button.focus { outline: 3px solid var(--gold); outline-offset: 2px; }
 .card:disabled { opacity: .75; cursor: default; }
 #controlsPanel, #testPanel, #hangar, #jobsPanel { grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }
 #tunePanel { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; width: min(620px, calc(100% - 24px)); }
-.pair { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
+.pair { display: grid; grid-template-columns: 1fr 1.6fr 1.6fr; gap: 8px; }
 .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px; }
 .rows .presets button { display: grid; gap: 2px; align-content: start; padding: 9px 12px; font-size: 17px; line-height: 1.2; }
 .presets span { font-weight: 500; } .rows .presets b { text-align: left; font-size: 20px; }
@@ -114,7 +114,16 @@ h1, h2 { margin: 0; font-size: 42px; line-height: 1; font-weight: 700; }
 .how { display: grid; gap: 8px; border-top: 1px solid #fff6e633; padding-top: 10px; }
 .sheet button { background: #fff6e61f; } .sheet .main { background: var(--red); min-height: 56px; font-size: 23px; }
 [data-device=touch] .keys, body:not([data-device=touch]) .touch { display: none; }
-body:not(.playing) :is(#trims, #top, #actions, #marker, #gauge, #drift, #windBox, #pedals, #warn, #toast) { visibility: hidden; }
+body:not(.playing) :is(#trims, #top, #actions, #live, #marker, #gauge, #drift, #windBox, #pedals, #warn, #toast) { visibility: hidden; }
+
+#live { position: fixed; right: 20px; top: 84px; width: 330px; max-height: calc(100% - 310px); display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 6px; background: #23313ae0; border-radius: 12px; padding: 10px; }
+#live button { background: #fff6e61f; min-height: 40px; }
+.liveHead { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; border-radius: 8px; font-size: 19px; line-height: 1.1; } .liveHead button { padding: 0; }
+.liveMove { display: none; } .liveNote { margin: 0; font-size: 15px; line-height: 1.2; font-weight: 500; } .liveNote:empty { display: none; }
+#live .rows { gap: 4px; align-content: start; } #live .rows > div { display: grid; gap: 4px; } #live .rows button.live { width: 100%; line-height: 1.15; }
+#live .tune { border: 0; border-radius: 8px; padding: 4px 8px; } #live .tune p { display: none; font-size: 15px; } #live .tune.picked p { display: block; } #live .tune input { height: 28px; }
+#live .curves { padding: 2px 6px; gap: 8px; } #live .curves svg { width: 86px; }
+#live .picked { outline: 2px solid var(--gold); outline-offset: -2px; background: #fff6e61f; }
 
 @media (min-width: 700px) and (min-height: 560px), (max-height: 559px) {
   #top { grid-template-columns: minmax(0, 380px) 1fr auto; }
@@ -134,3 +143,9 @@ body:not(.playing) :is(#trims, #top, #actions, #marker, #gauge, #drift, #windBox
   #pause { grid-template-columns: 1fr 1fr; } #pause :is(h2, .main, p) { grid-column: 1 / -1; }
 }
 @media (pointer: fine) and (min-height: 560px) and (min-width: 700px) { #gauge, #actions { bottom: 20px; } #gauge { left: 20px; } #trims { left: 88px; bottom: 20px; } #actions { right: 20px; } }
+/* Small screens show one setting at a time, so the view stays clear. */
+@media (max-width: 699px), (max-height: 559px) {
+  #live { left: 50%; right: auto; translate: -50% 0; top: var(--under, 190px); width: min(330px, calc(100% - 24px)); max-height: none; grid-template-columns: 1fr auto; grid-template-rows: none; }
+  .liveHead, #live .rows, .liveNote { grid-column: 1 / -1; } #live .curves, #live .live:not(.shown) { display: none; }
+  .liveMove { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } #live .tune p { display: block; }
+}

@@ -66,6 +66,7 @@ export const TUNE = {
   lineDamping: 9,
   swingDrag: 0.06, // per second
   hookReach: 3,
+  hookSpeed: 10 / 3.6, // m/s over the ground; any faster and a load cannot be hooked
   cargoSoft: 2.5, // m/s a load can hit something without damage
   cargoFragile: 1,
   pickupGrace: 2, // s clear of the ground before a load can be hurt by it

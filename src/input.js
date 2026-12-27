@@ -55,7 +55,7 @@ export class Input {
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) surface.addEventListener(n, up);
 
     const trims = { KeyT: 'trim', KeyG: 'trimPedal', KeyF: 'trimCyclic' };
-    const once = { Space: 'hook', KeyC: 'view', KeyP: 'pause', Escape: 'pause', KeyR: 'recentre' };
+    const once = { Space: 'hook', KeyC: 'view', KeyP: 'pause', Escape: 'pause', KeyR: 'recentre', KeyO: 'live' };
     const game = [...Object.keys(once), ...Object.keys(trims), 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
     addEventListener('keydown', e => {
       if (e.target.matches?.('input, textarea') || !game.includes(e.code) || e.metaKey || e.ctrlKey) return;
@@ -173,12 +173,14 @@ export class Input {
   // Fixed controls for moving around menus, whatever the bindings are.
   readMenu(p) {
     const now = new Set(), b = i => p.buttons[i]?.pressed;
-    if (b(12) || p.axes[1] < -0.6) now.add('up');
-    if (b(13) || p.axes[1] > 0.6) now.add('down');
-    if (b(14) || p.axes[0] < -0.6) now.add('left');
-    if (b(15) || p.axes[0] > 0.6) now.add('right');
-    if (b(0)) now.add('ok');
-    if (b(1)) now.add('back');
+    // With the settings open in flight, only the D-pad belongs to them. The rest still flies.
+    const x = this.live ? 0 : p.axes[0], y = this.live ? 0 : p.axes[1];
+    if (b(12) || y < -0.6) now.add('up');
+    if (b(13) || y > 0.6) now.add('down');
+    if (b(14) || x < -0.6) now.add('left');
+    if (b(15) || x > 0.6) now.add('right');
+    if (b(0) && !this.live) now.add('ok');
+    if (b(1) && !this.live) now.add('back');
     for (const m of now) if (!this.prevRaw.has(m)) this.menu.push(m);
     // Held left or right keeps going, for sliders.
     const side = now.has('left') ? 'left' : now.has('right') ? 'right' : null, t = performance.now();
@@ -219,13 +221,13 @@ export class Input {
       this.dual.update(this.value(p, 'b6'), this.value(p, 'b7'), f, onTriggers);
       this.raw = { padCyclic: Math.min(1, Math.hypot(c.x, c.y)), padPedal: Math.min(1, Math.abs(pedal)), padLever: isAnalog ? Math.abs(up) : 0 };
 
-      for (const id of ['hook', 'view', 'recentre', 'pause', 'trim', 'trimPedal', 'trimCyclic']) {
+      for (const id of ['hook', 'view', 'recentre', 'live', 'pause', 'trim', 'trimPedal', 'trimCyclic']) {
         const on = v(id) > 0.5;
         if (on && !this.prev[id] && !capturing) id.startsWith('trim') ? this.trimDown(id) : this.actions.push(id);
         if (!on && this.prev[id] && id.startsWith('trim')) this.trimUp();
         this.prev[id] = on;
       }
-      const used = Object.values(bind), nudge = i => (used.includes('b' + i) ? 0 : p.buttons[i]?.pressed ? 1 : 0);
+      const used = Object.values(bind), nudge = i => (this.live || used.includes('b' + i) ? 0 : p.buttons[i]?.pressed ? 1 : 0);
       this.trim.fwd = clamp(this.trim.fwd + (nudge(12) - nudge(13)) * this.feel.padTrimStep * dt, -0.8, 0.8);
       // Sideways nudges the pedals, unless assist is flying them.
       const side = nudge(15) - nudge(14);
