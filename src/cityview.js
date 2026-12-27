@@ -1,6 +1,6 @@
 // Draws the harbor city: streets, towers, the loading dock, the rig and the ship.
 import * as THREE from '../vendor/three.min.js';
-import { C, mat, box, cyl, put, cast, person } from './parts.js';
+import { C, mat, box, cyl, put, cast, person, pile, beam } from './parts.js';
 import { landMesh, forest, padDecal, shopDecal, windsock } from './landview.js';
 import { CITY, GRID, streetX, streetZ, parks, towers, HELIPORT, CITY_SHOP, DOCK, RIG, HIGHRISE, FREIGHTER, LIGHTHOUSE } from './city.js';
 import { WATER, hash } from './world.js';
@@ -8,23 +8,6 @@ import { TOURS } from './tours.js';
 
 const GROUND = HELIPORT.y;
 const paint = c => new THREE.Color(c);
-
-/** Many plain boxes as one mesh. Each is [x, y, z, width, height, depth, color], y at its foot. */
-function pile(list) {
-  const pos = [], nor = [], col = [], c = new THREE.Color(), unit = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), p = unit.attributes.position, n = unit.attributes.normal;
-  for (const [x, y, z, w, h, d, color] of list) {
-    c.set(color);
-    for (let i = 0; i < p.count; i++) { pos.push(x + p.getX(i) * w, y + (p.getY(i) + 0.5) * h, z + p.getZ(i) * d); nor.push(n.getX(i), n.getY(i), n.getZ(i)); col.push(c.r, c.g, c.b); }
-  }
-  const g = new THREE.BufferGeometry();
-  for (const [k, a] of [['position', pos], ['normal', nor], ['color', col]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3));
-  return cast(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true })));
-}
-/** A thin beam between two points, for masts, booms and braces. */
-function beam(g, a, b, w, m) {
-  const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), o = box(w, A.distanceTo(B), w, m);
-  o.position.copy(A).lerp(B, 0.5); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.sub(A).normalize()); g.add(o);
-}
 
 const PANES = 4, PANE = 3.2; // windows in the picture each way, and meters each one stands for
 function windows(lit) {
@@ -61,7 +44,7 @@ function buildings() {
 }
 
 /** The freighter: the hull stands in the water with its deck at height 0 of the model. */
-function freighter(hull) {
+export function freighter(hull) {
   const g = new THREE.Group(), side = mat(hull), rust = mat(0x8e3b2c), pale = mat(C.cream), dark = mat(C.dark);
   const form = new THREE.Shape(); form.moveTo(-11, -65); form.lineTo(-11, 45); form.quadraticCurveTo(-9, 60, 0, 66); form.quadraticCurveTo(9, 60, 11, 45); form.lineTo(11, -65); form.closePath();
   const slab = (depth, m, y) => { const b = new THREE.Mesh(new THREE.ExtrudeGeometry(form, { depth, bevelEnabled: false, curveSegments: 6 }), m); b.rotation.x = -Math.PI / 2; put(g, b, 0, y, 0); };

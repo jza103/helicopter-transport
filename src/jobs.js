@@ -1,6 +1,7 @@
 // The jobs: what each needs first, which branch it belongs to, and how it earns medals.
 import { BASE, RIDGE, HIKER, CAMP, FARM, LOADING, MILL, powerAt } from './terrain.js';
 import { DOCK, HIGHRISE, RIG_DROP } from './city.js';
+import { VILLAGE, STATION_DROP, FOOTINGS } from './arctic.js';
 import { MAPS } from './maps.js';
 
 const beside = z => ({ x: BASE.x + 26, z: BASE.z + z });
@@ -11,10 +12,11 @@ const SLING = { silver: 'cargo at 90% or better', gold: 'not a scratch, set down
 // Bundles wait in two rows across the cut part of the farm.
 const BUNDLES = Array.from({ length: 8 }, (_, i) => ({ kind: 'trees', name: 'tree bundle', mass: 270, grade: 'sturdy', x: FARM.x - 30 + (i % 4) * 11, z: FARM.z - 16 + Math.floor(i / 4) * 30 }));
 const UNITS = [[-8, -14], [0, -14], [8, -14]].map(([x, z]) => ({ kind: 'aircon', name: 'air unit', mass: 430, x: DOCK.x + x, z: DOCK.z + z }));
+const TOWERS = [[24, -8], [31, -8], [38, -8]].map(([x, z]) => ({ kind: 'tower', name: 'lift tower', mass: 620, grade: 'sturdy', tall: 10, x: VILLAGE.x + x, z: VILLAGE.z + z }));
 const par = (silver, gold) => ({ par: [silver, gold], silver: `all loads within ${silver / 60} minutes of the first hook-up`, gold: `all loads within ${gold / 60} minutes of the first hook-up` });
 const comfort = (silver, gold, what = 'comfort') => ({ care: [silver, gold], silver: `${what} at ${silver}% or better`, gold: `${what} at ${gold}% or better` });
 
-export const BRANCHES = { start: 'First jobs', fire: 'Land and fire', rescue: 'Rescue', passengers: 'Passengers', lift: 'Lift', city: 'Harbor city', school: 'Flight school' };
+export const BRANCHES = { start: 'First jobs', fire: 'Land and fire', rescue: 'Rescue', passengers: 'Passengers', lift: 'Lift', city: 'Harbor city', arctic: 'Frozen north', school: 'Flight school' };
 // `marks` is what earns full marks, shown with the medals.
 const lesson = (id, title, about, marks, done, more) => ({ id, branch: 'school', needs: [], kind: 'lesson', title, about, marks, done, medal: { care: [60, 85], silver: 'score 60 or better', gold: `score 85 or better. Full marks: ${marks}` }, ...more });
 export const ATLAS_AFTER = 3; // branch jobs
@@ -87,6 +89,22 @@ export const JOBS = [
     done: 'The rig is pumping again.', cargo: [{ kind: 'pump', name: 'pump', mass: 680, grade: 'fragile', x: DOCK.x, z: DOCK.z + 4 }], drop: RIG_DROP, guided: true, crew: around(RIG_DROP, [9, 4], [10, -5]),
   },
   { id: 'ship', map: 'city', branch: 'city', needs: [], kind: 'ship', rig: 'hoist', title: 'Put a harbor pilot on a moving ship', about: 'Match speed with a freighter that will not stop, and lower the pilot onto a deck that rises and falls.', done: 'The pilot has the ship.', medal: comfort(60, 85, 'pilot’s comfort') },
+  {
+    id: 'icebase', map: 'arctic', branch: 'arctic', needs: [], title: 'Stock the ice station', brief: 'Sling food and fuel from the village to the station, far out on the sea ice. Anything dropped in open water is gone.', about: 'Two loads across the pack ice, where nothing slows the wind. Needs the Mule or larger.', medal: SLING,
+    done: 'The station can sit out the winter.', drop: STATION_DROP, guided: true, crew: around(STATION_DROP, [10, 3], [9, -5]),
+    cargo: [{ kind: 'crate', name: 'food crate', mass: 420, x: VILLAGE.x + 26, z: VILLAGE.z - 14 }, { kind: 'drums', name: 'fuel drums', mass: 700, grade: 'fragile', x: VILLAGE.x + 26, z: VILLAGE.z - 4 }],
+  },
+  {
+    id: 'towers', map: 'arctic', branch: 'arctic', needs: [], title: 'Build a ski lift', brief: 'Fly three lift towers up the mountain and stand each one on its footing. The crew talks you in.', about: 'Three tall towers, each held still on a small footing until the crew has bolted it down. Needs the Mule or larger.',
+    medal: { silver: 'no tower dropped or knocked, all at 90% or better', gold: 'not a scratch, every tower within a meter of its mark' },
+    done: 'The lift is running.', cargo: TOWERS, spots: FOOTINGS, bolted: true, guided: true, crew: FOOTINGS.flatMap(f => around(f, [5, 2], [-5, -2])),
+  },
+  { id: 'heliski', map: 'arctic', branch: 'arctic', needs: [], kind: 'ski', title: 'Drop skiers on the ridge', about: 'Too steep to land: touch the slope with the skid tips and hold it while five people step out. Then land in deep snow to pick them up. Needs the Mule or larger.', done: 'Best run of the season.', medal: comfort(60, 85) },
+  {
+    id: 'blast', map: 'arctic', branch: 'arctic', needs: [], kind: 'blast', title: 'Set off the avalanches', about: 'Drop charges on four loaded slopes above the road, and be well clear before each one goes off.', done: 'The road is safe to open.',
+    medal: { silver: 'no more than one charge wasted', gold: 'no charge wasted, and never too close to a blast' },
+  },
+  { id: 'beacon', map: 'arctic', branch: 'arctic', needs: [], kind: 'beacon', rig: 'hoist', title: 'Find a skier under the snow', about: 'Follow a beacon over an avalanche, flag the spot for the diggers, then lift the skier out. Time counts.', done: 'The skier will be fine.', medal: comfort(45, 65, 'skier’s condition') },
   // Flight school (school.js): always open, flown in a borrowed Mule, in this order.
   lesson('liftoff', 'Lift off to a hover', 'Rise gently to 5 m and hold it for 5 seconds.', 'within 2 m of the start, nose within 8°, climbing under 1.5 m/s', 'Small, early corrections beat big, late ones.'),
   lesson('spots', 'Hover over three spots', 'Slide sideways between three rings and hold 6 seconds over each, with the nose still.', 'under 1.5 m off center, height within 1 m, nose within 6°', 'Look far ahead, not straight down, and drift shows sooner.'),
@@ -118,7 +136,7 @@ export const openJobs = g => JOBS.filter(j => j.map === g.map && j.kind !== 'les
 
 export const MEDALS = ['', 'Bronze', 'Silver', 'Gold'];
 /** What is remembered about one attempt at a job. */
-export const newRun = () => ({ time: 0, crashes: 0, worst: 100, inside: true, missed: 0, fanned: 0, hurt: 0, wires: 0, lost: 0, snags: 0, healthy: 0, risk: 0, calm: false, work: 0 });
+export const newRun = () => ({ time: 0, crashes: 0, worst: 100, inside: true, missed: 0, fanned: 0, hurt: 0, wires: 0, close: 0, lost: 0, snags: 0, healthy: 0, risk: 0, calm: false, work: 0 });
 /** 1 bronze, 2 silver, 3 gold. Finishing is always worth bronze. */
 function targets(j, run, care) {
   let silver, gold;
@@ -126,6 +144,7 @@ function targets(j, run, care) {
   else if (j.cargo) { silver = run.worst >= 90; gold = run.worst >= 99.5 && run.inside; }
   else if (j.kind === 'saw') { silver = !run.wires && !run.lost && run.snags <= 1; gold = !run.snags && !run.healthy && !run.risk; }
   else if (j.kind === 'fire') { silver = run.missed <= 1; gold = !run.missed && run.fanned < 1; }
+  else if (j.kind === 'blast') { silver = run.missed <= 1; gold = !run.missed && !run.close; }
   else { silver = care >= j.medal.care[0]; gold = care >= j.medal.care[1]; }
   if (run.hurt) silver = false;
   return { silver, gold: silver && gold && (j.kind === 'lesson' || (!run.crashes && !run.calm)) };
@@ -140,7 +159,7 @@ export function standing(g) {
   const j = g.current, run = g.run;
   if (!j) return null;
   const care = g.care ?? 100, t = targets(j, run, care), medal = t.gold ? 3 : t.silver ? 2 : 1;
-  const now = j.medal.par ? (run.work ? clock(run.work) : '') : j.cargo ? `load ${Math.floor(run.worst)}%` : j.kind === 'fire' ? `${run.missed} missed` : j.kind === 'saw' ? (run.snags ? `${run.snags} ${run.snags > 1 ? 'snags' : 'snag'}` : '') : g.care === null ? '' : j.kind === 'lesson' ? `score ${Math.floor(care)}` : `${Math.floor(care)}%`;
+  const now = j.medal.par ? (run.work ? clock(run.work) : '') : j.cargo ? `load ${Math.floor(run.worst)}%` : j.kind === 'fire' ? `${run.missed} missed` : j.kind === 'blast' ? `${run.missed} wasted${run.close ? `, ${run.close} too close` : ''}` : j.kind === 'saw' ? (run.snags ? `${run.snags} ${run.snags > 1 ? 'snags' : 'snag'}` : '') : g.care === null ? '' : j.kind === 'lesson' ? `score ${Math.floor(care)}` : `${Math.floor(care)}%`;
   const out = j.kind === 'lesson' ? '' : run.hurt ? 'bronze at best after someone was hurt' : run.crashes ? 'no gold after a crash' : run.calm ? 'no gold with the wind off' : '';
   return { medal, now, out, rows: medalRows(j).map(([m, text]) => ({ medal: m, text, met: m <= medal })) };
 }

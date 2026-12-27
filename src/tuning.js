@@ -102,6 +102,14 @@ export const TUNE = {
   layerThick: 11, // m from the middle to where it stops helping
   layerDrift: 0.4, // m/s when it moves
 
+  // Snow
+  whiteout: 1, // how thick the snow is that the rotor blows up
+  snowClear: 13, // s of downwash until a spot is blown clean
+  boltTime: 4, // s the crew needs to bolt a lift tower down
+  fuse: 9, // s from dropping a charge until it goes off
+  blastSafe: 60, // m to stay away from it
+  airDrain: 0.25, // % per second someone under the snow loses
+
   // Tree saw
   sawPole: 18, // m
   sawSnag: 6, // m/s of the blades through a branch where they stick

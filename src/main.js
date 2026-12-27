@@ -166,7 +166,7 @@ function openJobs(from, school = game.schooled || game.inLesson, map = school ? 
     for (const j of JOBS.filter(j => j.branch === branch)) {
       const medal = game.medals[j.id] ?? 0, open = isOpen(game, j), here = game.current === j, best = game.best[j.id];
       const lines = !open ? [lockedBy(game, j)] : medal ? [`${MEDALS[medal]} medal${!best ? '' : j.kind === 'lesson' ? `, best score ${best}` : `, ${clock(best)} in the air`}.`] : [j.about ?? j.brief];
-      if (j.cargo && open) { const c = j.cargo[0]; lines.push(`Load: ${j.cargo.length > 1 ? `${j.cargo.length} × ` : ''}${c.name}, ${c.mass} kg${c.grade ? `, ${c.grade}` : ''}.${j.crew ? ' People on the ground.' : ''}`); }
+      if (j.cargo && open) { const kinds = j.cargo.filter((c, i) => j.cargo.findIndex(o => o.name === c.name) === i), count = c => j.cargo.filter(o => o.name === c.name).length; lines.push(`Load: ${kinds.map(c => `${count(c) > 1 ? `${count(c)} × ` : ''}${c.name}, ${c.mass} kg${c.grade ? `, ${c.grade}` : ''}`).join('; ')}.${j.crew ? ' People on the ground.' : ''}`); }
       lines.push(...medalRows(j).map(([m, text]) => ({ medal: m, text: upper(text) })));
       card(j.title, lines, !open ? 'Locked' : here ? 'Start over' : medal ? 'Fly again' : 'Start', open && can ? () => { if (game.pick(j.id)) { showResult(null); saveGame(); closeJobs(true); toastFor = 0; if (!game.inLesson) toast(j.title); } } : null, medal);
     }
@@ -196,7 +196,7 @@ $('jobsBtn').onclick = () => openJobs('pause');
 $('schoolBtn').onclick = () => openJobs('pause', true);
 $('jobsDone').onclick = () => closeJobs(false);
 
-const rated = (id, y) => { const s = specOf(id); return Math.floor((hoverMass(y, s) - s.emptyMass - s.fuelMax - T.hookMass) / 10) * 10; };
+const rated = (id, y) => { const s = specOf(id); return Math.floor((hoverMass(y, s, 0, game.place.air) - s.emptyMass - s.fuelMax - T.hookMass) / 10) * 10; };
 // The hangar: choose a helicopter while parked on a pad.
 let hangarFrom = null;
 function openHangar(from) {
@@ -291,6 +291,8 @@ function handleEvents() {
     if (e.type === 'snag' || e.type === 'saw-lost') { sound.tone(110, 0.5, 0.35, 'sawtooth', 45); input.rumble(1, 350); }
     if (e.type === 'blades-on' || e.type === 'blades-off') sound.tone(e.type === 'blades-on' ? 160 : 420, 0.5, 0.12, 'sawtooth', e.type === 'blades-on' ? 420 : 120);
     if (e.type === 'hurt') { input.rumble(0.9, 300); sound.tone(200, 0.4, 0.3, 'sawtooth', 70); }
+    if (e.type === 'boom') { const near = 1 / (1 + Math.hypot(e.x - game.heli.x, e.y - game.heli.y, e.z - game.heli.z) / 120); sound.tone(75, 1.1, 0.9 * near, 'sawtooth', 22); sound.rumble(near); input.rumble(near, 400); }
+    if (e.type === 'click-off') { sound.tone(500, 0.08, 0.12, 'triangle', 380); input.rumble(0.25, 80); }
     if (e.type === 'crash') { input.rumble(1, 600); sound.tone(120, 0.7, 0.6, 'sawtooth', 28); }
     if (e.type === 'respawn' && game.test) { fly(startScenario(game.test, options)); toast('Test flight restarted'); return; }
     if (e.type === 'respawn' || e.type === 'switch') takeOver();
@@ -414,7 +416,7 @@ function hud(dt) {
   num('hook', game.buttonLabel); $('hook').hidden = !game.buttonLabel;
   $('hook').classList.toggle('ready', game.buttonReady);
   $('switch').hidden = !game.canSwitch;
-  const comfort = !!game.tour || game.aboard, mood = game.tour ? game.mood : game.comfort, extra = $('extra').parentNode;
+  const comfort = !!game.tour || (game.aboard && !game.gauge?.whole), mood = game.tour ? game.mood : game.comfort, extra = $('extra').parentNode;
   extra.hidden = !(comfort || game.rig === 'bucket');
   num('extraName', !comfort ? 'Water' : TOURS[game.tour]?.patient ? 'Patient' : 'Comfort');
   num('extra', comfort ? Math.ceil(mood) + '%' : Math.round(game.water) + ' kg');

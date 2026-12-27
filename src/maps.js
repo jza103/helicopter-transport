@@ -3,6 +3,7 @@
 // decides how players reach them.
 import { VALLEY, BASE, RIDGE, HOSPITAL, CAMP, WORKSHOP, MILL, FARM, POLES, LANDMARKS } from './terrain.js';
 import { CITY, HELIPORT, CITY_SHOP, DOCK, RIG } from './city.js';
+import { ARCTIC, VILLAGE, SNOW_SHOP, STATION, looseSnow } from './arctic.js';
 import { groundHeight, over, solidsNear, onTop } from './world.js';
 
 const always = () => true, never = () => false;
@@ -32,6 +33,17 @@ export const MAPS = {
       { id: 'rig', name: 'The oil rig', x: RIG.x, z: RIG.z, r: 11, fuel: always, open: always },
     ],
     obstacles: [], stores: [[DOCK, 'the loading dock']],
+  },
+  arctic: {
+    id: 'arctic', name: 'Frozen north', about: 'A ski village, steep snow slopes and an ice station on the sea ice. Your rotor blows up blinding snow near the ground, but cold air lifts more.', world: ARCTIC, free: true,
+    edges: { x: [-790, 1240], z: [-790, 790] }, leaving: 'Leaving the coast: turn back', water: 'the icy sea', deep: true,
+    air: 1.1, loose: looseSnow, // thicker air than on a mild day, and snow for the rotor to blow up
+    pads: [
+      { id: 'base', name: 'The village', x: VILLAGE.x, z: VILLAGE.z, r: 9, fuel: always, open: always },
+      { id: 'shop', name: 'The workshop', x: SNOW_SHOP.x, z: SNOW_SHOP.z, r: 8, fuel: never, repair: true, open: always },
+      { id: 'station', name: 'The ice station', x: STATION.x, z: STATION.z, r: 9, fuel: always, open: always },
+    ],
+    obstacles: [], stores: [[VILLAGE, 'the village']],
   },
 };
 export const MAP_IDS = Object.keys(MAPS);

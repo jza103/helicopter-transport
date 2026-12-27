@@ -106,6 +106,14 @@ export const GROUPS = [
     p('layerThick', 'Warm layer thickness', 4, 25, 1, 'm', 'How far above or below its middle you can be before the air is too cold to help. Thicker is easier.'),
     p('layerDrift', 'Warm layer movement', 0, 1.5, 0.05, 'm/s', 'How fast the layer rises or sinks when it moves. Zero keeps it still.'),
   ] },
+  { id: 'snow', set: 'flight', name: 'Snow and avalanches', items: [
+    p('whiteout', 'Whiteout', 0, 2, 0.1, '×', 'How thick the snow is that your rotor blows up near the ground. Zero switches whiteouts off.'),
+    p('snowClear', 'Snow blows clear in', 3, 40, 1, 's', 'How long a low hover takes to blow the loose snow off one spot. After that you can see the ground again.'),
+    p('boltTime', 'Bolting a lift tower', 1, 12, 0.5, 's', 'How long you hold a tower on its footing while the crew bolts it down.'),
+    p('fuse', 'Avalanche charge fuse', 4, 25, 1, 's', 'Time between dropping a charge and the blast. Shorter leaves less time to get clear.'),
+    p('blastSafe', 'Safe distance from a blast', 20, 120, 5, 'm', 'Any closer than this and the blast counts against your medal. Within half of it, the helicopter is damaged.'),
+    p('airDrain', 'Buried skier weakens', 0, 1, 0.05, '%/s', 'How fast someone under the snow gets worse until the team has dug them out.'),
+  ] },
   { id: 'slingview', set: 'feel', name: 'Sling view', items: [
     p('slingSize', 'Sling view size', 0.7, 1.6, 0.05, '%', 'How big the second view is on screen. Small screens limit it.', 100),
     p('slingWidth', 'Game camera: width of view', 3, 14, 0.5, 'm', 'How much shows to each side of the load. Lower zooms in on the load, higher shows more of what is around it.'),

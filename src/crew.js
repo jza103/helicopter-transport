@@ -19,7 +19,7 @@ function walk(p, to, speed, dt) {
 
 export function stepCrew(g, dt) {
   if (!g.crew.length) return;
-  const h = g.heli, b = g.carry ?? g.hook, load = !!g.carry, drop = g.current?.drop;
+  const h = g.heli, b = g.carry ?? g.hook, load = !!g.carry, drop = g.spot;
   const low = b.y - groundHeight(b.x, b.z), pace = Math.hypot(b.vx, b.vz), reach = load ? 1.7 : 0.7, hanging = g.rig !== 'none';
   // Quiet and nearly down: they step up and steady it.
   const quiet = load && g.current.guided && low < 6 && pace < T.crewKnock * 0.75 && far(b, drop) < drop.r + 5;
@@ -37,7 +37,7 @@ export function stepCrew(g, dt) {
       if (Math.hypot(h.vx, h.vz) > 3 || h.vy < -2) return hit(g, p, 'The helicopter');
       p.x += (p.x - h.x) / (under || 1) * 3 * dt; p.z += (p.z - h.z) / (under || 1) * 3 * dt;
     }
-    if (quiet) {
+    if (quiet && far(p.home, drop) < 30) {
       const a = Math.atan2(p.home.z - b.z, p.home.x - b.x);
       walk(p, { x: b.x + Math.cos(a) * (reach + 0.7), z: b.z + Math.sin(a) * (reach + 0.7) }, 1.5, dt); p.face = Math.atan2(p.x - b.x, p.z - b.z);
     } else if (hanging && low < 9 && d < 6 && pace > 0.8) walk(p, { x: p.x * 2 - b.x, z: p.z * 2 - b.z }, 1.9, dt); // look out!

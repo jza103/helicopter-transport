@@ -7,6 +7,7 @@ import { GRID, streetX, streetZ } from './city.js';
 
 import { saw } from './saw.js';
 import { ship } from './ship.js';
+import { ski, blast, beacon } from './snow.js';
 import { lesson } from './school.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -238,7 +239,7 @@ const frost = {
   gauge: (g, f) => (f.begun ? { name: 'Blossom', text: Math.round(saved(f)) + '%', bad: f.blocks.some(b => b.temp < FROST), extra: ['Sunrise', Math.max(0, Math.ceil(T.frostTime - f.time)) + ' s'], air: airNow(g, f) } : null),
 };
 
-export const FIELD = { search, chase, frost, saw, ship, lesson };
+export const FIELD = { search, chase, frost, saw, ship, ski, blast, beacon, lesson };
 /** The rules of the current job, when it is one of these. */
 export const fieldOf = g => FIELD[g.current?.kind] ?? null;
 /** 0 in daylight, 1 at night. */

@@ -8,12 +8,14 @@ import { BRANCHES, JOBS } from './jobs.js';
 import { fit, needsNoLine, rigLine } from './missions.js';
 import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, POWER, powerAt, riverX, canyonZ, groundHeight } from './terrain.js';
 import { HIGHRISE, RIG, RIG_DROP, LANE, streetX, streetZ } from './city.js';
+import { STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS } from './arctic.js';
 import { floorAt } from './maps.js';
 
 const facingRidge = Math.atan2(BASE.x - RIDGE.x, BASE.z - RIDGE.z);
 // Towards the ridge from the valley, the last stretch of the usual route.
 const back = d => ({ x: RIDGE.x + Math.sin(facingRidge) * d, z: RIDGE.z + Math.cos(facingRidge) * d });
 
+const crestY = 212; // m, the top of the snowy ridge
 // Situations inside a job have `at` and start in the air; the rest start on the pad.
 const JOB_FLIGHTS = {
   survey: [
@@ -67,6 +69,29 @@ const JOB_FLIGHTS = {
     { id: 'ship', name: 'From the heliport' },
     { id: 'shipdeck', name: 'Lower the pilot onto the moving ship', rig: 'hoist', aboard: 'pilot', speed: 5, turn: 0, at: { x: LANE.x, z: LANE.from - 90, up: 22, over: 5 } },
   ],
+  icebase: [
+    { id: 'icebase', name: 'From the village' },
+    { id: 'icedrop', name: 'Set a load down at the station', carry: true, fuel: 0.7, face: STATION_DROP, at: { x: STATION_DROP.x - 120, z: STATION_DROP.z + 60, up: 45 } },
+  ],
+  towers: [
+    { id: 'towers', name: 'From the village' },
+    { id: 'footing', name: 'Stand a tower on its footing', carry: true, fuel: 0.7, face: FOOTINGS[0], at: { x: FOOTINGS[0].x + 40, z: FOOTINGS[0].z + 45, up: 45, over: 54 } },
+  ],
+  heliski: [
+    { id: 'heliski', name: 'From the village' },
+    { id: 'toein', name: 'Touch the ridge and let the skiers out', ski: 'up', turn: 0, at: { x: SKI_TOP.x, z: SKI_TOP.z + 60, up: 12, over: 215 } },
+    { id: 'skipickup', name: 'Pick the skiers up from deep snow', ski: 'meet', turn: 0, at: { x: SKI_END.x, z: SKI_END.z + 80, up: 35, over: 98 } },
+  ],
+  blast: [
+    { id: 'blast', name: 'From the village' },
+    { id: 'charge', name: 'Drop a charge on the ridge', turn: Math.PI / 2, at: { x: CORNICES[3].x + 60, z: CORNICES[3].z, up: 30, over: crestY } },
+  ],
+  beacon: [
+    { id: 'beacon', name: 'With the winch, from the village' },
+    { id: 'signal', name: 'Follow the beacon over the slide', rig: 'hoist', face: DEBRIS, at: { x: DEBRIS.x - 30, z: DEBRIS.z + 95, up: 40, over: 35 } },
+    { id: 'digout', name: 'Lift the skier out', rig: 'hoist', dug: true, face: DEBRIS, at: { x: DEBRIS.x - 25, z: DEBRIS.z + 50, up: 30, over: 35 } },
+    { id: 'beaconrope', name: 'With a rope in the Wren, from the village', craft: 'small' },
+  ],
   harvest: [
     { id: 'harvest', name: 'From the pad' },
     { id: 'bundles', name: 'Start over the farm', turn: 0, at: { x: FARM.x, z: FARM.z + 45, up: 24 } },
@@ -113,6 +138,7 @@ const SKILLS = [
   { id: 'lee', name: 'Sinking air behind the ridge', job: 'fuel', turn: Math.PI / 2, wind: 'strong', at: { x: RIDGE.x + 130, z: RIDGE.z, up: 45, over: RIDGE.y } },
   { id: 'lowfuel', name: 'Low on fuel, far from the pad', job: 'fuel', at: { ...back(60), up: 40, over: RIDGE.y }, fuel: 0.12 },
   { id: 'worn', name: 'Worn gearbox, land at the workshop', job: 'fuel', wear: 60, at: { x: BASE.x, z: BASE.z - 60, up: 30 } },
+  { id: 'whiteout', name: 'Whiteout: land in untouched snow', job: 'end', map: 'arctic', rig: 'none', turn: 0, at: { x: SKI_END.x, z: SKI_END.z + 50, up: 25, over: 98 } },
   { id: 'engine', name: 'Engine failure, glide to a landing', job: 'end', speed: 26, dead: true, at: { x: BASE.x, z: BASE.z - 330, up: 122 }, turn: Math.PI },
 ];
 
@@ -120,7 +146,7 @@ const SKILLS = [
 export const SCENARIO_GROUPS = [
   ...JOBS.map((j, i) => ({ job: j.id, name: j.branch === 'start' ? `Job ${i + 1}: ${j.title}` : `${BRANCHES[j.branch]}: ${j.title}`, items: JOB_FLIGHTS[j.id].map(s => ({ ...s, job: j.id })) })),
   { name: 'Flying skills', items: SKILLS },
-  { name: 'Free flight', items: [{ id: 'free', name: 'Autumn valley, everything unlocked', job: 'end' }, { id: 'freeCity', name: 'Harbor city, everything unlocked', job: 'end', map: 'city' }] },
+  { name: 'Free flight', items: [{ id: 'free', name: 'Autumn valley, everything unlocked', job: 'end' }, { id: 'freeCity', name: 'Harbor city, everything unlocked', job: 'end', map: 'city' }, { id: 'freeArctic', name: 'Frozen north, everything unlocked', job: 'end', map: 'arctic' }] },
 ];
 export const SCENARIOS = SCENARIO_GROUPS.flatMap(g => g.items);
 
@@ -143,10 +169,12 @@ export function startScenario(id, options) {
   const below = { x: h.x, z: h.z, vx: h.vx, vy: 0, vz: h.vz };
   if (s.carry) {
     g.carry = g.cargo[0];
-    Object.assign(g.carry, below, { y: h.y + 0.3 - T.lineLength - 1.28 });
-    Object.assign(g.hook, below, { y: g.carry.y + 1.2 });
+    Object.assign(g.carry, below, { y: h.y + 0.3 - T.lineLength - (g.carry.tall ?? 1.2) - 0.08 });
+    Object.assign(g.hook, below, { y: g.carry.y + (g.carry.tall ?? 1.2) });
   } else Object.assign(g.hook, below, { y: h.y - 0.6 - rigLine(g) });
   if (s.tour) { board(g, s.tour); g.mood = s.mood ?? 100; g.stop = s.stop ?? 0; g.events = []; }
+  if (s.ski) { g.field.phase = s.ski; if (s.ski === 'up') h.cabin = 475; else g.field.run = 0.7; }
+  if (s.dug) Object.assign(g.field, { phase: 'lift', left: 75, begun: true });
   if (s.blades) { g.field.on = true; g.field.spin = 1; }
   if (s.jam) { g.field.snag = { x: h.x, y: g.hook.y, z: h.z, dx: POWER.ux, dz: POWER.uz }; g.run.snags = 1; }
   if (s.ir) g.ir = true;
@@ -154,7 +182,7 @@ export function startScenario(id, options) {
   if (s.dead) h.engineOut = true;
   if (s.sway) g.carry.vx += s.sway;
   const mass = massOf(h) + g.slungMass;
-  h.lever = mass * T.gravity / T.fullThrust / (v ? 1 + T.translationalLift : 1);
+  h.lever = mass * T.gravity / T.fullThrust / (g.place.air ?? 1) / (v ? 1 + T.translationalLift : 1);
   h.blade = h.lever;
   if (s.sinking) { h.vy = -9; h.vrs = 0.7; h.blade = h.lever *= 0.7; }
   // Readouts for the frozen moment before the first step.
