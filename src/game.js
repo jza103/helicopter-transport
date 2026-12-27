@@ -4,7 +4,8 @@ import { AIRCRAFT, specOf } from './aircraft.js';
 import { newHeli, stepHeli, massOf, hoverMass } from './flight.js';
 import { windAt } from './wind.js';
 import { fieldOf } from './field.js';
-import { JOBS, MEDALS, ATLAS_AFTER, jobIndex, jobOf, branchJobsDone, isOpen, openJobs, newRun, judge, upgrade } from './jobs.js';
+import { newCrew, stepCrew } from './crew.js';
+import { JOBS, LOADS, MEDALS, ATLAS_AFTER, jobIndex, jobOf, branchJobsDone, isOpen, openJobs, newRun, judge, upgrade } from './jobs.js';
 import { board, endTour, stepTour, tourWaiting, tourTarget, tourBrief } from './tours.js';
 import { RIGS, suits, rigFor, needsNoLine, newFires, resetRig, fit, rigsFor, rigLoad, rigLine, rigFloor, rigButton, rigLabel, stepRig, rigTarget, rigBrief, rigDone, stowed } from './missions.js';
 import { groundHeight, groundSlope, treesNear, WATER, BASE, RIDGE, AMBULANCE, HOSPITAL, CAMP, WORKSHOP, MILL, FARM, LANDMARKS } from './terrain.js';
@@ -98,8 +99,9 @@ export class Game {
 
   loadCargo() {
     this.cargo = (this.current?.cargo ?? []).map(c => ({
-      ...c, home: { x: c.x, z: c.z }, y: groundHeight(c.x, c.z), vx: 0, vy: 0, vz: 0, delivered: false, health: 100, lost: 0,
+      ...c, ...LOADS[c.grade ?? 'normal'], home: { x: c.x, z: c.z }, y: groundHeight(c.x, c.z), vx: 0, vy: 0, vz: 0, delivered: false, health: 100, lost: 0,
     }));
+    this.crew = newCrew(this.current);
     this.field = fieldOf(this)?.start(this) ?? null; this.ir = false;
   }
 
@@ -242,7 +244,7 @@ export class Game {
     this.slack = Math.max(0, Math.hypot(this.heli.x - c.x, this.heli.y + 0.3 - c.y - 1.2, this.heli.z - c.z) - rigLine(this));
     c.grace = T.pickupGrace;
     c.vx = this.hook.vx; c.vy = Math.max(0, this.hook.vy); c.vz = this.hook.vz;
-    this.emit('attach', `Hooked ${c.name}. ${this.weigh(c)}`);
+    this.emit('attach', `Hooked ${c.name}${c.grade ? `, ${c.grade}` : ''}. ${this.weigh(c)}`);
   }
 
   // One end of the line is the helicopter, the other the hook or the hooked load.
@@ -311,8 +313,8 @@ export class Game {
     for (const o of OBSTACLES) if (y < groundHeight(o.x, o.z) + o.h && against(o.x, o.z, o.r + 1, o.name ?? 'the hangar')) return;
   }
   knock(b, speed, what) {
-    if (speed <= T.cargoSoft || b.shaken || b.lost || b.delivered || (b.grace > 0 && what === 'the ground') || !this.options.damage) return;
-    const harm = (speed - T.cargoSoft) * 9 * (b.tough ?? 1);
+    if (speed <= T.cargoSoft * (b.soft ?? 1) || b.shaken || b.lost || b.delivered || (b.grace > 0 && what === 'the ground') || !this.options.damage) return;
+    const harm = (speed - T.cargoSoft * (b.soft ?? 1)) * 9 * (b.tough ?? 1);
     b.shaken = 0.5;
     if (!b.kind) { this.comfort -= harm * 2 * T.discomfort; return this.emit('cargo-hit', `The patient hit ${what}`); }
     if (harm * T.cargoFragile < 0.5) return;
@@ -363,6 +365,7 @@ export class Game {
     }
     this.service(dt);
     stepRig(this, dt);
+    stepCrew(this, dt);
     if (this.current?.medal.par && (this.run.work || this.carry)) this.run.work += dt;
     if (this.field) fieldOf(this).step(this, this.field, dt);
     stepTour(this, dt);
@@ -508,6 +511,6 @@ export class Game {
       const d = Math.hypot(c.x - this.heli.x, c.z - this.heli.z);
       if (!c.delivered && d < bd) { bd = d; best = c; }
     }
-    return best && { x: best.x, y: best.y + 1.5, z: best.z, label: `Pick up ${best.name}, ${best.mass} kg`, heavy: best.mass > this.canLift() };
+    return best && { x: best.x, y: best.y + 1.5, z: best.z, label: `Pick up ${best.name}, ${best.mass} kg${best.grade === 'fragile' ? ', fragile' : ''}`, heavy: best.mass > this.canLift() };
   }
 }

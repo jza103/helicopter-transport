@@ -5,6 +5,7 @@ import { newHeli, stepHeli, massOf, powerNeeded, engineLimit } from '../src/flig
 import { AIRCRAFT, specOf } from '../src/aircraft.js';
 import { windAt } from '../src/wind.js';
 import { fireLeft } from '../src/missions.js';
+import { stepCrew } from '../src/crew.js';
 import { TOURS } from '../src/tours.js';
 import { Game, STEP } from '../src/game.js';
 import { JOBS, judge, newRun, openJobs, jobOf, standing } from '../src/jobs.js';
@@ -680,4 +681,22 @@ test('what a helicopter can lift falls with fuel aboard and height, and matches 
   const g = new Game(), full = g.canLift(); g.heli.fuel *= 0.2;
   assert.ok(g.canLift() > full + 80); assert.ok(g.canLift(150) < g.canLift(5)); assert.ok(full > 400 && full < 520, `${full}`);
   const c = g.cargo[0]; assert.match(g.weigh(c), /170 kg of the/); assert.match(g.weigh({ ...c, mass: 900 }), /too heavy/);
+});
+
+test('people: a swinging hook knocks them down and costs the medal, a quiet load brings them in, and both only push gently', () => {
+  const g = startScenario('place2', all), c = g.carry, d = g.current.drop, [p, q] = g.crew;
+  assert.equal(g.crew.length, 2);
+  const hang = (at, up, v = 0) => { Object.assign(g.heli, { x: at.x, z: at.z, y: groundHeight(at.x, at.z) + up + 15.6 }); Object.assign(c, { x: at.x, z: at.z, y: groundHeight(at.x, at.z) + up, vx: v, vy: 0, vz: 0 }); };
+  for (let t = 0; t < 8; t += STEP) { hang(d, 1.5); stepCrew(g, STEP); }
+  assert.ok(Math.hypot(p.x - d.x, p.z - d.z) < 3.2 && Math.hypot(q.x - d.x, q.z - d.z) < 3.2, 'they walk in to guide it');
+  assert.equal(g.run.hurt, 0);
+  hang({ x: p.x - 1.5, z: p.z }, 0.5, 3); stepCrew(g, STEP); assert.equal(g.run.hurt, 1); assert.ok(p.down > 0);
+  assert.equal(judge(g.current, g.run), 1); assert.match(standing(g).out, /hurt/);
+  g.carry = null; for (let t = 0; t < 30; t += STEP) { Object.assign(g.hook, { x: d.x, z: d.z, y: 500 }); stepCrew(g, STEP); }
+  assert.ok(Math.hypot(p.x - p.home.x, p.z - p.home.z) < 0.3, 'back on their feet and home');
+  Object.assign(g.hook, { x: q.x + 0.8, z: q.z, y: q.y + 1, vx: -4, vz: 0 }); stepCrew(g, STEP); assert.equal(g.run.hurt, 2);
+});
+test('lumber shrugs off a knock that hurts fuel drums', () => {
+  const after = (id, v) => { const g = new Game(); g.skipTo(id); const c = g.cargo[0]; g.knock(c, v, 'a tree'); return c.health; };
+  assert.equal(after('lumber', 4), 100); assert.ok(after('fuel', 4) < 75, `${after('fuel', 4)}`); assert.ok(after('fuel', 1.6) === 100 && after('lumber', 7) > 85);
 });

@@ -70,7 +70,6 @@ export class FieldView {
     put(truck, box(2.6, 0.4, 9, mat(C.wood)), 0, 1.2, 1); put(truck, box(2.6, 2.4, 2.2, red), 0, 2, -5); put(truck, box(2.3, 0.9, 0.1, mat(0x24404d)), 0, 2.5, -6.12);
     for (const x of [-1.2, 1.2]) for (const z of [-4.6, 2.6, 4]) { const w = cyl(0.55, 0.55, 0.4, dark, 10); w.rotation.z = Math.PI / 2; put(truck, w, x, 0.55, z); }
     put(this.s, cast(truck), LOADING.x + 13, groundHeight(LOADING.x + 13, LOADING.z), LOADING.z);
-    for (const [x, z] of [[-10, 3], [-10, -4], [8.5, 5]]) put(this.s, cast(person(0xf2c230)), LOADING.x + x, groundHeight(LOADING.x + x, LOADING.z + z), LOADING.z + z);
   }
 
   orchard() {

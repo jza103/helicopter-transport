@@ -2,9 +2,12 @@
 import { BASE, RIDGE, HIKER, CAMP, FARM, LOADING, MILL } from './terrain.js';
 
 const beside = z => ({ x: BASE.x + 26, z: BASE.z + z });
+/** How much a load can take. soft scales the speed it can hit something without harm, tough the harm after that. */
+export const LOADS = { sturdy: { soft: 1.8, tough: 0.35 }, normal: { soft: 1, tough: 1 }, fragile: { soft: 0.7, tough: 1.6 } };
+const around = (at, ...spots) => spots.map(([x, z]) => [at.x + x, at.z + z]);
 const SLING = { silver: 'cargo at 90% or better', gold: 'not a scratch, set down near the middle of the ring' };
 // Bundles wait in two rows across the cut part of the farm.
-const BUNDLES = Array.from({ length: 8 }, (_, i) => ({ kind: 'trees', name: 'tree bundle', mass: 270, tough: 0.3, x: FARM.x - 30 + (i % 4) * 11, z: FARM.z - 16 + Math.floor(i / 4) * 30 }));
+const BUNDLES = Array.from({ length: 8 }, (_, i) => ({ kind: 'trees', name: 'tree bundle', mass: 270, grade: 'sturdy', x: FARM.x - 30 + (i % 4) * 11, z: FARM.z - 16 + Math.floor(i / 4) * 30 }));
 const par = (silver, gold) => ({ par: [silver, gold], silver: `all loads within ${silver / 60} minutes of the first hook-up`, gold: `all loads within ${gold / 60} minutes of the first hook-up` });
 const comfort = (silver, gold, what = 'comfort') => ({ care: [silver, gold], silver: `${what} at ${silver}% or better`, gold: `${what} at ${gold}% or better` });
 
@@ -23,14 +26,14 @@ export const JOBS = [
   {
     id: 'lumber', branch: 'start', needs: ['survey'], title: 'Build the ridge helipad', brief: 'Land at the sawmill and take the Mule, because the lumber is too heavy for the Wren. Then sling it up to the ridge.', medal: SLING,
     done: 'The ridge helipad is built. You can land and restart there.',
-    cargo: [{ kind: 'lumber', name: 'lumber', mass: 620, x: MILL.x + 26, z: MILL.z - 6 }],
+    cargo: [{ kind: 'lumber', name: 'lumber', mass: 620, grade: 'sturdy', x: MILL.x + 26, z: MILL.z - 6 }],
     drop: { x: RIDGE.x, z: RIDGE.z, r: 9 },
   },
   {
     id: 'fuel', branch: 'start', needs: ['lumber'], title: 'Stock the ridge with fuel', brief: 'The fuel drums are waiting back at base. Sling them to the marked spot by the ridge helipad. They are heavy, so keep some speed in the climb.', medal: SLING,
     done: 'The ridge is now a refuel stop. You can switch helicopters there too.',
-    cargo: [{ kind: 'drums', name: 'fuel drums', mass: 760, ...beside(-12) }],
-    drop: { x: RIDGE.x + 15, z: RIDGE.z + 6, r: 6 },
+    cargo: [{ kind: 'drums', name: 'fuel drums', mass: 760, grade: 'fragile', ...beside(-12) }],
+    drop: { x: RIDGE.x + 15, z: RIDGE.z + 6, r: 6 }, guided: true, crew: around(RIDGE, [23, 3], [21, 13]),
   },
   {
     id: 'fire', branch: 'fire', needs: ['fuel'], kind: 'fire', rig: 'bucket', title: 'Put out the forest fire', about: 'Fill a bucket in the river and drop it on the flames.', done: 'The fire is out.',
@@ -58,13 +61,13 @@ export const JOBS = [
   { id: 'canyon', branch: 'passengers', needs: ['scenic'], kind: 'tour', tour: 'canyon', title: 'Take campers up the canyon', about: 'Five campers, a full cabin and shifting wind. Needs the Mule or larger.', done: 'You can land at the canyon camp now.', medal: comfort(60, 85) },
   {
     id: 'harvest', branch: 'lift', needs: ['fuel'], title: 'Bring in the Christmas trees', brief: 'Sling the bundles to the truck, one after another. Ground crews hook and unhook on the move, so find a rhythm.', about: 'Eight light bundles on a short line, against the clock. The crew hooks up on the move.', medal: par(480, 300),
-    line: 9, hookPace: 7, cargo: BUNDLES, drop: LOADING, done: 'The truck is full.',
+    crew: [...around(LOADING, [-10.5, 3], [-10, -5], [9, 6]), ...around(FARM, [-36, -4], [8, 2])], line: 9, hookPace: 7, cargo: BUNDLES, drop: LOADING, done: 'The truck is full.',
   },
   {
     id: 'power', branch: 'lift', needs: ['fuel'], craft: 'heavy', title: 'Power the canyon camp', brief: 'Sling the generator up the canyon. Only the Atlas can lift it.', about: 'A 1,700 kg generator. Only the Atlas can lift it.', medal: SLING,
     done: 'The camp has power, so you can land and refuel there.',
-    cargo: [{ kind: 'generator', name: 'generator', mass: 1700, ...beside(-12) }],
-    drop: { x: CAMP.x - 17, z: CAMP.z + 4, r: 7 },
+    cargo: [{ kind: 'generator', name: 'generator', mass: 1700, grade: 'fragile', ...beside(-12) }],
+    drop: { x: CAMP.x - 17, z: CAMP.z + 4, r: 7 }, guided: true, crew: around(CAMP, [-26, 0], [-25, 9]),
   },
 ];
 export const jobIndex = id => { const i = JOBS.findIndex(j => j.id === id); return i < 0 ? JOBS.length : i; };
@@ -85,7 +88,7 @@ export const openJobs = g => JOBS.filter(j => !g.did(j.id) && isOpen(g, j));
 
 export const MEDALS = ['', 'Bronze', 'Silver', 'Gold'];
 /** What is remembered about one attempt at a job. */
-export const newRun = () => ({ time: 0, crashes: 0, worst: 100, inside: true, missed: 0, fanned: 0, calm: false, work: 0 });
+export const newRun = () => ({ time: 0, crashes: 0, worst: 100, inside: true, missed: 0, fanned: 0, hurt: 0, calm: false, work: 0 });
 /** 1 bronze, 2 silver, 3 gold. Finishing is always worth bronze. */
 function targets(j, run, care) {
   let silver, gold;
@@ -93,20 +96,21 @@ function targets(j, run, care) {
   else if (j.cargo) { silver = run.worst >= 90; gold = run.worst >= 99.5 && run.inside; }
   else if (j.kind === 'fire') { silver = run.missed <= 1; gold = !run.missed && run.fanned < 1; }
   else { silver = care >= j.medal.care[0]; gold = care >= j.medal.care[1]; }
+  if (run.hurt) silver = false;
   return { silver, gold: silver && gold && !run.crashes && !run.calm };
 }
 export function judge(j, run, care) { const t = targets(j, run, care); return t.gold ? 3 : t.silver ? 2 : 1; }
 
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 /** What each medal on this job takes, in words, best first. */
-export const medalRows = j => [[3, `${j.medal.gold}, wind on, no crash`], [2, j.medal.silver], [1, 'finish the job']];
+export const medalRows = j => [[3, `${j.medal.gold}, wind on, no crash`], [2, j.medal.silver + (j.crew ? ', nobody hurt' : '')], [1, 'finish the job']];
 /** How the current attempt stands: the medal it would earn right now, and why. Null when there is no job. */
 export function standing(g) {
   const j = g.current, run = g.run;
   if (!j) return null;
   const care = g.care ?? 100, t = targets(j, run, care), medal = t.gold ? 3 : t.silver ? 2 : 1;
   const now = j.medal.par ? (run.work ? clock(run.work) : '') : j.cargo ? `load ${Math.floor(run.worst)}%` : j.kind === 'fire' ? `${run.missed} missed` : g.care === null ? '' : `${Math.floor(care)}%`;
-  const out = run.crashes ? 'no gold after a crash' : run.calm ? 'no gold with the wind off' : '';
+  const out = run.hurt ? 'bronze at best after someone was hurt' : run.crashes ? 'no gold after a crash' : run.calm ? 'no gold with the wind off' : '';
   return { medal, now, out, rows: medalRows(j).map(([m, text]) => ({ medal: m, text, met: m <= medal })) };
 }
 

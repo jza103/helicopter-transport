@@ -145,6 +145,7 @@ function openJobs(from) {
     for (const j of JOBS.filter(j => j.branch === branch)) {
       const medal = game.medals[j.id] ?? 0, open = isOpen(game, j), here = game.current === j, best = game.best[j.id];
       const lines = !open ? [lockedBy(game, j)] : medal ? [`${MEDALS[medal]} medal${best ? `, ${clock(best)} in the air` : ''}.`] : [j.about ?? j.brief];
+      if (j.cargo && open) { const c = j.cargo[0]; lines.push(`Load: ${j.cargo.length > 1 ? `${j.cargo.length} × ` : ''}${c.name}, ${c.mass} kg${c.grade ? `, ${c.grade}` : ''}.${j.crew ? ' People on the ground.' : ''}`); }
       lines.push(...medalRows(j).map(([m, text]) => ({ medal: m, text: upper(text) })));
       card(j.title, lines, !open ? 'Locked' : here ? 'Start over' : medal ? 'Fly again' : 'Start', open && can ? () => { if (game.pick(j.id)) { showResult(null); saveGame(); closeJobs(true); toast(j.title); } } : null, medal);
     }
@@ -243,10 +244,11 @@ function hint(step) {
 function handleEvents() {
   for (const e of game.events.splice(0)) {
     if (e.result) showResult(e.result);
-    else if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'job-failed', 'respawn', 'missed', 'cargo-lost'].includes(e.type), e.type === 'crash');
+    else if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'job-failed', 'respawn', 'missed', 'cargo-lost', 'hurt'].includes(e.type), e.type === 'crash');
     if (e.type === 'pick') { openJobs(null); return; }
     if (e.type === 'hit') { toast(`${e.text}. Helicopter at ${Math.max(0, Math.round(game.heli.health))}%`); input.rumble(0.8, 250); sound.tone(90, 0.25, 0.4, 'sawtooth', 40); }
     if (e.type === 'cargo-hit' || e.type === 'cargo-lost') { input.rumble(e.type === 'cargo-hit' ? 0.5 : 0.9, 180); sound.tone(150, 0.18, 0.3, 'square', 60); }
+    if (e.type === 'hurt') { input.rumble(0.9, 300); sound.tone(200, 0.4, 0.3, 'sawtooth', 70); }
     if (e.type === 'crash') { input.rumble(1, 600); sound.tone(120, 0.7, 0.6, 'sawtooth', 28); }
     if (e.type === 'respawn' && game.test) { fly(startScenario(game.test, options)); toast('Test flight restarted'); return; }
     if (e.type === 'respawn' || e.type === 'switch') { input.setLever(0); input.clearTrim(); }
@@ -295,7 +297,7 @@ function hud(dt) {
   $('gearbox').parentNode.hidden = h.wear < 1;
   const load = options.damage || !game.test ? game.carry : null;
   $('load').parentNode.hidden = !load;
-  if (load) { num('load', Math.ceil(load.health) + '%'); $('load').parentNode.classList.toggle('bad', load.health < 50); }
+  if (load) { num('loadName', load.grade ? `Cargo, ${load.grade}` : 'Cargo'); num('load', Math.ceil(load.health) + '%'); $('load').parentNode.classList.toggle('bad', load.health < 50); }
   // Wind over the ground, with an arrow for rising or sinking air.
   const w = game.wind, blow = Math.hypot(w.x, w.z);
   num('windNow', game.options.wind === 'off' ? 'Wind off' : Math.round(blow * 3.6) + ' km/h' + (w.y > 0.7 ? ' ▲' : w.y < -0.7 ? ' ▼' : ''));

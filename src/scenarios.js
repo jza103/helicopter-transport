@@ -28,7 +28,7 @@ const JOB_FLIGHTS = {
   fuel: [
     { id: 'job2', name: 'From the pad' },
     { id: 'swing', name: 'Calm a swinging load', carry: true, sway: 8, at: { x: BASE.x, z: BASE.z - 160, up: 70 } },
-    { id: 'place2', name: 'Set fuel drums down on the ridge', at: { ...back(75), up: 45, over: RIDGE.y }, carry: true, fuel: 0.6 },
+    { id: 'place2', name: 'Set fuel drums down beside the ridge crew', at: { ...back(75), up: 45, over: RIDGE.y }, carry: true, fuel: 0.6 },
     { id: 'pad', name: 'Land on the ridge helipad', at: { ...back(90), up: 30, over: RIDGE.y } },
   ],
   fire: [
