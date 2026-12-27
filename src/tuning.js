@@ -13,13 +13,15 @@ export const TUNE = {
   heaveDamping: 1550, // N per m/s; makes each collective position settle at a climb rate
   translationalLift: 0.18, // extra thrust at the same collective once clear of your own downwash
   liftFrom: 6, // m/s of airspeed where translational lift starts (12 knots)
+  liftRoll: 1, // strength of the nose-up and right roll on the way through
   liftFull: 12, // m/s where all of it has arrived (23 knots)
   maxTilt: 0.46, // rad
   tiltResponse: 5.5, // higher follows the stick faster
   tiltDamping: 4.2,
-  selfLevel: 1, // 1: the stick sets a tilt. Lower: the stick sets how fast it keeps tilting
+  selfLevel: 0.5, // 1: the stick sets a tilt. Lower: the stick sets how fast it keeps tilting
   hoverWander: 0.018, // rad of slow, random lean while hovering
   translatingDrift: 0.3, // m/s2 of sideways push from the tail rotor at full torque
+  cyclicLag: 0.1, // s for the rotor to answer the stick
   collectiveLag: 0.15, // s for the blades to follow the lever
   pullDroop: 1.6, // extra torque when the collective is pulled up faster than pullFree
   pullFree: 0.4, // share of the full range per second that costs nothing
@@ -35,11 +37,18 @@ export const TUNE = {
   torqueYaw: 1.4, // rad/s of swing per 100% torque away from neutral
   torqueNeutral: 0.45, // torque where centred pedals fly straight
 
+  weathervane: 0.35, // rad/s the wind turns the nose towards itself
+  tailSlip: 0.5, // rad/s of right swing when the tail rotor loses its bite
+
   // Engine
   enginePower: 405e3, // W at base height
   altitudeLoss: 2200, // power falls to zero at this height; far lower than real life, on purpose
   profilePower: 75e3,
   inducedLoss: 1.15,
+  torqueGrace: 5, // s above the limit before wear starts
+  torqueWear: 1,
+  rotorEnergy: 480, // J per kg stored in the turning rotor, used in autorotation
+  topSpeed: 58, // m/s where the retreating blade starts to stall
   fuelPerJoule: 9.5e-7, // about 12 times real burn, so range matters in a small map
 
   // Vortex ring state. Descent is measured against the rotor's own downwash.
@@ -64,13 +73,17 @@ export const TUNE = {
   fireGrowth: 0.1, // heat per second, out of 100
   basketSpin: 1.6, // rad/s2 close under the rotor
   discomfort: 1,
+  passengerNerves: 1,
 
   // Mistakes
   softTouch: 2.2, // m/s with no damage
   crashSpeed: 8,
-  repairRate: 8, // % per second on the base pad
+  scrape: 1, // damage from a skid that drags at liftoff
+  repairRate: 8, // % per second at the workshop
   refuelRate: 20, // kg per second
 
+  // Wind
   windScale: 1,
-  wind: { x: 2.4, z: 1.1, gust: 1.6 },
+  windRough: 1,
+  windLift: 1,
 };

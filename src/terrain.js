@@ -1,8 +1,8 @@
 // The valley as a height grid. Rendering and physics share the same triangles,
 // so the skids touch exactly what the player sees.
-export const SIZE = 1700;
-export const CELLS = 170;
-const STEP = SIZE / CELLS;
+const STEP = 10;
+export const WEST = -850, NORTH = -850;
+export const COLS = 215, ROWS = 170; // the canyon country lies east of the valley
 export const WATER = -2.5;
 
 export const BASE = { x: 10, z: 430, y: 4 };
@@ -12,10 +12,25 @@ export const RIDGE = { x: -300, z: -320, y: 125 };
 export const FIRE = { x: 235, z: -85 };
 export const HIKER = { x: 345, z: -345, y: 86 };
 
+// The workshop has its own pad beside the hangar.
+export const WORKSHOP = { x: BASE.x, z: BASE.z + 31, y: BASE.y };
+
+// A slot canyon runs east from the river to a camp in a wider bowl at its end.
+const CANYON = { from: 250, to: 1130 };
+export const canyonZ = x => 150 + 62 * Math.sin((x - 300) / 125);
+const canyonFloor = x => 8 + Math.max(0, x - 250) * 0.045;
+export const CAMP = { x: 1060, z: canyonZ(1060), y: canyonFloor(1060) };
+/** 1 on the canyon floor, 0 outside its walls. */
+export function inCanyon(x, z) {
+  const along = smooth(CANYON.from, CANYON.from + 110, x) * (1 - smooth(CANYON.to, CANYON.to + 60, x));
+  return along * (1 - smooth(30, 82, Math.abs(z - canyonZ(x))));
+}
+
 const flats = [
   { ...BASE, inner: 48, outer: 95 },
   { ...RIDGE, inner: 24, outer: 62 },
   { ...HIKER, inner: 5, outer: 30 },
+  { ...CAMP, inner: 30, outer: 72 },
 ];
 
 const smooth = (a, b, v) => {
@@ -42,6 +57,12 @@ function shape(x, z) {
   h += (noise(x / 45 + 9, z / 45) - 0.5) * 18 * smooth(40, 200, d);
   h += smooth(560, 850, Math.abs(z)) * 150;
   h -= 10 * (1 - smooth(14, 34, d));
+  const cut = inCanyon(x, z), floor = canyonFloor(x);
+  if (cut > 0 && h > floor) {
+    // Ledges in the walls, like layered sandstone.
+    const step = cut * 5, ledge = Math.floor(step) + smooth(0.15, 0.7, step % 1);
+    h += (floor - h) * Math.min(1, ledge / 5);
+  }
   for (const f of flats) {
     const k = 1 - smooth(f.inner, f.outer, Math.hypot(x - f.x, z - f.z));
     h += (f.y - h) * k;
@@ -49,17 +70,18 @@ function shape(x, z) {
   return h;
 }
 
-const grid = new Float32Array((CELLS + 1) ** 2);
-for (let j = 0; j <= CELLS; j++)
-  for (let i = 0; i <= CELLS; i++)
-    grid[j * (CELLS + 1) + i] = shape(i * STEP - SIZE / 2, j * STEP - SIZE / 2);
+const grid = new Float32Array((COLS + 1) * (ROWS + 1));
+export const gridX = i => WEST + i * STEP;
+export const gridZ = j => NORTH + j * STEP;
+for (let j = 0; j <= ROWS; j++)
+  for (let i = 0; i <= COLS; i++)
+    grid[j * (COLS + 1) + i] = shape(gridX(i), gridZ(j));
 
-export const gridHeight = (i, j) => grid[j * (CELLS + 1) + i];
-export const gridPos = i => i * STEP - SIZE / 2;
+export const gridHeight = (i, j) => grid[j * (COLS + 1) + i];
 
 export function groundHeight(x, z) {
-  const gx = Math.min(CELLS - 1e-6, Math.max(0, (x + SIZE / 2) / STEP));
-  const gz = Math.min(CELLS - 1e-6, Math.max(0, (z + SIZE / 2) / STEP));
+  const gx = Math.min(COLS - 1e-6, Math.max(0, (x - WEST) / STEP));
+  const gz = Math.min(ROWS - 1e-6, Math.max(0, (z - NORTH) / STEP));
   const i = Math.floor(gx), j = Math.floor(gz), u = gx - i, v = gz - j;
   const a = gridHeight(i, j), b = gridHeight(i + 1, j), c = gridHeight(i, j + 1), d = gridHeight(i + 1, j + 1);
   return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
@@ -77,7 +99,7 @@ export function groundSlope(x, z) {
 export const trees = [];
 for (let n = 0; n < 5200 && trees.length < 1300; n++) {
   const x = (hash(n, 1) - 0.5) * 1500, z = (hash(n, 2) - 0.5) * 1500;
-  if (Math.abs(x - riverX(z)) < 42 || noise(x / 90 + 40, z / 90) < 0.47) continue;
+  if (Math.abs(x - riverX(z)) < 42 || noise(x / 90 + 40, z / 90) < 0.47 || inCanyon(x, z) > 0) continue;
   if (flats.some(f => Math.hypot(x - f.x, z - f.z) < f.inner + 14)) continue;
   const y = groundHeight(x, z), s = groundSlope(x, z);
   if (y > 190 || Math.hypot(s.x, s.z) > 0.95) continue;

@@ -1,15 +1,17 @@
 // Fire and rescue: what hangs under the helicopter, and what it does.
 // Each function works on a Game; there is no rendering in here.
 import { TUNE as T } from './tuning.js';
+import { AIRCRAFT } from './aircraft.js';
+import { massOf } from './flight.js';
 import { groundHeight, riverX, WATER, BASE, FIRE, HIKER } from './terrain.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 export const RIGS = {
-  hook: { name: 'cargo hook', from: 0 },
-  bucket: { name: 'water bucket', from: 2, mass: 60, top: 0.9, area: 1.4 },
-  hoist: { name: 'rescue basket', from: 3, mass: 45, top: 0.7, area: 0.9 },
+  hook: { name: 'cargo hook' },
+  bucket: { name: 'water bucket', after: 'fuel', mass: 60, top: 0.9, area: 1.4 },
+  hoist: { name: 'rescue basket', after: 'fire', mass: 45, top: 0.7, area: 0.9 },
 };
 export const PATIENT = 160; // kg, the hiker and a paramedic
 const WINCH = { stowed: 1.4, longest: 26, speed: 2.4 };
@@ -18,7 +20,7 @@ export const newFires = () => [[0, 0], [16, -9], [-15, 7], [5, 18], [21, 13], [-
   x: FIRE.x + x, z: FIRE.z + z, y: groundHeight(FIRE.x + x, FIRE.z + z), heat: 100,
 }));
 
-export const rigsFor = g => Object.keys(RIGS).filter(k => g.job >= RIGS[k].from);
+export const rigsFor = g => Object.keys(RIGS).filter(k => (!RIGS[k].after || g.did(RIGS[k].after)) && (k !== 'hoist' || AIRCRAFT[g.craft].hoist));
 export const stowed = g => g.rig === 'hoist' && g.winch <= WINCH.stowed + 0.05;
 
 export function resetRig(g) {
@@ -55,7 +57,7 @@ function stepBucket(g, dt) {
   const b = g.hook;
   g.dipped = b.y < WATER - 0.15 && groundHeight(b.x, b.z) < WATER;
   if (g.dipped) {
-    if (!g.open) g.water = Math.min(T.bucketSize, g.water + T.fillRate * dt);
+    if (!g.open) g.water = Math.min(g.spec.bucketSize, g.water + g.spec.fillRate * dt);
     const f = Math.exp(-1.2 * dt); b.vx *= f; b.vz *= f;
   }
   if (!g.open) return;
@@ -112,7 +114,7 @@ function stepHoist(g, dt) {
   }
   // Comfort: spinning is worst, then swinging about, then rough flying.
   const swing = hanging ? Math.hypot(b.x - h.x, b.z - h.z) / Math.max(4, g.winch) : 0; // 0.3 is about 17 degrees
-  const rough = Math.max(0, Math.abs(h.thrust / (T.gravity * (T.emptyMass + h.fuel + g.slungMass)) - 1.03) - 0.25) * 20 + Math.max(0, Math.max(Math.abs(h.pitch), Math.abs(h.roll)) - 0.42) * 20;
+  const rough = Math.max(0, Math.abs(h.thrust / (T.gravity * (massOf(h) + g.slungMass)) - 1.03) - 0.25) * 20 + Math.max(0, Math.max(Math.abs(h.pitch), Math.abs(h.roll)) - 0.42) * 20;
   g.comfort -= T.discomfort * (Math.max(0, g.spin - 0.8) * 6 + Math.max(0, swing - 0.4) * 25 + (h.grounded ? 0 : rough)) * dt;
   if (g.comfort <= 0) {
     resetRig(g);
@@ -134,9 +136,10 @@ export function rigTarget(g) {
 
 export function rigBrief(g) {
   const j = g.current;
+  if (j.rig === 'hoist' && !AIRCRAFT[g.craft].hoist) return 'This helicopter has no winch. Switch to the Mule at a pad.';
   if (g.rig !== j.rig) return g.canRefit ? `Press the button on the right to fit the ${RIGS[j.rig].name}.` : `Land on a pad to swap to the ${RIGS[j.rig].name}.`;
   if (j.kind === 'fire') {
-    if (g.dipped) return g.water < T.bucketSize ? 'Filling. Lift out early for a lighter load.' : 'Full. Add collective slowly, it is heavy.';
+    if (g.dipped) return g.water < g.spec.bucketSize ? 'Filling. Lift out early for a lighter load.' : 'Full. Add collective slowly, it is heavy.';
     if (g.open) return 'Be ready to lower the collective as the weight goes.';
     return g.water < 60 ? 'Lower the bucket into the river to fill it.' : 'Drop the water over the flames. Stay high, rotor wash fans them.';
   }

@@ -26,6 +26,7 @@ export const GROUPS = [
     p('tiltResponse', 'Tilt quickness', 2, 11, 0.1, '', 'How eagerly it leans after the stick moves. Low feels heavy, high feels nervous.'),
     p('tiltDamping', 'Tilt steadiness', 1.5, 10, 0.1, '', 'How quickly a lean settles. Low values overshoot and wobble.'),
     p('selfLevel', 'Self-leveling', 0.15, 1, 0.05, '%', 'At 100% it levels when you let go. Lower levels more slowly and leans further for the same stick, so you must fly it back yourself. Real helicopters barely level at all.', 100),
+    p('cyclicLag', 'Cyclic delay', 0, 0.5, 0.02, 's', 'Time for the rotor to answer the stick. More delay tempts you to over-correct.'),
     p('linearDrag', 'Drift braking', 10, 400, 5, '', 'How quickly drift dies away without you doing anything. Real helicopters have very little.'),
   ] },
   { id: 'torque', set: 'flight', name: 'Tail rotor and torque', items: [
@@ -34,12 +35,26 @@ export const GROUPS = [
     p('torqueNeutral', 'Torque with centered pedals', 0.2, 0.8, 0.01, '%', 'The torque at which the nose stays straight without pedal. Below it you need right pedal, above it left.', 100),
     p('enginePower', 'Engine power', 300, 700, 5, 'kW', 'More power means more in hand for heavy loads and high places.', 0.001),
   ] },
+  { id: 'wear', set: 'flight', name: 'Wear and repairs', items: [
+    p('torqueGrace', 'Free over-torque time', 0, 20, 0.5, 's', 'How long you can sit above 100% torque before the gearbox starts to wear.'),
+    p('torqueWear', 'Wear speed', 0, 4, 0.1, '×', 'How fast over-torque wears the gearbox. A fully worn one gives up a quarter of the engine power. Zero switches it off.'),
+    p('scrape', 'Skid damage', 0, 3, 0.1, '×', 'Damage when a skid drags or digs in as you lift off.'),
+    p('repairRate', 'Repair speed', 1, 40, 1, '%/s', 'How fast the workshop works.'),
+  ] },
   { id: 'air', set: 'flight', name: 'Air and vortex ring state', items: [
     p('translationalLift', 'Translational lift', 0, 0.4, 0.01, '%', 'Extra lift once you fly fast enough to leave your own downwash behind.', 100),
     p('vrsEnter', 'Sink rate that starts vortex ring state', 3.5, 12, 0.1, 'm/s', 'Sinking this fast with little airspeed drops you into your own downwash. Shown for an empty helicopter; heavier can sink faster.', 8.6),
     p('vrsBuild', 'How fast it develops', 0.1, 1.5, 0.05, '', 'Higher gives you less time to react.'),
     p('vrsMaxAirspeed', 'Airspeed that keeps you clear', 10, 50, 1, 'km/h', 'Above this speed vortex ring state cannot start.', 3.6),
-    p('windScale', 'Wind', 0, 3, 0.1, '×', 'Strength of the wind and its gusts.'),
+    p('liftRoll', 'Kick at translational lift', 0, 3, 0.1, '×', 'How much the nose rises and the helicopter rolls right as you pass through about 30 km/h.'),
+    p('topSpeed', 'Speed where it starts to shake', 100, 300, 5, 'km/h', 'A warning only. In a real one, the blade moving backwards runs out of air. Pilots call it retreating blade stall.', 3.6),
+  ] },
+  { id: 'wind', set: 'flight', name: 'Wind', items: [
+    p('windScale', 'Wind strength', 0, 3, 0.1, '×', 'Multiplies whatever wind you picked on the pause screen.'),
+    p('windLift', 'Rising and sinking air', 0, 2.5, 0.1, '×', 'How strongly wind climbs the side of a mountain it hits and sinks behind it.'),
+    p('windRough', 'Turbulence', 0, 2.5, 0.1, '×', 'Bumps behind ridges, over crests and in the canyon.'),
+    p('weathervane', 'Nose into wind', 0, 1.2, 0.05, '', 'How hard the wind turns the nose towards itself. Pilots call it weathercocking.'),
+    p('tailSlip', 'Tail rotor losing grip', 0, 1.5, 0.05, '', 'With wind from the left, low speed and high power, the nose swings right. Hold left pedal and gain speed. Pilots call it loss of tail rotor effectiveness.'),
   ] },
   { id: 'sling', set: 'flight', name: 'Sling load and mistakes', items: [
     p('lineLength', 'Line length', 6, 35, 1, 'm', 'Longer keeps you clear of trees but swings more slowly and is harder to place.'),
@@ -48,13 +63,14 @@ export const GROUPS = [
     p('softTouch', 'Softest landing that hurts', 1, 6, 0.1, 'm/s', 'Touching down faster than this costs condition.'),
     p('crashSpeed', 'Crash speed', 4, 16, 0.5, 'm/s', 'Hitting the ground or an obstacle faster than this is a crash.'),
   ] },
-  { id: 'missions', set: 'flight', name: 'Fire and rescue', items: [
+  { id: 'missions', set: 'flight', name: 'Fire, rescue and tours', items: [
     p('bucketSize', 'Bucket size', 200, 1000, 20, 'kg', 'Water in a full bucket. More puts out more fire but is harder to lift.'),
     p('fillRate', 'Fill speed', 40, 500, 10, 'kg/s', 'How quickly the bucket fills. Slower means a longer low hover.'),
     p('waterPower', 'Water strength', 0.1, 1, 0.05, '', 'How much fire each kilogram puts out. Higher means fewer trips.'),
     p('fireGrowth', 'Fire growth', 0, 2, 0.05, '%/s', 'How fast spot fires recover between drops.'),
     p('basketSpin', 'Basket spin', 0, 5, 0.1, '', 'How hard your rotor wash spins the rescue basket in a hover.'),
     p('discomfort', 'Patient sensitivity', 0, 3, 0.1, '×', 'How quickly spinning, swinging and rough flying wear the patient down.'),
+    p('passengerNerves', 'Tourist sensitivity', 0, 3, 0.1, '×', 'How quickly steep leans, bumps and fast drops upset passengers on tours.'),
   ] },
   { id: 'pad', set: 'feel', name: 'Controller feel', curves: [['Cyclic', 'padCyclic'], ['Tail rotor', 'padPedal'], ['Collective', 'padLever']], items: [
     p('padCyclicSens', 'Cyclic sensitivity', 0.2, 1.5, 0.05, '%', 'Output at full stick. Below 100% you never reach full tilt.', 100),
@@ -109,11 +125,11 @@ export const DEFAULTS = {
 export const PRESETS = [
   { id: 'relaxed', name: 'Relaxed', about: 'Steady hover, little drift, forgiving takeoffs.', flight: {
     hoverWander: 0.004, translatingDrift: 0, pullDroop: 0.4, pullFree: 0.8, pullLurch: 0.2, collectiveLag: 0.05, heaveDamping: 2000, rollover: 0.6,
-    maxTilt: 0.4, tiltDamping: 5, linearDrag: 160, torqueYaw: 0.7, vrsEnter: 0.95, vrsBuild: 0.25, windScale: 0.5, swingDrag: 0.14 } },
+    maxTilt: 0.4, tiltDamping: 5, linearDrag: 160, torqueYaw: 0.7, vrsEnter: 0.95, vrsBuild: 0.25, selfLevel: 1, cyclicLag: 0.04, weathervane: 0.15, tailSlip: 0.2, torqueWear: 0.5, scrape: 0.5, windScale: 0.5, swingDrag: 0.14 } },
   { id: 'balanced', name: 'Balanced', about: 'The default. Hovering and smooth takeoffs take some practice.', flight: {} },
   { id: 'demanding', name: 'Demanding', about: 'Barely levels itself, drifts freely and punishes rough hands.', flight: {
     hoverWander: 0.035, translatingDrift: 0.6, pullDroop: 2.4, pullFree: 0.3, pullLurch: 0.7, collectiveLag: 0.25, heaveDamping: 1250, rollover: 0.24,
-    selfLevel: 0.5, linearDrag: 30, torqueYaw: 1.7, vrsEnter: 0.64, vrsBuild: 0.6, windScale: 1.5, swingDrag: 0.04 } },
+    selfLevel: 0.2, cyclicLag: 0.16, weathervane: 0.5, tailSlip: 0.9, linearDrag: 30, torqueYaw: 1.7, vrsEnter: 0.64, vrsBuild: 0.6, windScale: 1.5, swingDrag: 0.04 } },
 ];
 
 export const freshTune = () => ({ flight: { ...DEFAULTS.flight }, feel: { ...DEFAULTS.feel } });

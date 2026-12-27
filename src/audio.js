@@ -1,4 +1,6 @@
 // All sound is synthesised: blade slap, turbine whine, warning tones.
+import { AIRCRAFT } from './aircraft.js';
+
 export class Sound {
   constructor() { this.muted = false; }
 
@@ -39,7 +41,7 @@ export class Sound {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, set = (p, v) => p.setTargetAtTime(v, t, 0.08), on = alive ? 1 : 0;
     const load = 0.25 + h.lever * 0.75;
-    set(this.lfo.frequency, 11 * h.rpm);
+    set(this.lfo.frequency, 11 * h.rpm / Math.sqrt(AIRCRAFT[h.craft].look.scale) ** 3);
     set(this.slap.g.gain, on * load * 0.55); set(this.depth.gain, on * load * 0.5);
     set(this.slap.f.frequency, 180 + h.lever * 260 + h.vrs * 300);
     set(this.whine.frequency, 620 * h.rpm); set(this.whineGain.gain, on * 0.018);

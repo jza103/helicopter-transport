@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Helicopter Transport</title>
-<meta name="claude:search" content="A 3D helicopter flying game in a low-poly autumn mountain valley. The player sling-loads cargo to a ridge, fights a forest fire with a water bucket and rescues a hiker with a hoist, and each finished job unlocks the next. Hovering, swinging loads and engine limits are the challenge, with sliders to tune the feel. Plays with touch, a controller or a keyboard. Similar in spirit to SnowRunner, as a flight sim.">
+<meta name="claude:search" content="A 3D helicopter flying game in a low-poly autumn mountain valley. The player sling-loads cargo to a ridge, fights a forest fire with a water bucket and rescues a hiker with a hoist, flies tourists on scenic tours and shuttles campers up a windy canyon. Finished jobs unlock more jobs and larger helicopters. Hovering, mountain wind, swinging loads and engine limits are the challenge, with sliders to tune the feel. Plays with touch, a controller or a keyboard. Similar in spirit to SnowRunner, as a flight sim.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="src/style.css">
@@ -19,9 +19,11 @@
     <div><dt>Height</dt><dd id="height">0 m</dd></div>
     <div><dt>Speed</dt><dd id="speed">0 km/h</dd></div>
     <div><dt>Climb</dt><dd id="climb">0.0 m/s</dd></div>
+    <div><dt>Wind</dt><dd id="windNow">0 km/h</dd></div>
     <div><dt>Fuel</dt><dd id="fuel">100%</dd></div>
     <div hidden><dt id="extraName">Water</dt><dd id="extra">0 kg</dd></div>
     <div hidden><dt>Condition</dt><dd id="health">100%</dd></div>
+    <div hidden><dt>Gearbox</dt><dd id="gearbox">100%</dd></div>
   </dl>
 </div>
 
@@ -35,16 +37,16 @@
 </div>
 <svg id="drift" viewBox="-44 -44 88 88" role="img" aria-label="Drift direction">
   <circle r="42" class="disc"/><circle r="34" class="ring"/><circle r="8" class="ring"/>
-  <path d="M0-41l4 7h-8z" class="nose"/><line id="trail" x1="0" y1="0" x2="0" y2="0"/><path id="trimMark" d="M0-6L6 0 0 6-6 0z"/><circle id="dot" r="5"/>
+  <path d="M0-41l4 7h-8z" class="nose"/><line id="trail" x1="0" y1="0" x2="0" y2="0"/><path id="windMark" d="M0 41V22M0 20l-5 8h10z"/><path id="trimMark" d="M0-6L6 0 0 6-6 0z"/><circle id="dot" r="5"/>
 </svg>
-<div id="actions"><button id="camera">Look down</button><button id="hook">Hook up</button></div>
+<div id="actions"><button id="switch" hidden>Hangar</button><button id="camera">Look down</button><button id="hook">Hook up</button></div>
 <button id="trim">Trim</button>
 <div id="stickL" class="stick lever"><i></i></div>
 <div id="stickR" class="stick"><i></i></div>
 
 <section id="start" class="sheet">
   <h1>Helicopter Transport</h1>
-  <p>Build a helipad on the ridge, fight a forest fire and bring an injured hiker home.</p>
+  <p>Build a helipad on the ridge, fight a forest fire, rescue a hiker and fly tourists through a windy canyon.</p>
   <div class="how touch"><p><b id="leverThumb">Left thumb</b> Slide up or down for collective, sideways for the tail rotor.</p><p><b id="stickThumb">Right thumb</b> Cyclic. Letting go levels you, but you keep drifting.</p></div>
   <div class="how keys"><p><b>Controller</b> Left stick for cyclic, triggers for the tail rotor, bumpers for collective, right stick for the camera. X trims, A hooks. Change these under Pause, Controls.</p><p><b>Keyboard</b> W and S for collective, A and D for the tail rotor, arrows for cyclic, T to trim, Space to hook, C to look down.</p></div>
   <button id="go" class="main" disabled>Loading the valley…</button>
@@ -53,6 +55,8 @@
 <section id="pause" class="sheet" hidden>
   <h2>Paused</h2>
   <button id="resume" class="main">Resume</button>
+  <button id="hangarBtn">Hangar</button>
+  <button id="wind">Wind</button>
   <button id="controls">Controls</button>
   <button id="tuneBtn">Tune the feel</button>
   <button id="tests">Test flights</button>
@@ -72,6 +76,13 @@
   <h2>Tune the feel</h2>
   <div id="tuneList" class="rows"></div>
   <div class="pair"><button id="tuneBack">Back</button><button id="tuneFly" class="main">Fly</button></div>
+</section>
+
+<section id="hangar" class="sheet" hidden>
+  <h2>Hangar</h2>
+  <p id="hangarNote"></p>
+  <div id="hangarList" class="rows"></div>
+  <button id="hangarDone" class="main">Back</button>
 </section>
 
 <section id="testPanel" class="sheet" hidden>

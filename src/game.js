@@ -1,13 +1,22 @@
 // Game rules: contact, sling line, jobs, saving. No rendering in here.
 import { TUNE as T } from './tuning.js';
-import { newHeli, stepHeli } from './flight.js';
+import { AIRCRAFT, specOf } from './aircraft.js';
+import { newHeli, stepHeli, massOf } from './flight.js';
+import { windAt } from './wind.js';
+import { TOURS, board, endTour, stepTour, tourWaiting, tourTarget, tourBrief } from './tours.js';
 import { RIGS, newFires, resetRig, fit, rigsFor, rigLoad, rigLine, rigFloor, rigButton, rigLabel, stepRig, rigTarget, rigBrief, rigDone, stowed } from './missions.js';
-import { groundHeight, groundSlope, treesNear, WATER, BASE, RIDGE, HIKER } from './terrain.js';
+import { groundHeight, groundSlope, treesNear, WATER, BASE, RIDGE, HIKER, CAMP, WORKSHOP } from './terrain.js';
 
 export const STEP = 1 / 120;
-const EDGE = 790;
+const EDGES = { x: [-790, 1240], z: [-790, 790] };
 
 export const JOBS = [
+  {
+    id: 'survey', title: 'Survey the ridge', brief: 'Sling the survey gear up to the ridge. It is light enough for the Wren.',
+    done: 'The ridge can be built on. The Mule is now in the hangar: land on the base pad to switch to it.',
+    cargo: [{ kind: 'crate', name: 'survey gear', mass: 170, x: BASE.x + 26, z: BASE.z - 12 }],
+    drop: { x: RIDGE.x, z: RIDGE.z, r: 11 },
+  },
   {
     id: 'lumber', title: 'Build the ridge helipad', brief: 'Sling two lumber bundles up to the ridge.',
     done: 'The ridge helipad is built. You can land and restart there.',
@@ -19,7 +28,7 @@ export const JOBS = [
   },
   {
     id: 'fuel', title: 'Stock the ridge with fuel', brief: 'Sling the fuel drums to the marked spot by the ridge helipad. They are heavy, so keep some speed in the climb.',
-    done: 'The ridge is now a refuel stop.',
+    done: 'The ridge is now a refuel stop. You can switch helicopters there too.',
     cargo: [{ kind: 'drums', name: 'fuel drums', mass: 760, x: BASE.x + 26, z: BASE.z - 12 }],
     drop: { x: RIDGE.x + 15, z: RIDGE.z + 6, r: 6 },
   },
@@ -29,35 +38,67 @@ export const JOBS = [
   },
   {
     id: 'rescue', kind: 'rescue', rig: 'hoist', title: 'Rescue the injured hiker',
-    done: 'The hiker is safe.', drop: { x: HIKER.x, z: HIKER.z, r: 4 },
+    done: 'The hiker is safe, and the story made the news. Tourists are asking for rides.', drop: { x: HIKER.x, z: HIKER.z, r: 4 },
+  },
+  { id: 'scenic', kind: 'tour', tour: 'river', title: 'Fly a scenic tour', done: 'Scenic tours are open. Pick more of them in the hangar. Next, campers want to see the canyon.' },
+  { id: 'canyon', kind: 'tour', tour: 'canyon', title: 'Take campers up the canyon', done: 'You can land at the canyon camp now, and the Atlas heavy lifter has arrived in the hangar.' },
+  {
+    id: 'power', title: 'Power the canyon camp', brief: 'Sling the generator up the canyon. Only the Atlas can lift it.',
+    done: 'The camp has power, so it is now a refuel stop.',
+    cargo: [{ kind: 'generator', name: 'generator', mass: 1700, x: BASE.x + 26, z: BASE.z - 12 }],
+    drop: { x: CAMP.x - 17, z: CAMP.z + 4, r: 7 },
   },
 ];
+export const jobIndex = id => { const i = JOBS.findIndex(j => j.id === id); return i < 0 ? JOBS.length : i; };
 
 export const PADS = [
-  { id: 'base', name: 'Base', x: BASE.x, z: BASE.z, r: 9, fuel: () => true, repair: true, open: () => true },
-  { id: 'ridge', name: 'Ridge', x: RIDGE.x, z: RIDGE.z, r: 9, fuel: g => g.job >= 2, repair: false, open: g => g.job >= 1 },
+  { id: 'base', name: 'Base', x: BASE.x, z: BASE.z, r: 9, fuel: () => true, open: () => true },
+  { id: 'shop', name: 'The workshop', x: WORKSHOP.x, z: WORKSHOP.z, r: 8, fuel: () => false, repair: true, open: () => true },
+  { id: 'ridge', name: 'Ridge', x: RIDGE.x, z: RIDGE.z, r: 9, fuel: g => g.did('fuel'), open: g => g.did('lumber') },
+  { id: 'camp', name: 'Canyon camp', x: CAMP.x, z: CAMP.z, r: 9, fuel: g => g.did('power'), open: g => g.did('canyon') },
 ];
 
 const OBSTACLES = [{ x: BASE.x - 27, z: BASE.z + 4, r: 10, h: 9 }];
 
+// Saves from before there was a choice of helicopter. Their first job was the lumber.
+function upgrade(s) {
+  if (s.v === 2) return s;
+  if (s.v !== 1) return null;
+  const fresh = s.job === 0 && !s.cargo?.some(c => c.delivered);
+  return fresh ? { ...s, v: 2, job: 0, cargo: [], rig: 'hook' } : { ...s, v: 2, job: s.job + 1, craft: 'medium' };
+}
+
 export class Game {
   constructor(saved) {
-    this.options = { fuel: true, damage: true, wind: true };
+    this.options = { fuel: true, damage: true, wind: 'light' };
     this.time = 0; this.job = 0; this.crashes = 0; this.flown = 0; this.lastPad = 'base'; this.rig = 'hook'; this.hook = {}; this.fires = newFires();
+    this.craft = 'small'; this.fleet = {}; this.tour = null; this.stars = {};
     this.events = []; this.crashed = 0; this.carry = null; this.wind = { x: 0, y: 0, z: 0 };
-    if (saved?.v === 1) {
+    if (saved) saved = upgrade(saved);
+    if (saved) {
       this.job = saved.job; this.crashes = saved.crashes; this.flown = saved.flown; this.lastPad = saved.lastPad;
-      if (saved.rig in RIGS && this.job >= RIGS[saved.rig].from) this.rig = saved.rig;
+      if (saved.craft in AIRCRAFT && this.owns(saved.craft)) this.craft = saved.craft;
+      if (rigsFor(this).includes(saved.rig)) this.rig = saved.rig;
+      for (const k in AIRCRAFT) if (saved.fleet?.[k]) this.fleet[k] = saved.fleet[k];
+      this.stars = { ...saved.stars };
       this.fires.forEach((f, i) => { f.heat = saved.fires?.[i] ?? f.heat; });
     }
     this.loadCargo();
-    if (saved?.v === 1) this.cargo.forEach((c, i) => { if (saved.cargo?.[i]) Object.assign(c, saved.cargo[i]); });
+    if (saved) this.cargo.forEach((c, i) => { if (saved.cargo?.[i]) Object.assign(c, saved.cargo[i]); });
     this.placeAtPad();
   }
 
+  /** True once a job is finished. */
+  did(id) { return this.job > jobIndex(id); }
+  owns(craft) { const a = AIRCRAFT[craft].after; return !a || this.did(a); }
+  get spec() { return specOf(this.craft); }
+  // Each helicopter keeps its own fuel, damage and wear while it is parked.
+  stable() { const { fuel, health, wear } = this.heli; this.fleet[this.craft] = { fuel, health, wear }; }
+
   save() {
+    this.stable();
     return {
-      v: 1, job: this.job, crashes: this.crashes, flown: this.flown, lastPad: this.lastPad, rig: this.rig, fires: this.fires.map(f => f.heat),
+      v: 2, craft: this.craft, fleet: this.fleet, stars: this.stars, job: this.job, crashes: this.crashes, flown: this.flown, lastPad: this.lastPad, rig: this.rig, fires: this.fires.map(f => f.heat),
       cargo: this.cargo.map(({ x, y, z, delivered }) => ({ x, y, z, delivered })),
     };
   }
@@ -76,11 +117,14 @@ export class Game {
     for (const c of this.cargo) if (!c.delivered) Object.assign(c, { x: c.home.x, z: c.home.z, y: groundHeight(c.home.x, c.home.z), vx: 0, vy: 0, vz: 0 });
   }
 
-  placeAtPad() {
-    const p = PADS.find(p => p.id === this.lastPad && p.open(this)) ?? PADS[0];
+  placeAtPad(where = this.lastPad) {
+    const p = PADS.find(p => p.id === where && p.open(this)) ?? PADS[0];
+    const { health = 100, wear = 0 } = this.heli ?? this.fleet[this.craft] ?? {};
     const y = groundHeight(p.x, p.z);
     this.carry = null;
-    this.heli = newHeli(p.x, y, p.z, 0);
+    // Crews fill the tank and patch a wreck up enough to fly. Wear stays until the workshop sees it.
+    this.heli = Object.assign(newHeli(p.x, y, p.z, 0, this.craft), { health: Math.max(60, health), wear });
+    if (this.tour) endTour(this);
     this.hook = { x: p.x + 3, y, z: p.z - 1, vx: 0, vy: 0, vz: 0 };
     resetRig(this);
     this.crashed = 0;
@@ -106,17 +150,38 @@ export class Game {
 
   // Parked on a pad with equipment, the hook button swaps what hangs underneath.
   get canRefit() {
-    return !!this.pad?.fuel(this) && this.heli.grounded && this.heli.lever < 0.25 && !this.carry && !this.aboard && rigsFor(this).length > 1;
+    return !!this.pad?.fuel(this) && this.heli.grounded && this.heli.lever < 0.25 && !this.carry && !this.aboard && !this.tour && rigsFor(this).length > 1;
   }
   get nextRig() {
-    const all = rigsFor(this), want = this.current?.rig ?? 'hook';
+    const all = rigsFor(this), want = all.includes(this.current?.rig) ? this.current.rig : 'hook';
     return this.rig !== want ? want : all[(all.indexOf(this.rig) + 1) % all.length];
   }
+  // Any pad with a fuel crew can also bring out another helicopter.
+  get canSwitch() {
+    return !!this.pad?.fuel(this) && this.heli.grounded && this.heli.lever < 0.25 && !this.carry && !this.aboard && !this.tour && !this.crashed;
+  }
+  switchTo(craft) {
+    if (!this.canSwitch || !this.owns(craft) || craft === this.craft) return false;
+    this.stable();
+    const { x, z, yaw } = this.heli;
+    this.craft = craft;
+    this.heli = Object.assign(newHeli(x, groundHeight(x, z), z, yaw, craft), this.fleet[craft]);
+    if (!rigsFor(this).includes(this.rig)) this.rig = 'hook';
+    Object.assign(this.hook, { x: x + 3, y: groundHeight(x + 3, z - 1), z: z - 1, vx: 0, vy: 0, vz: 0 });
+    resetRig(this);
+    this.emit('switch', `You are flying the ${AIRCRAFT[craft].name}`);
+    return true;
+  }
+  get toursOpen() { return Object.keys(TOURS).filter(k => (k === 'canyon' ? this.did('canyon') : this.did('scenic'))); }
+  startTour(id) { if (this.canSwitch && this.pad.id === 'base') board(this, id); }
+
   get buttonLabel() {
+    if (tourWaiting(this)) return 'Board';
     if (this.canRefit) return 'Fit ' + RIGS[this.nextRig].name.split(' ')[1];
     return this.rig !== 'hook' ? rigLabel(this) : this.carry ? 'Release' : 'Hook up';
   }
   get buttonReady() {
+    if (tourWaiting(this)) return true;
     if (this.canRefit) return this.rig !== (this.current?.rig ?? 'hook');
     return this.rig === 'bucket' ? this.water > 60 : this.rig === 'hoist' ? true : !!(this.carry || this.hookable());
   }
@@ -124,6 +189,8 @@ export class Game {
 
   toggleHook() {
     if (this.crashed) return;
+    const waiting = tourWaiting(this);
+    if (waiting) return board(this, waiting);
     if (this.canRefit) return fit(this, this.nextRig);
     if (this.rig !== 'hook') return rigButton(this);
     if (this.carry) {
@@ -185,37 +252,39 @@ export class Game {
 
   step(input, dt = STEP) {
     this.time += dt;
-    const t = this.time, w = T.wind, h = this.heli;
+    const t = this.time, h = this.heli;
     if (this.crashed) {
       this.crashed -= dt;
       for (const c of this.cargo) if (!c.delivered) { c.vy -= T.gravity * dt; this.moveBody(c, dt); }
       if (this.crashed <= 0) { this.placeAtPad(); this.emit('respawn', 'Back at the pad. Your cargo is where it fell.'); }
       return;
     }
-    const lift = 0.5 + Math.min(1, Math.max(0, h.y) / 130);
-    const blow = this.options.wind ? lift * T.windScale : 0;
-    const gust = w.gust * (Math.sin(t * 0.7) * Math.sin(t * 0.23 + 2) + 0.4 * Math.sin(t * 1.9));
-    this.wind = { x: (w.x + gust) * blow, y: 0, z: (w.z + gust * 0.5) * blow };
+    this.wind = windAt(h.x, h.y, h.z, t, this.options.wind);
 
     if (!h.grounded) this.flown += dt;
     h.lever = Math.min(1, Math.max(0, input.lever));
-    const fuelBefore = h.fuel, pull = this.stepLine(dt);
+    const fuelBefore = h.fuel, wearBefore = h.wear, pull = this.stepLine(dt);
     const ground = groundHeight(h.x, h.z);
     const wasV = { x: h.vx, y: h.vy, z: h.vz };
     stepHeli(h, input, dt, Math.max(ground, WATER), pull, this.wind, t);
     if (!this.options.fuel) h.fuel = Math.max(h.fuel, fuelBefore);
+    if (!this.options.damage) h.wear = wearBefore;
+    if (h.wear > wearBefore && (this.wearTold ?? -99) < t - 8) { this.wearTold = t; this.emit('wear', 'Over-torque is wearing the gearbox. Ease off the collective.'); }
+    if (h.escaping) this.slid = true;
+    if (!h.vrs) { if (this.slid) this.emit('escape', 'Clean sideways escape. You kept most of your height.'); this.slid = false; }
     this.contact(wasV, dt);
     if (this.crashed) return;
 
     // The mountains around the valley push you back in.
     for (const a of ['x', 'z']) {
-      const over = Math.abs(h[a]) - EDGE;
-      if (over > 0) { h['v' + a] -= Math.sign(h[a]) * Math.min(12, over * 0.6) * dt; this.outside = true; } else if (over > -40) this.outside = false;
+      const [lo, hi] = EDGES[a], over = Math.max(lo - h[a], h[a] - hi);
+      if (over > 0) { h['v' + a] += (h[a] < lo ? 1 : -1) * Math.min(12, over * 0.6) * dt; this.outside = true; } else if (over > -40) this.outside = false;
     }
 
     for (const c of this.cargo) if (c !== this.carry && !c.delivered) { c.vy -= T.gravity * dt; this.moveBody(c, dt); }
     this.service(dt);
     stepRig(this, dt);
+    stepTour(this, dt);
     this.checkJob();
   }
 
@@ -240,10 +309,16 @@ export class Game {
       }
       h.y = g; h.vy = Math.max(0, h.vx * s.x + h.vz * s.z);
       // Weight on the skids holds the machine still; a light machine slides.
-      const weight = Math.max(0, 1 - h.thrust / (T.gravity * (T.emptyMass + h.fuel)));
+      const weight = Math.max(0, 1 - h.thrust / (T.gravity * massOf(h)));
       const f = Math.exp(-(0.4 + 6 * weight) * dt);
       h.vx *= f; h.vz *= f;
-      if (was && weight < 0.6 && Math.abs(h.roll - Math.atan(s.x * Math.cos(h.yaw) - s.z * Math.sin(h.yaw))) > T.rollover) return this.crash('One skid stuck and the helicopter rolled over. Lift off level.');
+      if (was && weight < 0.6) {
+        // A skid that drags or digs in scrapes first. Only a big lean goes all the way over.
+        const lean = Math.abs(h.roll - Math.atan(s.x * Math.cos(h.yaw) - s.z * Math.sin(h.yaw))), slide = Math.hypot(h.vx, h.vz);
+        if (lean > T.rollover * 1.5) return this.crash('One skid stuck and the helicopter rolled over. Lift off level.');
+        this.scrape = (this.scrape ?? 0) + (Math.max(0, slide - 1.2) * 5 + Math.max(0, lean - T.rollover * 0.6) * 60) * T.scrape * dt;
+        if (this.scrape > 4) { const n = this.scrape; this.scrape = 0; this.hurt(n, 'A skid dragged as you lifted off'); if (this.crashed) return; }
+      }
       const settle = Math.min(1, 7 * weight * dt), cy = Math.cos(h.yaw), sy = Math.sin(h.yaw);
       h.pitch += (-Math.atan(s.x * sy + s.z * cy) - h.pitch) * settle;
       h.roll += (Math.atan(s.x * cy - s.z * sy) - h.roll) * settle;
@@ -251,7 +326,7 @@ export class Game {
     }
     this.cooldown = Math.max(0, (this.cooldown ?? 0) - dt);
     if (this.cooldown) return;
-    const R = T.rotorRadius;
+    const R = this.spec.rotorRadius;
     const strike = (x, z, r, top) => {
       const dx = h.x - x, dz = h.z - z, d = Math.hypot(dx, dz) || 0.01;
       if (d > r + R * 0.85 || h.y > top) return;
@@ -278,15 +353,20 @@ export class Game {
       if (h.fuel <= 0 && h.grounded) { this.emptyFor = (this.emptyFor ?? 0) + dt; if (this.emptyFor > 3) { this.emptyFor = 0; this.placeAtPad(); this.emit('respawn', 'Out of fuel, so you were towed back to the pad.'); } }
       return;
     }
-    if (this.lastPad !== p.id) { this.lastPad = p.id; this.emit('pad', p.name + ' is now your restart point'); }
+    if (this.lastPad !== p.id && p.id !== 'shop') { this.lastPad = p.id; this.emit('pad', p.name + ' is now your restart point'); }
     if (h.lever > 0.25) return;
-    if (p.fuel(this) && h.fuel < T.fuelMax) { h.fuel = Math.min(T.fuelMax, h.fuel + T.refuelRate * dt); if (h.fuel < T.fuelMax - 1) this.servicing = 'Refueling'; }
-    if (p.repair && h.health < 100) { h.health = Math.min(100, h.health + T.repairRate * dt); this.servicing = 'Repairing'; }
+    const full = this.spec.fuelMax;
+    if (p.fuel(this) && h.fuel < full) { h.fuel = Math.min(full, h.fuel + T.refuelRate * full / 300 * dt); if (h.fuel < full - 1) this.servicing = 'Refueling'; }
+    if (p.repair && (h.health < 100 || h.wear > 0)) {
+      this.servicing = h.health < 100 ? 'Repairing the damage' : 'Rebuilding the gearbox';
+      if (h.health < 100) h.health = Math.min(100, h.health + T.repairRate * dt); else h.wear = Math.max(0, h.wear - T.repairRate * 0.6 * dt);
+      if (h.health >= 100 && !h.wear) this.emit('pad', 'Good as new');
+    }
   }
 
   checkJob() {
     const j = this.current;
-    if (!j) return;
+    if (!j || j.kind === 'tour') return;
     if (j.kind) { if (rigDone(this)) this.finishJob(j.kind === 'rescue' ? `${j.done} Patient comfort: ${Math.round(this.comfort)}%.` : j.done); return; }
     for (const c of this.cargo) {
       if (c.delivered || c === this.carry || !c.onGround) continue;
@@ -306,11 +386,18 @@ export class Game {
     this.loadCargo();
   }
 
-  get brief() { return this.current?.kind ? rigBrief(this) : this.current?.brief; }
+  get brief() { return this.tour || this.current?.kind === 'tour' ? tourBrief(this) : this.current?.kind ? rigBrief(this) : this.current?.brief; }
+
+  // The ring on the ground, if the job has one right now.
+  get zone() {
+    if (this.tour) { const t = tourTarget(this); return { x: t.x, z: t.z, r: t.r ?? 9 }; }
+    return this.aboard ? null : this.current?.drop ?? null;
+  }
 
   // Where the player should go next.
   target() {
     const j = this.current;
+    if (this.tour || j?.kind === 'tour') return tourTarget(this);
     if (!j) return null;
     if (j.kind) return rigTarget(this);
     if (this.rig !== 'hook') return { x: BASE.x, z: BASE.z, y: BASE.y, label: 'Land to fit the cargo hook' };

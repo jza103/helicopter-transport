@@ -1,5 +1,8 @@
 import { TUNE as T } from './tuning.js';
 import { Game, JOBS, STEP } from './game.js';
+import { AIRCRAFT } from './aircraft.js';
+import { WEATHER } from './wind.js';
+import { TOURS } from './tours.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { View } from './view.js';
@@ -14,7 +17,7 @@ const slot = key => ({
   get() { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } },
   set(v) { try { v ? localStorage.setItem(key, JSON.stringify(v)) : localStorage.removeItem(key); } catch {} },
 });
-const store = slot(KEY), controls = slot(KEY + '-controls');
+const store = slot(KEY), controls = slot(KEY + '-controls'), weather = slot(KEY + '-wind');
 
 let game = new Game(store.get());
 const saveGame = () => { if (!game.test) store.set(game.save()); };
@@ -70,10 +73,55 @@ thumbs();
 $('controls').onclick = () => { $('pause').hidden = true; $('controlsPanel').hidden = false; $('bindings').scrollTop = 0; menu.show(); };
 $('controlsDone').onclick = () => { menu.cancel(); $('controlsPanel').hidden = true; $('pause').hidden = false; };
 // Test flights
-const options = { fuel: true, damage: true, wind: true };
-const OPTION_NAMES = { fuel: 'Fuel burn', damage: 'Damage from hard landings', wind: 'Wind' };
+const options = { fuel: true, damage: true, wind: 'light' };
+const OPTION_NAMES = { fuel: 'Fuel burn', damage: 'Damage and wear' };
+const windName = () => WEATHER.find(w => w.id === options.wind).name;
+function setWind(id) {
+  options.wind = WEATHER.some(w => w.id === id) ? id : 'light';
+  game.options.wind = options.wind;
+  $('wind').textContent = 'Wind: ' + windName();
+}
+const nextWind = () => { setWind(WEATHER[(WEATHER.findIndex(w => w.id === options.wind) + 1) % WEATHER.length].id); weather.set(options.wind); };
+$('wind').onclick = nextWind;
+setWind(weather.get());
+
+// The hangar: choose a helicopter or a tour while parked on a pad.
+let hangarFrom = null;
+function openHangar(from) {
+  hangarFrom = from; if (from) $(from).hidden = true; else { pause(true); $('pause').hidden = true; }
+  $('hangar').hidden = false;
+  const list = $('hangarList'), ready = game.canSwitch;
+  list.textContent = '';
+  $('hangarNote').textContent = ready ? 'Switch to the right helicopter for the job.' : 'Land on a pad with a fuel crew and lower the collective to switch. Put down any load first.';
+  const card = (title, lines, tag, click) => {
+    const b = document.createElement('button'), h = document.createElement('strong'), v = document.createElement('b');
+    h.textContent = title; v.textContent = tag; b.className = 'card'; b.append(h, v);
+    for (const l of lines) { const p = document.createElement('span'); p.textContent = l; b.append(p); }
+    b.disabled = !click; b.onclick = click; list.append(b);
+  };
+  const head = t => { const h = document.createElement('h3'); h.textContent = t; list.append(h); };
+  game.stable();
+  for (const [id, a] of Object.entries(AIRCRAFT)) {
+    const own = game.owns(id), here = game.craft === id, s = game.fleet[id], worn = s && [s.health < 99.5 && `condition ${Math.ceil(s.health)}%`, s.wear >= 1 && `gearbox ${Math.round(100 - s.wear)}%`].filter(Boolean).join(', ');
+    card(`${a.name}, ${a.kind.toLowerCase()}`, [a.about, `Lifts ${a.lift} kg comfortably. ${a.seats} seats.${a.hoist ? '' : ' No rescue winch.'}`, ...(worn ? [`Needs the workshop: ${worn}.`] : [])],
+      here ? 'Flying now' : own ? (ready ? 'Switch' : 'Parked') : 'Locked: finish “' + JOBS.find(j => j.id === a.after).title + '”',
+      own && !here && ready ? () => { if (game.switchTo(id)) { input.setLever(0); input.clearTrim(); saveGame(); closeHangar(true); } } : null);
+  }
+  if (game.toursOpen.length) {
+    head('Passenger flights');
+    const can = ready && game.pad.id === 'base' && game.current?.kind !== 'tour';
+    for (const id of game.toursOpen) {
+      const t = TOURS[id], n = game.stars[id] ?? 0;
+      card(t.name, [t.look, `${t.people} passengers. Best: ${n ? '★'.repeat(n) + '☆'.repeat(3 - n) : 'not flown yet'}`], can ? 'Board' : 'From the base pad', can ? () => { closeHangar(true); game.startTour(id); } : null);
+    }
+  }
+}
+function closeHangar(flyNow) { $('hangar').hidden = true; if (flyNow || !hangarFrom) pause(false); else $(hangarFrom).hidden = false; }
+$('hangarBtn').onclick = () => openHangar('pause');
+$('switch').onclick = () => openHangar(null);
+$('hangarDone').onclick = () => closeHangar(false);
 function fly(next) {
-  game = next; view.grow = null; view.eye = null; view.recentre(game.heli.yaw);
+  game = next; if (game.options !== options && !game.test) game.options.wind = options.wind; view.grow = null; view.eye = null; view.recentre(game.heli.yaw);
   input.clearTrim(); input.setLever(game.heli.lever);
 }
 function showTests() {
@@ -91,7 +139,8 @@ function showTests() {
     fly(startScenario(s.id, options)); $('testPanel').hidden = true; pause(false);
   });
   head('In test flights');
-  for (const k in options) {
+  const air = row('Wind', windName(), () => { nextWind(); air.lastChild.textContent = windName(); });
+  for (const k in OPTION_NAMES) {
     const b = row(OPTION_NAMES[k], options[k] ? 'On' : 'Off', () => { options[k] = !options[k]; b.lastChild.textContent = options[k] ? 'On' : 'Off'; });
   }
 }
@@ -105,7 +154,7 @@ $('restart').onclick = () => { game.placeAtPad(); game.held = false; input.setLe
 $('cargoBack').onclick = () => { game.returnCargo(); pause(false); toast('Cargo is back at base'); };
 $('mute').onclick = () => { sound.mute(!sound.muted); $('mute').textContent = sound.muted ? 'Turn sound on' : 'Turn sound off'; };
 $('wipe').onclick = () => {
-  if ($('wipe').dataset.sure) { store.set(null); game = new Game(); view.grow = null; input.setLever(0); input.clearTrim(); pause(false); delete $('wipe').dataset.sure; $('wipe').textContent = 'Start over'; } else { $('wipe').dataset.sure = 1; $('wipe').textContent = 'Erase all progress?'; }
+  if ($('wipe').dataset.sure) { store.set(null); game = new Game(); game.options.wind = options.wind; view.grow = null; input.setLever(0); input.clearTrim(); pause(false); delete $('wipe').dataset.sure; $('wipe').textContent = 'Start over'; } else { $('wipe').dataset.sure = 1; $('wipe').textContent = 'Erase all progress?'; }
 };
 addEventListener('resize', () => view.resize());
 document.addEventListener('visibilitychange', () => { if (document.hidden && running) pause(true); });
@@ -132,22 +181,22 @@ function handleEvents() {
     if (e.type === 'respawn') { input.setLever(0); input.clearTrim(); }
     if (e.type === 'attach' || e.type === 'release') { sound.tone(e.type === 'attach' ? 300 : 420, 0.1, 0.18, 'triangle', e.type === 'attach' ? 520 : 240); input.rumble(0.4, 90); }
     if (e.type === 'job') [523, 659, 784].forEach((f, i) => setTimeout(() => sound.tone(f, 0.4, 0.12, 'triangle'), i * 140));
-    if (['job', 'delivered', 'pad', 'attach'].includes(e.type)) saveGame();
+    if (['job', 'delivered', 'pad', 'attach', 'switch'].includes(e.type)) saveGame();
   }
 }
 
 const num = (id, v) => { if ($(id).textContent !== v) $(id).textContent = v; };
 function hud(dt) {
   const h = game.heli, j = game.current;
-  num('job', j ? j.title : 'All jobs done');
+  num('job', game.tour ? TOURS[game.tour].name : j ? j.title : 'All jobs done');
   const left = game.cargo.filter(c => !c.delivered).length;
-  let line = j ? game.brief : 'Fly free, or start over from the menu.';
+  let line = j || game.tour ? game.brief : 'Fly free, or pick a tour in the hangar.';
   if (game.held) line = 'Test flight. Move any control to start.';
   else if (game.servicing) line = game.servicing + '…';
   else if (h.grounded && h.lever < 0.3 && game.flown < 5) line = hint(0);
   else if (game.flown > 1 && game.flown < 12) line = hint(1);
   else if (game.flown > 1 && game.flown < 22) line = hint(2);
-  else if (j?.kind) line = game.brief;
+  else if (j?.kind || game.tour) line = game.brief;
   else if (j && game.carry) line = 'Lower the load into the red ring, then release it.';
   else if (j && !h.grounded && game.hookable()) line = 'The hook is in reach. Hook up now.';
   else if (j && left < game.cargo.length) line = `${left} more ${left > 1 ? 'loads' : 'load'} to deliver.`;
@@ -157,14 +206,21 @@ function hud(dt) {
   num('speed', Math.round(Math.hypot(h.vx, h.vz) * 3.6) + ' km/h');
   // Green speed: the rotor is in clean air and lifting more for the same collective.
   $('speed').parentNode.classList.toggle('good', !h.grounded && h.lift > 0.5);
-  if (h.lift > 0.9 && !h.grounded && !hud.told) { hud.told = true; toast('Translational lift: speed is giving you extra lift. You lose it as you slow down.', true); }
+  if (h.lift > 0.9 && Math.hypot(h.vx, h.vz) > 8 && !h.grounded && !hud.told) { hud.told = true; toast('Translational lift: speed is giving you extra lift. You lose it as you slow down.', true); }
   num('climb', (h.vy > 0.05 ? '+' : h.vy < -0.05 ? '−' : '') + Math.abs(h.vy).toFixed(1) + ' m/s');
-  num('fuel', Math.round(h.fuel / T.fuelMax * 100) + '%');
-  $('fuel').parentNode.classList.toggle('bad', h.fuel < T.fuelMax * 0.2);
+  num('fuel', Math.round(h.fuel / game.spec.fuelMax * 100) + '%');
+  $('fuel').parentNode.classList.toggle('bad', h.fuel < game.spec.fuelMax * 0.2);
   const risk = !h.grounded && h.airspeed < T.vrsMaxAirspeed && h.sinkRatio > T.vrsEnter * 0.75;
   $('climb').parentNode.classList.toggle('bad', risk);
   num('health', Math.ceil(h.health) + '%');
   $('health').parentNode.hidden = h.health >= 99.5;
+  num('gearbox', Math.round(100 - h.wear) + '%');
+  $('gearbox').parentNode.hidden = h.wear < 1;
+  // Wind over the ground, with an arrow for rising or sinking air.
+  const w = game.wind, blow = Math.hypot(w.x, w.z);
+  $('windNow').parentNode.hidden = game.options.wind === 'off';
+  num('windNow', Math.round(blow * 3.6) + ' km/h' + (w.y > 0.7 ? ' ▲' : w.y < -0.7 ? ' ▼' : ''));
+  $('windNow').parentNode.classList.toggle('good', w.y > 0.7); $('windNow').parentNode.classList.toggle('bad', w.y < -1.5);
 
   const used = h.power / Math.max(1, h.powerLimit);
   $('needle').style.height = Math.min(100, used / 1.25 * 100) + '%';
@@ -178,14 +234,21 @@ function hud(dt) {
   const m = Math.hypot(dx, dy); if (m > 34) { dx *= 34 / m; dy *= 34 / m; }
   $('dot').setAttribute('cx', dx); $('dot').setAttribute('cy', dy); $('trail').setAttribute('x2', dx); $('trail').setAttribute('y2', dy);
 
+  // The wind arrow sits on the side the wind comes from and points the way it blows.
+  $('windMark').style.display = blow > 0.5 ? '' : 'none';
+  $('windMark').setAttribute('transform', `rotate(${Math.atan2(w.x * c - w.z * s, -(w.x * s + w.z * c)) * 180 / Math.PI}) scale(${Math.min(1, 0.7 + blow / 30)})`);
+
   $('trimMark').style.display = input.trimmed ? '' : 'none';
   $('trimMark').setAttribute('transform', `translate(${input.trim.right * 34} ${-input.trim.fwd * 34})`);
   $('trim').classList.toggle('set', input.trimmed);
 
   let warn = '', text = '';
-  if (h.vrs > 0.3) { warn = 'vrs'; text = 'Vortex ring: lean forward, lower the collective'; }
+  if (h.vrs > 0.3) { warn = 'vrs'; text = h.escaping ? 'Sliding out. Keep the power up' : input.assist ? 'Vortex ring: lean right with power, or forward with less' : 'Vortex ring: right cyclic and left pedal with power, or forward with less'; }
+  else if (h.engineOut && !h.grounded) { text = h.agl > 40 ? `Engine out. Collective low, glide near 80 km/h. Rotor ${Math.round(h.rpm * 100)}%` : `Nose up to slow, then pull collective just above the ground. Rotor ${Math.round(h.rpm * 100)}%`; }
   else if (h.rpm < 0.94 && !h.grounded) { warn = 'rpm'; text = 'Rotor slowing: lower the collective'; }
-  else if (h.fuel < T.fuelMax * 0.1 && !h.grounded) text = 'Fuel low: land at a pad';
+  else if (h.hot > T.torqueGrace * 0.5) text = 'Over-torque: ease off the collective';
+  else if (h.tailSlip > T.tailSlip * 0.5) text = 'Tail rotor losing grip: left pedal and gain speed';
+  else if (h.fuel < game.spec.fuelMax * 0.1 && !h.grounded) text = 'Fuel low: land at a pad';
   else if (risk && h.sinkRatio > T.vrsEnter) text = 'Sinking too fast';
   else if (game.spin > 2.5 && game.aboard) text = 'Basket spinning: fly forward or lower it';
   else if (game.outside) text = 'Leaving the valley: turn back';
@@ -196,11 +259,12 @@ function hud(dt) {
 
   num('hook', game.buttonLabel);
   $('hook').classList.toggle('ready', game.buttonReady);
-  const comfort = game.rig === 'hoist' && game.aboard, extra = $('extra').parentNode;
+  $('switch').hidden = !game.canSwitch;
+  const comfort = !!game.tour || (game.rig === 'hoist' && game.aboard), mood = game.tour ? game.mood : game.comfort, extra = $('extra').parentNode;
   extra.hidden = !(comfort || game.rig === 'bucket');
   num('extraName', comfort ? 'Comfort' : 'Water');
-  num('extra', comfort ? Math.ceil(game.comfort) + '%' : Math.round(game.water) + ' kg');
-  extra.classList.toggle('bad', comfort && game.comfort < 40);
+  num('extra', comfort ? Math.ceil(mood) + '%' : Math.round(game.water) + ' kg');
+  extra.classList.toggle('bad', comfort && mood < 40);
 
   const t = game.target(), mk = $('marker');
   mk.hidden = !t || !!game.crashed;
@@ -217,7 +281,7 @@ function hud(dt) {
 }
 
 function menus(actions, moves) {
-  const panel = ['start', 'pause', 'controlsPanel', 'testPanel', 'tunePanel'].map($).find(p => !p.hidden);
+  const panel = ['start', 'pause', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar'].map($).find(p => !p.hidden);
   if (panel?.id === 'tunePanel') {
     tuner.tick();
     if (actions.includes('pause')) return $('tuneFly').click();
@@ -226,7 +290,8 @@ function menus(actions, moves) {
     num('padNote', padText());
     if (menu.seen !== input.padState) { menu.seen = input.padState; menu.show(); }
     if (actions.includes('pause')) return $('controlsDone').click();
-  } else if (panel?.id === 'testPanel' && actions.includes('pause')) return $('testDone').click();
+  } else if (panel?.id === 'hangar' && actions.includes('pause')) return closeHangar(true);
+  else if (panel?.id === 'testPanel' && actions.includes('pause')) return $('testDone').click();
   else if (panel && actions.includes('pause')) return (panel.id === 'pause' ? $('resume') : $('go')).click();
   if (panel?.id === 'start' && actions.includes('hook') && !moves.includes('ok')) return $('go').click();
   for (const m of moves) {
@@ -234,7 +299,7 @@ function menus(actions, moves) {
     if (m === 'down') moveFocus(panel, 1);
     if (m === 'left' || m === 'right') nudge(panel, m === 'right' ? 1 : -1);
     if (m === 'ok') { const b = document.activeElement; (panel.contains(b) && /BUTTON|SUMMARY/.test(b.tagName) ? b : panel.querySelector('.main')).click(); return; }
-    if (m === 'back') { if (panel.id === 'controlsPanel') $('controlsDone').click(); else if (panel.id === 'tunePanel') $('tuneBack').click(); else if (panel.id === 'testPanel') $('testDone').click(); else if (panel.id === 'pause') $('resume').click(); return; }
+    if (m === 'back') { if (panel.id === 'controlsPanel') $('controlsDone').click(); else if (panel.id === 'tunePanel') $('tuneBack').click(); else if (panel.id === 'testPanel') $('testDone').click(); else if (panel.id === 'hangar') $('hangarDone').click(); else if (panel.id === 'pause') $('resume').click(); return; }
   }
 }
 

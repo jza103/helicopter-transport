@@ -3,7 +3,7 @@
 A browser prototype: SnowRunner's job loop, with the difficulty in flying a helicopter and its sling load.
 
 - `npm start` serves the game at http://localhost:8080. A phone on the same network can open it at your computer's address.
-- `npm test` flies the helicopter headlessly, including both jobs from start to finish.
+- `npm test` flies the helicopter headlessly, including every job from start to finish.
 - `npm install && npm run build` writes `dist/helicopter-transport.html`, one file that runs by double-clicking.
 
 Pause, then Test flights, jumps straight to a job stage or a practice situation without touching saved progress. The list is in `src/scenarios.js`.
@@ -13,9 +13,12 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | File | What it holds |
 | --- | --- |
 | `src/flight.js` | Power, tilt, ground effect, vortex ring state |
+| `src/aircraft.js` | The three helicopters, as multipliers on `tuning.js` |
+| `src/wind.js` | Mountain wind: shelter, rising and sinking air, the canyon |
+| `src/tours.js` | Passenger flights and comfort |
 | `src/game.js` | Contact, sling line, jobs, pads, saving |
 | `src/missions.js` | Water bucket, fire, rescue hoist |
-| `src/terrain.js` | The valley and its trees |
+| `src/terrain.js` | The valley, the canyon and the trees |
 | `src/input.js`, `src/controls.js`, `src/menu.js` | Touch, controller, keyboard, trim, remapping |
 | `src/view.js`, `src/audio.js`, `src/main.js` | Drawing, sound, readouts |
 

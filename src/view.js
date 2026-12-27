@@ -1,7 +1,10 @@
 import * as THREE from '../vendor/three.min.js';
 import { TUNE as T } from './tuning.js';
+import { AIRCRAFT, specOf } from './aircraft.js';
+import { windAt } from './wind.js';
+import { TOURS } from './tours.js';
 import { stowed } from './missions.js';
-import { HIKER, CELLS, SIZE, WATER, BASE, RIDGE, gridHeight, gridPos, groundHeight, groundSlope, trees } from './terrain.js';
+import { HIKER, COLS, ROWS, WATER, BASE, RIDGE, CAMP, WORKSHOP, gridHeight, gridX, gridZ, inCanyon, groundHeight, groundSlope, trees } from './terrain.js';
 
 const C = { haze: 0xf3c9a5, zenith: 0x6fa3bd, sun: 0xffdcae, red: 0xd9412b, cream: 0xf7ecd8, dark: 0x2a2f36, wood: 0xd59a55 };
 const mat = (color, more) => new THREE.MeshLambertMaterial({ color, flatShading: true, ...more });
@@ -14,6 +17,7 @@ function terrain() {
   const pos = [], col = [], c = new THREE.Color();
   const grass = [0x8b8f45, 0xa39a4a, 0xb98c3f].map(v => new THREE.Color(v));
   const rock = new THREE.Color(0x8c7a70), snow = new THREE.Color(0xf6efe6), sand = new THREE.Color(0xcbb083);
+  const strata = [0xc4683f, 0xd98c58, 0xb4573a, 0xe0a877].map(v => new THREE.Color(v));
   const tri = (...p) => {
     const y = (p[0][1] + p[1][1] + p[2][1]) / 3, x = (p[0][0] + p[1][0] + p[2][0]) / 3, z = (p[0][2] + p[1][2] + p[2][2]) / 3;
     const steep = Math.max(...p.map(a => a[1])) - Math.min(...p.map(a => a[1]));
@@ -22,10 +26,12 @@ function terrain() {
     if (y < 0) c.copy(sand);
     if (steep > 8.5 || y > 205) c.copy(rock).offsetHSL(0, 0, (n - 0.5) * 0.06);
     if (y > 235 + n * 25 && steep < 12) c.copy(snow);
+    // Red sandstone in bands where the canyon cuts through.
+    if (x > 270 && inCanyon(x, z) > 0) { if (steep > 5) c.copy(strata[Math.floor(y / 11 + n * 0.4) % 4]); else c.copy(strata[3]).lerp(sand, 0.5).offsetHSL(0, 0, (n - 0.5) * 0.05); }
     for (const v of p) { pos.push(...v); col.push(c.r, c.g, c.b); }
   };
-  const v = (i, j) => [gridPos(i), gridHeight(i, j), gridPos(j)];
-  for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) {
+  const v = (i, j) => [gridX(i), gridHeight(i, j), gridZ(j)];
+  for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) {
     tri(v(i, j), v(i, j + 1), v(i + 1, j));
     tri(v(i + 1, j), v(i, j + 1), v(i + 1, j + 1));
   }
@@ -54,8 +60,9 @@ function forest() {
   return group;
 }
 
-function helicopter() {
-  const g = new THREE.Group(), red = mat(C.red), cream = mat(C.cream), dark = mat(C.dark), glass = mat(0x24404d, { emissive: 0x182c36 });
+function helicopter(craft) {
+  const { scale, body, blades } = AIRCRAFT[craft].look, R = specOf(craft).rotorRadius / scale;
+  const g = new THREE.Group(), red = mat(body), cream = mat(C.cream), dark = mat(C.dark), glass = mat(0x24404d, { emissive: 0x182c36 });
   const hull = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 9), red); hull.scale.set(1.15, 1.15, 2.1); put(g, hull, 0, 1.6, -0.4);
   const nose = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 9), glass); nose.scale.set(1.02, 0.95, 1.25); put(g, nose, 0, 1.75, -1.45);
   const band = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 5, 0, Math.PI * 2, 1.35, 0.5), cream); band.scale.set(1.18, 1.18, 2.14); put(g, band, 0, 1.6, -0.4);
@@ -69,18 +76,19 @@ function helicopter() {
   }
   put(g, cyl(0.1, 0.1, 0.6, dark, 6), 0, 3, 0);
   const rotor = new THREE.Group(); put(g, rotor, 0, 3.3, 0);
-  for (let i = 0; i < 3; i++) {
-    const arm = new THREE.Group(); arm.rotation.y = i * Math.PI * 2 / 3;
-    put(arm, box(0.26, 0.04, T.rotorRadius, dark), 0, 0, T.rotorRadius / 2);
-    put(arm, box(0.27, 0.05, 0.5, cream), 0, 0, T.rotorRadius - 0.4);
+  for (let i = 0; i < blades; i++) {
+    const arm = new THREE.Group(); arm.rotation.y = i * Math.PI * 2 / blades;
+    put(arm, box(0.26, 0.04, R, dark), 0, 0, R / 2);
+    put(arm, box(0.27, 0.05, 0.5, cream), 0, 0, R - 0.4);
     rotor.add(arm);
   }
   cast(g);
-  const blur = new THREE.Mesh(new THREE.CircleGeometry(T.rotorRadius, 40), new THREE.MeshBasicMaterial({ color: C.dark, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false }));
+  const blur = new THREE.Mesh(new THREE.CircleGeometry(R, 40), new THREE.MeshBasicMaterial({ color: C.dark, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false }));
   blur.rotation.x = -Math.PI / 2; put(g, blur, 0, 3.32, 0);
   const tail = new THREE.Group(); put(g, tail, 0.25, 2.6, 6.6);
   tail.add(box(0.04, 1.7, 0.14, dark), box(0.04, 0.14, 1.7, dark));
-  return { g, rotor, tail };
+  g.scale.setScalar(scale);
+  return { g, rotor, tail, band };
 }
 
 function cargoModel(kind) {
@@ -89,6 +97,12 @@ function cargoModel(kind) {
     const wood = [mat(C.wood), mat(0xc4873f), mat(0xe2ae6b)];
     for (let y = 0; y < 3; y++) for (let x = 0; x < 4; x++) put(g, box(0.5, 0.34, 4, wood[(x + y * 2) % 3]), (x - 1.5) * 0.54, 0.2 + y * 0.37, 0);
     for (const z of [-1.2, 1.2]) put(g, box(2.24, 1.16, 0.12, mat(C.red)), 0, 0.57, z);
+  } else if (kind === 'crate') {
+    put(g, box(1.5, 1, 1.5, mat(C.cream)), 0, 0.5, 0); for (const x of [-0.5, 0.5]) put(g, box(0.14, 1.04, 1.54, mat(0xe0a526)), x, 0.5, 0);
+  } else if (kind === 'generator') {
+    put(g, box(2.4, 0.3, 4.4, mat(C.dark)), 0, 0.15, 0); put(g, box(2.2, 1.7, 3.2, mat(0xe0a526)), 0, 1.15, 0.4);
+    for (const z of [-0.4, 0.2, 0.8, 1.4]) put(g, box(2.24, 0.9, 0.16, mat(C.dark)), 0, 1.2, z);
+    put(g, cyl(0.12, 0.12, 0.8, mat(C.dark), 8), 0.6, 2.3, 1.4); put(g, box(1.6, 0.9, 1, mat(0x2f7e94)), 0, 0.75, -1.6);
   } else {
     const blue = mat(0x2f7e94), lid = mat(C.cream);
     put(g, box(2.5, 0.15, 2.5, mat(C.wood)), 0, 0.08, 0);
@@ -156,6 +170,18 @@ const padDecal = () => decal(c => {
   c.strokeStyle = '#f7ecd8'; c.lineWidth = 8; c.beginPath(); c.arc(0, 0, 108, 0, 7); c.stroke();
   c.lineWidth = 17; c.beginPath(); c.moveTo(-34, -52); c.lineTo(-34, 52); c.moveTo(34, -52); c.lineTo(34, 52); c.moveTo(-34, 0); c.lineTo(34, 0); c.stroke();
 }, 9);
+const shopDecal = () => decal(c => {
+  c.fillStyle = '#4a4d50'; c.beginPath(); c.arc(0, 0, 127, 0, 7); c.fill();
+  c.strokeStyle = '#ffc861'; c.lineWidth = 8; c.beginPath(); c.arc(0, 0, 108, 0, 7); c.stroke();
+  // A wrench.
+  c.rotate(0.7); c.lineWidth = 22; c.beginPath(); c.moveTo(0, -18); c.lineTo(0, 66); c.stroke();
+  c.lineWidth = 20; c.beginPath(); c.arc(0, -42, 26, -0.95, Math.PI + 0.95); c.stroke();
+}, 8);
+function windsock() {
+  const g = new THREE.Group();
+  for (let i = 0; i < 4; i++) { const s = cyl(0.55 - i * 0.08, 0.63 - i * 0.08, 1, mat(i % 2 ? C.cream : C.red), 8); s.rotation.x = Math.PI / 2; put(g, s, 0, 0, -0.6 - i); }
+  return g;
+}
 
 export class View {
   constructor(canvas) {
@@ -169,9 +195,8 @@ export class View {
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(1024, 1024); this.sun.shadow.bias = -0.002;
     Object.assign(this.sun.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, near: 10, far: 300 });
     this.s.add(this.sun, this.sun.target);
-    this.sky(); this.s.add(terrain(), forest()); this.river(); this.base(); this.ridge();
+    this.sky(); this.s.add(terrain(), forest()); this.river(); this.socks = []; this.base(); this.ridge(); this.camp();
 
-    this.heli = helicopter(); this.s.add(this.heli.g);
     this.hook = new THREE.Group();
     put(this.hook, cyl(0.28, 0.28, 0.4, mat(C.red), 8), 0, 0.45, 0);
     const claw = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.07, 6, 12, 4.6), mat(C.dark)); put(this.hook, claw, 0, 0.1, 0);
@@ -201,6 +226,7 @@ export class View {
     this.water = new Puffs(this.s, 220, 0xbfe6ee, 0.7, 0.75);
     const flame = new THREE.ConeGeometry(1, 1, 5); flame.translate(0, 0.5, 0);
     this.flames = [0xf2622a, 0xffc861].map(c => { const m = new THREE.InstancedMesh(flame, new THREE.MeshBasicMaterial({ color: c }), 30); m.frustumCulled = false; this.s.add(m); return m; });
+    this.motes = new Puffs(this.s, 110, 0xfff6e6, 0.42, 0.55);
     this.cargo = []; this.camYaw = 0; this.orbit = { yaw: 0, pitch: 0 }; this.follows = true; this.mode = 'chase'; this.eye = null; this.shown = {};
     this.resize();
   }
@@ -217,8 +243,8 @@ export class View {
   }
 
   river() {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE), mat(0x3f8d98, { transparent: true, opacity: 0.88 }));
-    m.rotation.x = -Math.PI / 2; m.position.y = WATER; this.s.add(m);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2150, 1700), mat(0x3f8d98, { transparent: true, opacity: 0.88 }));
+    m.rotation.x = -Math.PI / 2; m.position.set(225, WATER, 0); this.s.add(m);
   }
 
   base() {
@@ -230,13 +256,49 @@ export class View {
     put(g, box(0.2, 4.6, 10, dark), -19.95, 2.3, 4);
     for (const z of [-16, -20]) { const t = cyl(1.8, 1.8, 6, mat(0xe8e2d4)); t.rotation.z = Math.PI / 2; put(g, t, -24, 2, z); put(g, box(5, 0.5, 0.5, dark), -24, 0.3, z); }
     put(g, box(9, 0.12, 34, mat(0xa8946f)), 26, 0.05, 0);
-    put(g, cyl(0.12, 0.16, 9, dark, 6), 12, 4.5, -16);
-    this.sock = new THREE.Group(); put(g, this.sock, 12, 8.8, -16);
-    for (let i = 0; i < 4; i++) { const s = cyl(0.55 - i * 0.08, 0.63 - i * 0.08, 1, mat(i % 2 ? C.cream : C.red), 8); s.rotation.x = Math.PI / 2; put(this.sock, s, 0, 0, -0.6 - i); }
+    this.sock(12, -16, BASE);
+    // The workshop pad, with an open-sided shelter and tool chests.
+    put(g, shopDecal(), WORKSHOP.x - BASE.x, 0.07, WORKSHOP.z - BASE.z);
+    put(g, box(7, 0.3, 8, roof), -15, 4.4, 31); for (const x of [-18, -12]) for (const z of [27.5, 34.5]) put(g, cyl(0.12, 0.12, 4.4, dark, 6), x, 2.2, z);
+    put(g, box(1, 1.3, 3, mat(0xe0a526)), -16.5, 0.65, 31); put(g, box(1.4, 0.9, 1.4, dark), -13.6, 0.45, 29);
+    // People waiting for a flight.
+    this.waiting = new THREE.Group(); put(g, this.waiting, 11, 0.05, 5);
+    [0x2f7e94, 0xf2c230, 0xd9412b, 0x6b8f5a, 0xe8e2d4].forEach((c, i) => { put(this.waiting, person(c), i * 0.9, 0, (i % 2) * 0.8).rotation.y = i; });
     this.s.add(cast(g));
   }
 
+  /** A windsock on a pole that shows the wind where it stands. */
+  sock(x, z, at) {
+    const px = at.x + x, pz = at.z + z, y = groundHeight(px, pz);
+    put(this.s, cast(cyl(0.12, 0.16, 9, mat(C.dark), 6)), px, y + 4.5, pz);
+    const s = cast(windsock()); put(this.s, s, px, y + 8.8, pz); this.socks.push(s);
+  }
+
+  camp() {
+    const g = new THREE.Group(); g.position.set(CAMP.x, CAMP.y, CAMP.z);
+    put(g, padDecal(), 0, 0.1, 0);
+    [[16, -12, 0xf2c230], [21, -4, 0x2f7e94], [20, 6, 0xd9412b]].forEach(([x, z, c]) => { const t = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 2.6, 2.4, 4), mat(c)); t.rotation.y = Math.PI / 4; put(g, t, x, 1.2, z); });
+    put(g, cyl(0.5, 0.7, 0.4, mat(C.dark), 8), 15, 0.2, -2);
+    this.lights = new THREE.Group(); g.add(this.lights);
+    for (let i = 0; i < 8; i++) put(this.lights, box(0.3, 0.3, 0.3, mat(0xffd27a, { emissive: 0xffa030 })), Math.cos(i * Math.PI / 4) * 9.4, 0.15, Math.sin(i * Math.PI / 4) * 9.4);
+    put(this.lights, cargoModel('generator'), -17, 0, 4);
+    this.s.add(cast(g)); this.sock(-13, -13, CAMP);
+  }
+
+  // Specks in the air that ride the local wind, so rising and sinking air can be seen.
+  blowMotes(game, dt) {
+    const h = game.heli, level = game.options.wind;
+    if (level === 'off' || !dt) return this.motes.update(dt || 1e-6);
+    if (Math.random() < dt * 45) {
+      const x = h.x + h.vx * 1.2 + (Math.random() - 0.5) * 90, z = h.z + h.vz * 1.2 + (Math.random() - 0.5) * 90;
+      const y = Math.max(groundHeight(x, z) + 1.5, h.y + (Math.random() - 0.55) * 34), w = windAt(x, y, z, game.time, level);
+      this.motes.add({ life: 2.4, x, y, z, vx: w.x, vy: w.y, vz: w.z });
+    }
+    this.motes.update(dt);
+  }
+
   ridge() {
+    this.sock(-13, 9, RIDGE);
     const g = (this.ridgeG = new THREE.Group()); g.position.set(RIDGE.x, RIDGE.y, RIDGE.z);
     this.before = new THREE.Group();
     for (const [x, z] of [[-7, -7], [7, -7], [7, 7], [-7, 7]]) { put(this.before, box(0.2, 1.8, 0.2, mat(C.wood)), x, 0.9, z); put(this.before, box(0.6, 0.35, 0.05, mat(C.red)), x + 0.35, 1.6, z); }
@@ -268,7 +330,11 @@ export class View {
   }
 
   update(game, dt) {
-    const h = game.heli, t = game.time, { g, rotor, tail } = this.heli;
+    const h = game.heli, t = game.time;
+    if (this.craft !== h.craft) { if (this.heli) this.s.remove(this.heli.g); this.craft = h.craft; this.heli = helicopter(h.craft); this.s.add(this.heli.g); }
+    const { g, rotor, tail, band } = this.heli;
+    // Three stars on any tour earns the operator a gold stripe.
+    band.material.color.set(Object.values(game.stars).includes(3) ? 0xffc02e : C.cream);
     g.visible = !game.crashed || Math.floor(t * 8) % 2 === 0;
     g.position.set(h.x, h.y, h.z); g.rotation.set(h.pitch, h.yaw, h.roll, 'YXZ');
     if (game.crashed) g.rotation.z += 0.9;
@@ -287,7 +353,7 @@ export class View {
     this.hook.visible = game.rig === 'hook'; this.bucket.visible = game.rig === 'bucket';
     const inside = stowed(game); this.basket.visible = game.rig === 'hoist' && !inside;
     this.bucket.position.copy(this.hook.position); this.basket.position.copy(this.hook.position); this.basket.rotation.y = game.angle;
-    const fill = game.water / T.bucketSize; this.bucket.userData.water.visible = fill > 0.02;
+    const fill = game.water / game.spec.bucketSize; this.bucket.userData.water.visible = fill > 0.02;
     this.bucket.userData.water.position.y = 0.1 + fill * 1.25; this.bucket.userData.water.scale.setScalar(0.8 + fill * 0.24);
     this.basket.userData.patient.visible = game.aboard;
     this.hiker.visible = game.current?.kind === 'rescue' && !game.aboard;
@@ -301,16 +367,21 @@ export class View {
     this.under.scale.setScalar(1 + Math.min(2.2, (low.y - lg) / 40));
     this.under.material.color.set(game.hookable() ? 0x9dff8a : 0xffffff);
 
-    const j = game.current;
-    this.zone.visible = !!j?.drop && !game.aboard;
-    if (this.zone.visible) { this.zone.position.set(j.drop.x, groundHeight(j.drop.x, j.drop.z) + 0.3, j.drop.z); this.zoneRing.scale.setScalar(j.drop.r); this.beam.scale.set(j.drop.r, 1, j.drop.r); }
-    this.before.visible = game.job < 1; this.built.visible = game.job >= 1; this.depot.visible = game.job >= 2;
+    const zone = game.zone;
+    this.zone.visible = !!zone;
+    if (zone) { this.zone.position.set(zone.x, groundHeight(zone.x, zone.z) + 0.3, zone.z); this.zoneRing.scale.setScalar(zone.r); this.beam.scale.set(zone.r, 1, zone.r); }
+    this.before.visible = !game.did('lumber'); this.built.visible = game.did('lumber'); this.depot.visible = game.did('fuel'); this.lights.visible = game.did('power');
+    const party = game.tour ? 0 : TOURS[game.current?.tour]?.people ?? 0;
+    this.waiting.children.forEach((p, i) => { p.visible = i < party; });
     // New buildings rise out of the ground.
     this.grow ??= { built: this.built.visible ? 1 : 0, depot: this.depot.visible ? 1 : 0 };
     for (const k of ['built', 'depot']) { this.grow[k] = this[k].visible ? Math.min(1, this.grow[k] + dt * 0.6) : 0; this[k].scale.y = Math.max(0.01, this.grow[k]); }
 
-    this.sock.rotation.y = Math.atan2(-game.wind.x, -game.wind.z);
-    this.sock.rotation.x = -0.9 + Math.min(0.85, Math.hypot(game.wind.x, game.wind.z) * 0.2);
+    for (const s of this.socks) {
+      const p = s.position, w = windAt(p.x, p.y, p.z, t, game.options.wind);
+      s.rotation.order = 'YXZ'; s.rotation.y = Math.atan2(-w.x, -w.z); s.rotation.x = -1.2 + Math.min(1.15, Math.hypot(w.x, w.z) * 0.2);
+    }
+    this.blowMotes(game, dt);
     this.blowDust(h, dt);
     this.moveCamera(game, h, dt);
     this.sun.target.position.set(h.x, lg, h.z);
@@ -336,7 +407,7 @@ export class View {
     this.flare.update(dt, 0.2, game.wind);
     const b = game.hook;
     if (dt && game.open) for (let i = 0; i < 5; i++) this.water.add({ life: 2.6, x: b.x + rnd(1.2), y: b.y, z: b.z + rnd(1.2), vx: b.vx + rnd(5), vy: b.vy - 2 - Math.random() * 3, vz: b.vz + rnd(5) });
-    else if (dt && game.dipped && game.water < T.bucketSize) this.water.add({ life: 0.6, x: b.x + rnd(2), y: WATER, z: b.z + rnd(2), vx: rnd(3), vy: 3.5, vz: rnd(3) });
+    else if (dt && game.dipped && game.water < game.spec.bucketSize) this.water.add({ life: 0.6, x: b.x + rnd(2), y: WATER, z: b.z + rnd(2), vx: rnd(3), vy: 3.5, vz: rnd(3) });
     for (const o of this.water.p) if (o.life > 0 && o.y < groundHeight(o.x, o.z)) o.life = 0;
     this.water.update(dt, 9.8);
   }
@@ -390,14 +461,14 @@ export class View {
     } else {
       this.cam.up.set(0, 1, 0);
       // Backing off with height tilts the view, so a hand-held camera keeps one distance.
-      const out = this.follows ? Math.min(1, (h.y - groundHeight(h.x, h.z)) / 14) : 0.7, r = Math.hypot(19 + 9 * out, 7 + 6 * out);
+      const out = this.follows ? Math.min(1, (h.y - groundHeight(h.x, h.z)) / 14) : 0.7, size = 0.6 + 0.4 * AIRCRAFT[h.craft].look.scale, r = Math.hypot(19 + 9 * out, 7 + 6 * out) * size;
       const rise = Math.atan2(7 + 6 * out, 19 + 9 * out) + this.orbit.pitch, back = r * Math.cos(rise), up = r * Math.sin(rise);
       v.set(h.x + s * back, h.y + up, h.z + c * back);
       v.y = Math.max(v.y, groundHeight(v.x, v.z) + 3);
       if (!this.eye || this.eye.distanceTo(v) > 120) this.eye = v.clone();
       this.eye.x = v.x; this.eye.z = v.z; this.eye.y += (v.y - this.eye.y) * (this.follows ? 1 - Math.exp(-6 * dt) : 1);
       this.cam.position.copy(this.eye);
-      if (h.vrs > 0.1) this.cam.position.y += Math.sin(game.time * 43) * 0.22 * h.vrs;
+      if (h.shake > 0.05) this.cam.position.y += Math.sin(game.time * 43) * 0.22 * h.shake;
       this.cam.lookAt(h.x - s * 5, h.y + 1.5 - 9.5 * out, h.z - c * 5);
     }
     this.cam.updateMatrixWorld();
