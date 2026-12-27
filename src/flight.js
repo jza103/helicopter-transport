@@ -107,12 +107,16 @@ export function stepHeli(h, c, dt, ground, pull, wind, time) {
   const steady = c.assist === false ? clamp(h.torque, 0, 1.2) - T.torqueNeutral : 0;
   // Wind from the left at low speed and high power robs the tail rotor of bite.
   h.tailSlip = h.grounded ? 0 : smooth(4, 9, -slip) * (1 - smooth(14, 20, flat)) * smooth(0.6, 0.95, h.torque) * T.tailSlip;
-  // The tail fin wants to point the nose into the wind.
-  const vane = T.weathervane * clamp(slip / 10, -1, 1) * (1 - 0.6 * cruise);
+  // At low speed the wind on the tail turns the nose into it.
+  const vane = T.weathervane * clamp(slip / 10, -1, 1);
+  // The tail fin only works with air flowing past it. Its pull towards the flight path
+  // grows with the square of airspeed, so it does nothing in a hover. It holds the nose
+  // straight without the pilot, so the assist does not soften it.
+  const fin = T.tailFin * cruise * clamp(slip * flat / 400, -2.5, 2.5);
   // On the ground the skids grip, so the nose only turns once they carry almost no weight.
   const free = h.grounded ? smooth(0.65, 0.95, h.thrust / (T.gravity * mass)) : 1;
   h.loose = free;
-  const swing = T.torqueYaw * (steady + 1.3 * jerk) * (1 - 0.65 * cruise) + hands * (vane + h.tailSlip);
+  const swing = T.torqueYaw * (steady + 1.3 * jerk) * (1 - 0.65 * cruise) + hands * (vane + h.tailSlip) + fin;
   // The tail rotor always pushes against the main rotor's torque. Left pedal asks for
   // more push. Right pedal mostly takes it away and lets the torque do the turning;
   // the blades can only reverse a little.

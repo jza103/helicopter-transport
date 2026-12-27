@@ -90,6 +90,7 @@ const JOB_FLIGHTS = {
 const SKILLS = [
   { id: 'hover', name: 'Hover with no load', job: 'lumber', at: { x: BASE.x, z: BASE.z, up: 18 } },
   { id: 'slingview', name: 'Watch a load in the sling view', job: 'lumber', carry: true, sway: 3, at: { x: MILL.x + 40, z: MILL.z + 10, up: 26 } },
+  { id: 'fin', name: 'Fast flight: let the tail fin straighten the nose', job: 'lumber', speed: 33, skid: 0.4, wind: 'off', at: { x: BASE.x, z: BASE.z, up: 150 } },
   { id: 'vrs', name: 'Escape vortex ring state', job: 'lumber', at: { x: BASE.x, z: BASE.z - 60, up: 260 }, sinking: true, wind: 'off' },
   { id: 'lee', name: 'Sinking air behind the ridge', job: 'fuel', turn: Math.PI / 2, wind: 'strong', at: { x: RIDGE.x + 130, z: RIDGE.z, up: 45, over: RIDGE.y } },
   { id: 'lowfuel', name: 'Low on fuel, far from the pad', job: 'fuel', at: { ...back(60), up: 40, over: RIDGE.y }, fuel: 0.12 },
@@ -116,6 +117,7 @@ export function startScenario(id, options) {
   h.grounded = false; h.fuel = T.fuelMax * (s.fuel ?? 1);
   const v = s.speed ?? 0;
   h.vx = -Math.sin(h.yaw) * v; h.vz = -Math.cos(h.yaw) * v;
+  h.yaw += s.skid ?? 0; // nose off to the left of the flight path
   if (s.rig) { fit(g, s.rig); g.events = []; }
   if (s.water) g.water = T.bucketSize * s.water;
   if (s.aboard) { g.aboard = true; if (s.rig === 'hoist') { g.winch = 9; g.winchDir = -1; g.spin = 5; } }

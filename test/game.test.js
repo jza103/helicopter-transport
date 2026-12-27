@@ -520,6 +520,31 @@ test('a load hanging to one side tips the helicopter, and the slider switches th
   assert.ok(lean(0.5, 0, 2500).pitch < lean(0, 0, 2500).pitch - 0.04, 'load trailing behind puts the nose down');
 });
 
+// Degrees between the nose and the flight path, after `secs` at a fixed speed.
+const skidAfter = (v, secs, yaw = 0, from = 0.35, assist = true) => {
+  const h = airborne(0.45); h.yaw = from;
+  const fix = () => { h.vz = -v; h.vy = h.roll = h.rollV = h.pitch = h.pitchV = 0; h.torque = 0.6; };
+  fly(h, secs, { ...centred, yaw, assist }, fix); fix();
+  return (h.yaw - Math.atan2(-h.vx, -h.vz)) * 180 / Math.PI;
+};
+test('the tail fin lines the nose up faster the faster you fly, and does nothing at low speed', () => {
+  for (const assist of [true, false]) {
+    const [slow, mid, fast] = [12, 20, 30].map(v => skidAfter(v, 1, 0, 0.35, assist));
+    assert.ok(slow > mid + 2 && mid > fast + 2, `${slow} ${mid} ${fast}`);
+  }
+  for (const v of [30, 45, 58]) assert.ok(Math.abs(skidAfter(v, 3)) < 1.5, `still off at ${v} m/s: ${skidAfter(v, 3)}`);
+  const push = [20, 30, 45].map(v => skidAfter(v, 4, -1, 0));
+  assert.ok(push[0] > push[1] && push[1] > push[2] && push[2] > 3, 'full pedal still skids the nose, less with speed: ' + push);
+  const was = T.tailFin, on = skidAfter(6, 3); T.tailFin = 0; const off = skidAfter(6, 3); T.tailFin = was;
+  assert.equal(on, off);
+});
+test('the tail fin test flight straightens out with hands off', () => {
+  const g = startScenario('fin'), h = g.heli, skid = () => Math.abs(Math.sin(h.yaw - Math.atan2(-h.vx, -h.vz)));
+  g.held = false; assert.ok(skid() > 0.3);
+  for (let t = 0; t < 3; t += STEP) g.step({ ...centred, lever: h.lever });
+  assert.ok(skid() < 0.06 && !g.crashed, 'skid ' + skid());
+});
+
 test('on the ground the pedals do nothing until the skids are light', () => {
   for (const yaw of [-1, 1]) {
     const g = new Game(), h = g.heli; g.options.wind = 'off';
