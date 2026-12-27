@@ -6,6 +6,7 @@ import { TOURS } from './tours.js';
 import { FieldView } from './fieldview.js';
 import { SawView } from './sawview.js';
 import { BLADES } from './saw.js';
+import { gameCamera, mirrorCamera } from './slingview.js';
 import { darkness, fieldOf, lamp } from './field.js';
 import { C, mat, box, cyl, put, cast, person } from './parts.js';
 import { aim, onTarget, stowed, rigLine } from './missions.js';
@@ -479,27 +480,27 @@ export class View {
     if (this.inset) this.renderInset(game, h);
   }
 
-  /** What the small second view would show right now, or '' when there is nothing to look at. */
+  /** The small second view right now: its name on the button and its title, or why there is none. */
   insetFor(game) {
-    if (game.crashed || game.heli.grounded) return '';
-    if (fieldOf(game)?.lamp) return game.ir ? 'Infrared, zoomed' : 'Spotlight, zoomed';
-    if (stowed(game) || this.mode === 'down') return '';
-    return game.rig === 'saw' ? 'Saw view' : 'Sling view';
+    if (game.crashed || game.heli.grounded) return { none: 'The second view opens once you are in the air' };
+    if (fieldOf(game)?.lamp) return { name: 'Zoom view', title: game.ir ? 'Infrared, zoomed' : 'Spotlight, zoomed' };
+    if (stowed(game)) return { none: 'Nothing hangs below you, so there is no sling view' };
+    if (this.mode === 'down') return { none: 'You are already looking down. Change the view to use the sling view' };
+    const name = game.rig === 'saw' ? 'Saw view' : 'Sling view';
+    return { name, title: this.mirror ? 'Mirror' : name, mirror: this.mirror };
   }
-  // A camera under the belly that follows the load, with the nose at the top, or one beside
-  // the searchlight that zooms in on what it lights.
+  // A camera that follows the load, a mirror on the nose, or a camera beside the searchlight
+  // that zooms in on what it lights.
   renderInset(game, h) {
-    const { x, y, w, h: tall } = this.inset, c = this.small, sin = Math.sin(h.yaw), cos = Math.cos(h.yaw), r = this.r;
+    const { x, y, w, h: tall } = this.inset, c = this.small, r = this.r, place = v => { c.up.copy(v.up); c.position.copy(v.p); c.lookAt(v.look.x, v.look.y, v.look.z); c.fov = v.fov; };
     let hidden = [this.heli.g, this.nose, this.zone];
+    if (this.insetFor(game).mirror) return this.renderMirror(game, h, place);
     if (fieldOf(game)?.lamp) {
       const l = lamp(game); c.up.set(0, 1, 0); c.position.set(h.x, h.y - 0.5, h.z); c.lookAt(l.x, l.y + 0.8, l.z);
       c.fov = Math.min(60, Math.max(3, 2 * Math.atan(l.r * 1.15 / l.d) * 180 / Math.PI)); hidden = [this.heli.g, this.nose];
     } else {
-      const b = game.carry ?? (this.basket.visible ? this.basket.position : game.hook), saw = game.rig === 'saw', side = saw ? 1.6 : 1;
-      c.up.set(-sin, 0, -cos); c.position.set(h.x + cos * side, h.y - 0.4, h.z - sin * side);
-      c.lookAt(b.x, b.y + (saw ? BLADES / 2 : 0), b.z);
-      // Wide enough beside a power line to keep the wires in the picture.
-      c.fov = saw ? 74 : Math.min(80, Math.max(25, 2 * Math.atan(6.5 / Math.max(4, h.y - b.y)) * 180 / Math.PI));
+      const b = game.carry ?? (this.basket.visible ? this.basket.position : game.hook), saw = game.rig === 'saw';
+      place(gameCamera(h, { x: b.x, y: b.y + (saw ? BLADES / 2 : 0), z: b.z }, this.feel, saw, (x, z) => Math.max(WATER, groundHeight(x, z))));
     }
     c.aspect = w / tall; c.updateProjectionMatrix();
     const were = hidden.map(o => o.visible); hidden.forEach(o => { o.visible = false; });
@@ -508,6 +509,37 @@ export class View {
     r.render(this.s, c);
     r.setScissorTest(false); r.setViewport(0, 0, innerWidth, innerHeight); r.shadowMap.autoUpdate = true;
     hidden.forEach((o, i) => { o.visible = were[i]; });
+  }
+
+  // Drawn to a texture first, then flipped and bent like a round convex mirror. The helicopter's own
+  // belly and line show in it; the game's markers do not.
+  renderMirror(game, h, place) {
+    const { x, y, w, h: tall } = this.inset, c = this.small, r = this.r, low = innerHeight - y - tall, size = Math.round(w * r.getPixelRatio() * 1.4);
+    if (!this.glass) {
+      this.glass = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, samples: 4 });
+      this.pane = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+        uniforms: { map: { value: this.glass.texture }, bend: { value: 1 } }, depthTest: false, depthWrite: false, transparent: true,
+        vertexShader: 'varying vec2 at; void main() { at = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+        fragmentShader: `uniform sampler2D map; uniform float bend; varying vec2 at;
+          void main() {
+            float d = length(at); if (d > 1.0) discard;
+            vec2 p = d > 0.0 ? at / d * tan(d * bend) / tan(bend) : at; p.x = -p.x;
+            gl_FragColor = vec4(texture2D(map, p * 0.5 + 0.5).rgb * vec3(0.93, 0.97, 0.98) * (1.0 - 0.35 * smoothstep(0.8, 1.0, d)), 1.0);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }` }));
+      this.pane.frustumCulled = false;
+    }
+    if (this.glass.width !== size) this.glass.setSize(size, size);
+    place(mirrorCamera(h, AIRCRAFT[h.craft].look.scale, this.feel));
+    this.pane.material.uniforms.bend.value = c.fov * Math.PI / 360;
+    c.aspect = 1; c.updateProjectionMatrix(); this.dome.position.copy(c.position);
+    // From the pilot's seat the hull is not drawn, but the mirror still sees it.
+    const show = [...this.heli.shell.map(o => [o, true]), ...[this.heli.cabin, this.nose, this.zone, this.under, this.aimRing].map(o => [o, false])], were = show.map(([o]) => o.visible);
+    show.forEach(([o, on]) => { o.visible = on; });
+    r.shadowMap.autoUpdate = false; r.setRenderTarget(this.glass); r.render(this.s, c); r.setRenderTarget(null); r.shadowMap.autoUpdate = true;
+    show.forEach(([o], i) => { o.visible = were[i]; });
+    r.autoClear = false; r.setViewport(x, low, w, tall); r.render(this.pane, c); r.setViewport(0, 0, innerWidth, innerHeight); r.autoClear = true;
   }
 
   missionEffects(game, dt) {

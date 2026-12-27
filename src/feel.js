@@ -103,6 +103,13 @@ export const GROUPS = [
     p('layerThick', 'Warm layer thickness', 4, 25, 1, 'm', 'How far above or below its middle you can be before the air is too cold to help. Thicker is easier.'),
     p('layerDrift', 'Warm layer movement', 0, 1.5, 0.05, 'm/s', 'How fast the layer rises or sinks when it moves. Zero keeps it still.'),
   ] },
+  { id: 'slingview', set: 'feel', name: 'Sling view', items: [
+    p('slingSize', 'Sling view size', 0.7, 1.6, 0.05, '%', 'How big the second view is on screen. Small screens limit it.', 100),
+    p('slingWidth', 'Game camera: width of view', 3, 14, 0.5, 'm', 'How much shows to each side of the load. Lower zooms in on the load, higher shows more of what is around it.'),
+    p('slingAngle', 'Game camera: angle', 0, 70, 5, '°', 'Zero looks straight down from under the helicopter. Higher swings the camera back behind the load, so you can see how far it is from the ground.'),
+    p('mirrorWide', 'Mirror: how much it shows', 30, 110, 5, '°', 'A rounder mirror shows more, but makes the load look smaller and further away.'),
+    p('mirrorTilt', 'Mirror: tilt', 0, 60, 1, '°', 'Zero faces straight down. Higher tilts it back towards the skids and belly. Forward is down in the mirror, and it leans with the helicopter.'),
+  ] },
   { id: 'triggers', set: 'feel', name: 'Trigger pressure (DualSense)', items: [
     p('triggerForce', 'Trigger pressure', 0, 1, 0.05, '%', 'How hard the triggers push against your finger while they fly the tail rotor. It stiffens as you pull. Zero lets them move freely.', 100),
     p('triggerLink', 'Linked triggers', 0, 1, 0.05, '%', 'Real pedals are joined, so pushing one moves the other. This is how much pulling one trigger stiffens the other.', 100),
@@ -149,6 +156,7 @@ const FEEL_DEFAULTS = {
   padCyclicSens: 1, padCyclicCurve: 1.5, padCyclicDead: 0.12, padPedalSens: 1, padPedalCurve: 2.2, padPedalDead: 0.02, padPedalRamp: 2.4, triggerForce: 0.7, triggerLink: 0.7,
   padLeverSens: 0.42, padLeverCurve: 1.5, padLeverDead: 0.05, padLeverStart: 0.1, padLeverRamp: 0.9, padSmooth: 0, padTrimStep: 0.3, padPedalStep: 0.16, lookSpeed: 2.4, lookCurve: 1.5,
   touchCyclicSens: 1, touchCyclicCurve: 1.5, touchCyclicDead: 0, touchReach: 74, touchLeverFine: 430, touchLeverFast: 190, touchPedalSens: 1, touchPedalCurve: 1.5, touchPedalDead: 0.3,
+  slingSize: 1, slingWidth: 6.5, slingAngle: 0, mirrorWide: 60, mirrorTilt: 22,
   keyCyclicSens: 1, keyCyclicRamp: 1.8, keyCyclicBack: 5, keyLeverSens: 0.26,
 };
 const items = GROUPS.flatMap(g => g.items.map(i => ({ ...i, set: g.set })));

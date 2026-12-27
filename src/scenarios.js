@@ -89,6 +89,7 @@ const JOB_FLIGHTS = {
 };
 const SKILLS = [
   { id: 'hover', name: 'Hover with no load', job: 'lumber', at: { x: BASE.x, z: BASE.z, up: 18 } },
+  { id: 'slingview', name: 'Watch a load in the sling view', job: 'lumber', carry: true, sway: 3, at: { x: MILL.x + 40, z: MILL.z + 10, up: 26 } },
   { id: 'vrs', name: 'Escape vortex ring state', job: 'lumber', at: { x: BASE.x, z: BASE.z - 60, up: 260 }, sinking: true, wind: 'off' },
   { id: 'lee', name: 'Sinking air behind the ridge', job: 'fuel', turn: Math.PI / 2, wind: 'strong', at: { x: RIDGE.x + 130, z: RIDGE.z, up: 45, over: RIDGE.y } },
   { id: 'lowfuel', name: 'Low on fuel, far from the pad', job: 'fuel', at: { ...back(60), up: 40, over: RIDGE.y }, fuel: 0.12 },

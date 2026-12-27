@@ -180,4 +180,4 @@ export class LivePanel {
   }
 }
 /** The Controls switches, for the panel. */
-export const switchesFor = (settings, save) => TOGGLES.map(([key, name]) => ({ name, value: () => (settings[key] ? 'On' : 'Off'), flip: () => { settings[key] = !settings[key]; save(); } }));
+export const switchesFor = (settings, save) => TOGGLES.map(([key, name, on = 'On', off = 'Off']) => ({ name, value: () => (settings[key] ? on : off), flip: () => { settings[key] = !settings[key]; save(); } }));
