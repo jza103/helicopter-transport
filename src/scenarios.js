@@ -234,6 +234,8 @@ const JOB_FLIGHTS = {
   ...Object.fromEntries(JOBS.filter(j => j.kind === 'lesson').map(j => [j.id, [{ id: 'school-' + j.id, name: 'The whole lesson', carry: j.rig === 'hook' }]])),
 };
 const SKILLS = [
+  { id: 'byhand', name: 'Hook a load up by hand', job: 'lumber', landed: true, at: { x: MILL.x + 18, z: MILL.z - 1, up: 0 }, face: { x: MILL.x + 26, z: MILL.z - 6 } },
+  { id: 'signals', name: 'Follow the ground crew’s signals', job: 'lumber', face: { x: MILL.x + 26, z: MILL.z - 6 }, at: { x: MILL.x + 70, z: MILL.z + 20, up: 26, over: MILL.y } },
   { id: 'hover', name: 'Hover with no load', job: 'lumber', at: { x: BASE.x, z: BASE.z, up: 18 } },
   { id: 'slingview', name: 'Watch a load in the sling view', job: 'lumber', carry: true, sway: 3, at: { x: MILL.x + 40, z: MILL.z + 10, up: 26 } },
   { id: 'fin', name: 'Fast flight: let the tail fin straighten the nose', job: 'lumber', speed: 33, skid: 0.4, wind: 'off', at: { x: BASE.x, z: BASE.z, up: 150 } },

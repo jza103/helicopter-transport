@@ -11,6 +11,8 @@ import { MAPS, MAP_IDS } from './maps.js';
 import { TOURS, photoStop } from './tours.js';
 import { fireLeft } from './missions.js';
 import { atPoint, pullStrap } from './rigging.js';
+import { door } from './foot.js';
+import { crewSays } from './marshal.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { View } from './view.js';
@@ -311,6 +313,7 @@ setView(lastView.get() === 'cockpit' ? 'cockpit' : 'chase');
 if (controls.get()?.medalList === undefined && matchMedia('(max-width: 699px), (max-height: 559px)').matches) input.settings.medalList = false;
 $('medals').onclick = () => { $('medals').blur(); if (short.matches) { peek = performance.now() < peek ? 0 : performance.now() + 7000; return; } input.settings.medalList = !input.settings.medalList; menu.save(); };
 $('hook').onclick = () => game.toggleHook();
+$('out').onclick = () => { $('out').blur(); door(game); };
 $('restart').onclick = () => { game.placeAtPad(); takeOver(); pause(false); };
 $('cargoBack').onclick = () => { game.returnCargo(); pause(false); toast('Cargo is back where it started'); };
 $('mute').onclick = () => { sound.mute(!sound.muted); $('mute').textContent = sound.muted ? 'Turn sound on' : 'Turn sound off'; };
@@ -324,9 +327,10 @@ document.addEventListener('contextmenu', e => { if (!e.target.matches('textarea'
 
 const FOOT_HINTS = {
   touch: 'Left thumb walks, right thumb looks around. The button does whatever is closest at hand.',
-  keyboard: 'Walk with W, A, S and D, and drag the mouse to look around. Space does whatever is closest at hand, Q and E shorten and lengthen a strap.',
+  keyboard: 'Walk with W, A, S and D, and drag the mouse to look around. Space does whatever is closest at hand, X gets back in.',
 };
-const footHint = () => { const b = input.settings.bind; return FOOT_HINTS[input.device] ?? `Walk with the ${tokenName(b.cyclic).toLowerCase()}, look with the ${tokenName(b.look).toLowerCase()}. ${tokenName(b.hook)} does whatever is closest at hand, D-pad left and right shorten and lengthen a strap.`; };
+const footHint = () => { const b = input.settings.bind; return FOOT_HINTS[input.device] ?? `Walk with the ${tokenName(b.cyclic).toLowerCase()}, look with the ${tokenName(b.look).toLowerCase()}. ${tokenName(b.hook)} does whatever is closest at hand.`; };
+const STRAP_HINTS = { touch: '', keyboard: ' Q and E shorten and lengthen a strap.' };
 function hint(step) {
   const b = input.settings.bind, swap = input.settings.swapThumbs, lever = swap ? 'right' : 'left', stick = swap ? 'left' : 'right';
   const lines = {
@@ -343,7 +347,7 @@ function handleEvents() {
   for (const e of game.events.splice(0)) {
     if (e.result) showResult(e.result);
     else if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'job-failed', 'respawn', 'missed', 'cargo-lost', 'hurt', 'snag', 'saw-lost', 'bond-broke'].includes(e.type), e.type === 'crash');
-    if (e.type === 'out') { sound.tone(220, 0.12, 0.2, 'triangle', 140); if (footHint.told !== input.device) { footHint.told = input.device; toast(footHint(), true); } }
+    if (e.type === 'out') { sound.tone(220, 0.12, 0.2, 'triangle', 140); if (footHint.told !== input.device) { footHint.told = input.device; toast(footHint() + (game.cargo.some(c => c.straps) ? STRAP_HINTS[input.device] ?? ' D-pad left and right shorten and lengthen a strap.' : ''), true); } }
     if (e.type === 'in') sound.tone(140, 0.12, 0.2, 'triangle', 220);
     if (e.type === 'pick') { if (game.awayNext) openMaps(null); else openJobs(null); return; }
     if (e.type === 'hit') { toast(`${e.text}. Helicopter at ${Math.max(0, Math.round(game.heli.health))}%`); input.rumble(0.8, 250); sound.tone(90, 0.25, 0.4, 'sawtooth', 40); }
@@ -384,6 +388,7 @@ function hud(dt) {
   else if (game.flown > 1 && game.flown < 12) line = hint(1);
   else if (game.flown > 1 && game.flown < 22) line = hint(2);
   else if (j?.kind || game.tour || j?.logs || (game.talks && game.carry)) line = game.brief;
+  else if (j && !h.grounded && crewSays(game)) line = crewSays(game);
   else if (j && game.carry) line = 'Lower the load into the red ring, then release it.';
   else if (j && !h.grounded && game.loadInReach() && !game.hookable()) line = 'Too fast to hook up. Slow to a hover over the load.';
   else if (j && !h.grounded && game.hookable()) line = 'The hook is in reach. Hook up now.';
@@ -485,6 +490,7 @@ function hud(dt) {
   $('strap').hidden = !long; if (long) num('strapLong', `${long.toFixed(1)} m`);
   num('camera', game.walk ? (view.foot.inside ? 'From behind' : 'First person') : { chase: 'First person', cockpit: 'Look down', down: 'Chase view' }[view.mode]);
   document.body.classList.toggle('onfoot', !!game.walk);
+  $('out').hidden = !game.canStepOut;
   num('hook', game.buttonLabel); $('hook').hidden = !game.buttonLabel;
   $('hook').classList.toggle('ready', game.buttonReady);
   $('switch').hidden = !game.canSwitch;
@@ -559,13 +565,14 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, last ? (now - last) / 1000 : 0.016);
   last = now;
-  input.live = live.open && flying(); input.walk(!!game.walk); input.heading = view.foot.yaw;
+  input.live = live.open && flying(); input.walk(!!game.walk); input.canStepOut = game.canStepOut; input.heading = view.foot.yaw;
   input.update(flying() ? dt : 0);
   const actions = input.take(), moves = input.takeMenu();
   if (flying()) {
     for (const a of actions) {
       if (a === 'pause') { pause(true); break; }
       if (a === 'hook') game.toggleHook();
+      if (a === 'out') door(game);
       if (a === 'messages') { openMessages(null); break; }
       if (a === 'live') live.show();
       if (a === 'view') changeView();

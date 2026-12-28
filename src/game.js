@@ -16,7 +16,9 @@ import { newRain, stepRain, digBrief } from './rain.js';
 import { newSnow, stepSnow, stepBolts, boltBrief } from './snow.js';
 import { stepLogs, canPump, pump, pumpLabel, drain, fuelNote, logBrief, logTarget, logsLeft } from './logging.js';
 import { hooksMiss, partsOf, turnLoad } from './heavyjobs.js';
-import { canGetOut, footButton, footLabel, footReady, getOut, stepWalk, strip, tie } from './rigging.js';
+import { besideRig, strip, tie } from './rigging.js';
+import { canGetOut, footBrief, footButton, footLabel, footReady, footTarget, getOut, holdHook, stepWalk } from './foot.js';
+import { stepMarshals } from './marshal.js';
 import { MAPS, deckUnder, floorAt, walls } from './maps.js';
 
 export { JOBS, jobIndex } from './jobs.js';
@@ -33,7 +35,7 @@ export class Game {
     this.done = []; this.medals = {}; this.best = {}; this.run = newRun();
     this.kept = { jobs: [], craft: [] }; // opened under older rules, so it stays open
     this.fault = null; // where the player's saw has cut into the power line
-    this.events = []; this.crashed = 0; this.carry = null; this.walk = null; // the pilot, while out of the helicopter
+    this.marshals = []; this.events = []; this.crashed = 0; this.carry = null; this.walk = null; // the pilot, while out of the helicopter
     this.wind = { x: 0, y: 0, z: 0 };
     if (saved) saved = upgrade(saved);
     this.openAll = !!saved?.openAll; // for play-testing: every job, helicopter and attachment
@@ -247,10 +249,14 @@ export class Game {
     return true;
   }
 
+  /** Parked beside a load that only the pilot can rig, so getting out comes first. */
+  get mustRig() { return canGetOut(this) && besideRig(this); }
+  /** Getting out is possible, but the main button has something else to do. */
+  get canStepOut() { return canGetOut(this) && this.buttonLabel !== 'Get out'; }
   get buttonLabel() {
     if (this.inLesson) return 'Start over';
     if (this.walk) return footLabel(this);
-    if (canGetOut(this)) return 'Get out';
+    if (this.mustRig) return 'Get out';
     if (this.choosing && !this.carry) return this.awayNext ? 'World map' : 'Pick a job';
     if (tourWaiting(this)) return 'Board';
     if (this.offered) return 'Fly the Mule';
@@ -258,13 +264,14 @@ export class Game {
     if (canPump(this)) return pumpLabel(this);
     if (this.canRefit) return this.nextRig === 'none' ? 'Take line off' : 'Fit ' + RIGS[this.nextRig].name.split(' ')[1];
     if (this.canDropLine) return 'Take line off';
-    if (this.field && !this.current.rig) return ''; // nothing to hook on these jobs
-    return this.rig !== 'hook' ? rigLabel(this) : this.carry ? 'Release' : 'Hook up';
+    if (this.field && !this.current.rig) return canGetOut(this) ? 'Get out' : ''; // nothing to hook on these jobs
+    if (this.rig !== 'hook') return rigLabel(this) || (canGetOut(this) ? 'Get out' : '');
+    return this.carry ? 'Release' : canGetOut(this) && !this.hookable() ? 'Get out' : 'Hook up';
   }
   get buttonReady() {
     if (this.inLesson) return false;
     if (this.walk) return footReady(this);
-    if (canGetOut(this)) return true;
+    if (this.mustRig) return true;
     if (this.choosing && !this.carry) return true;
     if (tourWaiting(this) || this.offered) return true;
     if (this.toolOn) return fieldOf(this).ready?.(this, this.field) ?? false;
@@ -289,7 +296,7 @@ export class Game {
     if (this.crashed) return;
     if (this.inLesson) return this.placeAtPad();
     if (this.walk) return footButton(this);
-    if (canGetOut(this)) return getOut(this);
+    if (this.buttonLabel === 'Get out') return getOut(this);
     if (this.choosing && !this.carry) return this.emit('pick', '');
     const waiting = tourWaiting(this);
     if (waiting) return board(this, waiting);
@@ -438,7 +445,7 @@ export class Game {
     if (!h.grounded) { this.flown += dt; this.run.time += dt; }
     if (this.options.wind === 'off') this.run.calm = true;
     h.lever = Math.min(1, Math.max(0, input.lever));
-    const fuelBefore = h.fuel, wearBefore = h.wear, pull = this.stepLine(dt);
+    const fuelBefore = h.fuel, wearBefore = h.wear, pull = this.stepLine(dt); holdHook(this);
     const ground = floorAt(this, h.x, h.z, h.y);
     const wasV = { x: h.vx, y: h.vy, z: h.vz };
     stepHeli(h, input, dt, Math.max(ground, WATER), pull, this.wind, t);
@@ -463,7 +470,7 @@ export class Game {
     }
     this.service(dt);
     stepRig(this, dt);
-    stepCrew(this, dt);
+    stepCrew(this, dt); stepMarshals(this, dt);
     stepSnow(this, dt);
     stepLogs(this, dt);
     if (this.current?.bolted) stepBolts(this, dt);
@@ -605,7 +612,7 @@ export class Game {
     this.job = JOBS.length; giveBack(this); this.loadCargo(); this.schooled = true;
   }
 
-  get brief() { return this.tour || this.current?.kind === 'tour' ? tourBrief(this) : this.current?.kind ? rigBrief(this) : this.talks ? TALK[this.current.id](this) : this.current?.spots ? this.current.brief + (this.spot ? ` Next: ${this.spot.name}.` : '') : this.current?.brief; }
+  get brief() { return this.walk && !besideRig(this) ? footBrief(this) : this.tour || this.current?.kind === 'tour' ? tourBrief(this) : this.current?.kind ? rigBrief(this) : this.talks ? TALK[this.current.id](this) : this.current?.spots ? this.current.brief + (this.spot ? ` Next: ${this.spot.name}.` : '') : this.current?.brief; }
 
   /** The crew has something to say about this job, or about what hangs on the hook. */
   get talks() { return (this.current?.id in TALK); }
@@ -629,6 +636,7 @@ export class Game {
 
   target() {
     const j = this.current;
+    if (this.walk && !besideRig(this)) return footTarget(this);
     if (this.tour || j?.kind === 'tour') return tourTarget(this);
     if (!j) return null;
     if (j.kind) return rigTarget(this);

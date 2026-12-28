@@ -7,7 +7,7 @@ The README above has the commands and the file map. Use the map to open only the
 ## How the code fits together
 
 - Plain JavaScript modules, no framework. three.js is the only library.
-- Rules never draw and drawing never decides rules. `flight.js`, `game.js`, `field.js`, `saw.js`, `lineman.js`, `logging.js`, `school.js`, `crew.js`, `ship.js`, `snow.js`, `rain.js`, `missions.js`, `cityjobs.js`, `overboard.js`, `northjobs.js`, `junglejobs.js`, `suits.js`, `heavyjobs.js`, `rigging.js` and `tours.js` run without a browser, which is how the tests fly whole jobs.
+- Rules never draw and drawing never decides rules. `flight.js`, `game.js`, `field.js`, `saw.js`, `lineman.js`, `logging.js`, `school.js`, `crew.js`, `ship.js`, `snow.js`, `rain.js`, `missions.js`, `cityjobs.js`, `overboard.js`, `northjobs.js`, `junglejobs.js`, `suits.js`, `heavyjobs.js`, `rigging.js`, `foot.js`, `marshal.js` and `tours.js` run without a browser, which is how the tests fly whole jobs.
 - `Game` in `game.js` holds all state. The other rule files are functions that take a `Game`.
 - Jobs flown with nothing on the hook, or with their own state, are entries in `FIELD` in `field.js`.
 - Units are SI. Every flight number belongs in `tuning.js`.
@@ -26,7 +26,8 @@ The README above has the commands and the file map. Use the map to open only the
 - Helicopters differ by noise (`loud`), downwash (`blow`) and real kilograms. Ask `loudness(craft)`, `downwash(craft)` and `weightOn(heli)`, never the helicopter's id. `suits.js` says how each helicopter does on each job; a new job or helicopter needs its lines there, and a test checks that.
 - The Bison (`tandem`) has two rotors (`rotors` in `aircraft.js`), so rotor contact is checked at both, and no tail rotor. A load with `long` needs its two hooks, has a `yaw`, and rests on its middle or either end.
 - A field job can bring its own fires (`g.field.fires`); ask `fires(g)` in `missions.js`, not `g.fires`. A load with `floats` does not sink.
-- The pilot can get out (`g.walk` in `rigging.js`) only near a load with `straps`, on jobs of kind `rigging`. Those loads cannot be hooked from the air; every other load keeps the hook and button. While the pilot walks, `Input` is `onFoot` and the helicopter idles. Keep each step something a hand could do, for VR.
+- The pilot can get out (`g.walk` in `foot.js`) wherever the helicopter is parked, except in lessons, and hook up or let go of any load by hand. While the pilot walks, `Input` is `onFoot` and the helicopter idles. Keep each step something a hand could do, for VR.
+- From the air, lining up the hook and pressing the button stays: it stands for the ground crew (`g.marshals` in `marshal.js`), who signal at every load. A load with `straps`, or with `byHand: true` in `jobs.js`, has nobody there and must be hooked up on foot. Jason picks which loads get `byHand`.
 - `openAll` opens everything for play-testing. Jason uses it, so it must keep working beside the real progression.
 - When `needs` or `after` change, players keep what they had: `kept` in the save holds what an older build had opened, and the save's version number (`v`) says which build's rules to use (`keep28` in `jobs.js`).
 - A field job with `camera: true` films the middle of the view, and `restart: true` starts over after a crash.

@@ -1,10 +1,10 @@
-// Loads with no crew beside them: the pilot lands, gets out, clips the straps on, picks how long each one is,
+// Loads that need straps: the pilot lands, gets out (foot.js), clips the straps on, picks how long each one is,
 // and brings the line over. The straps decide how the load hangs. Works on a Game; there is no rendering here.
 // Every step is one a hand could do (take, clip, pull tight, carry the hook), so VR can replace the buttons later.
 import { TUNE as T } from './tuning.js';
-import { AIRCRAFT } from './aircraft.js';
-import { floorAt, walls } from './maps.js';
-import { groundHeight, groundSlope, treesNear, WATER } from './world.js';
+import { floorAt } from './maps.js';
+import { groundHeight } from './world.js';
+import { canGetOut, lineOn } from './foot.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -79,26 +79,15 @@ function advice(c) {
 /** Takes every strap off, for a load that fell out of them or starts over. */
 export function strip(c) { c.straps = POINTS.map(() => 0); c.lean = { ...UP }; c.slip = 0; tie(c); }
 
-/* ---- On foot ---- */
-const REACH = 1.5, GRIP = 2; // m from a strap point, and from the hook
-const IDLE = { fwd: 0, right: 0, yaw: 0, lever: 0 };
-const size = g => AIRCRAFT[g.craft].look.scale;
-const load = g => g.cargo[0];
-/** Close enough to the load to be worth getting out, and it is not where it belongs yet. */
-export const canGetOut = g => {
-  const c = g.current?.kind === 'rigging' && load(g), h = g.heli;
-  return !!c && !g.walk && !g.crashed && h.grounded && h.lever < 0.25 && !c.delivered && !c.lost && c.onGround !== false && far(h, c) < 30 && far(c, g.current.drop) > g.current.drop.r;
-};
-export function getOut(g) {
-  const h = g.heli, c = load(g), out = 2.3 * size(g);
-  g.walk = { x: h.x + Math.cos(h.yaw) * out, z: h.z - Math.sin(h.yaw) * out, face: Math.atan2(h.x - c.x, h.z - c.z), pace: 0, hook: false };
-  g.walk.y = floorAt(g, g.walk.x, g.walk.z, h.y + 2);
-  g.emit('out', '');
-}
-function getIn(g) { g.walk = null; g.emit('in', g.carry ? 'The line is on. Lift slowly, and see how it hangs.' : ''); }
+/* ---- By hand ---- */
+const REACH = 1.5; // m from a strap point
+const load = g => g.cargo.find(c => c.straps);
+/** Parked, or standing, beside a load that still has to be rigged by hand. */
+export const besideRig = g => { const c = g.current?.kind === 'rigging' && load(g); return !!c && !c.delivered && !c.lost && c.onGround !== false && far(g.heli, c) < 30 && far(c, g.current.drop) > g.current.drop.r; };
+const rigNow = g => canGetOut(g) && besideRig(g);
 
 const reachable = g => {
-  const w = g.walk, c = load(g); if (c.lost || c.delivered) return null;
+  const w = g.walk, c = load(g); if (!c || c.lost || c.delivered) return null;
   let best = null; POINTS.forEach((p, i) => { const d = far(onLoad(c, p), w); if (d < REACH && d < (best?.d ?? 9)) best = { i, d }; });
   return best;
 };
@@ -106,20 +95,12 @@ const reachable = g => {
 export const atPoint = g => (g.walk && !g.walk.hook ? reachable(g)?.i ?? -1 : -1);
 export const pointName = i => `${POINTS[i].part}, ${POINTS[i].side}`;
 
-/** What the button does for a pilot on foot: whatever is closest at hand. */
-function atHand(g) {
-  const w = g.walk, c = load(g);
-  if (w.hook) return reachable(g) ? (strapsOn(c) ? { label: 'Clip the line on', ready: true, act: hookOn } : { label: 'Clip straps on first', act: g => g.emit('miss', 'There is nothing to hook on to yet. Put the hook down and clip the straps on first.') }) : { label: 'Put the hook down', act: g => { w.hook = false; g.emit('release', ''); } };
-  const all = [], p = reachable(g);
-  if (p) all.push({ d: p.d / REACH, ...(c.straps[p.i] ? { label: 'Take strap off', act: g => clip(g, p.i) } : strapsOn(c) < STRAPS ? { label: 'Clip a strap on', ready: true, act: g => clip(g, p.i) } : { label: 'No straps left', act: g => g.emit('miss', 'All four straps are in use. Take one off first.') }) });
-  if (!g.carry && far(g.hook, w) < GRIP) all.push({ d: far(g.hook, w) / GRIP, label: 'Take the hook', ready: strapsOn(c) > 2, act: g => { w.hook = true; g.emit('attach', ''); } });
-  const door = 3.4 * size(g); if (far(g.heli, w) < door) all.push({ d: far(g.heli, w) / door, label: 'Get in', ready: g.carry === c, act: getIn });
-  return all.sort((a, b) => a.d - b.d)[0] ?? null;
+/** What the straps at hand offer the pilot, if any are: d is how close, 0 to 1. */
+export function strapWork(g) {
+  const w = g.walk, p = reachable(g), c = load(g); if (!p) return null;
+  if (w.hook) return strapsOn(c) ? { label: 'Clip the line on', ready: true, act: hookOn } : { label: 'Clip straps on first', act: g => g.emit('miss', 'There is nothing to hook on to yet. Put the hook down and clip the straps on first.') };
+  return { d: p.d / REACH, ...(c.straps[p.i] ? { label: 'Take strap off', act: g => clip(g, p.i) } : strapsOn(c) < STRAPS ? { label: 'Clip a strap on', ready: true, act: g => clip(g, p.i) } : { label: 'No straps left', act: g => g.emit('miss', 'All four straps are in use. Take one off first.') }) };
 }
-export const footLabel = g => atHand(g)?.label ?? '';
-export const footReady = g => !!atHand(g)?.ready;
-export const footButton = g => atHand(g)?.act(g);
-
 function clip(g, i) {
   const c = load(g), twin = i ^ 1;
   if (c.straps[i]) c.straps[i] = 0;
@@ -136,49 +117,13 @@ export function pullStrap(g, way) {
   if (long === c.straps[i]) return g.emit('miss', way > 0 ? 'That is as long as this strap gets.' : 'That is as short as this strap gets.');
   c.straps[i] = long; tie(c); g.emit('click-off', '');
 }
-function hookOn(g) {
-  const c = load(g), h = g.heli, ring = onLoad(c, c.sling.ring);
-  g.walk.hook = false; g.carry = c; c.grace = T.pickupGrace; c.vx = c.vy = c.vz = 0;
-  g.slack = Math.max(0, Math.hypot(h.x - ring.x, h.y + 0.3 - ring.y, h.z - ring.z) - g.line);
-  g.emit('attach', `The line is on. ${g.weigh(c)}`);
-}
-
-/** Moves the pilot about. The helicopter idles on the ground meanwhile, so this returns what its controls read. */
-export function stepWalk(g, input, dt) {
-  const w = g.walk, h = g.heli, look = input.heading ?? w.face, m = Math.hypot(input.fwd, input.right), k = m > 1 ? 1 / m : 1, s = Math.sin(look), c = Math.cos(look);
-  const vx = (-s * input.fwd + c * input.right) * k * T.walkPace, vz = (-c * input.fwd - s * input.right) * k * T.walkPace, v = Math.hypot(vx, vz);
-  w.pace = v / T.walkPace;
-  if (v > 0.2) { const want = Math.atan2(-vx, -vz); w.face += Math.atan2(Math.sin(want - w.face), Math.cos(want - w.face)) * Math.min(1, 12 * dt); }
-  const from = { x: w.x, z: w.z };
-  w.x += vx * dt; w.z += vz * dt;
-  const steep = groundSlope(w.x, w.z, w.y + 0.5);
-  if (groundHeight(w.x, w.z, w.y + 0.5) < WATER + 0.3 || Math.hypot(steep.x, steep.z) > 0.8) Object.assign(w, from);
-  // Around trunks, walls, the cabin and the load, not through them.
-  const out = (x, z, r) => { const d = Math.hypot(w.x - x, w.z - z) || 0.01; if (d < r) { w.x = x + (w.x - x) / d * r; w.z = z + (w.z - z) / d * r; } };
-  for (const t of treesNear(w.x, w.z)) out(t[0], t[1], 1);
-  out(h.x, h.z, 1.5 * size(g)); aroundLoad(g, w);
-  for (const o of walls(g, w.x, w.z, w.y, 0.4, 1.8)) { w.x += o.nx * T.walkPace * dt; w.z += o.nz * T.walkPace * dt; }
-  // The line only reaches so far, and nobody wanders off into the forest.
-  const leash = w.hook ? g.line - 0.5 : 45, d = far(w, h);
-  if (d > leash) { w.x = h.x + (w.x - h.x) / d * leash; w.z = h.z + (w.z - h.z) / d * leash; if (w.hook && (w.told ?? -99) < g.time - 6) { w.told = g.time; g.emit('miss', `The line is only ${Math.round(g.line)} m long. Put the hook down and land closer to the load.`); } }
-  w.y = floorAt(g, w.x, w.z, w.y + 0.5);
-  return IDLE;
-}
-function aroundLoad(g, w) {
-  const c = load(g); if (!c || c.lost) return;
-  const s = Math.sin(c.yaw), k = Math.cos(c.yaw), dx = w.x - c.x, dz = w.z - c.z, gap = 0.4;
-  const x = dx * k - dz * s, z = dx * s + dz * k, right = BODY.half + gap - Math.abs(x), a = z - (BODY.head - gap), b = BODY.tail + gap - z;
-  if (right <= 0 || a <= 0 || b <= 0) return;
-  let nx = x, nz = z;
-  if (right < Math.min(a, b)) nx = (Math.sign(x) || 1) * (BODY.half + gap); else nz = a < b ? BODY.head - gap : BODY.tail + gap;
-  w.x = c.x + nx * k + nz * s; w.z = c.z - nx * s + nz * k;
-}
+function hookOn(g) { const c = load(g); lineOn(g, c, onLoad(c, c.sling.ring)); }
 
 /* ---- The job ---- */
 export const LEVEL = { silver: 12, gold: 5 }; // degrees it may hang off level for a medal
 const lift = (g, c) => g.carry === c && !c.onGround;
 export const rigging = {
-  onFoot: true, dark: () => 0,
+  dark: () => 0,
   start(g) { for (const c of g.cargo) strip(c); return {}; },
   step(g, f, dt) {
     const c = load(g); if (c.delivered) return;
@@ -188,7 +133,6 @@ export const rigging = {
     for (const a of ['x', 'y', 'z']) l[a] += (UP[a] + (want[a] - UP[a]) * how - l[a]) * k;
     const n = Math.hypot(l.x, l.y, l.z); for (const a of ['x', 'y', 'z']) l[a] /= n;
     if (c.sling) c.tall = dot(c.sling.ring, l) - lowest(l);
-    if (g.walk?.hook) Object.assign(g.hook, { x: g.walk.x - Math.sin(g.walk.face) * 0.5, y: g.walk.y + 0.9, z: g.walk.z - Math.cos(g.walk.face) * 0.5, vx: 0, vy: 0, vz: 0 });
     const up = lift(g, c), few = strapsOn(c) < 3;
     c.yawV = up && few ? Math.min(2.5, c.yawV + 0.5 * dt) : c.yawV * Math.exp(-(c.onGround ? 6 : 0.7) * dt); c.yaw += c.yawV * dt;
     if (up) {
@@ -208,7 +152,7 @@ export const rigging = {
   target(g) {
     const c = load(g), w = g.walk, h = g.heli; if (c.lost || (lift(g, c) && c.slip > 0)) return null;
     const at = { x: c.x, z: c.z, y: c.y + 1.2 };
-    if (!w) return lift(g, c) || (g.carry === c && c.sling && !canGetOut(g)) ? { ...g.current.drop, y: groundHeight(g.current.drop.x, g.current.drop.z), label: 'Set it down here' } : { ...at, label: canGetOut(g) ? `The ${c.name}` : `Land beside the ${c.name}` };
+    if (!w) return lift(g, c) || (g.carry === c && c.sling && !rigNow(g)) ? { ...g.current.drop, y: groundHeight(g.current.drop.x, g.current.drop.z), label: 'Set it down here' } : { ...at, label: rigNow(g) ? `The ${c.name}` : `Land beside the ${c.name}` };
     const n = strapsOn(c), goal = w.hook ? { ...at, label: 'Clip the line to the ring' } : g.carry === c ? { x: h.x, y: h.y + 1, z: h.z, label: 'Get back in' } : n < STRAPS ? { ...at, label: `Clip straps on, ${n} of ${STRAPS}` } : { x: g.hook.x, y: g.hook.y, z: g.hook.z, label: 'Take the hook' };
     return far(goal, w) > 3.5 ? goal : null;
   },
@@ -229,7 +173,7 @@ export const rigging = {
       if (bad) return `It hangs ${hangs(c)}. It will hold like this, but for ${c.sling.tilt > LEVEL.silver ? 'silver or gold' : 'gold'} set it down and change the straps.`;
       return 'It hangs level. Fly it to the trading post, and set it down gently in the ring.';
     }
-    if (canGetOut(g)) return g.carry === c ? 'Get out to change the straps, or lift gently and see how it hangs.' : 'Nobody is here to help. Get out and rig it yourself.';
+    if (rigNow(g)) return g.carry === c ? 'Get out to change the straps, or lift gently and see how it hangs.' : 'Nobody is here to help. Get out and rig it yourself.';
     if (g.carry === c) return far(c, g.current.drop) < g.current.drop.r ? 'It is standing in the ring. Release the line.' : 'Lift gently. One end comes up first if it is not balanced.';
     return far(g.heli, c) < 60 ? `Land beside the ${c.name}, within ${Math.round(g.line) - 2} m, so that the line reaches.` : g.current.brief;
   },

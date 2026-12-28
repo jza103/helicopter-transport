@@ -19,7 +19,10 @@ import { JOBS, judge, newRun, isOpen, openJobs, allOpen, mapOpen, mapLockedBy, l
 import { SCENARIOS, SCENARIO_GROUPS, startScenario } from '../src/scenarios.js';
 import { RAMP, SOAKED, halfTurn, rampAt } from '../src/heavyjobs.js';
 import { FIELD } from '../src/field.js';
-import { POINTS, atPoint, footLabel, hangs, onLoad, pullStrap, strapsOn, strip, tie } from '../src/rigging.js';
+import { canGetOut, door, footLabel, gapTo } from '../src/foot.js';
+import { crewSays } from '../src/marshal.js';
+import { MAPS } from '../src/maps.js';
+import { POINTS, atPoint, hangs, onLoad, pullStrap, strapsOn, strip, tie } from '../src/rigging.js';
 import { shot } from '../src/cityjobs.js';
 import { blind, drySpot, lineZ } from '../src/junglejobs.js';
 import { HIGHRISE, ROOFS, BLAZE, towers, HELIPORT, RIG, RIG_DROP, LANE, DITCHED, STANDS } from '../src/city.js';
@@ -1644,4 +1647,47 @@ test('rigging by hand: only beside such a load, only four straps, only as far as
   // The usual hook and button work for every other load, never for this one.
   const air = besideJaguar(), a = air.cargo[0]; air.heli.grounded = false; Object.assign(air.hook, { x: a.x, y: a.y + a.tall, z: a.z }); assert.equal(air.hookable(), null); air.toggleHook(); assert.ok(!air.carry && /do it yourself/.test(air.events.at(-1).text));
   const crate = startScenario('canopy', all); settle(crate, 0.5); assert.ok(!crate.walk && crate.buttonLabel !== 'Get out');
+});
+
+test('any load can be hooked up and let go by hand, and the line and the landing spot decide which ones are in reach', () => {
+  const g = startScenario('byhand', { ...all, wind: 'light' }), h = g.heli, c = g.cargo[0]; settle(g, 0.5);
+  assert.equal(g.buttonLabel, 'Get out'); g.toggleHook(); assert.ok(g.walk && !g.canPick); assert.match(g.brief, /take the hook/); const fuel = h.fuel;
+  walkTo(g, g.hook, () => footLabel(g) === 'Take the hook'); g.toggleHook(); assert.match(g.brief, /Bring the hook/);
+  walkTo(g, c, () => footLabel(g) === 'Clip the hook on'); assert.ok(gapTo(c, g.walk) > 0.3); g.toggleHook(); assert.equal(g.carry, c); settle(g, 0.2);
+  assert.equal(footLabel(g), 'Unhook the line'); g.toggleHook(); assert.equal(g.carry, null); settle(g, 0.5);
+  walkTo(g, g.hook, () => footLabel(g) === 'Take the hook'); g.toggleHook(); walkTo(g, c, () => footLabel(g) === 'Clip the hook on'); g.toggleHook();
+  door(g); assert.match(g.events.at(-1).text, /Walk back/); walkTo(g, h, () => footLabel(g) === 'Get in'); door(g); assert.ok(!g.walk && h.fuel === fuel);
+  const at = { x: c.x, z: c.z }; flyTo(g, at, () => c.y + 20, () => c.y > MILL.y + 3); assert.equal(g.carry, c); assert.equal(c.health, 100);
+  // Too far away for the line, it says so.
+  const f = startScenario('byhand', all); Object.assign(f.heli, { x: MILL.x - 4, y: MILL.y }); Object.assign(f.hook, { x: MILL.x - 1, y: MILL.y }); settle(f, 0.5); door(f); assert.match(f.brief, /does not reach/);
+  // A load can be marked so that nobody is there to help.
+  const b = startScenario('byhand', all), o = b.cargo[0]; o.byHand = true; settle(b, 0.2); assert.equal(b.marshals.length, 0);
+  b.heli.grounded = false; Object.assign(b.hook, { x: o.x, y: o.y + 1.2, z: o.z }); assert.equal(b.hookable(), null); b.toggleHook(); assert.match(b.events.at(-1).text, /do it yourself/);
+});
+test('the pilot can get out on every pad of every map from every helicopter, but not in the air or in a lesson', () => {
+  for (const map in MAPS) for (const craft of Object.keys(AIRCRAFT)) for (const pad of MAPS[map].pads) {
+    const g = startScenario({ valley: 'free', city: 'freeCity', arctic: 'freeArctic', jungle: 'freeJungle' }[map], all); g.openAll = true; g.craft = craft; g.heli = null; g.placeAtPad(pad.id); settle(g, 0.3);
+    const what = `${map} ${pad.id} ${craft}`; assert.ok(canGetOut(g), what); assert.ok(g.canStepOut || g.buttonLabel === 'Get out', what);
+    door(g); assert.ok(g.walk, what); for (let t = 0; t < 2; t += STEP) g.step({ ...centred, fwd: 1, lever: 0, heading: g.walk.look });
+    assert.ok(far2(g.walk, g.heli) > 3 || map === 'valley', `${what} is stuck at ${far2(g.walk, g.heli)}`); walkTo(g, g.heli, () => footLabel(g) === 'Get in'); door(g); assert.equal(g.walk, null, what);
+  }
+  const air = startScenario('hover', all); air.held = false; door(air); assert.ok(!air.walk); const l = lessonFrom(JOBS.find(j => j.kind === 'lesson').id); settle(l, 0.1); door(l); assert.ok(!l.walk);
+});
+test('on foot, nobody falls off a roof or into the sea', () => {
+  for (const [at, y] of [[HIGHRISE, HIGHRISE.y], [{ x: RIG.x, z: RIG.z }, RIG.y]]) for (const heading of [0, 1, 2.2, 3.5, 5]) {
+    const g = startScenario('freeCity', all); for (const o of [g.heli, g.hook]) Object.assign(o, { x: at.x, z: at.z, y, vx: 0, vy: 0, vz: 0 }); settle(g, 2); assert.ok(g.heli.grounded, `${g.heli.y} ${y}`); door(g); assert.ok(g.walk);
+    for (let t = 0; t < 14; t += STEP) g.step({ ...centred, fwd: 1, lever: 0, heading }); assert.ok(Math.abs(g.walk.y - y) < 3, `${g.walk.y} from ${y}`);
+  }
+});
+test('the ground crew waves the helicopter in, signals the way, hooks the load up and stays out from under it', () => {
+  const g = startScenario('signals', { ...all, wind: 'light' }), h = g.heli, c = g.cargo[0]; g.held = false; const seen = []; let near = 99;
+  const watch = () => { const m = g.marshals[0]; if (m.sign !== seen.at(-1)) seen.push(m.sign); near = Math.min(near, gapTo(c, m)); };
+  flyTo(g, c, () => MILL.y + 24, () => { watch(); return far2(g.hook, c) < 1 && Math.hypot(h.vx, h.vz) < 1; }); assert.match(crewSays(g), /Down/);
+  flyTo(g, c, () => h.y - 1.5, () => { watch(); return g.hookable(); }); settle(g, 0, h.lever); g.step(pilot(g, c, h.y)); watch();
+  assert.equal(g.marshals[0].sign, 'ready'); assert.match(crewSays(g), /Press Hook up/); g.toggleHook(); g.step(pilot(g, c, h.y)); watch(); assert.match(crewSays(g), /Lift/);
+  for (const s of ['come', 'down', 'ready', 'lift']) assert.ok(seen.includes(s), seen.join()); assert.ok(near > 0.3, `${near}`);
+  assert.equal(g.events.filter(e => /We will hook up the lumber/.test(e.text)).length, 1); assert.equal(g.run.hurt, 0);
+  flyTo(g, c, () => MILL.y + 30, () => c.y > MILL.y + 8); for (let t = 0; t < 5; t += STEP) g.step(pilot(g, c, MILL.y + 35)); assert.equal(g.marshals[0].sign, 'idle');
+  // Everyone but the stone jaguar, which the pilot rigs alone, has someone there.
+  for (const j of JOBS.filter(j => j.cargo)) { const o = startScenario(SCENARIOS.find(s => s.job === j.id).id, all); settle(o, 0.1); assert.equal(o.marshals.length > 0, j.kind !== 'rigging', j.id); for (const m of o.marshals) assert.ok(m.loads.every(l => gapTo(l, m) > 0.5) && m.y > WATER, j.id); }
 });

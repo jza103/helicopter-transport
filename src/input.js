@@ -59,7 +59,7 @@ export class Input {
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) surface.addEventListener(n, up);
 
     const trims = { KeyT: 'trim', KeyG: 'trimPedal', KeyF: 'trimCyclic' };
-    const once = { Space: 'hook', KeyC: 'view', KeyV: 'sling', KeyP: 'pause', Escape: 'pause', KeyR: 'recentre', KeyO: 'live', KeyM: 'messages', KeyQ: 'shorter', KeyE: 'longer' };
+    const once = { Space: 'hook', KeyC: 'view', KeyV: 'sling', KeyP: 'pause', Escape: 'pause', KeyR: 'recentre', KeyO: 'live', KeyM: 'messages', KeyQ: 'shorter', KeyE: 'longer', KeyX: 'out' };
     const game = [...Object.keys(once), ...Object.keys(trims), 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
     addEventListener('keydown', e => {
       if (e.target.matches?.('input, textarea') || !game.includes(e.code) || e.metaKey || e.ctrlKey) return;
@@ -230,13 +230,18 @@ export class Input {
       this.dual.update(this.value(p, 'b6'), this.value(p, 'b7'), f, onTriggers);
       this.raw = { padCyclic: Math.min(1, Math.hypot(c.x, c.y)), padPedal: Math.min(1, Math.abs(pedal)), padLever: isAnalog ? Math.abs(up) : 0 };
 
-      for (const id of ['hook', 'view', 'sling', 'recentre', 'live', 'pause', 'trim', 'trimPedal', 'trimCyclic']) {
+      for (const id of ['hook', 'out', 'view', 'sling', 'recentre', 'live', 'pause', 'trim', 'trimPedal', 'trimCyclic']) {
         const on = v(id) > 0.5;
         // Until the sling view has its own button, holding Change view works it, so a tap counts on letting go.
         if (id === 'view' && !bind.sling) {
           if (on && !this.prev.view && !capturing) this.viewHeld = 0;
           else if (on && this.viewHeld != null && (this.viewHeld += dt) > HOLD_FOR_SLING) { this.viewHeld = null; this.actions.push('sling'); }
           else if (!on && this.viewHeld != null) { this.viewHeld = null; this.actions.push('view'); }
+        } else if (id === 'hook' && !bind.out && (this.canStepOut || this.hookHeld != null)) {
+          // Parked, a hold gets out, so a tap counts on letting go here too.
+          if (on && !this.prev.hook && !capturing) this.hookHeld = 0;
+          else if (on && this.hookHeld != null && (this.hookHeld += dt) > HOLD_FOR_SLING) { this.hookHeld = null; this.actions.push('out'); }
+          else if (!on && this.hookHeld != null) { this.hookHeld = null; this.actions.push('hook'); }
         } else if (on && !this.prev[id] && !capturing) id.startsWith('trim') ? this.onFoot || this.trimDown(id) : this.actions.push(id);
         if (!on && this.prev[id] && id.startsWith('trim')) this.trimUp();
         this.prev[id] = on;
