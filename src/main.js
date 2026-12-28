@@ -24,7 +24,7 @@ import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { View } from './view.js';
 import { SCENARIOS, SCENARIO_GROUPS, codeOf, startScenario } from './scenarios.js';
-import { LivePanel, TuneMenu, switchesFor } from './tune.js';
+import { LivePanel, TuneMenu } from './tune.js';
 import { Messages, ago } from './messages.js';
 import { VERSION } from './version.js';
 import { load, save as packControls, slingNext, slingNow, tokenName, turnSling } from './controls.js';
@@ -168,19 +168,19 @@ const sheets = () => [...document.querySelectorAll('.sheet')].find(p => !p.hidde
 let flatView = null;
 vr = new VR({
   get game() { return game; }, input, view, flying, frame: t => { try { frame(t); } catch (e) { report(e); } },
-  panel: sheets, menu: () => { if (running) pause(true); }, resume: () => { only(null); pause(false); }, use: () => game.toggleHook(),
+  panel: () => sheets() ?? (live.open ? $('live') : null), settings: () => live.show(), menu: () => { if (running) pause(true); }, resume: () => { only(null); pause(false); }, use: () => game.toggleHook(),
   began: () => { $('pauseVR').hidden = true; flatView = view.mode; view.mode = 'cockpit'; only(null); pause(false); },
   ended: () => { $('pauseVR').hidden = false; view.mode = flatView ?? 'chase'; view.eye = null; view.recentre(game.heli.yaw); view.resize(); if (running) pause(true); requestAnimationFrame(tick); },
 });
 const enterVR = () => vr.start().catch(e => report(`VR did not start: ${e.message}`));
 for (const id of ['goVR', 'pauseVR']) $(id).onclick = enterVR;
 canVR().then(yes => { for (const id of ['goVR', 'pauseVR']) $(id).hidden = !yes; });
-const menu = new ControlsMenu($('bindings'), input, () => { saveControls(); tuner?.save(); });
+const menu = new ControlsMenu($('bindings'), $('controlTabs'), $('padNote'), input, () => { saveControls(); tuner?.save(); });
 function saveControls() { controls.set(packControls(input.settings)); thumbs(); showStyle(); }
 let tuner = null;
 tuner = new TuneMenu($('tuneList'), input, () => { saveControls(); menu.show(); live?.refresh(); }, { triggers: () => menu.dualButton() });
 let live = null;
-menu.show();
+menu.adopt(tuner);
 let tuning = false; // flying from the Tune screen, so pausing goes back to it
 $('tuneBtn').onclick = () => { $('pause').hidden = true; $('tunePanel').hidden = false; tuner.open(); };
 $('tuneBack').onclick = () => { tuning = false; $('tunePanel').hidden = true; $('pause').hidden = false; };
@@ -191,7 +191,7 @@ function thumbs() {
   $('stickThumb').textContent = s ? 'Left thumb' : 'Right thumb';
 }
 thumbs(); showStyle();
-$('controls').onclick = () => { $('pause').hidden = true; $('controlsPanel').hidden = false; $('bindings').scrollTop = 0; menu.show(); };
+$('controls').onclick = $('tuneControls').onclick = () => { for (const id of ['pause', 'tunePanel']) $(id).hidden = true; $('controlsPanel').hidden = false; menu.open(); };
 $('controlsDone').onclick = () => { menu.cancel(); $('controlsPanel').hidden = true; $('pause').hidden = false; };
 // The message log, newest first.
 let messagesFrom = null;
@@ -232,10 +232,9 @@ $('clock').onclick = () => turnTime();
 if (clockAt.get()) turnTime(true);
 
 // Settings over the running game
-live = new LivePanel($('live'), tuner, [{ name: 'Wind', value: windName, flip: nextWind }, { name: 'Time of day', value: timeName, flip: () => turnTime() }, ...switchesFor(input.settings, () => menu.save())]);
+live = new LivePanel($('live'), tuner, [{ name: 'Wind', value: windName, flip: nextWind }, { name: 'Time of day', value: timeName, flip: () => turnTime() }], () => menu.save());
 const flyLive = () => { for (const id of ['pause', 'tunePanel']) $(id).hidden = true; tuning = false; live.show(true); pause(false); };
 $('liveBtn').onclick = flyLive; $('tuneLive').onclick = flyLive;
-menu.pressure.onclick = () => { $('controlsPanel').hidden = true; $('tunePanel').hidden = false; tuner.open(); tuner.groups.triggers.open = true; tuner.groups.triggers.scrollIntoView(); };
 
 // On a sideways phone the full medal list would cover the gauges, so a tap shows it for a few seconds.
 const short = matchMedia('(max-height: 559px)');
@@ -523,7 +522,7 @@ function hud(dt) {
   let line = j || game.tour ? game.brief : game.awayNext ? 'Open the world map to see which places have a job for you.' : hunt ? 'Found. Fly on, or pause and pick another test flight.' : game.choosing ? 'Press the button on the right to see what is open.' : 'Fly free, or pause and pick a job to fly again.';
   if (game.free && (!hunt || !quarry(game))) line = freeBrief(game);
   if (game.held) line = game.inLesson ? game.brief + (game.heli.grounded ? '' : ' Move any control to start.') : `${game.test ? 'Test flight. ' : ''}Move any control to start.`;
-  else if (game.frozen) line = input.device === 'vr' ? 'Frozen in a steady hover. Hold the upper button on a control and move its thumbstick to change settings.' : `Frozen in a steady hover. ${input.device === 'gamepad' && input.settings.bind.freeze ? tokenName(input.settings.bind.freeze) : 'K'} flies on.`;
+  else if (game.frozen) line = input.device === 'vr' ? 'Frozen in a steady hover. Hold the upper button on a control and move its thumbstick to change settings, or press Settings on the tablet.' : `Frozen in a steady hover. ${input.device === 'gamepad' && input.settings.bind.freeze ? tokenName(input.settings.bind.freeze) : 'K'} flies on.`;
   else if (spied && (game.near || sought || !j)) line = spied;
   else if (game.walk) line = game.brief;
   else if (game.servicing) line = game.servicing + '…';
@@ -700,7 +699,7 @@ function menus(actions, moves) {
     if (actions.includes('pause')) return $('tuneFly').click();
   }
   if (panel?.id === 'controlsPanel') {
-    num('padNote', padText());
+    num('padNote', padText()); tuner.tick();
     if (menu.seen !== input.padState) { menu.seen = input.padState; menu.show(); }
     if (actions.includes('pause')) return $('controlsDone').click();
   } else if (panel?.id === 'hangar' && actions.includes('pause')) return closeHangar(true);
@@ -757,7 +756,7 @@ function frame(now) {
       if (a === 'cleared') { reply({ trim: 'Trim cleared', trimPedal: 'Tail rotor trim cleared', trimCyclic: 'Cyclic trim cleared' }[input.trimWhich]); sound.tone(420, 0.06, 0.08); }
     }
   } else menus(actions, moves);
-  if (flying() && live.open) { for (const m of moves) live.move(m); tuner.tick(); $('live').style.setProperty('--under', $('top').getBoundingClientRect().bottom + 8 + 'px'); }
+  if (flying() && live.open) { for (const m of moves) live.move(m); tuner.tick(); if (!vr.on) $('live').style.setProperty('--under', $('top').getBoundingClientRect().bottom + 8 + 'px'); }
   if (flying()) {
     // Test flights that begin in the air wait for the first touch of a control.
     takeOver();
@@ -781,7 +780,7 @@ function frame(now) {
   const next = slingNext(input.settings, !!look.sling), does = next === 'camera' ? look.name : next === 'mirror' ? 'Mirror' : `Close ${look.mirror ? 'mirror' : 'view'}`;
   if (look.name) num('sling', does); $('sling').classList.toggle('open', on);
   box.hidden = !(running && on && look.name); box.classList.toggle('mirror', !!look.mirror); box.style.setProperty('--size', input.feel.slingSize); view.noseCue = input.settings.noseCue; view.inset = null;
-  if (!box.hidden) { num('insetName', look.title); num('insetHint', `${slingKey()}: ${next === 'mirror' ? 'mirror' : 'close'}`); const r = box.getBoundingClientRect(); view.inset = { x: r.left + 2, y: r.top + 2, w: r.width - 4, h: r.height - 4 }; }
+  if (!box.hidden && !vr.on) { num('insetName', look.title); num('insetHint', `${slingKey()}: ${next === 'mirror' ? 'mirror' : 'close'}`); const r = box.getBoundingClientRect(); view.inset = { x: r.left + 2, y: r.top + 2, w: r.width - 4, h: r.height - 4 }; }
   if (vr.on) {
     // Nobody sees the page, so its readouts only have to keep up with the gauges' texts.
     view.inset = null; vrWait += dt; vrFly += flying() ? dt : 0;

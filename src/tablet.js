@@ -5,6 +5,7 @@ import * as THREE from '../vendor/three.min.js';
 const $ = id => document.getElementById(id);
 const W = 640, H = 832, BAR = 92, PAD = 18, FONT = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif';
 const INK = '#fff6e6', GOLD = '#ffc861', RED = '#d9412b', PANEL = '#33444f';
+const BAR_AT = PAD + 60, BAR_WIDE = W - 2 * PAD - 120; // a slider's bar
 export const TABLET = { wide: 0.3, tall: 0.3 * H / W };
 
 const tidy = t => t.replace(/\s+/g, ' ').trim();
@@ -18,7 +19,12 @@ export function itemsOf(panel) {
   const walk = e => {
     if (!shown(e)) return;
     const tag = e.tagName;
-    if (/^H[12]$/.test(tag)) out.push({ kind: 'title', text: words(e) });
+    if (e.matches('.liveMove, .curves')) return; // only for the page
+    if (e.matches('.tabs, .liveHead')) out.push({ kind: 'row', cells: [...e.children].map(b => ({ el: b.tagName === 'BUTTON' ? b : null, text: words(b), on: b.getAttribute('aria-pressed') === 'true' })), text: '' });
+    else if (e.matches('.tune')) {
+      const s = e.querySelector('input'), undo = e.querySelector('.undo');
+      out.push({ kind: 'slider', el: s, text: s.getAttribute('aria-label') ?? '', value: e.querySelector('output').textContent, at: (s.valueAsNumber - +s.min) / (+s.max - +s.min), more: [words(e.querySelector('p'))], undo: undo.style.visibility === 'hidden' ? null : undo });
+    } else if (/^H[12]$/.test(tag)) out.push({ kind: 'title', text: words(e) });
     else if (e.dataset.ring !== undefined) out.push({ kind: 'ring', text: '', at: Number(e.dataset.ring) });
     else if (tag === 'H3' || tag === 'H4') out.push({ kind: 'head', text: words(e) });
     else if (tag === 'SUMMARY') out.push({ kind: 'button', el: e, text: words(e), value: e.parentNode.open ? '−' : '+' });
@@ -42,8 +48,14 @@ export function slide(el, dir) {
   el.dispatchEvent(new Event('input'));
 }
 
+/** Puts a slider where the finger is, 0 to 1 along it. */
+function slideTo(el, at) {
+  const v = Math.min(1, Math.max(0, at)) * (el.max - el.min) + +el.min, was = el.valueAsNumber;
+  el.valueAsNumber = v; if (el.valueAsNumber !== was) el.dispatchEvent(new Event('input'));
+}
+
 export class Tablet {
-  /** act: { menu(), use(), resume(), label() } for the buttons along the bottom while flying. */
+  /** act: { menu(), use(), resume(), settings(), label() } for the buttons along the bottom while flying. */
   constructor(act) {
     this.act = act; this.scroll = 0; this.rows = []; this.at = null; this.wait = 0;
     this.cv = document.createElement('canvas'); this.cv.width = W; this.cv.height = H; this.c = this.cv.getContext('2d');
@@ -70,13 +82,22 @@ export class Tablet {
     return [...say('job', 'title'), ...say('brief', 'big'), ...result, ...[...$('notes').children].map(e => ({ kind: 'note', text: words(e) })), ...($('medals').hidden ? [] : [{ kind: 'text', text: words($('medalNow')) }, ...[...$('medalRows').children].map(e => ({ kind: 'text', text: words(e) }))]), ...extra.map(text => ({ kind: 'text', text }))];
   }
 
-  update(panel, dt, extra = []) {
+  /** Scrolls by a thumbstick held for a moment, up to about one and a half pages a second. */
+  roll(by) {
+    const to = Math.min(this.most ?? 0, Math.max(0, this.scroll + by * 1200)); if (to === this.scroll) return;
+    this.scroll = to; this.wait = Math.min(this.wait, 0.03);
+  }
+  /** The trigger is still pulled: a slider follows the finger. */
+  drag(u) { if (this.sliding) { slideTo(this.sliding, (u * W - BAR_AT) / BAR_WIDE); this.wait = Math.min(this.wait, 0.05); } }
+
+  update(panel, dt, extra = [], first = null) {
     if ((this.wait -= dt) > 0) return;
     this.wait = 0.2;
-    const items = this.content(panel, extra), page = panel ? panel.id + (items.find(i => i.kind === 'title')?.text ?? '') : '';
+    const items = this.content(panel, extra), page = panel ? panel.id + (items.find(i => i.kind === 'title')?.text ?? '') + items.filter(i => i.kind === 'row').map(i => i.cells.find(c => c.on || !c.el)?.text) : '';
+    if (first) items.unshift(first);
     if (page !== this.page) { this.page = page; this.scroll = 0; }
     this.panel = panel;
-    const key = JSON.stringify([page, this.scroll, items.map(i => [i.text, i.value, i.more, i.off, i.on, i.at]), panel ? '' : this.act.label()]);
+    const key = JSON.stringify([page, this.scroll, items.map(i => [i.text, i.value, i.more, i.off, i.on, i.at, !!i.undo, i.cells?.map(c => c.text + c.on)]), panel ? '' : this.act.label()]);
     if (key === this.key) return;
     this.key = key; this.draw(items, panel); this.map.needsUpdate = true;
   }
@@ -88,7 +109,7 @@ export class Tablet {
     const pane = (x, top, w, h, color) => { c.fillStyle = color; c.beginPath(); c.roundRect(x, top, w, h, 12); c.fill(); };
     const inner = W - 2 * PAD;
     // A menu's own Back button lives in the bar below, always in reach.
-    const done = panel?.querySelector('button[id$=Done], #tuneBack');
+    const done = panel?.querySelector('button[id$=Done], #tuneBack, #liveClose');
     for (const i of items) {
       if (i.el && i.el === done) continue;
       const say = (font, size, color, gap = 8) => { for (const l of this.lines(i.text, font, inner)) { text(l, PAD, y + size * 0.55, font, color); y += size * 1.12; } y += gap; };
@@ -103,16 +124,28 @@ export class Tablet {
       else if (i.kind === 'note' || i.kind === 'good') {
         const font = `${i.kind === 'good' ? 700 : 600} 30px ${FONT}`, ls = this.lines(i.text, font, inner - 24), h = ls.length * 33 + 18;
         pane(PAD, y, inner, h, INK); ls.forEach((l, n) => text(l, PAD + 12, y + 26 + n * 33, font, '#23313a')); y += h + 8;
+      } else if (i.kind === 'row') {
+        // Tabs and arrows, side by side, four to a line.
+        for (let n = 0; n < i.cells.length; n += 4) {
+          const line = i.cells.slice(n, n + 4), share = c => (/^[◀▶]$/.test(c.text) ? 0.45 : 1), all = line.reduce((s, c) => s + share(c), 0); let x = PAD;
+          for (const cell of line) {
+            const w = (inner + 8) * share(cell) / all - 8; if (cell.el) pane(x, y, w, 62, cell.on ? GOLD : PANEL);
+            c.font = `700 30px ${FONT}`; c.fillStyle = cell.on ? '#23313a' : cell.el ? INK : GOLD; c.textAlign = 'center'; c.fillText(cell.text, x + w / 2, y + 32, w - 12);
+            if (cell.el) rows.push({ top: y, end: y + 62, from: x, to: x + w, go: () => cell.el.click() }); x += w + 8;
+          }
+          y += 70;
+        }
       } else {
         const slider = i.kind === 'slider', big = `600 32px ${FONT}`, small = `500 25px ${FONT}`;
-        c.font = big; const right = i.value ? Math.min(230, c.measureText(i.value).width + 20) : 0;
+        c.font = big; const right = (i.value ? Math.min(230, c.measureText(i.value).width + 20) : 0) + (i.undo ? 96 : 0);
         const head = this.lines(i.text, big, inner - 28 - right), more = (i.more ?? []).flatMap(m => this.lines(m, small, inner - 28)).slice(0, 5), h = Math.max(62, head.length * 34 + more.length * 28 + 26) + (slider ? 34 : 0);
         pane(PAD, y, inner, h, i.on ? '#2f7e6d' : PANEL); c.globalAlpha = i.off ? 0.55 : 1;
         head.forEach((l, n) => text(l, PAD + 14, y + 31 + n * 34, big, INK)); if (i.value) text(i.value, W - PAD - 14, y + 31, big, GOLD, 'right');
         more.forEach((l, n) => text(l, PAD + 14, y + 26 + head.length * 34 + n * 28, small, '#d8d2c4'));
         if (slider) { const x = PAD + 60, w = inner - 120, at = y + h - 28; pane(x, at - 5, w, 10, '#182127'); pane(x, at - 5, Math.max(10, w * i.at), 10, GOLD); text('−', PAD + 30, at, `700 46px ${FONT}`, INK, 'center'); text('+', W - PAD - 30, at, `700 46px ${FONT}`, INK, 'center'); }
         c.globalAlpha = 1;
-        if (!i.off) rows.push({ top: y, end: y + h, go: slider ? u => slide(i.el, u < 0.5 ? -1 : 1) : () => i.el.click() });
+        if (i.undo) { const x = W - PAD - 14 - right; pane(x, y + 10, 88, 42, '#182127'); text('Reset', x + 44, y + 32, `600 27px ${FONT}`, INK, 'center'); rows.push({ top: y + 4, end: y + 58, from: x - 6, to: x + 94, go: () => i.undo.click() }); }
+        if (!i.off && i.el) rows.push({ top: y, end: y + h, go: slider ? u => { const x = (u * W - BAR_AT) / BAR_WIDE; if (x < 0 || x > 1) slide(i.el, x < 0 ? -1 : 1); else { this.sliding = i.el; slideTo(i.el, x); } } : () => i.el.click() });
         y += h + 8;
       }
     }
@@ -120,8 +153,9 @@ export class Tablet {
     if (this.scroll > this.most) { this.scroll = this.most; return this.draw(items, panel); }
     c.fillStyle = '#0e1418'; c.fillRect(0, H - BAR, W, BAR);
     const page = way => () => { this.scroll = Math.min(this.most, Math.max(0, this.scroll + way * (H - BAR) * 0.7)); };
-    const bar = panel ? [...(this.most ? [['▲', 1, page(-1), this.scroll > 0], ['▼', 1, page(1), this.scroll < this.most]] : []), ...(done ? [['Back', 1.6, () => done.click(), true]] : []), ['Fly', 1.6, this.act.resume, true, true]]
-      : [...(this.most ? [['▼', 0.7, () => { this.scroll = this.scroll < this.most ? Math.min(this.most, this.scroll + 400) : 0; }, true]] : []), ['Menu', 1, this.act.menu, true], ...(this.act.label() ? [[this.act.label(), 2, this.act.use, true, true]] : [])];
+    const live = panel?.id === 'live'; // the settings while flying
+    const bar = panel ? [...(this.most ? [['▲', 1, page(-1), this.scroll > 0], ['▼', 1, page(1), this.scroll < this.most]] : []), ...(done ? [[live ? 'Close' : 'Back', 1.6, () => done.click(), true, live]] : []), live ? ['Menu', 1.6, this.act.menu, true] : ['Fly', 1.6, this.act.resume, true, true]]
+      : [...(this.most ? [['▼', 0.7, () => { this.scroll = this.scroll < this.most ? Math.min(this.most, this.scroll + 400) : 0; }, true]] : []), ['Menu', 1, this.act.menu, true], ['Settings', 1.35, this.act.settings, true], ...(this.act.label() ? [[this.act.label(), 2, this.act.use, true, true]] : [])];
     const all = bar.reduce((n, b) => n + b[1], 0), wide = W - PAD * 2 + 10; let x = PAD;
     this.bar = bar.map(([label, share, go, on, main]) => {
       const w = wide * share / all - 10; pane(x, H - BAR + 12, w, BAR - 24, main ? RED : PANEL); c.globalAlpha = on ? 1 : 0.35; text(label, x + w / 2, H - BAR / 2, `700 34px ${FONT}`, INK, 'center'); c.globalAlpha = 1;
@@ -131,7 +165,7 @@ export class Tablet {
 
   /** A press at u, v on the glass, 0 to 1 from the top left. Says whether it hit something. */
   press(u, v) {
-    const x = u * W, y = v * H, hit = y > H - BAR ? this.bar?.find(b => x >= b.from && x <= b.to) : this.rows.find(r => y >= r.top && y <= r.end);
+    this.sliding = null; const x = u * W, y = v * H, hit = y > H - BAR ? this.bar?.find(b => x >= b.from && x <= b.to) : this.rows.find(r => y >= r.top && y <= r.end && !(x < r.from || x > r.to));
     if (!hit) return false;
     hit.go(u); this.wait = 0; this.key = null;
     return true;

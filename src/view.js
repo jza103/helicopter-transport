@@ -13,7 +13,7 @@ import { gameCamera, mirrorCamera, rampCamera, sideCamera } from './slingview.js
 import { FindsView, skyStone } from './findsview.js';
 import { aimsLamp, aimsLight, darkness, fieldOf, lamp } from './field.js';
 import { shot } from './cityjobs.js';
-import { C, mat, box, cyl, put, cast, person, Puffs } from './parts.js';
+import { C, mat, box, cyl, put, cast, person, settle, Puffs } from './parts.js';
 import { dropPoint } from './snow.js';
 import { ablaze, aim, fires, onTarget, stowed, rigLine } from './missions.js';
 import { HIKER, LAWN, LODGE, AMBULANCE, HOSPITAL, WATER, BASE, RIDGE, CAMP, WORKSHOP, MILL, LANDMARKS, VALLEY, BOULDERS, groundHeight, groundSlope } from './terrain.js';
@@ -209,7 +209,7 @@ export class View {
     this.sky(); this.socks = []; this.finds = new FindsView(this.s); this.tip = 0;
     // Everything that belongs to one map hangs under its own group, shown only on that map.
     useWorld(VALLEY); this.land = new THREE.Group(); this.s.add(this.land); this.maps = { valley: { group: this.land, socks: this.socks } };
-    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees), boulders(BOULDERS)); this.lake = new LakeView(this.land, (x, z, at) => this.sock(x, z, at)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.distant = farParts(this.land, [this.before, this.built, this.depot, this.sick]); this.field = new FieldView(this.s, this.land); this.embers = new EmbersView(this.land); this.valleyJobs = new ValleyJobsView(this.land); this.sawView = new SawView(this.land); this.linemanView = new LinemanView(this.land); new LogView(this.land);
+    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees), boulders(BOULDERS)); this.lake = new LakeView(this.land, (x, z, at) => this.sock(x, z, at)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); settle(this.land, this, this.lake); this.distant = farParts(this.land, [this.before, this.built, this.depot, this.sick]); this.field = new FieldView(this.s, this.land); this.embers = new EmbersView(this.land); this.valleyJobs = new ValleyJobsView(this.land); this.sawView = new SawView(this.land); this.linemanView = new LinemanView(this.land); new LogView(this.land);
 
     this.hook = new THREE.Group();
     put(this.hook, cyl(0.28, 0.28, 0.4, mat(C.red), 8), 0, 0.45, 0);
@@ -417,7 +417,7 @@ export class View {
     useWorld(game.place.world);
     if (this.map === game.map) return;
     this.map = game.map;
-    this.maps[this.map] ??= new VIEWS[this.map]();
+    if (!this.maps[this.map]) { const m = (this.maps[this.map] = new VIEWS[this.map]()); settle(m.group, m); }
     for (const k in this.maps) this.maps[k].group.visible = k === this.map;
     if (!this.maps[this.map].group.parent) this.s.add(this.maps[this.map].group);
     this.socks = this.maps[this.map].socks; this.tones = this.maps[this.map].tones ?? VALLEY_TONES;

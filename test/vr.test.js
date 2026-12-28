@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ADJUSTS, BUTTONS, Cockpit, buzz, turnOf } from '../src/cockpit.js';
+import { ADJUSTS, BUTTONS, Cockpit, aimOf, buzz, turnOf } from '../src/cockpit.js';
 import { Input } from '../src/input.js';
 import { defaults } from '../src/controls.js';
 import { FEEL_DEFAULTS } from '../src/feel.js';
@@ -26,12 +26,34 @@ test('VR: leaning and twisting a hand come out apart', () => {
   near(turnOf(none, about('x', -20)), 20, 0, 0); near(turnOf(none, about('z', -15)), 0, 15, 0); near(turnOf(none, about('y', -30)), 0, 0, 30);
   near(turnOf(about('y', 50), about('y', 40)), 0, 0, 10);
 });
-test('VR: the stick answers only while it is held, and springs back when let go', () => {
-  const { input, pit, run, r } = seat();
-  r.q = about('x', -20); run(); assert.equal(input.fwd, 0);
-  r.q = [0, 0, 0, 1]; r.squeeze = 1; run(0.1); assert.equal(pit.holder('cyclic'), 'right'); assert.ok(Math.abs(input.fwd) < 0.001);
+test('VR: the stick follows the hand while it is held, not the wrist, and springs back when let go', () => {
+  const { input, pit, run, r } = seat(), [x, , z] = r.p, reach = input.feel.vrReach;
+  r.p[2] = z - 0.05; run(); assert.equal(input.fwd, 0); r.p[2] = z;
+  r.squeeze = 1; run(0.1); assert.equal(pit.holder('cyclic'), 'right'); assert.ok(Math.abs(input.fwd) < 0.001);
+  r.q = about('x', -30); run(); assert.ok(Math.abs(input.fwd) < 0.001, 'a turned wrist does nothing');
+  r.p[2] = z - reach * 0.6; run(); assert.ok(input.fwd > 0.4 && Math.abs(input.right) < 0.01 && input.yaw === 0, `${input.fwd}`);
+  assert.ok(pit.places(input).cyclic[2] < z - 0.05, 'the grip goes along with the hand');
+  r.p[2] = z; r.p[0] = x - reach; run(1); assert.ok(input.right < -0.99); r.squeeze = 0; run(1); assert.ok(Math.abs(input.fwd) < 0.01 && Math.abs(input.right) < 0.01);
+});
+test('VR: as an option the stick follows the wrist', () => {
+  const { input, run, r } = seat(); input.settings.vrWrist = true; r.squeeze = 1; run(0.1);
   r.q = about('x', -20); run(); assert.ok(input.fwd > 0.4 && Math.abs(input.right) < 0.01 && input.yaw === 0, `${input.fwd}`);
-  r.squeeze = 0; run(1); assert.ok(Math.abs(input.fwd) < 0.01);
+});
+test('VR: the lamp points where the hand points, however the wrist is turned', () => {
+  const none = [0, 0, 0, 1], ahead = { yaw: 0, pitch: -0.3 }, deg = v => v / RAD;
+  const right = aimOf(none, about('y', -80), ahead); assert.ok(Math.abs(deg(right.yaw) + 80) < 0.1 && Math.abs(right.pitch + 0.3) < 1e-6, 'turned right it does not dip');
+  // Turned right first, raising the hand raises the light: that is a turn about the hand's own side, not the cockpit's.
+  const s = Math.sin(-40 * RAD), c = Math.cos(-40 * RAD), l = Math.sin(10 * RAD), k = Math.cos(10 * RAD), up = aimOf(none, [c * l, s * k, -s * l, c * k], ahead);
+  assert.ok(Math.abs(deg(up.yaw) + 80) < 0.1 && Math.abs(up.pitch - 20 * RAD + 0.3) < 1e-3, JSON.stringify(up));
+});
+test('VR: on foot the thumbstick turns smoothly and fast, or in steps', () => {
+  const { input, pit, run, r } = seat(); pit.mode = 'foot'; r.x = 1; run(0.5); assert.ok(Math.abs(pit.turn + input.feel.vrTurn / 2 * RAD) < 0.1); assert.ok(input.feel.vrTurn >= 180);
+  r.x = 0; run(0.1); input.settings.vrSnap = true; const was = pit.turn; r.x = 1; run(0.5); assert.ok(Math.abs(was - pit.turn - Math.PI / 6) < 1e-6);
+});
+test('VR: a free hand opens the menu with a tap of its upper button, and changes settings while it holds it', () => {
+  const { input, pit, run, r } = seat(); r.p = [0.3, 0, -0.3]; r.high = true; run(0.1); r.high = false; run(0.1); assert.deepEqual(input.take(), ['pause']);
+  r.high = true; run(0.5); assert.ok(pit.adjusting); r.high = false; run(0.1); assert.deepEqual(input.take(), ['keep']);
+  pit.mode = 'foot'; r.high = true; run(0.5); assert.equal(pit.adjusting.key, 'vrTurn'); r.x = 1; const turn = pit.turn; run(0.5); assert.ok(input.feel.vrTurn > 240 && pit.turn === turn, 'the stick changes the speed, it does not turn');
 });
 test('VR: twisting the stick right pushes the right pedal, and small twists are ignored', () => {
   const { input, run, r } = seat(); r.squeeze = 1; run(0.1);
@@ -54,7 +76,7 @@ test('VR: the pedals are trimmed on the thumbstick of the hand on the collective
   l.press = true; l.x = 0; run(0.1); assert.equal(input.trim.yaw, 0);
 });
 test('VR: trimming the stick keeps the helicopter as it is, held or let go', () => {
-  const { input, run, r } = seat(); r.squeeze = 1; run(0.1); r.q = about('x', -18); run(); const was = input.fwd;
+  const { input, run, r } = seat(); r.squeeze = 1; run(0.1); r.p[2] -= 0.07; run(); const was = input.fwd;
   r.low = true; run(0.1); r.low = false; run(0.1); assert.deepEqual(input.take(), ['trimmed']); assert.ok(Math.abs(input.fwd - was) < 0.01); r.squeeze = 0; run(1); assert.ok(Math.abs(input.fwd - was) < 0.01);
   r.squeeze = 1; run(0.1); r.low = true; run(1); assert.equal(input.trim.fwd, 0); r.low = false; run(0.1); assert.deepEqual(input.take(), ['cleared'], 'a hold is not a tap too');
 });
@@ -79,12 +101,12 @@ test('VR: a hand that is out of sight for a moment keeps its hold', () => {
 });
 test('VR: two hands lift off, hover and set down again', () => {
   const { input, pit, l, r } = seat(), g = new Game(), h = g.heli; g.options.wind = 'off'; input.settings.assistVR = true; l.squeeze = r.squeeze = 1;
-  const base = l.p[1], ground = h.y, clamp = (v, m) => Math.min(m, Math.max(-m, v)); let most = 0;
+  const base = l.p[1], grip = [...r.p], ground = h.y, clamp = (v, m) => Math.min(m, Math.max(-m, v)); let most = 0;
   for (let i = 0; i < 72 * 50 && !g.crashed; i++) {
     const t = i / 72, want = t < 25 ? ground + 8 : ground - 1, climb = clamp((want - h.y) * 0.4, t < 25 ? 1.5 : 0.8);
     l.p[1] = Math.min(base + 0.28, Math.max(base, l.p[1] + clamp((climb - h.vy) * 0.06, 0.08) / 72));
     const s = Math.sin(h.yaw), c = Math.cos(h.yaw), ahead = -(h.vx * s + h.vz * c), side = h.vx * c - h.vz * s;
-    const a = about('x', clamp(ahead * 8, 14)), b = about('z', clamp(side * 8, 14)); r.q = [a[0], 0, b[2], Math.sqrt(1 - a[0] ** 2 - b[2] ** 2)];
+    r.p[0] = grip[0] - clamp(side * 0.034, 0.06); r.p[2] = grip[2] + clamp(ahead * 0.034, 0.06);
     pit.dt = 1 / 72; input.update(1 / 72); for (let k = 0; k < 5; k++) if ((i * 5 + k) % 3 === 0) g.step(input, STEP);
     most = Math.max(most, h.y - ground);
   }
@@ -96,9 +118,9 @@ test('VR: holding the lower button takes the pedal trim off, and a tap freezes',
   l.low = true; run(1); l.low = false; run(0.1); assert.equal(input.trim.yaw, 0); assert.deepEqual(input.take(), ['cleared']);
 });
 test('VR: holding the upper button lets the thumbstick change a setting, and does not work the hook or the trim', () => {
-  const { input, pit, run, r, l } = seat(); r.squeeze = l.squeeze = 1; run(0.1); r.high = true; run(0.5); assert.equal(pit.adjusting.key, 'vrTilt');
-  r.x = 1; run(0.1); assert.equal(input.feel.vrTilt, FEEL_DEFAULTS.vrTilt + 1); r.x = 0; run(0.1);
-  r.y = 1; run(0.1); assert.equal(pit.adjusting, ADJUSTS.cyclic[1]); r.y = 0; run(0.1); r.x = -1; run(3); assert.equal(input.feel.vrCyclicCurve, 1);
+  const { input, pit, run, r, l } = seat(); r.squeeze = l.squeeze = 1; run(0.1); r.high = true; run(0.5); assert.equal(pit.adjusting.key, 'vrReach');
+  r.x = 1; run(0.1); assert.ok(Math.abs(input.feel.vrReach - FEEL_DEFAULTS.vrReach - 0.01) < 1e-9); r.x = 0; run(0.1);
+  r.y = 1; run(0.1); assert.equal(pit.adjusting.key, 'vrCyclicCurve'); r.y = 0; run(0.1); r.x = -1; run(3); assert.equal(input.feel.vrCyclicCurve, 1);
   r.x = 0; r.low = true; run(0.1); r.low = false; run(0.1); assert.equal(input.feel.vrCyclicCurve, FEEL_DEFAULTS.vrCyclicCurve);
   r.high = false; run(0.1); assert.equal(pit.adjusting, null); assert.deepEqual(input.take(), ['keep']); assert.ok(input.trim.fwd === 0 && input.trim.right === 0);
   r.high = true; run(0.1); r.high = false; run(0.1); assert.deepEqual(input.take(), ['hook']); assert.ok([...ADJUSTS.cyclic, ...ADJUSTS.lever].every(Boolean));
@@ -117,7 +139,7 @@ for (const [craft, load, assistVR, wind] of [['small', 0, true, 'off'], ['medium
   Object.assign(h, { vx: 9, vy: -7, vz: 5, pitch: 0.3, roll: -0.4, yawV: 1.2, vrs: 0.6 }); h.lever = 0.2; input.setLever(0.2);
   freeze(g, input); assert.ok(g.frozen); assert.ok(h.vx === 0 && h.vy === 0 && h.vrs === 0);
   // Hands move while it is frozen, as they do while changing settings.
-  r.q = about('x', -20); l.p[1] += 0.1; run(); freeze(g, input); assert.ok(!g.frozen);
+  r.p[2] -= 0.08; l.p[1] += 0.1; run(); freeze(g, input); assert.ok(!g.frozen);
   const from = { x: h.x, y: h.y, z: h.z, yaw: h.yaw }; for (let i = 0; i < 4 / STEP; i++) { if (i % 2 === 0) run(1 / 72); g.step(input, STEP); }
   const off = Math.hypot(h.x - from.x, h.y - from.y, h.z - from.z); assert.ok(off < 6, `moved ${off.toFixed(1)} m: ${JSON.stringify([h.vx, h.vy, h.vz])}`); assert.ok(Math.abs(h.yaw - from.yaw) < 0.5, `turned ${h.yaw - from.yaw}`); assert.equal(pit.holder('cyclic'), 'right');
 });

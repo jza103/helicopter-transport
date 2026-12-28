@@ -1,6 +1,6 @@
 // Draws the power line, the marked trees beside it, and the saw on its pole.
 import * as THREE from '../vendor/three.min.js';
-import { C, mat, box, cyl, put, cast } from './parts.js';
+import { C, mat, box, cyl, put, cast, settle } from './parts.js';
 import { POWER, LAKE_LINE, powerAt, wireY, groundHeight } from './terrain.js';
 import { BLADES, newTrees } from './saw.js';
 
@@ -28,7 +28,7 @@ export class SawView {
   constructor(scene) {
     this.s = scene;
     const dark = mat(C.dark);
-    scene.add(powerLine(POWER, powerAt, wireY), powerLine(LAKE_LINE, LAKE_LINE.at, LAKE_LINE.y));
+    for (const line of [powerLine(POWER, powerAt, wireY), powerLine(LAKE_LINE, LAKE_LINE.at, LAKE_LINE.y)]) { settle(line); scene.add(line); }
 
     // The saw: its origin is the tip, the pole runs up from there.
     this.saw = new THREE.Group(); this.disks = [];
@@ -47,7 +47,7 @@ export class SawView {
       const g = new THREE.Group(); g.position.set(t.x, t.y, t.z);
       put(g, cyl(0.2, 0.32, t.h * 0.5, bark, 6), 0, t.h * 0.25, 0);
       for (const [k, r, l] of [[0.22, 2.1, 0.5], [0.45, 1.6, 0.4], [0.68, 1.05, 0.34]]) { const c = new THREE.Mesh(new THREE.ConeGeometry(r, t.h * l, 7), green[i % 2]); put(g, c, 0, t.h * (k + l / 2), 0); }
-      this.s.add(cast(g));
+      settle(cast(g)); this.s.add(g);
       const b = new THREE.Group(), long = Math.hypot(t.bx - t.x, t.bz - t.z);
       const arm = cyl(0.09, 0.17, long, bark, 5); arm.rotation.x = Math.PI / 2; put(b, arm, 0, 0, long / 2 - 0.2);
       const leaf = new THREE.Mesh(new THREE.IcosahedronGeometry(1.05, 0), mark); leaf.scale.set(1, 0.75, 1.25); put(b, leaf, 0, 0, 0);

@@ -201,7 +201,7 @@ body:not(.playing) :is(#trims, #top, #actions, #sight, #inset, #live, #marker, #
 .liveHead { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; text-align: center; border-radius: 8px; font-size: 19px; line-height: 1.1; } .liveHead button { padding: 0; }
 .liveMove { display: none; } .liveNote { margin: 0; font-size: 15px; line-height: 1.2; font-weight: 500; } .liveNote:empty { display: none; }
 #live .rows { gap: 4px; align-content: start; } #live .rows > div { display: grid; gap: 4px; } #live .rows button.live { width: 100%; line-height: 1.15; }
-#live .tune { border: 0; border-radius: 8px; padding: 4px 8px; } #live .tune p { display: none; font-size: 15px; } #live .tune.picked p { display: block; } #live .tune input { height: 28px; }
+#live h4 { margin: 8px 4px 0; font-size: 17px; color: var(--gold); } #live .tune { border: 0; border-radius: 8px; padding: 4px 8px; } #live .tune p { display: none; font-size: 15px; } #live .tune.picked p { display: block; } #live .tune input { height: 28px; }
 #live .curves { padding: 2px 6px; gap: 8px; } #live .curves svg { width: 86px; }
 #live .picked { outline: 2px solid var(--gold); outline-offset: -2px; background: #fff6e61f; }
 
@@ -226,7 +226,7 @@ body:not(.playing) :is(#trims, #top, #actions, #sight, #inset, #live, #marker, #
 /* Small screens show one setting at a time, so the view stays clear. */
 @media (max-width: 699px), (max-height: 559px) {
   #live { left: 50%; right: auto; translate: -50% 0; top: var(--under, 190px); width: min(330px, calc(100% - 24px)); max-height: none; grid-template-columns: 1fr auto; grid-template-rows: none; }
-  .liveHead, #live .rows, .liveNote { grid-column: 1 / -1; } #live .curves, #live .live:not(.shown) { display: none; }
+  .liveHead, #live .rows, .liveNote { grid-column: 1 / -1; } #live h4, #live .curves, #live .live:not(.shown) { display: none; }
   .liveMove { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } #live .tune p { display: block; }
 }
 @media (max-height: 559px) {
