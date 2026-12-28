@@ -1,7 +1,8 @@
 // Draws the pilot on foot, the stone jaguar, its straps and ring, and the clearing it lies in.
 import * as THREE from '../vendor/three.min.js';
 import { C, mat, box, cyl, put, cast, person, pile } from './parts.js';
-import { BALANCE, BODY, POINTS, atPoint, onLoad } from './rigging.js';
+import { SHAPES, atPoint, load, onLoad, shapeOf } from './rigging.js';
+import { TUNE as T } from './tuning.js';
 import { CLEARING, PLINTH } from './jungle.js';
 import { landHeight, hash } from './world.js';
 
@@ -31,13 +32,21 @@ export class RiggingView {
     this.legs = [-1, 1].map(s => { const leg = put(p, new THREE.Group(), s * 0.12, 0.7, 0); put(leg, box(0.17, 0.7, 0.2, dark), 0, -0.35, 0); return leg; });
     p.children[1].visible = false; // the plain legs, now that these can walk
     this.g.add(cast(p));
-    const cloth = mat(0xf2a22e), steel = mat(0xd5dbe0);
-    this.straps = POINTS.map(() => { const s = cast(cyl(0.045, 0.045, 1, cloth, 5)); this.g.add(s); return s; });
-    this.ring = cast(new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.045, 6, 14), steel)); this.g.add(this.ring);
-    const seen = { transparent: true, depthTest: false, depthWrite: false, fog: false };
-    this.marks = POINTS.map(() => { const m = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.035, 6, 16), new THREE.MeshBasicMaterial({ color: 0xfff6e6, ...seen })); m.renderOrder = 5; this.g.add(m); return m; });
-    // Chalk on its back shows where it balanced, once it has been in the air.
-    this.chalk = new THREE.Group(); for (const s of [-1, 1]) put(this.chalk, box(0.7, 0.03, 0.09, new THREE.MeshBasicMaterial({ color: 0xff4a2e }))).rotation.y = s * Math.PI / 4; this.g.add(this.chalk);
+    // A strap is orange, gray while it hangs slack, and red when it pulls too flat.
+    this.cloth = { fine: mat(0xf2a22e), slack: mat(0x9aa0a0), flat: mat(0xe0301e) }; this.steel = mat(0xd5dbe0); this.red = new THREE.MeshBasicMaterial({ color: 0xff4a2e }); this.sets = [];
+  }
+  /** What one load with straps needs: the straps, their rings, a mark at each place, the chalk cross and the string that hangs from the ring. */
+  set(i, n) {
+    if (this.sets[i]) return this.sets[i];
+    const g = new THREE.Group(), seen = { transparent: true, depthTest: false, depthWrite: false, fog: false }; this.g.add(g);
+    const straps = Array.from({ length: n }, () => { const s = cast(cyl(0.045, 0.045, 1, this.cloth.fine, 5)); g.add(s); return s; });
+    const rings = [0, 1].map(() => { const r = cast(new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.045, 6, 14), this.steel)); g.add(r); return r; });
+    const marks = Array.from({ length: n }, () => { const m = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.035, 6, 16), new THREE.MeshBasicMaterial({ color: 0xfff6e6, ...seen })); m.renderOrder = 5; g.add(m); return m; });
+    // Chalk on both sides shows where it balances, and a cross on its back.
+    const chalk = new THREE.Group(); for (const s of [-1, 1]) put(chalk, box(0.7, 0.03, 0.09, this.red)).rotation.y = s * Math.PI / 4; g.add(chalk);
+    const string = cyl(0.018, 0.018, 1, new THREE.MeshBasicMaterial({ color: 0xff4a2e, ...seen }), 5); string.renderOrder = 4; g.add(string);
+    const spot = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 7), new THREE.MeshBasicMaterial({ color: 0xff4a2e, ...seen })); spot.renderOrder = 4; g.add(spot);
+    return (this.sets[i] = { g, straps, rings, marks, chalk, string, spot });
   }
   /** Puts the model of the load where the rules have it. */
   pose(m, c) {
@@ -47,20 +56,33 @@ export class RiggingView {
   /** Where the line ends on a load with straps, or null. */
   ringAt(c) { return c?.sling ? onLoad(c, c.sling.ring) : null; }
   update(game, dt, cam, inside) {
-    const w = game.walk, c = game.cargo.find(o => o.straps && !o.lost);
+    const w = game.walk;
     this.pilot.visible = !!w && !inside;
     if (w) {
       this.step = (this.step ?? 0) + dt * 9 * w.pace; const swing = Math.sin(this.step) * 0.6 * Math.min(1, w.pace);
       this.pilot.position.set(w.x, w.y, w.z); this.pilot.rotation.y = w.face; if (w.sit) this.pilot.position.y -= 0.05;
       this.legs.forEach((l, i) => { l.rotation.x = w.sit ? Math.PI / 2 : i ? swing : -swing; }); this.arms.forEach((l, i) => { l.rotation.x = w.hook ? 1.2 : i ? -swing : swing; });
     }
-    const ring = this.ringAt(c), now = atPoint(game); this.ring.visible = !!ring; this.chalk.visible = !!c?.chalk;
-    if (ring) { this.ring.position.set(ring.x, ring.y, ring.z); this.ring.rotation.y = c.yaw; }
-    if (c?.chalk) { const p = onLoad(c, { ...BALANCE, y: 1.18 }); this.chalk.position.set(p.x, p.y, p.z); this.chalk.quaternion.setFromAxisAngle(UP, c.yaw).multiply(turn.setFromUnitVectors(a.set(c.lean.x, c.lean.y, c.lean.z), UP)); }
-    POINTS.forEach((p, i) => {
-      const s = this.straps[i], m = this.marks[i], on = !!c?.straps[i]; s.visible = on; m.visible = !!w && !!c && !w.hook; if (!on && !m.visible) return;
+    if (this.of !== game.cargo) { this.of = game.cargo; for (const o of this.sets) if (o) this.g.remove(o.g); this.sets = []; }
+    game.cargo.forEach((c, i) => { if (c.straps) this.rig(this.set(i, c.straps.length), c, game, cam); });
+  }
+  rig(o, c, game, cam) {
+    const w = game.walk, mine = load(game) === c, now = mine ? atPoint(game) : -1, sling = c.lost ? null : c.sling, shape = shapeOf(c), rings = sling?.rings.map(r => onLoad(c, r)) ?? [];
+    o.g.visible = !c.lost; if (c.lost) return;
+    o.rings.forEach((m, k) => { const r = rings[k]; m.visible = !!r; if (r) { m.position.set(r.x, r.y, r.z); m.rotation.y = c.yaw; } });
+    const chalk = c.chalk || c.tries > 0; o.chalk.visible = chalk;
+    if (chalk) { const p = onLoad(c, { ...shape.balance, y: shape.chalk ?? 1.18 }); o.chalk.position.set(p.x, p.y, p.z); o.chalk.quaternion.setFromAxisAngle(UP, c.yaw).multiply(turn.setFromUnitVectors(a.set(c.lean.x, c.lean.y, c.lean.z), UP)); }
+    // In the yard, a string hangs from the ring, or from halfway between two of them where the balance point is, down through the load.
+    const hung = !!c.held && game.field?.up > 0.05 && rings.length > 0; o.string.visible = o.spot.visible = hung;
+    if (hung) {
+      const t = sling.shares[1] ?? 0, top = rings[1] ? { x: rings[0].x + (rings[1].x - rings[0].x) * t, y: rings[0].y + (rings[1].y - rings[0].y) * t, z: rings[0].z + (rings[1].z - rings[0].z) * t } : rings[0], low = c.y - 0.1, m = onLoad(c, shape.balance);
+      o.string.position.set(top.x, (top.y + low) / 2, top.z); o.string.scale.y = top.y - low; o.spot.position.set(m.x, m.y, m.z);
+    }
+    const flat = sling && sling.steep < T.flatStrap && (c.kind === 'idol' || c.kind === 'windows') && (c.held ? game.field.up > 0 : c === game.carry && !c.onGround), first = c.straps.findIndex(Boolean) >> 1;
+    shape.points.forEach((p, i) => {
+      const s = o.straps[i], m = o.marks[i], on = !!c.straps[i]; s.visible = on; m.visible = !!w && mine && !w.hook && !c.held; if (!on && !m.visible) return;
       const q = onLoad(c, p);
-      if (on) { a.set(q.x, q.y, q.z); b.set(ring.x, ring.y, ring.z); const d = a.distanceTo(b); s.position.copy(a).lerp(b, 0.5); s.quaternion.setFromUnitVectors(UP, b.sub(a).divideScalar(d)); s.scale.y = d; }
+      if (on) { const ring = rings.length > 1 && i >> 1 !== first ? rings[1] : rings[0]; a.set(q.x, q.y, q.z); b.set(ring.x, ring.y, ring.z); const d = a.distanceTo(b); s.position.copy(a).lerp(b, 0.5); s.quaternion.setFromUnitVectors(UP, b.sub(a).divideScalar(d)); s.scale.y = d; s.material = !sling.taut[i] ? this.cloth.slack : flat ? this.cloth.flat : this.cloth.fine; }
       if (m.visible) { m.position.set(q.x, q.y, q.z); m.quaternion.copy(cam.quaternion); m.material.color.set(i === now ? 0x8dff7a : on ? 0xffc861 : 0xfff6e6); m.material.opacity = i === now ? 1 : 0.65; m.scale.setScalar((i === now ? 1.5 : 1) * Math.min(1, m.position.distanceTo(cam.position) / 5)); }
     });
   }
@@ -73,7 +95,7 @@ export class ClearingView {
     for (let i = 0; i < 16; i++) { const at = i * 0.393 + 0.2 * hash(i, 3), r = 19 + 5 * hash(i, 8), px = x + Math.cos(at) * r, pz = z + Math.sin(at) * r, y = landHeight(px, pz) - 0.3, h = 0.7 + 1.9 * hash(i, 12) ** 2; list.push([px, y, pz, 1 + hash(i, 1), h, 1 + hash(2, i), tones[i % 3]], [px, y + h, pz, 1.2, 0.12, 1.1, 0x5f8a45]); }
     list.push([PLINTH.x, PLINTH.y, PLINTH.z, 9, 0.08, 9, 0xb58d5c]);
     g.add(pile(list));
-    this.home = put(g, new THREE.Group(), PLINTH.x, PLINTH.y, PLINTH.z); put(this.home, box(2.2, 0.7, 4.4, mat(0xa3a28d)), 0, 0.35, BODY.tail / 2 - 0.5); put(this.home, jaguar(), 0, 0.7, 0); cast(this.home);
+    this.home = put(g, new THREE.Group(), PLINTH.x, PLINTH.y, PLINTH.z); put(this.home, box(2.2, 0.7, 4.4, mat(0xa3a28d)), 0, 0.35, SHAPES.idol.body.tail / 2 - 0.5); put(this.home, jaguar(), 0, 0.7, 0); cast(this.home);
   }
   update(game) { this.home.visible = game.did('jaguar') && game.current?.kind !== 'rigging'; }
 }

@@ -4,7 +4,8 @@ import { TUNE as T } from './tuning.js';
 import { AIRCRAFT } from './aircraft.js';
 import { deckUnder, floorAt, walls } from './maps.js';
 import { THRONE } from './jungle.js';
-import { BODY, besideRig, strapWork, strapsOn } from './rigging.js';
+import { besideRig, shapeOf as rigShape, strapWork, strapsOn } from './rigging.js';
+import { yardWork } from './yard.js';
 import { findOf } from './findlist.js';
 import { found, isFound } from './finds.js';
 import { groundSlope, treesNear, WATER } from './world.js';
@@ -58,7 +59,7 @@ export function door(g) {
 
 /* ---- Loads ---- */
 /** How much room a load takes up on the ground: half its width, and how far it reaches ahead and behind. */
-const shapeOf = c => (c.straps ? BODY : c.long ? { half: { house: 3.5, span: 2.1 }[c.kind] ?? 1.3, head: -c.long / 2, tail: c.long / 2 } : { half: 0.9, head: -0.9, tail: 0.9 });
+const shapeOf = c => (c.straps ? rigShape(c).body : c.long ? { half: { house: 3.5, span: 2.1 }[c.kind] ?? 1.3, head: -c.long / 2, tail: c.long / 2 } : { half: 0.9, head: -0.9, tail: 0.9 });
 const seenFrom = (c, p) => { const s = Math.sin(c.yaw ?? 0), k = Math.cos(c.yaw ?? 0), dx = p.x - c.x, dz = p.z - c.z; return { x: dx * k - dz * s, z: dx * s + dz * k }; };
 /** m from a point to the side of a load, 0 when inside. */
 export function gapTo(c, p) {
@@ -89,6 +90,7 @@ function atHand(g) {
   const seat = seatsOn(g).find(s => far(s, w) < SIT && Math.abs(s.y - w.y) < 2);
   if (seat) all.push({ d: far(seat, w) / SIT, label: 'Sit down', ready: true, act: g => sitDown(g, seat) });
   if (atDoor(g) < 1) all.push({ d: atDoor(g), label: 'Get in', ready: !!c, act: getIn });
+  const crane = yardWork(g); if (crane) all.push(crane);
   return all.sort((a, b) => a.d - b.d)[0] ?? null;
 }
 export const footLabel = g => atHand(g)?.label ?? '';

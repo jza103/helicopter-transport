@@ -18,7 +18,7 @@ import { CABINS } from './cabin.js';
 import { CabinView } from './cabinview.js';
 import { dropPoint } from './snow.js';
 import { ablaze, aim, fires, onTarget, stowed, rigLine } from './missions.js';
-import { HIKER, LAWN, LODGE, AMBULANCE, HOSPITAL, WATER, BASE, RIDGE, CAMP, WORKSHOP, MILL, LANDMARKS, VALLEY, BOULDERS, groundHeight, groundSlope } from './terrain.js';
+import { RIG_YARD, HIKER, LAWN, LODGE, AMBULANCE, HOSPITAL, WATER, BASE, RIDGE, CAMP, WORKSHOP, MILL, LANDMARKS, VALLEY, BOULDERS, groundHeight, groundSlope } from './terrain.js';
 import { useWorld, clearTo, crownsNear, smooth } from './world.js';
 import { floorAt } from './maps.js';
 import { LakeView } from './lakeview.js';
@@ -27,6 +27,7 @@ import { CityView } from './cityview.js';
 import { ArcticView } from './arcticview.js';
 import { JungleView } from './jungleview.js';
 import { RiggingView, jaguar } from './riggingview.js';
+import { YardView, yardLoad } from './yardview.js';
 import { CrewView } from './crewview.js';
 import { EmbersView } from './followupsview.js';
 import { ValleyJobsView } from './valleyjobsview.js';
@@ -145,6 +146,7 @@ function cargoModel(kind, c) {
     const bent = put(g, new THREE.Group(), -0.8, 1.2, 0); put(bent, box(1.6, 0.08, 1.3, blue), -0.8, 0, 0); bent.rotation.z = 0.75; // the other wing broke in the fall
     for (const [x, z] of [[0.5, 0.76], [-0.4, 0.76], [0.2, -0.76]]) put(g, box(0.4, 0.5, 0.05, dark), x, 1, z);
   } else if (kind === 'idol') return jaguar();
+  else if (['bench', 'engine', 'windows', 'beam'].includes(kind)) return yardLoad(kind);
   else if (kind === 'skip') {
     const steel = mat(0xe0a526), dark = mat(C.dark);
     put(g, cyl(0.85, 0.85, 0.75, steel, 10), 0, 1.25, 0); put(g, cyl(0.85, 0.3, 0.7, steel, 10), 0, 0.53, 0); put(g, cyl(0.28, 0.28, 0.2, dark, 8), 0, 0.12, 0);
@@ -204,7 +206,7 @@ export class View {
     this.sky(); this.socks = []; this.finds = new FindsView(this.s); this.tip = 0;
     // Everything that belongs to one map hangs under its own group, shown only on that map.
     useWorld(VALLEY); this.land = new THREE.Group(); this.s.add(this.land); this.maps = { valley: { group: this.land, socks: this.socks } };
-    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees), boulders(BOULDERS)); this.lake = new LakeView(this.land, (x, z, at) => this.sock(x, z, at)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); settle(this.land, this, this.lake); this.distant = farParts(this.land, [this.before, this.built, this.depot, this.sick]); this.field = new FieldView(this.s, this.land); this.embers = new EmbersView(this.land); this.valleyJobs = new ValleyJobsView(this.land); this.sawView = new SawView(this.land); this.linemanView = new LinemanView(this.land); new LogView(this.land);
+    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees), boulders(BOULDERS)); this.lake = new LakeView(this.land, (x, z, at) => this.sock(x, z, at)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.yard = new YardView(this.land, this.s); settle(this.land, this, this.lake, this.yard); this.distant = farParts(this.land, [this.before, this.built, this.depot, this.sick]); this.field = new FieldView(this.s, this.land); this.embers = new EmbersView(this.land); this.valleyJobs = new ValleyJobsView(this.land); this.sawView = new SawView(this.land); this.linemanView = new LinemanView(this.land); new LogView(this.land);
 
     this.hook = new THREE.Group();
     put(this.hook, cyl(0.28, 0.28, 0.4, mat(C.red), 8), 0, 0.45, 0);
@@ -494,7 +496,8 @@ export class View {
     this.daylight(game, dt);
     this.maps[this.map].update?.(game, dt, this.dark);
     this.field.update(game, dt, this.dark, this.ir, this.foot); this.finds.update(game, dt);
-    if (this.map === 'valley') { this.sawView.update(game, dt, this.chips); this.linemanView.update(game, dt); this.embers.update(game, dt); this.valleyJobs.update(game, dt); } this.chips.update(dt, 9.8);
+    this.yard.g.visible = this.map === 'valley' && Math.hypot(h.x - RIG_YARD.x, h.z - RIG_YARD.z) < 700;
+    if (this.map === 'valley') { this.sawView.update(game, dt, this.chips); this.linemanView.update(game, dt); this.embers.update(game, dt); this.valleyJobs.update(game, dt); this.yard.update(game, dt); } this.chips.update(dt, 9.8);
     this.blowMotes(game, dt);
     this.blowDust(h, dt); this.spray.update(game, dt, groundHeight(h.x, h.z));
     if (this.vr) this.vr.place(game, h, dt, this.heli); else this.moveCamera(game, h, dt);

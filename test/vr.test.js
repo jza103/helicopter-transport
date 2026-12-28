@@ -155,3 +155,9 @@ test('VR: with a student flying, the collective moves by itself, and a hand that
   l.p = [...input.cockpit.places(input).lever]; l.squeeze = 1; fly(0.3); const from = g.given.lever;
   for (let i = 0; i < 10; i++) { l.p[1] += 0.01; fly(0.05); } assert.ok(has(g, 'lever'), 'pulled'); assert.ok(g.given.lever > from + 0.05, `${g.given.lever} ${from}`);
 });
+test('VR: a hand on a strap clips it with the trigger, and pulls it shorter or lets it longer while it squeezes', () => {
+  const { input, pit, run, r, l } = seat(); pit.mode = 'foot'; run(0.1); assert.equal(pit.strap, -1); r.squeeze = 1; run(0.1); r.p[1] -= 0.2; run(0.1); assert.deepEqual(input.take(), [], 'nothing there'); r.squeeze = 0; run(0.1);
+  pit.touching = { left: 1, right: 3 }; run(0.1); assert.equal(pit.strap, 3); l.trigger = 1; run(0.03); assert.deepEqual(input.take(), ['hook']); l.trigger = 0; run(0.1);
+  r.squeeze = 1; run(0.1); r.p[1] -= 0.15; run(0.1); assert.deepEqual(input.take(), ['shorter', 'shorter']); r.p[1] += 0.09; run(0.1); assert.deepEqual(input.take(), ['longer']);
+  pit.touching.right = -1; run(0.1); assert.equal(pit.strap, 3, 'it stays in the hand'); r.squeeze = 0; run(0.1); assert.equal(pit.strap, 1);
+});

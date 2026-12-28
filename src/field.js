@@ -22,6 +22,7 @@ import { gullies, bends, satellite } from './joinedjobs.js';
 import { capsized, liferaft, roughsea, saltspray } from './coastguard.js';
 import { stowed } from './missions.js';
 import { rigging } from './rigging.js';
+import { yard } from './yard.js';
 import { lesson } from './school.js';
 import { teach } from './student.js';
 
@@ -277,7 +278,7 @@ const frost = {
   gauge: (g, f) => (f.begun ? { name: 'Blossom', text: Math.round(saved(f)) + '%', bad: f.blocks.some(b => b.temp < FROST), extra: ['Sunrise', Math.max(0, Math.ceil(T.frostTime - f.time)) + ' s'], air: airNow(g, f) } : null),
 };
 
-export const FIELD = { search, chase, frost, saw, lineman, ship, ski, blast, beacon, medicine, pour, courier, news, overboard, herd, ice, scan, tapir, flood, homes, ramp, recover, wildfire, mopup, haul, housecall, evacuate, firetank, seeding, inspect, gullies, bends, satellite, capsized, liferaft, roughsea, saltspray, rigging, lesson, teach };
+export const FIELD = { search, chase, frost, saw, lineman, ship, ski, blast, beacon, medicine, pour, courier, news, overboard, herd, ice, scan, tapir, flood, homes, ramp, recover, wildfire, mopup, haul, housecall, evacuate, firetank, seeding, inspect, gullies, bends, satellite, capsized, liferaft, roughsea, saltspray, rigging, yard, lesson, teach };
 /** The rules of the current job, when it is one of these. */
 export const fieldOf = g => FIELD[g.current?.kind] ?? null;
 /** True while the player aims the searchlight with the view. Once someone is found, the crew can hold it. */

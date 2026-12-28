@@ -22,6 +22,8 @@ In the valley, Ada's notebook is a trail: each page leads to the next, and the l
 
 A new player starts as a flight instructor: the first job teaches Robin one control at a time, and with it the player. You take a control over by moving it, and Robin gets it back when you let go. In the circuits that come later, the main button says what is wrong. The lesson can be skipped under Jobs and medals.
 
+Beside the sawmill is a rigging yard, where two cranes lift whatever you have strapped up, so you see at once how it hangs. It opens after the ridge helipad.
+
 The Mule can wear floats, fitted in the Hangar, and land on water with them. Coast guard jobs lend them.
 
 ## VR
@@ -35,6 +37,7 @@ Open the page in the browser of a Quest 3, or in Chrome or Edge on a computer wi
 - Settings on the tablet, or the light blue button beside the collective, opens every VR setting while you fly. Point at the tablet and use that hand's thumbstick to scroll; pull the trigger on a slider and drag it.
 - With an empty hand, tap B or Y for the menu, or hold it and use the thumbstick to change settings, on foot too.
 - On foot the left thumbstick walks and the right one turns, smoothly or in steps. The speed is a setting.
+- To rig a load, touch a strap place and pull the trigger: that clips a strap on or takes it off. Squeeze the grip there and pull down to make it shorter, or let it up to make it longer.
 - A card beside each control names its buttons. Controls, VR, has a switch for the cards.
 - The gauges under the pedal gauge show the collective from bottom to top and the cyclic from above, forward up. White is what you give, blue is the trim.
 - To press a cockpit button, put a fingertip on it and pull the trigger. The orange and blue ones beside the collective set its height and the seat's.
@@ -75,6 +78,7 @@ Pause, then Tune the feel, has presets and a slider for almost everything about 
 | `src/foot.js` | Getting out of the helicopter anywhere, walking, and hooking a load up by hand |
 | `src/marshal.js` | The ground crew at each load: signals to the pilot and what they say; drawn by `src/crewview.js` |
 | `src/rigging.js` | Rigging a load with straps by hand: how they decide the way it hangs; drawn by `src/riggingview.js` |
+| `src/yard.js` | The rigging yard beside the sawmill: four loads to learn on, lifted by one or two cranes; drawn by `src/yardview.js` |
 | `src/missions.js` | Water bucket, fire, rescue by winch or on a rope |
 | `src/field.js` | Night search, police chase, orchard frost; drawn by `src/fieldview.js` |
 | `src/school.js` | Flight school: the ten lessons and how they are graded |

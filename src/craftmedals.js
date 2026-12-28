@@ -8,8 +8,8 @@ const ALL = Object.keys(AIRCRAFT);
 const AWAY = 30; // m a load has to be from where it waited before moving it counts as work
 const names = (list, word) => list.map(c => AIRCRAFT[c].name).join(` ${word} `);
 
-/** The helicopters with a medal of their own on this job. None for lessons, or where two helicopters share the work (`relay`). */
-export const suited = j => (j.relay ? [] : ALL).filter(c => verdict(j, c)?.level === 'best');
+/** The helicopters with a medal of their own on this job. None for lessons, where two helicopters share the work (`relay`), or where none does any (`onFoot`). */
+export const suited = j => (j.relay || j.onFoot ? [] : ALL).filter(c => verdict(j, c)?.level === 'best');
 /** The medal this helicopter has won on this job, 0 for none. */
 export const wing = (g, j, craft) => g.wings[j.id]?.[craft] ?? 0;
 /** How many jobs suit this helicopter, how many of those it has a medal on, and how many of them are gold. */
@@ -19,7 +19,7 @@ export function tally(g, craft) {
 }
 
 // Until one of these is over, nothing has been done yet, so changing helicopter is free.
-const WAITING = ['board', 'load', 'wait', 'up', 'search', 'clear', 'ready'];
+const WAITING = ['board', 'load', 'wait', 'up', 'search', 'clear', 'ready', 'ground'];
 const CLOCKS = ['overboard', 'beacon', 'flood', 'evacuate', 'firetank', 'gullies', 'capsized', 'liferaft', 'roughsea', 'saltspray']; // here `begun` only means that time is running
 /** Part of the job is done, or being done right now. */
 export function underway(g) {

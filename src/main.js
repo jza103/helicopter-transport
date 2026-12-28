@@ -11,7 +11,7 @@ import { WEATHER } from './wind.js';
 import { MAPS, MAP_IDS } from './maps.js';
 import { TOURS, photoStop } from './tours.js';
 import { fireLeft } from './missions.js';
-import { atPoint, pullStrap } from './rigging.js';
+import { pullStrap, strapAtHand } from './rigging.js';
 import { door } from './foot.js';
 import { canLight, fieldOf, seesHeat } from './field.js';
 import { findBrief, freeBrief, quarry, toggleLight } from './finds.js';
@@ -468,7 +468,7 @@ const FOOT_HINTS = {
   keyboard: 'Walk with W, A, S and D, and drag the mouse to look around. Space does whatever is closest at hand, X gets back in.',
 };
 const footHint = () => { const b = input.settings.bind; return FOOT_HINTS[input.device] ?? `Walk with the ${tokenName(b.cyclic).toLowerCase()}, look with the ${tokenName(b.look).toLowerCase()}. ${tokenName(b.hook)} does whatever is closest at hand.`; };
-const STRAP_HINTS = { touch: '', vr: '', keyboard: ' Q and E shorten and lengthen a strap.' };
+const STRAP_HINTS = { touch: '', vr: ' Touch a strap place and pull the trigger to clip a strap on or off. Squeeze the grip there and pull down to shorten it, or let it up to lengthen it.', keyboard: ' Q and E shorten and lengthen a strap.' };
 function hint(step) {
   const b = input.settings.bind, swap = input.settings.swapThumbs, lever = swap ? 'right' : 'left', stick = swap ? 'left' : 'right';
   const lines = {
@@ -498,6 +498,9 @@ function handleEvents() {
     else if (e.type === 'light') reply(e.text);
     else if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'job-failed', 'respawn', 'missed', 'cargo-lost', 'hurt', 'snag', 'saw-lost', 'bond-broke'].includes(e.type), e.type === 'crash');
     if (e.type === 'out') { sound.tone(220, 0.12, 0.2, 'triangle', 140); if (footHint.told !== input.device) { footHint.told = input.device; toast(footHint() + (game.cargo.some(c => c.straps) ? STRAP_HINTS[input.device] ?? ' D-pad left and right shorten and lengthen a strap.' : ''), true); } }
+    if (e.type === 'crane') { sound.tone(70, 1.1, 0.2, 'sawtooth', 120); input.rumble(0.2, 200); }
+    if (e.type === 'creak') { sound.tone(260, 0.5, 0.16, 'sawtooth', 180); setTimeout(() => sound.tone(310, 0.4, 0.14, 'sawtooth', 210), 350); }
+    if (e.type === 'alarm') { [0, 250, 500].forEach(t => setTimeout(() => sound.tone(1250, 0.14, 0.2, 'square'), t)); input.rumble(0.7, 250); }
     if (e.type === 'in') sound.tone(140, 0.12, 0.2, 'triangle', 220);
     if (e.type === 'light') sound.tone(e.text === 'Light on' ? 500 : 380, 0.06, 0.12, 'triangle', e.text === 'Light on' ? 720 : 260);
     if (e.type === 'found') [659, 784, 988, 1319].forEach((f, i) => setTimeout(() => sound.tone(f, 0.35, 0.1, 'triangle'), i * 110));
@@ -526,7 +529,7 @@ function handleEvents() {
     if (e.type === 'click') { sound.shutter(); $('flash').classList.remove('on'); void $('flash').offsetWidth; $('flash').classList.add('on'); }
     if (e.type === 'missed') sound.tone(240, 0.25, 0.1, 'triangle', 150);
     if (e.type === 'job') [523, 659, 784].forEach((f, i) => setTimeout(() => sound.tone(f, 0.4, 0.12, 'triangle'), i * 140));
-    if (['job', 'delivered', 'doused', 'pad', 'attach', 'switch', 'cargo-hit', 'cargo-lost', 'cut', 'found'].includes(e.type)) saveGame();
+    if (['job', 'delivered', 'doused', 'pad', 'attach', 'switch', 'cargo-hit', 'cargo-lost', 'cut', 'found', 'good'].includes(e.type)) saveGame();
   }
 }
 
@@ -652,7 +655,7 @@ function hud(dt) {
   if (warn === 'vrs' && (hud.buzz = (hud.buzz ?? 0) - dt) < 0) { hud.buzz = 0.25; input.rumble(0.3 + 0.5 * h.vrs, 220); }
   sound.update(h, !game.crashed, warn, game.rain.here);
 
-  const strap = game.walk ? atPoint(game) : -1, long = strap < 0 ? 0 : game.cargo[0].straps[strap];
+  const long = game.walk ? strapAtHand(game) : 0;
   $('strap').hidden = !long; if (long) num('strapLong', `${long.toFixed(1)} m`);
   num('camera', game.walk ? (view.foot.inside ? 'From behind' : 'First person') : { chase: 'First person', cockpit: 'Look down', down: 'Chase view' }[view.mode]);
   document.body.classList.toggle('onfoot', !!game.walk);
@@ -750,6 +753,7 @@ function frame(now) {
   input.live = live.open && flying(); input.walk(!!game.walk); input.canStepOut = game.canStepOut; input.canLight = !game.walk && canLight(game); input.heading = vr.on ? vr.heading : view.foot.yaw;
   if (flying()) sync(game, input);
   input.update(flying() ? dt : 0);
+  if (game.walk) game.walk.at = vr.on ? vr.pit.strap : -1; // in VR the hands say which strap
   const actions = input.take().filter(a => !(a === 'keep' ? (saveControls(), tuner.refresh(), 1) : a === 'centre' && (vr.fresh = true))), moves = input.takeMenu();
   if (flying()) {
     for (const a of actions) {
