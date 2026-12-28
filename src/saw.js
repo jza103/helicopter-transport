@@ -2,7 +2,7 @@
 // touched, and a ground crew that keeps pace. Works on a Game; there is no rendering here.
 import { TUNE as T } from './tuning.js';
 import { hitWires } from './lineman.js';
-import { POWER, powerAt, alongPower, wireY, groundHeight } from './terrain.js';
+import { POWER, LAKE_LINE, powerAt, alongPower, wireY, groundHeight } from './terrain.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const BLADES = 6; // m, the lowest part of the pole
@@ -26,7 +26,7 @@ export function stepWires(g, dt) {
   if (g.map !== 'valley') return;
   g.zap = Math.max(0, (g.zap ?? 0) - dt);
   if (g.current?.kind === 'lineman') return hitWires(g);
-  const h = g.heli, p = alongPower(h.x, h.z);
+  const h = g.heli, p = alongPower(h.x, h.z); lakeWires(g); if (g.crashed) return;
   if (p.s < -30 || p.s > POWER.length + 30 || Math.abs(p.off) > 40 || h.grounded) return;
   const y = wireY(p.s), wide = POWER.wires.at(-1) + g.spec.rotorRadius * 0.9;
   if (between(p) && Math.abs(p.off) < wide && h.y < y + 0.6 && h.y + 3.4 > y - 0.4) return g.crash('You flew into the power line.');
@@ -41,6 +41,19 @@ export function stepWires(g, dt) {
     return loseSaw(g, `The pole touched a wire, and the saw is gone. Fit a new one on a pad.${known ? '' : ' The wire is damaged too, so there is a new job: Repair a live power line.'}`);
   }
   if (g.carry) { const name = g.carry.name; g.letGo(); g.emit('miss', `The sling caught a wire and dropped the ${name}.`); }
+  g.hurt(12, 'The line caught a power wire');
+}
+/** The line at the lake is solid too, for the helicopter and for whatever hangs below it. */
+function lakeWires(g) {
+  const h = g.heli, L = LAKE_LINE, p = L.along(h.x, h.z);
+  if (h.grounded || p.s < 0 || p.s > L.length || Math.abs(p.off) > 40) return;
+  const y = L.y(p.s);
+  if (Math.abs(p.off) < L.wires.at(-1) + g.spec.rotorRadius * 0.9 && h.y < y + 0.6 && h.y + 3.4 > y - 0.4) return g.crash('You flew into the power line.');
+  if (g.rig === 'none' || g.zap || (g.rig === 'hoist' && g.winch < 2)) return;
+  const b = g.carry ?? g.hook, low = L.along(b.x, b.z), k = (h.y - y) / Math.max(0.1, h.y - b.y - (g.carry ? 1.2 : 0));
+  if (k < 0 || k > 1 || !L.wires.some(w => Math.abs(p.off + (low.off - p.off) * k - w) < 0.32)) return;
+  g.zap = 3; g.run.wires++;
+  if (g.carry) { const { name } = g.carry; g.letGo(); g.emit('miss', `The sling caught a wire and dropped the ${name}.`); }
   g.hurt(12, 'The line caught a power wire');
 }
 export function loseSaw(g, text) {

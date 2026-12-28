@@ -142,7 +142,7 @@ export const TUNE = {
   chaseTime: 85, // s of light on the suspect to finish
   frostChill: 0.04, // °C per second
   washWarm: 1.4, // °C per second right under the rotor
-  frostTime: 150, // s until sunrise
+  frostTime: 270, // s until sunrise
   layerLow: 14, // m above the ground, lowest middle of the warm layer
   layerHigh: 34, // m, highest
   layerThick: 11, // m from the middle to where it stops helping

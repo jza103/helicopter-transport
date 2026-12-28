@@ -4,7 +4,7 @@ import { TUNE as T } from './tuning.js';
 import { AIRCRAFT, loudness } from './aircraft.js';
 import { massOf } from './flight.js';
 import { capMood, mind } from './comfort.js';
-import { groundHeight, riverX, canyonZ, BASE, RIDGE, FIRE, CAMP, HOSPITAL, MILL, LANDMARKS } from './terrain.js';
+import { groundHeight, riverX, canyonZ, BASE, RIDGE, FIRE, CAMP, FALLS, HOSPITAL, LAKE, LODGE, MILL, LANDMARKS } from './terrain.js';
 import { HELIPORT, RIG } from './city.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -23,6 +23,9 @@ export const TOURS = {
       photo('the lookout tower', 128, 70, LANDMARKS.tower, null),
       photo('the burned forest', FIRE.x - 62, FIRE.z, { ...FIRE, h: 6 }, 'right'),
       photo('the twin spires', riverX(-430), -430, LANDMARKS.spires, 'either'),
+      // Through the Narrows, or over them, to the far end of the lake and back past the lodge.
+      photo('the waterfall', LAKE.x + 25, -1560, FALLS, null),
+      photo('the lake lodge', LODGE.x - 88, LODGE.z - 25, { x: LODGE.x + 4, z: LODGE.z - 30, h: 9 }, 'left'),
       // On the way home the sawmill passes on the right, so the nose has to come round for this one.
       photo('the sawmill', MILL.x + 78, MILL.z + 6, { ...MILL, h: 8 }, 'left'),
     ],
@@ -36,14 +39,16 @@ export const TOURS = {
     ],
   },
   canyon: {
-    name: 'Canyon camp shuttle', people: 5, end: CAMP, look: 'Fly five campers up the canyon to the camp.',
+    name: 'Canyon camp shuttle', people: 5, end: BASE, via: CAMP, look: 'Fly five campers up the canyon to the camp, and bring five others home.',
+    there: { say: 'land at the camp', label: 'Land at the camp', brief: 'Land softly on the camp pad.', near: 'Land softly on the camp pad.', swapped: 'The new campers are out and the old ones are in, sunburned and tired. Take them home down the canyon.', swap: 'Keep the collective down while they change places.' },
     // Below the rim, so nobody skips the hard part.
     stops: [stop('the canyon mouth', 390, canyonZ(390), 45, 90), stop('the second bend', 690, canyonZ(690), 45, 90)],
   },
   // Two legs: the fresh shift out, the tired one home. The next crew boards while you wait.
-  rig: { name: 'Rig crew change', people: 5, end: HELIPORT, via: RIG, look: 'Five workers are due on the oil rig.', stops: [] },
+  rig: { name: 'Rig crew change', people: 5, end: HELIPORT, via: RIG, look: 'Five workers are due on the oil rig.', stops: [],
+    there: { say: 'land on the rig', label: 'Land on the rig', brief: 'Head out to sea. The wind is stronger there.', near: 'Come in slowly over the open side, away from the tower. Settle on the raised deck.', swapped: 'The night shift is out and the tired crew is in. Take them home.', swap: 'Keep the collective down while the crews trade places.' } },
   // Condition instead of comfort: it drains all the time, and never comes back.
-  patient: { name: 'Hospital flight', people: 2, from: CAMP, end: HOSPITAL, patient: true, stops: [] },
+  patient: { name: 'Hospital flight', people: 2, from: LODGE, end: HOSPITAL, patient: true, stops: [] },
 };
 
 const LOADING = 5; // s
@@ -113,7 +118,7 @@ export function stepTour(g, dt) {
 
   // Upset passengers still want to get home. Only a patient cannot wait.
   if (sick && g.mood <= 0) {
-    endTour(g); g.placeAtPad('camp');
+    endTour(g); g.placeAtPad('lodge');
     return g.emit('job-failed', 'The patient was getting worse, so a ground crew took over. They will be fine. You can fly it again.');
   }
 
@@ -126,14 +131,14 @@ export function stepTour(g, dt) {
     if (g.seen >= need) {
       g.stop++; g.seen = 0;
       if (p) g.mood = Math.min(g.moodCap, g.mood + 6); // good photos make up for a bump or two
-      g.emit('delivered', g.stop < t.stops.length ? `They loved ${s.name}.` : `They loved ${s.name}. Now ${t.end === CAMP ? 'land at the camp' : 'take them home'}.`);
+      g.emit('delivered', g.stop < t.stops.length ? `They loved ${s.name}.` : `They loved ${s.name}. Now ${t.there?.say ?? 'take them home'}.`);
     }
     return;
   }
   if (g.out) {
-    // On the rig the crews trade places, as long as the collective stays down.
-    g.swap = h.grounded && h.lever < 0.25 && Math.hypot(h.x - t.via.x, h.z - t.via.z) < 11 && h.y > t.via.y - 2 ? g.swap + dt : 0;
-    if (g.swap >= LOADING) { g.out = false; g.emit('delivered', 'The night shift is out and the tired crew is in. Take them home.'); }
+    // Halfway, on the rig or at the camp, the passengers trade places, as long as the collective stays down.
+    g.swap = h.grounded && h.lever < 0.25 && Math.hypot(h.x - t.via.x, h.z - t.via.z) < (t.via === RIG ? 11 : 9) && h.y > t.via.y - 2 ? g.swap + dt : 0;
+    if (g.swap >= LOADING) { g.out = false; g.emit('delivered', t.there.swapped); }
     return;
   }
   if (h.grounded && h.lever < 0.25 && Math.hypot(h.x - t.end.x, h.z - t.end.z) < 9) {
@@ -155,20 +160,20 @@ export function tourTarget(g) {
   if (p?.here && s.landmark) return { x: s.landmark.x, z: s.landmark.z, y: groundHeight(s.landmark.x, s.landmark.z) + s.landmark.h, label: p.side ? `${upper(s.name)}, on your ${p.side}` : upper(s.name), zone: s };
   if (s?.photo) return { x: s.x, z: s.z, y: groundHeight(s.x, s.z) + 25, label: 'Photo stop: ' + s.name, r: s.r };
   if (s) return { x: s.x, z: s.z, y: groundHeight(s.x, s.z) + 25, label: 'Show them ' + s.name, r: s.r };
-  if (g.out) return { x: t.via.x, z: t.via.z, y: t.via.y, label: 'Land on the rig', r: 11 };
+  if (g.out) return { x: t.via.x, z: t.via.z, y: t.via.y, label: t.there.label, r: t.via === RIG ? 11 : 9 };
   return { x: t.end.x, z: t.end.z, y: t.end.y, label: 'Land gently' };
 }
 export function tourBrief(g) {
   const t = seated(g), job = TOURS[g.current?.tour];
   if (!t) {
     if (AIRCRAFT[g.heli.craft].seats < job.people) return `${job.people} passengers need more seats. Switch helicopter at a pad.`;
-    if (job.patient) return g.loaded > 0 ? 'Stay down while the medics load the patient.' : 'Land at the canyon camp to pick up the patient. The clock starts once they are on board.';
+    if (job.patient) return g.loaded > 0 ? 'Stay down while the medics load the patient.' : 'Land at the lake lodge, through the Narrows, to pick up the patient. The clock starts once they are on board.';
     return tourWaiting(g) ? 'Press the button on the right to board them.' : job.look + ' They board at the base pad.';
   }
   if (g.gripe) return `“${g.gripe}!”`;
   const s = t.stops[g.stop];
   if (t.patient) return Math.hypot(g.heli.x - t.end.x, g.heli.z - t.end.z) < 150 ? 'Land softly on the hospital pad. A bump costs the patient.' : 'Fly to the hospital. Time and rough flying both wear the patient down.';
-  if (g.out) return g.swap > 0 ? 'Keep the collective down while the crews trade places.' : Math.hypot(g.heli.x - t.via.x, g.heli.z - t.via.z) < 160 ? 'Come in slowly over the open side, away from the tower. Settle on the raised deck.' : 'Head out to sea. The wind is stronger there.';
+  if (g.out && !s) return g.swap > 0 ? t.there.swap : Math.hypot(g.heli.x - t.via.x, g.heli.z - t.via.z) < 160 ? t.there.near : t.there.brief;
   if (!s) return 'Bring them down softly.';
   const p = photoStop(g);
   if (p?.here) {

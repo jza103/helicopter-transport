@@ -19,6 +19,7 @@ import { ablaze, aim, fires, onTarget, stowed, rigLine } from './missions.js';
 import { HIKER, AMBULANCE, HOSPITAL, WATER, BASE, RIDGE, CAMP, WORKSHOP, MILL, LANDMARKS, VALLEY, BOULDERS, groundHeight, groundSlope } from './terrain.js';
 import { useWorld, clearTo, crownsNear, smooth } from './world.js';
 import { floorAt } from './maps.js';
+import { LakeView } from './lakeview.js';
 import { landMesh, valleyPaint, forest, padDecal, shopDecal, windsock, boulders } from './landview.js';
 import { CityView } from './cityview.js';
 import { ArcticView } from './arcticview.js';
@@ -201,7 +202,7 @@ export class View {
     this.sky(); this.socks = []; this.finds = new FindsView(this.s); this.tip = 0;
     // Everything that belongs to one map hangs under its own group, shown only on that map.
     useWorld(VALLEY); this.land = new THREE.Group(); this.s.add(this.land); this.maps = { valley: { group: this.land, socks: this.socks } };
-    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees), boulders(BOULDERS)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.field = new FieldView(this.s, this.land); this.embers = new EmbersView(this.land); this.valleyJobs = new ValleyJobsView(this.land); this.sawView = new SawView(this.land); this.linemanView = new LinemanView(this.land); new LogView(this.land);
+    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees), boulders(BOULDERS)); this.lake = new LakeView(this.land, (x, z, at) => this.sock(x, z, at)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.field = new FieldView(this.s, this.land); this.embers = new EmbersView(this.land); this.valleyJobs = new ValleyJobsView(this.land); this.sawView = new SawView(this.land); this.linemanView = new LinemanView(this.land); new LogView(this.land);
 
     this.hook = new THREE.Group();
     put(this.hook, cyl(0.28, 0.28, 0.4, mat(C.red), 8), 0, 0.45, 0);
@@ -263,8 +264,8 @@ export class View {
   }
 
   river() {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(2150, 1700), mat(0x3f8d98, { transparent: true, opacity: 0.88 }));
-    m.rotation.x = -Math.PI / 2; m.position.set(225, WATER, 0); this.land.add(m);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2150, 2800), mat(0x3f8d98, { transparent: true, opacity: 0.88 }));
+    m.rotation.x = -Math.PI / 2; m.position.set(225, WATER, -550); this.land.add(m);
   }
 
   base() {

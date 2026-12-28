@@ -1,6 +1,6 @@
 // Every map: its ground, its pads and what else the rules need to know about it.
 // A map opens with the first of its jobs that does (`mapOpen` in jobs.js).
-import { VALLEY, BASE, RIDGE, HOSPITAL, CAMP, WORKSHOP, MILL, FARM, CUT, LOG_TRUCKS, POLES, LANDMARKS, HEADSTONE } from './terrain.js';
+import { VALLEY, LODGE, BASE, RIDGE, HOSPITAL, CAMP, WORKSHOP, MILL, FARM, CUT, LOG_TRUCKS, POLES, LANDMARKS, HEADSTONE } from './terrain.js';
 import { CITY, HELIPORT, CITY_SHOP, DOCK, RIG } from './city.js';
 import { ARCTIC, VILLAGE, SNOW_SHOP, STATION, looseSnow } from './arctic.js';
 import { JUNGLE, POST, JUNGLE_SHOP, YARD } from './jungle.js';
@@ -11,18 +11,19 @@ const always = () => true, never = () => false;
 // The first pad on each map is where you start and has the id 'base'.
 export const MAPS = {
   valley: {
-    id: 'valley', name: 'Autumn valley', about: 'Mountains, a river and a canyon. Sling work, fires, rescues, tours and flight school.', world: VALLEY,
-    edges: { x: [-790, 1240], z: [-790, 790] }, leaving: 'Leaving the valley: turn back', water: 'the river',
+    id: 'valley', name: 'Autumn valley', about: 'Mountains, a river, a canyon and a lake behind the Narrows. Sling work, fires, rescues, tours and flight school.', world: VALLEY,
+    edges: { x: [-790, 1240], z: [-1890, 790] }, leaving: 'Leaving the valley: turn back', water: 'the river',
     pads: [
       { id: 'base', name: 'Base', x: BASE.x, z: BASE.z, r: 9, fuel: always, open: always },
       { id: 'shop', name: 'The workshop', x: WORKSHOP.x, z: WORKSHOP.z, r: 8, fuel: never, repair: true, open: always },
       { id: 'mill', name: 'The sawmill', x: MILL.x, z: MILL.z, r: 9, fuel: always, open: always },
       { id: 'ridge', name: 'Ridge', x: RIDGE.x, z: RIDGE.z, r: 9, fuel: g => g.did('fuel'), open: g => g.did('lumber') },
       { id: 'camp', name: 'Canyon camp', x: CAMP.x, z: CAMP.z, r: 9, fuel: g => g.did('power'), open: g => g.openAll || g.did('canyon') || g.did('power') },
+      { id: 'lodge', name: 'The lake lodge', x: LODGE.x, z: LODGE.z, r: 9, fuel: g => g.did('fuel'), open: always },
       { id: 'hospital', name: 'The hospital', x: HOSPITAL.x, z: HOSPITAL.z, r: 9, fuel: never, open: always },
     ],
     // Round things to run into, on top of the solids of the ground itself.
-    obstacles: [{ x: BASE.x - 27, z: BASE.z + 4, r: 10, h: 9 }, { x: HOSPITAL.x + 21, z: HOSPITAL.z, r: 9, h: 10, name: 'the hospital' }, { x: MILL.x - 31, z: MILL.z + 4, r: 9, h: 8, name: 'the sawmill' }, ...Object.values(LANDMARKS), ...LOG_TRUCKS.map(t => ({ x: t.x, z: t.z, r: 4, h: 3.4, name: 'a log truck' })), ...POLES.map(p => ({ ...p, r: 0.4, h: 14, name: 'a power pole' })), HEADSTONE, ...bodies('valley')],
+    obstacles: [{ x: BASE.x - 27, z: BASE.z + 4, r: 10, h: 9 }, { x: HOSPITAL.x + 21, z: HOSPITAL.z, r: 9, h: 10, name: 'the hospital' }, { x: MILL.x - 31, z: MILL.z + 4, r: 9, h: 8, name: 'the sawmill' }, { x: LODGE.x + 4, z: LODGE.z - 30, r: 9, h: 10, name: 'the lodge' }, ...Object.values(LANDMARKS), ...LOG_TRUCKS.map(t => ({ x: t.x, z: t.z, r: 4, h: 3.4, name: 'a log truck' })), ...POLES.map(p => ({ ...p, r: 0.4, h: 14, name: 'a power pole' })), HEADSTONE, ...bodies('valley')],
     stores: [[FARM, 'the farm'], [MILL, 'the sawmill'], [CUT, 'the cut']],
   },
   city: {

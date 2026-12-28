@@ -42,7 +42,7 @@ import { HIGHRISE, ROOFS, BLAZE, towers, HELIPORT, streetZ, RIG, RIG_DROP, LANE,
 import { VILLAGE, STATION, STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, CLINIC, HERD, PEN, THIN, REFUGE, ROPE_START, ROPE_END, RIB, FALLEN } from '../src/arctic.js';
 import { JUNGLE, TABLETOP, THRONE, POST, DIG, VILLAGES, FORMS, CHUTE, YARD, SCAN, CROSSING, CLEARING, IDOL, PLINTH } from '../src/jungle.js';
 import { treeReach } from '../src/world.js';
-import { RING, HOLLOWS, SPLIT, BASE, LUMBER, RIDGE, ROCKS, FIRE, FRONT, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, MILL, POWER, LOG_YARD, BUS, SEEDS, TANK_SPOT, HIGHFIRE, powerAt, alongPower, wireY, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
+import { SEARCH2, ROCKS2, LAKE_LINE, LAWN, LODGE, RING, HOLLOWS, SPLIT, BASE, LUMBER, RIDGE, ROCKS, FIRE, FRONT, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, MILL, POWER, LOG_YARD, BUS, SEEDS, TANK_SPOT, HIGHFIRE, powerAt, alongPower, wireY, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
 
 const still = { x: 0, y: 0, z: 0 };
 const centred = { fwd: 0, right: 0, yaw: 0 };
@@ -184,15 +184,15 @@ test('the sling jobs can be flown from start to finish and unlock in order', () 
     // The Mule comes after a few jobs in the Wren.
     if (!g.current) { if (!g.did('lumber')) assert.equal(g.pick('lumber'), false); if (!g.owns('medium')) finish(g, 'scenic', 'courier', 'news', 'herd', 'scan'); g.pick(g.did('lumber') ? 'fuel' : 'lumber'); if (!g.did('lumber')) g.placeAtPad('base'); }
     if (g.did('survey') && g.craft === 'small') { settle(g, 0.5); assert.match(g.target().label, /Mule/); settle(g, 0.5); g.placeAtPad('base'); settle(g, 0.5); assert.equal(g.switchTo('medium'), false); g.placeAtPad('mill'); settle(g, 0.5); assert.equal(g.buttonLabel, 'Fly the Mule'); g.toggleHook(); assert.equal(g.craft, 'medium'); }
-    const c = g.cargo.find(c => !c.delivered), drop = g.current.drop, h = g.heli;
+    const c = g.cargo.find(c => !c.delivered), drop = g.spot, h = g.heli, cruise = drop.name === 'the lake lodge' ? 230 : 165;
     const near = p => Math.hypot(p.x - g.hook.x, p.z - g.hook.z);
-    const high = () => Math.hypot(h.x - c.x, h.z - c.z) < 60 ? ground(c) + 45 : 165;
+    const high = () => Math.hypot(h.x - c.x, h.z - c.z) < 60 ? ground(c) + 45 : h.z < -500 || cruise > 165 ? 230 : 165;
     flyTo(g, c, high, () => near(c) < 2 && Math.hypot(h.vx, h.vz) < 1.5);
     flyTo(g, c, () => ground(c) + 15.6, () => g.hookable());
     g.toggleHook();
     assert.ok(g.carry);
     flyTo(g, { ...c }, () => ground(c) + 70, () => h.y > ground(c) + 60);
-    flyTo(g, drop, () => 165, () => near(drop) < 3 && Math.hypot(h.vx, h.vz) < 1.5);
+    flyTo(g, drop, () => cruise, () => near(drop) < 3 && Math.hypot(h.vx, h.vz) < 1.5);
     flyTo(g, drop, () => ground(drop) + 14, () => g.carry.onGround && near(drop) < 4);
     g.toggleHook();
     flyTo(g, drop, () => ground(drop) + 40, () => h.y > ground(drop) + 35);
@@ -200,7 +200,7 @@ test('the sling jobs can be flown from start to finish and unlock in order', () 
     if (g.current) { h.fuel = g.spec.fuelMax; }
     trips++;
   }
-  assert.equal(trips, 3);
+  assert.equal(trips, 5);
   assert.deepEqual(openJobs(g).map(j => j.id), ['rescue', 'fire']); assert.ok(g.choosing);
   assert.equal(g.heli.health, 100);
 });
@@ -305,7 +305,7 @@ function pickUpHiker(craft = 'medium', high = 20) {
   const g = onPad('rescue', craft), h = g.heli, top = groundHeight(HIKER.x, HIKER.z); g.toggleHook();
   assert.equal(g.rig, craft === 'small' ? 'rope' : 'hoist');
   flyTo(g, BASE, () => 40, () => h.y > 30);
-  flyTo(g, { x: 150, z: 100 }, () => 170, () => h.y > 130);
+  flyTo(g, HIKER, () => 250, () => h.z < -1200, 300, 30);
   flyTo(g, HIKER, () => top + high + 20, () => Math.hypot(h.x - HIKER.x, h.z - HIKER.z) < 2.5 && Math.hypot(h.vx, h.vz) < 1);
   flyTo(g, HIKER, () => top + high, () => h.y < top + high + 1);
   if (craft !== 'small') g.toggleHook();
@@ -313,7 +313,7 @@ function pickUpHiker(craft = 'medium', high = 20) {
   return g;
 }
 test('the crew will not wind up a spinning basket; forward flight stops the spin and they bring it in', () => {
-  const g = pickUpHiker(), top = groundHeight(HIKER.x, HIKER.z), away = { x: 60, z: 0 };
+  const g = pickUpHiker(), h = g.heli, top = groundHeight(HIKER.x, HIKER.z), away = { x: 60, z: -1290 };
   g.toggleHook(); let worst = 0, waited = 0;
   flyTo(g, HIKER, () => top + 24, () => { worst = Math.max(worst, g.spin); return (waited += STEP) > 18; });
   assert.ok(worst > 2.5 && g.winch > 5, `spin ${worst.toFixed(1)}, winch at ${g.winch.toFixed(1)} m`);
@@ -321,7 +321,7 @@ test('the crew will not wind up a spinning basket; forward flight stops the spin
   flyTo(g, away, () => top + 30, () => { shortest = Math.min(shortest, g.winch); if (g.loading) held += STEP; return g.winch < 1.5; }, 200, 11);
   assert.ok(held > 3.5, `${held.toFixed(1)} s at the door`);
   assert.ok(g.aboard && before < 95 && g.comfort > before - 32, `comfort ${before.toFixed(0)}, then ${g.comfort.toFixed(0)}`);
-  flyTo(g, AMBULANCE, () => 60, () => near(g, AMBULANCE), 300, 18);
+  flyTo(g, AMBULANCE, () => (h.z < -500 ? 250 : 60), () => near(g, AMBULANCE), 400, 24);
   flyTo(g, AMBULANCE, () => AMBULANCE.y - 6, () => g.heli.grounded);
   settle(g, 1);
   assert.ok(g.did('rescue'));
@@ -329,16 +329,19 @@ test('the crew will not wind up a spinning basket; forward flight stops the spin
 test('a patient who has had enough stays on board for bronze, and once safe in the cabin the basket stays in', () => {
   const g = pickUpHiker(), top = groundHeight(HIKER.x, HIKER.z); g.comfort = 2; g.spin = 9; g.toggleHook();
   flyTo(g, HIKER, () => top + 24, () => g.comfort === 0); assert.ok(g.aboard && g.rig === 'hoist' && standing(g).medal === 1);
-  flyTo(g, { x: 60, z: 0 }, () => top + 30, () => stowed(g), 200, 11); assert.equal(g.buttonLabel, ''); g.toggleHook(); assert.equal(g.winchDir, 0); settle(g, 0, 0.6); assert.ok(stowed(g) && g.aboard);
+  flyTo(g, { x: 60, z: -1290 }, () => top + 30, () => stowed(g), 200, 11); assert.equal(g.buttonLabel, ''); g.toggleHook(); assert.equal(g.winchDir, 0); settle(g, 0, 0.6); assert.ok(stowed(g) && g.aboard);
 });
-test('the small helicopter flies the hiker on a fixed rope to the ambulance, in light and breezy wind', () => {
+test('the small helicopter flies the hiker on a fixed rope to the lodge, takes them aboard and lands by the ambulance, in light and breezy wind', () => {
   for (const wind of ['light', 'breezy']) {
-    const g = pickUpHiker('small', T.rescueRope - 1.5), h = g.heli, at = () => Math.hypot(g.hook.x - AMBULANCE.x, g.hook.z - AMBULANCE.z);
+    const g = pickUpHiker('small', T.rescueRope - 1.5), h = g.heli, at = () => Math.hypot(g.hook.x - LAWN.x, g.hook.z - LAWN.z);
     g.options.wind = wind;
     assert.equal(g.buttonLabel, '');
     flyTo(g, HIKER, () => HIKER.y + 60, () => h.y > HIKER.y + 45);
-    flyTo(g, AMBULANCE, () => 125, () => at() < 3 && Math.hypot(h.vx, h.vz) < 1.2, 300, 16);
-    flyTo(g, AMBULANCE, () => AMBULANCE.y + T.rescueRope - 2, () => g.did('rescue'), 300);
+    flyTo(g, LAWN, () => 125, () => at() < 3 && Math.hypot(h.vx, h.vz) < 1.2, 300, 16);
+    flyTo(g, LAWN, () => LODGE.y + T.rescueRope - 2, () => g.resting, 300); assert.ok(!g.aboard); const felt = g.comfort;
+    landAt(g, LODGE); settle(g, 5); assert.ok(g.aboard && stowed(g) && h.cabin > 100 && g.comfort === felt); assert.match(g.target().label, /Land by the ambulance/);
+    flyTo(g, AMBULANCE, () => (h.z < -500 ? 250 : 60), () => near(g, AMBULANCE), 400, 24); flyTo(g, AMBULANCE, () => AMBULANCE.y - 6, () => h.grounded); settle(g, 1);
+    assert.ok(g.did('rescue')); assert.equal(h.cabin, 0);
     assert.ok(g.events.some(e => /Patient comfort: [6-9]\d|Patient comfort: 100/.test(e.text)), g.events.at(-1).text);
   }
 });
@@ -476,7 +479,7 @@ test('the scenic tour can be flown in the small helicopter, and smooth flying ea
     const s = t.stops[g.stop], n = g.stop, side = g.sides[n];
     // Yaw grows to the left, so a landmark on the left means turning the nose right of it.
     g.face = side ? Math.atan2(s.x - s.landmark.x, s.z - s.landmark.z) + (side === 'left' ? -1 : 1) * Math.PI / 2 : undefined;
-    flyTo(g, s, () => groundHeight(h.x, h.z) + 75, () => g.stop > n, 200, speed);
+    flyTo(g, s, () => (h.z < -470 && h.z > -1150 && Math.hypot(h.x - s.x, h.z - s.z) > 90 ? 235 : groundHeight(h.x, h.z) + 75), () => g.stop > n, 300, speed);
   }
   g.face = undefined;
   landAt(g, BASE);
@@ -503,13 +506,14 @@ test('a photo stop needs a hover with the landmark out of the chosen side', () =
   assert.equal(hold(to + Math.PI / 2, 0, 'left'), 0); assert.ok(hold(to + Math.PI / 2, 0, 'right') > 1.5);
   assert.equal(hold(to, 0, 'left'), 0); assert.equal(hold(to - Math.PI / 2, 8, 'left'), 0);
 });
-test('five campers do not fit in the small helicopter; the medium one takes them up the canyon', () => {
+test('five campers do not fit in the small helicopter; the medium one takes them up the canyon and five others home', () => {
   const small = onPad('canyon', 'small'); small.toggleHook(); assert.equal(small.tour, null);
   const { g, h } = tour('canyon', 'medium'); g.options.wind = 'breezy';
   flyTo(g, { x: 250, z: canyonZ(250) }, () => Math.max(60, groundHeight(h.x, h.z) + 45), () => h.x > 235, 200, 16);
   // Follow the bends a little ahead of the nose.
   while (h.x < CAMP.x - 40) { const x = h.x; flyTo(g, { x: Math.min(CAMP.x, x + 110), z: canyonZ(Math.min(CAMP.x, x + 45)) }, () => groundHeight(h.x, canyonZ(h.x)) + 50, () => h.x > x + 8, 60, 12); }
-  landAt(g, CAMP);
+  landAt(g, CAMP); assert.ok(g.out); assert.match(g.target().label, /camp/); settle(g, 6); assert.ok(!g.out && g.tour === 'canyon');
+  flyTo(g, CAMP, () => 290, () => h.y > 270); flyTo(g, BASE, () => (h.x > 300 ? 290 : 100), () => near(g, BASE, 20), 300, 17); landAt(g, BASE);
   assert.ok(g.did('canyon') && g.medals.canyon >= 1, `stop ${g.stop}`);
   assert.equal(g.heli.cabin, 0);
 });
@@ -606,16 +610,18 @@ test('left pedal pushes, right pedal lets torque turn the nose: load favors righ
   assert.ok(rate(-1, 0.1) > 1.5 * rate(1, 0.1), `idle: right ${rate(1, 0.1)}, left ${rate(-1, 0.1)}`);
 });
 
-test('a patient is flown from the canyon camp to the hospital, and a brisk, smooth flight earns silver or better', () => {
-  const g = new Game(); g.skipTo('transport'); g.craft = 'medium'; g.placeAtPad('camp'); const h = g.heli;
+test('a patient is flown from the lake lodge to the hospital, and a brisk, smooth flight earns silver or better, over the mountains or through the Narrows', () => {
+  for (const low of [false, true]) {
+  const g = new Game(); g.skipTo('transport'); g.craft = 'medium'; g.placeAtPad('lodge'); const h = g.heli;
   settle(g, 3); assert.equal(g.tour, null); settle(g, 3); assert.equal(g.tour, 'patient');
-  flyTo(g, { x: CAMP.x - 60, z: canyonZ(CAMP.x - 60) }, () => CAMP.y + 40, () => h.y > CAMP.y + 25, 60, 8);
-  while (h.x > 260) { const x = h.x, z = h.z; flyTo(g, { x: x - 130, z: z + 3 * (canyonZ(x - 43) - z) }, () => groundHeight(h.x, canyonZ(h.x)) + 50, () => h.x < x - 8, 60, 16); }
-  flyTo(g, HOSPITAL, () => (h.x > 250 && h.z < 380 ? 45 : 28), () => Math.hypot(h.x - HOSPITAL.x, h.z - HOSPITAL.z) < 6 && Math.hypot(h.vx, h.vz) < 2, 200, 24);
+  flyTo(g, LODGE, () => (low ? 60 : 165), () => h.y > (low ? 40 : 150), 90);
+  if (low) { flyTo(g, { x: riverX(-1110), z: -1110 }, () => 45, () => h.y > 35 && h.z > -1140 && h.x < 110, 60, 14); while (h.z < -540) { const z = h.z; flyTo(g, { x: h.x + 2.2 * (riverX(z + 45) - h.x), z: z + 100 }, () => 50, () => h.z > z + 8, 60, 20); } }
+  flyTo(g, HOSPITAL, () => (h.z < -500 && !low ? 215 : h.z < 380 ? 60 : 28), () => Math.hypot(h.x - HOSPITAL.x, h.z - HOSPITAL.z) < 6 && Math.hypot(h.vx, h.vz) < 2, 200, 38);
   flyTo(g, HOSPITAL, () => (h.agl > 7 ? HOSPITAL.y - 5 : h.y - 3), () => h.grounded); settle(g, 0.5);
   assert.ok(g.did('transport'), 'delivered'); assert.ok(g.medals.transport >= 2, g.events.at(-1).text);
+  }
   // Waiting around is what kills the score.
-  const slow = new Game(); slow.skipTo('transport'); slow.craft = 'medium'; slow.placeAtPad('camp'); settle(slow, 65); const left = slow.mood;
+  const slow = new Game(); slow.skipTo('transport'); slow.craft = 'medium'; slow.placeAtPad('lodge'); settle(slow, 65); const left = slow.mood;
   assert.ok(left > 78 && left < 86, 'patient at ' + left); settle(slow, 200); assert.equal(slow.tour === null || slow.mood < 60, true);
 });
 test('medals: care decides, a crash or no wind rules out gold, and a replay only ever improves them', () => {
@@ -727,10 +733,12 @@ function inField(id, craft = 'medium') {
 const look = (g, o, lag = 0.6) => { const k = Math.min(1, STEP / lag); g.sight.x += (o.x - g.sight.x) * k; g.sight.z += (o.z - g.sight.z) * k; };
 const floor = p => Math.max(...[-30, 0, 30].flatMap(a => [-30, 0, 30].map(b => groundHeight(p.x + a, p.z + b))));
 
-test('the night search ends with the hiker found and lit', () => {
-  const g = inField('search'), h = g.heli, k = g.field.hiker;
+test('the night search ends with both hikers found and lit, the second one at the lake', () => {
+  const g = inField('search'), h = g.heli; let k = g.field.hiker;
   g.toggleHook(); assert.equal(g.ir, false);
-  flyTo(g, k, () => floor(h) + 45, () => { look(g, k); return g.did('search'); }, 240, 14);
+  flyTo(g, k, () => floor(h) + 45, () => { look(g, k); return g.field.n === 1; }, 240, 14);
+  assert.ok(!g.did('search') && !g.field.found); assert.match(g.brief, /lake/); assert.ok(Math.hypot(g.target().x - SEARCH2.x, g.target().z - SEARCH2.z) < 1); k = g.field.hiker;
+  flyTo(g, k, () => (h.z > -1000 ? 260 : floor(h) + 45), () => { look(g, k); return g.did('search'); }, 400, 24);
   assert.ok(g.medals.search >= 2, 'medal ' + g.medals.search);
 });
 test('infrared alone finds nobody, and deer are not hikers', () => {
@@ -742,7 +750,7 @@ test('infrared alone finds nobody, and deer are not hikers', () => {
   hold(k, 1.5); assert.ok(!g.field.found && fieldOf(g).dwell(g, g.field) > 0.3); hold(k, 3); assert.ok(g.field.found);
 });
 test('the lost hiker sits behind a rock, hidden from the valley side and lit from the other', () => {
-  for (const r of ROCKS) {
+  for (const r of [...ROCKS, ...ROCKS2]) {
     const g = inField('search'), k = g.field.hiker, h = g.heli; g.ir = false; Object.assign(k, { ...r.lee, home: { ...r.lee }, y: groundHeight(r.lee.x, r.lee.z) });
     const lit = (dx, dz) => { Object.assign(h, { x: k.x + dx, z: k.z + dz, y: k.y + 40, vx: 0, vy: 0, vz: 0 }); g.sight = { x: k.x, z: k.z }; g.step({ ...centred, lever: 0.6 }); return g.field.on; };
     assert.equal(lit(-4, 60), false, `${r.x}`); assert.ok(lit(0, -60) && lit(2, 0), `${r.x}`);
@@ -1204,8 +1212,8 @@ test('what a helicopter can lift falls with fuel aboard and height, and matches 
 });
 
 test('people: a swinging hook knocks them down and costs the medal, a quiet load brings them in, and both only push gently', () => {
-  const g = startScenario('place2', all), c = g.carry, d = g.current.drop, [p, q] = g.crew;
-  assert.equal(g.crew.length, 2);
+  const g = startScenario('place2', all), c = g.carry, d = g.spot, [p, q] = g.crew;
+  assert.equal(g.crew.length, 4); // two at each place
   const hang = (at, up, v = 0) => { Object.assign(g.heli, { x: at.x, z: at.z, y: groundHeight(at.x, at.z) + up + 15.6 }); Object.assign(c, { x: at.x, z: at.z, y: groundHeight(at.x, at.z) + up, vx: v, vy: 0, vz: 0 }); };
   for (let t = 0; t < 8; t += STEP) { hang(d, 1.5); stepCrew(g, STEP); }
   assert.ok(Math.hypot(p.x - d.x, p.z - d.z) < 3.2 && Math.hypot(q.x - d.x, q.z - d.z) < 3.2, 'they walk in to guide it');
@@ -1842,13 +1850,17 @@ test('test flight: the Mule wins its own medal on a job the Atlas already has go
 const seats = g => AIRCRAFT[g.craft].seats, refill = g => { g.heli.fuel = g.spec.fuelMax; };
 test('the power line: every hot joint is found, with a clear picture, by flying beside it slowly', () => {
   const g = seat('inspect', 'small'), h = g.heli, f = g.field;
+  for (const L of [{ length: POWER.length, at: powerAt, y: wireY }, LAKE_LINE]) {
+  const n = f.n, powerAt = L.at, wireY = L.y, { length } = L, over = () => g.did('inspect') || f.n > n; if (n) { flyTo(g, h, () => 260, () => h.y > 240); flyTo(g, powerAt(-5, -24), () => 260, () => h.z < -1200, 200); flyTo(g, powerAt(-5, -24), () => 60, () => h.y < 70, 200); g.toggleHook(); }
   let s = -5; g.sight = { ...powerAt(0, 0) };
   flyTo(g, powerAt(s, -24), () => 95, () => far2(h, powerAt(s, -24)) < 6 && Math.hypot(h.vx, h.vz) < 4, 90);
   flyTo(g, powerAt(s, -24), () => groundHeight(h.x, h.z) + 20, () => h.y < groundHeight(h.x, h.z) + 24, 60); g.toggleHook(); assert.ok(g.ir);
   // Where the line of sight through the wire meets the ground.
-  const watch = at => { const o = { ...powerAt(at, 0), y: wireY(clamp(at, 0, POWER.length)) }; let k = 1; for (; k < 6; k += 0.02) if (h.y + (o.y - h.y) * k < groundHeight(h.x + (o.x - h.x) * k, h.z + (o.z - h.z) * k)) break; look(g, { x: h.x + (o.x - h.x) * k, z: h.z + (o.z - h.z) * k }, 0.1); };
+  const watch = at => { const o = { ...powerAt(at, 0), y: wireY(clamp(at, 0, length)) }; let k = 1; for (; k < 6; k += 0.02) if (h.y + (o.y - h.y) * k < groundHeight(h.x + (o.x - h.x) * k, h.z + (o.z - h.z) * k)) break; look(g, { x: h.x + (o.x - h.x) * k, z: h.z + (o.z - h.z) * k }, 0.1); };
   const goal = powerAt(s, -24);
-  for (const way of [1, -1]) if (!g.did('inspect')) flyTo(g, goal, () => groundHeight(h.x, h.z) + 20, () => { s += (f.hot.some(o => !o.found && far2(o, powerAt(s, 0)) < 3) ? 0.4 : 6) * way * STEP; watch(s); Object.assign(goal, powerAt(s, -24)); return g.did('inspect') || (way < 0 ? s < 0 : s > POWER.length); }, 90, 9);
+  for (const way of [1, -1]) if (!over()) flyTo(g, goal, () => groundHeight(h.x, h.z) + 20, () => { s += (f.hot.some(o => !o.found && o.n === n && far2(o, powerAt(s, 0)) < 3) ? 0.4 : 6) * way * STEP; watch(s); Object.assign(goal, powerAt(s, -24)); return over() || (way < 0 ? s < 0 : s > length); }, 90, 9);
+  assert.ok(over(), `line ${n}, hot ${f.hot.filter(o => o.found).length}`);
+  }
   assert.ok(f.hot.every(o => o.found) && g.did('inspect') && g.medals.inspect >= 2, `medal ${g.medals.inspect}, seen ${f.line.filter(o => o.seen).length}, hot ${f.hot.filter(o => o.found).length}, ${g.result?.text}, wrong ${f.wrong}, near ${f.near}`);
 });
 /** Fills the bucket at a, drops it on the hottest fire from `up` meters above it. */
@@ -1982,7 +1994,7 @@ test('every mission and test flight has a number, and numbers never change', () 
   for (const s of SCENARIOS) assert.match(codeOf(s), /^[1-5]\d\d[a-z]$|^[678]\d\d$/, s.id);
   assert.equal(new Set(SCENARIOS.map(codeOf)).size, SCENARIOS.length);
   // A sample of the letters: a flight put in the middle of a list would shift them.
-  assert.deepEqual(['place1', 'pad', 'roofdrop', 'ledgeHome', 'handover'].map(codeOf), ['105f', '106e', '204b', '311d', '103f']);
+  assert.deepEqual(['place1', 'pad', 'roofdrop', 'ledgeHome', 'lawn'].map(codeOf), ['105f', '106e', '204b', '311d', '103g']);
 });
 test('the codex explains every mission once, with sources', () => {
   const known = CODEX.flatMap(e => e.jobs);
