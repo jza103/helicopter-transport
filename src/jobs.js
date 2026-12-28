@@ -1,7 +1,7 @@
 // The jobs: what each needs first, which branch it belongs to, and how it earns medals.
 import { BASE, RIDGE, HIKER, CAMP, FARM, LOADING, MILL, LOGS, LOG_YARD, onCut, powerAt } from './terrain.js';
 import { DOCK, HIGHRISE, RIG_DROP, STANDS, DITCHED, WRECK } from './city.js';
-import { VILLAGE, STATION_DROP, FOOTINGS } from './arctic.js';
+import { VILLAGE, STATION_DROP, FOOTINGS, ROPE_START } from './arctic.js';
 import { POST, DIG, VILLAGES, CHUTE, YARD, CROSSING, PLOTS, IDOL, PLINTH } from './jungle.js';
 import { MAPS } from './maps.js';
 import { LEVEL } from './rigging.js';
@@ -123,7 +123,7 @@ export const JOBS = [
   {
     id: 'towers', map: 'arctic', branch: 'arctic', needs: ['icebase', 'heliski'], craft: 'heavy', title: 'Build a ski lift', brief: 'Fly three lift towers up the mountain with the Atlas and stand each one on its footing. The crew talks you in.', about: 'Three tall towers, the last one 1,900 kg, each held still on a small footing until the crew has bolted it down. Needs the Atlas or larger.',
     medal: { silver: 'no tower dropped or knocked, all at 90% or better', gold: 'not a scratch, every tower within a meter of its mark' },
-    done: 'The lift is running.', cargo: TOWERS, spots: FOOTINGS, bolted: true, guided: true, crew: FOOTINGS.flatMap(f => around(f, [5, 2], [-5, -2])),
+    done: 'The towers stand. Now the lift needs its rope.', cargo: TOWERS, spots: FOOTINGS, bolted: true, guided: true, crew: FOOTINGS.flatMap(f => around(f, [5, 2], [-5, -2])),
   },
   { id: 'heliski', map: 'arctic', branch: 'arctic', needs: ['shuttle', 'herd'], kind: 'ski', title: 'Drop skiers on the ridge', about: 'Too steep to land: touch the slope with the skid tips and hold it while five people step out. Then land in deep snow to pick them up. Needs the Mule or larger.', done: 'Best run of the season.', medal: comfort(60, 85) },
   {
@@ -178,6 +178,13 @@ export const JOBS = [
     ],
   },
   { id: 'wildfire', branch: 'fire', needs: ['fire', 'refuge'], craft: 'tandem', kind: 'wildfire', rig: 'bucket', title: 'Stop the wildfire', about: 'A fire 180 m long, spreading at both ends. A small load turns to steam before it reaches the ground. Fill three tons in the river, then pour it in a line while you fly along the flames. Only the Bison can carry that much.', done: 'The valley is safe.', medal: comfort(60, 75, 'forest left') },
+  // What the big ones leave for the Wren (followups.js).
+  { id: 'hotspots', branch: 'fire', needs: ['wildfire'], kind: 'mopup', title: 'Hunt the last hot spots', about: 'The wildfire is out, but embers glow under the ash. Find four with infrared and land two firefighters a short walk from each one. Land too close, and your downwash wakes the fire up again.', done: 'The hillside is cold. Now it can grow back.', medal: comfort(60, 85, 'hillside cold') },
+  {
+    id: 'haulrope', map: 'arctic', branch: 'arctic', needs: ['towers'], kind: 'haul', rig: 'hook', title: 'String the ski lift rope', brief: 'The towers stand, but the lift has no cable. Pick up the end of the light rope at the bottom station.', about: 'Pull a light rope up the mountain and hold it over a small wheel on each tower until the lineman has it. The heavy cable is pulled in behind it later. The rope sags and drags at your hook.', medal: comfort(65, 88, 'rope clean'),
+    done: 'The cable is in, and the first chairs are going up.', cargo: [{ kind: 'ropeend', name: 'rope end', mass: 70, tall: 0.7, area: 0.4, grade: 'sturdy', ...ROPE_START }],
+  },
+  { id: 'doctor', map: 'jungle', branch: 'jungle', needs: ['homes'], kind: 'housecall', title: 'A doctor for the new houses', about: 'A baby was born in the houses you brought. Land the doctor in the narrow yard between them, wait with the power off, and take the family to the clinic. Noise and dawdling wake the baby.', done: 'Mother and baby are doing fine. They named her Wren.', medal: comfort(55, 75, 'baby calm') },
   // Flight school (school.js): always open, flown in a borrowed Mule, in this order.
   lesson('liftoff', 'Lift off to a hover', 'Rise gently to 5 m and hold it for 5 seconds.', 'within 2 m of the start, nose within 8°, climbing under 1.5 m/s', 'Small, early corrections beat big, late ones.'),
   lesson('spots', 'Hover over three spots', 'Slide sideways between three rings and hold 6 seconds over each, with the nose still.', 'under 1.5 m off center, height within 1 m, nose within 6°', 'Look far ahead, not straight down, and drift shows sooner.'),

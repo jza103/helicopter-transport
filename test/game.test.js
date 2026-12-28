@@ -20,6 +20,7 @@ import { JOBS, judge, newRun, isOpen, openJobs, allOpen, mapOpen, mapLockedBy, l
 import { SCENARIOS, SCENARIO_GROUPS, startScenario } from '../src/scenarios.js';
 import { RAMP, SOAKED, halfTurn, rampAt } from '../src/heavyjobs.js';
 import { FIELD } from '../src/field.js';
+import { GARDEN, WALK, fansWithin } from '../src/followups.js';
 import { canGetOut, door, footLabel, gapTo } from '../src/foot.js';
 import { crewSays } from '../src/marshal.js';
 import { MAPS } from '../src/maps.js';
@@ -27,7 +28,7 @@ import { POINTS, atPoint, hangs, onLoad, pullStrap, strapsOn, strip, tie } from 
 import { shot } from '../src/cityjobs.js';
 import { blind, drySpot, lineZ } from '../src/junglejobs.js';
 import { HIGHRISE, ROOFS, BLAZE, towers, HELIPORT, RIG, RIG_DROP, LANE, DITCHED, STANDS } from '../src/city.js';
-import { VILLAGE, STATION, STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, CLINIC, HERD, PEN, THIN, REFUGE } from '../src/arctic.js';
+import { VILLAGE, STATION, STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, CLINIC, HERD, PEN, THIN, REFUGE, ROPE_START, ROPE_END } from '../src/arctic.js';
 import { JUNGLE, POST, DIG, VILLAGES, FORMS, CHUTE, YARD, SCAN, CROSSING, CLEARING, IDOL, PLINTH } from '../src/jungle.js';
 import { treeReach } from '../src/world.js';
 import { BASE, RIDGE, FIRE, FRONT, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, MILL, POWER, LOG_YARD, powerAt, alongPower, wireY, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
@@ -1565,6 +1566,71 @@ test('the wildfire spreads along the hillside, wet ground holds it back, and los
   g.heli.grounded = false; run(70); assert.ok(lit() > from, `${from} to ${lit()}`); assert.ok(f.left < 100);
   const o = f.fires[7]; o.heat = 0; run(60); assert.equal(o.heat, 0); run(90); assert.ok(o.heat > 0);
   f.left = 0.01; g.heli.grounded = false; run(0.2); assert.ok(f.left === 100 && lit() === from && g.events.some(e => e.type === 'job-failed'));
+});
+
+// Follow-up jobs for the Wren.
+const seat = (id, craft) => { const g = inCity(id, craft); g.craft = craft; g.placeAtPad(); g.held = false; return g; };
+test('hot spots: found with infrared, dug out by firefighters who are landed a short walk away', () => {
+  const g = seat('hotspots', 'small'), h = g.heli, f = () => g.field; settle(g, 4); assert.equal(f().phase, 'search'); assert.ok(h.cabin > 100);
+  flyTo(g, { x: h.x, z: h.z }, () => 70, () => h.y > 45); 
+  for (let n = 0; n < 4; n++) {
+    g.toggleHook(); assert.ok(g.ir);
+    const s = f().spots.find(s => !s.done), over = Math.max(s.y, s.land.y) + 40; g.sight = { x: s.x + 60, z: s.z, y: s.y };
+    flyTo(g, s.land, () => Math.max(over, h.y - 3, groundHeight(h.x, h.z) + 30), () => { look(g, s); return f().phase === 'land'; }, 200, 20);
+    landAt(g, s.land); settle(g, 4); assert.equal(f().phase, 'dig'); assert.equal(h.cabin, 0);
+    settle(g, T.digOut + 6); assert.ok(s.done && f().phase === (n < 3 ? 'search' : 'home'), f().phase);
+    flyTo(g, s.land, () => s.land.y + 45, () => h.y > s.land.y + 35);
+  }
+  flyTo(g, BASE, () => 90, () => Math.hypot(h.x - BASE.x, h.z - BASE.z) < 20); landAt(g, { ...BASE, y: g.home.y }); settle(g, 2);
+  assert.ok(g.did('hotspots') && g.medals.hotspots === 3, `medal ${g.medals.hotspots}, ${g.result?.text}`);
+});
+test('hot spots: downwash wakes embers, the Atlas from much further away, and a warm rock is no hot spot', () => {
+  const heat = (craft, away) => { const g = startScenario('embers', { ...all, wind: 'off' }), s = g.field.spots[0]; g.craft = g.heli.craft = craft; Object.assign(g.heli, { x: s.x + away, z: s.z, y: s.y + 8, grounded: false }); g.sight = { x: 0, z: 0 }; for (let t = 0; t < 3; t += STEP) FIELD.mopup.step(g, g.field, STEP); return s.heat - 35; };
+  assert.ok(heat('small', 5) > 10 && heat('small', 14) < 1 && heat('heavy', 14) > 20 && fansWithin({ craft: 'small' }) < 12 && fansWithin({ craft: 'heavy' }) < WALK);
+  const g = startScenario('embers', { ...all, wind: 'off' }), f = g.field, s = f.spots[0], rock = f.rocks[0], run = secs => { for (let t = 0; t < secs; t += STEP) FIELD.mopup.step(g, f, STEP); };
+  Object.assign(g.heli, { x: rock.x, z: rock.z, y: rock.y + 50 }); g.sight = { ...rock }; run(2); assert.ok(rock.known && f.phase === 'search');
+  g.ir = false; Object.assign(g.heli, { x: s.x, z: s.z, y: s.y + 50 }); g.sight = { ...s }; run(2); assert.equal(f.phase, 'search'); g.ir = true; run(2); assert.equal(f.phase, 'land');
+  s.heat = 99.9; g.heli.y = s.y + 5; run(0.5); assert.ok(f.flared === 1 && f.cold < 81 && !s.done);
+});
+/** Flies the end of the rope from wheel to wheel, going by where the hook is. */
+function pullRope(g, high) {
+  const h = g.heli, f = g.field, c = g.cargo[0], push = { x: 0, z: 0 }, hang = T.lineLength + 0.7, off = p => Math.hypot(p.x - c.x, p.z - c.z);
+  // The rope pulls the hook back, so the helicopter hovers a little past the wheel: first by a guess, then by looking.
+  const lead = (p, from) => { const l = Math.hypot(p.x - from.x, p.z - from.z), k = T.ropePull * l / ((c.mass + T.hookMass) * 9.81) * hang / l; push.x = (p.x - from.x) * k; push.z = (p.z - from.z) * k; return { get x() { return p.x + push.x; }, get z() { return p.z + push.z; } }; };
+  const learn = p => { for (const k of ['x', 'z']) push[k] += clamp((p[k] - c[k]) * 0.04 * STEP, -0.01, 0.01); };
+  while (f.at < f.wheels.length) {
+    const n = f.at, w = f.wheels[n], goal = lead(w, n ? f.wheels[n - 1] : f.from);
+    flyTo(g, goal, () => Math.max(w.y, groundHeight(h.x, h.z) + 8) + hang + high, () => off(w) < 4 && Math.hypot(h.vx, h.vz) < 1, 120, 9);
+    flyTo(g, goal, () => { learn(w); return w.y + hang + (off(w) < 1.8 ? 0.8 : 3); }, () => f.at > n, 120, 4);
+  }
+  const y = groundHeight(ROPE_END.x, ROPE_END.z), goal = lead(ROPE_END, f.wheels.at(-1));
+  flyTo(g, goal, () => y + 24 + high, () => off(ROPE_END) < 4 && Math.hypot(h.vx, h.vz) < 1, 120, 9);
+  flyTo(g, goal, () => { learn(ROPE_END); return off(ROPE_END) < 2.5 ? y + hang - 1 : y + hang + 4; }, () => g.did('haulrope'), 120, 4);
+}
+test('the ski lift rope: picked up at the bottom, laid into a wheel on each tower, set down at the top', () => {
+  const g = seat('haulrope', 'small'), h = g.heli, y = groundHeight(ROPE_START.x, ROPE_START.z); assert.equal(g.rig, 'hook');
+  flyTo(g, ROPE_START, () => y + 40, () => near(g, ROPE_START, 2)); flyTo(g, ROPE_START, () => y + 14.5, () => g.hookable()); g.toggleHook();
+  flyTo(g, ROPE_START, () => y + 45, () => h.y > y + 40, 60); pullRope(g, 9);
+  assert.ok(g.did('haulrope') && g.medals.haulrope === 3, `medal ${g.medals.haulrope}, ${g.field?.clean}`);
+});
+test('the ski lift rope drags in the snow when it is flown low, and a dropped end can be picked up again', () => {
+  const g = startScenario('wheel', { ...all, wind: 'off' }), f = g.field, c = g.carry, w = f.wheels[0]; g.held = false;
+  Object.assign(c, { x: w.x + 12, z: w.z + 16, y: groundHeight(w.x + 12, w.z + 16) + 0.2, vx: 0, vy: 0, vz: 0, onGround: false }); FIELD.haul.step(g, f, STEP); assert.ok(f.drags && f.clean < 100);
+  c.y += 30; FIELD.haul.step(g, f, STEP); assert.ok(!f.drags); assert.match(g.brief, /sag|Lineman/);
+  g.toggleHook(); assert.equal(g.carry, null); for (let t = 0; t < 8; t += STEP) { c.vy -= 9.81 * STEP; g.moveBody(c, STEP); } assert.ok(c.onGround && c.health === 100 && !c.lost); assert.match(g.target().label, /Pick up the end/);
+});
+test('a doctor for the new houses: the Wren lands in the yard and brings the family home calm', () => {
+  const g = seat('doctor', 'small'), h = g.heli; settle(g, 3.5); assert.equal(g.field.phase, 'fly'); const y = groundHeight(GARDEN.x, GARDEN.z);
+  flyTo(g, { x: h.x, z: h.z }, () => 70, () => h.y > 55); flyTo(g, GARDEN, () => 150, () => near(g, GARDEN, 2)); flyTo(g, GARDEN, () => y - 5, () => h.grounded, 120);
+  settle(g, 2.5); assert.equal(g.field.phase, 'visit'); settle(g, T.visitTime + 0.5); assert.equal(g.field.phase, 'home'); assert.ok(h.cabin > 200);
+  flyTo(g, GARDEN, () => y + 60, () => h.y > y + 45); flyTo(g, g.home, () => 120, () => Math.hypot(h.x - g.home.x, h.z - g.home.z) < 25); landAt(g, g.home); settle(g, 2);
+  assert.ok(g.did('doctor') && g.medals.doctor >= 2, `medal ${g.medals.doctor}`);
+});
+test('the yard: the houses are solid, a louder helicopter wakes the baby sooner, and the Bison cannot do it', () => {
+  const calm = craft => { const g = startScenario('yard', { ...all, wind: 'off' }); g.craft = g.heli.craft = craft; Object.assign(g.heli, { x: GARDEN.x, z: GARDEN.z, y: groundHeight(GARDEN.x, GARDEN.z) + 8 }); for (let t = 0; t < 5; t += STEP) FIELD.housecall.step(g, g.field, STEP); return 100 - g.field.calm; };
+  assert.ok(calm('heavy') > 2.5 * calm('small') && calm('small') > 2);
+  const g = startScenario('yard', { ...all, wind: 'off' }), h = g.heli; g.held = false; Object.assign(h, { x: GARDEN.x + 5, z: GARDEN.z + 2, y: groundHeight(GARDEN.x, GARDEN.z) + 2, vx: 3, vz: 0 }); for (let t = 0; t < 2; t += STEP) g.step({ ...centred, lever: h.lever });
+  assert.ok(g.events.some(e => e.type === 'hit' || e.type === 'crash')); assert.equal(verdict(jobOf('doctor'), 'tandem').level, 'no');
 });
 
 /** Walks the pilot to a place, around whatever is in the way. */

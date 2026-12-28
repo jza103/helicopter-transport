@@ -101,6 +101,16 @@ export const TUNE = {
   wildWet: 90, // s a place stays too wet to burn again
   rampTip: 4, // rad/s2 of nose drop with all of the weight on the rear wheels
 
+  // Follow-up jobs for a small helicopter
+  emberGrow: 0.06, // heat per second, out of 100, of an ember left alone
+  emberFan: 9, // the same right under the rotor of the Mule
+  digOut: 11, // s two firefighters need for a hot spot
+  ropePull: 3.2, // N per meter of rope between the last tower and the hook
+  ropeSag: 0.07, // how far the rope hangs through, as a share of its length
+  ropeCatch: 2.5, // s the lineman needs to lay it into the wheel
+  yardNoise: 0.9, // % of calm per second right over the yard, in the Wren
+  visitTime: 12, // s the doctor needs
+
   // Night jobs and the orchard
   lampWidth: 12, // degrees across
   lampRange: 230, // m

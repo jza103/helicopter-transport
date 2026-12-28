@@ -24,6 +24,7 @@ import { ArcticView } from './arcticview.js';
 import { JungleView } from './jungleview.js';
 import { RiggingView, jaguar } from './riggingview.js';
 import { CrewView } from './crewview.js';
+import { EmbersView } from './followupsview.js';
 import { TwinHooks, bison, longLoad } from './heavyview.js';
 
 /** A helicopter's name, to put on its side. */
@@ -118,6 +119,8 @@ function cargoModel(kind) {
     part(0.46, 0.42, 0.6, black, 0.08, 0.35, 1.3); part(0.2, 0.18, 0.34, black, 0.08, 0.24, 1.68); for (const s of [-1, 1]) part(0.14, 0.16, 0.08, white, 0.08 + s * 0.2, 0.62, 1.16);
     for (const z of [-0.75, 0.75]) part(0.75, 0.2, 0.22, black, 0.62, 0.22, z);
     for (const s of [-1, 1]) for (const z of [-1.3, 0, 1.3]) { const l = cyl(0.03, 0.03, 1.55, cord, 4); l.position.set(s * 0.4, 0.75, z / 2); l.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-s * 0.8, 1.25, -z).normalize()); g.add(l); }
+  } else if (kind === 'ropeend') {
+    put(g, box(0.5, 0.25, 0.5, mat(C.dark)), 0, 0.13, 0); put(g, cyl(0.16, 0.22, 0.45, mat(0xe0a526), 8), 0, 0.45, 0);
   } else if (kind === 'idol') return jaguar();
   else if (kind === 'skip') {
     const steel = mat(0xe0a526), dark = mat(C.dark);
@@ -171,7 +174,7 @@ export class View {
     this.sky(); this.socks = [];
     // Everything that belongs to one map hangs under its own group, shown only on that map.
     useWorld(VALLEY); this.land = new THREE.Group(); this.s.add(this.land); this.maps = { valley: { group: this.land, socks: this.socks } };
-    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.field = new FieldView(this.s, this.land); this.sawView = new SawView(this.land); this.linemanView = new LinemanView(this.land); new LogView(this.land);
+    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.field = new FieldView(this.s, this.land); this.embers = new EmbersView(this.land); this.sawView = new SawView(this.land); this.linemanView = new LinemanView(this.land); new LogView(this.land);
 
     this.hook = new THREE.Group();
     put(this.hook, cyl(0.28, 0.28, 0.4, mat(C.red), 8), 0, 0.45, 0);
@@ -457,7 +460,7 @@ export class View {
     this.daylight(game, dt);
     this.maps[this.map].update?.(game, dt, this.dark);
     this.field.update(game, dt, this.dark, this.ir);
-    if (this.map === 'valley') { this.sawView.update(game, dt, this.chips); this.linemanView.update(game, dt); } this.chips.update(dt, 9.8);
+    if (this.map === 'valley') { this.sawView.update(game, dt, this.chips); this.linemanView.update(game, dt); this.embers.update(game, dt); } this.chips.update(dt, 9.8);
     this.blowMotes(game, dt);
     this.blowDust(h, dt);
     this.moveCamera(game, h, dt); this.rigging.update(game, dt, this.cam, this.foot.inside); this.marshals.update(game, dt);
@@ -476,7 +479,7 @@ export class View {
   /** The small second view right now: its name on the button, its title and whether it has a mirror (`sling`), or why there is none. */
   insetFor(game) {
     if (game.crashed || game.heli.grounded) return { none: 'The second view opens once you are in the air' };
-    if (aimsLamp(game)) return { name: 'Zoom view', title: game.ir ? 'Infrared, zoomed' : 'Spotlight, zoomed' };
+    if (aimsLamp(game)) return { name: 'Zoom view', title: game.ir ? 'Infrared, zoomed' : fieldOf(game).noLight ? 'Camera, zoomed' : 'Spotlight, zoomed' };
     if (fieldOf(game)?.camera) return { name: 'Camera view', title: game.field.live ? (game.field.on ? 'Live' : 'Live, bad picture') : 'Camera' };
     if (this.lineman(game)) return { name: 'Lineman view', title: 'Lineman, at the wire' };
     if (this.ramp(game)) return { name: 'Ramp view', title: 'Crew, at the ramp' };

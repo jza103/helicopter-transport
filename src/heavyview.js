@@ -127,7 +127,7 @@ export class HomesView {
     this.built = put(g, new THREE.Group());
     [[CROSSING, { kind: 'span', long: 19, name: '' }], [PLOTS[0], { kind: 'house', long: 9, name: 'blue house' }], [PLOTS[1], { kind: 'house', long: 9, name: 'yellow house' }]].forEach(([p, c]) => { put(this.built, longLoad(c), p.x, p.y, p.z).rotation.y = p.yaw; });
   }
-  update(game) { this.built.visible = game.did('homes') && game.current?.kind !== 'homes'; }
+  update(game) { this.built.visible = game.current?.kind === 'housecall' || (game.did('homes') && game.current?.kind !== 'homes'); }
 }
 
 /** The ledge and hut on the crest, twelve hikers in a line, and their snowcat. */

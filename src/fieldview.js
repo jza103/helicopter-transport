@@ -137,9 +137,9 @@ export class FieldView {
     });
 
     // Infrared
-    const size = { deer: [0.55, 0.75, 1, 1], hiker: [0.5, 1.05, 0.5, 1], runner: [0.5, 1.05, 0.5, 1], embers: [0.6, 0.35, 0.6, 0.3], car: [1, 0.55, 1.5, 0.8], sailor: [0.5, 0.45, 0.5, 0.3], seal: [0.5, 0.35, 1, 0.1] };
+    const size = { deer: [0.55, 0.75, 1, 1], hiker: [0.5, 1.05, 0.5, 1], runner: [0.5, 1.05, 0.5, 1], rock: [1.1, 0.6, 0.8, 0.4], embers: [0.6, 0.35, 0.6, 0.3], car: [1, 0.55, 1.5, 0.8], sailor: [0.5, 0.45, 0.5, 0.3], seal: [0.5, 0.35, 1, 0.1] };
     const hot = ir && f?.hot ? f.hot : [];
-    this.heat.forEach((m, i) => { const o = hot[i], s = o && size[o.kind]; m.visible = !!o; if (o) { m.scale.set(s[0] * 1.5, s[1] * 1.4, s[2] * 1.5); m.position.set(o.x, Math.max(WATER, groundHeight(o.x, o.z)) + s[3], o.z); } });
+    this.heat.forEach((m, i) => { const o = hot[i]?.done ? null : hot[i], s = o && size[o.kind]; m.visible = !!o; if (o) { m.scale.set(s[0] * 1.5, s[1] * 1.4, s[2] * 1.5); m.position.set(o.x, Math.max(WATER, groundHeight(o.x, o.z)) + s[3], o.z); } });
 
     // Searchlight
     const lit = lampLit(game) && dark > 0.3 && !ir && !h.grounded && !game.crashed, l = lit ? lamp(game) : null;

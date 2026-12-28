@@ -107,6 +107,16 @@ export const GROUPS = [
     p('wildSpread', 'Wildfire spreads in', 5, 120, 1, 's', 'How long a fire takes to reach the next place along the hillside.'),
     p('wildWet', 'Wet ground lasts', 10, 300, 5, 's', 'How long a place you have put out cannot catch fire again.'),
   ] },
+  { id: 'followups', set: 'flight', name: 'Hot spots, lift rope and doctor', items: [
+    p('emberGrow', 'Embers heat up alone', 0, 0.5, 0.01, '%/s', 'How fast a hot spot under the ash gets hotter by itself. At 100% it bursts into flame.'),
+    p('emberFan', 'Downwash fans embers', 0, 30, 0.5, '%/s', 'How fast your rotor wind heats them when you are too low and too close. The Atlas and the Bison blow harder.'),
+    p('digOut', 'Digging out a hot spot', 2, 40, 1, 's', 'How long the two firefighters work while you wait on the ground.'),
+    p('ropePull', 'Rope pulls back', 0, 10, 0.2, 'N/m', 'How hard the ski lift rope drags on your hook, for each meter behind you.'),
+    p('ropeSag', 'Rope sags', 0, 0.2, 0.01, '%', 'How far the rope hangs through behind you. More means you have to fly higher to keep it out of the snow.', 100),
+    p('ropeCatch', 'Laying the rope in a wheel', 0.5, 10, 0.5, 's', 'How long you hold the rope end over each tower.'),
+    p('yardNoise', 'Baby wakes up', 0, 4, 0.1, '%/s', 'How fast the baby loses calm while a Wren is low over the yard. Louder helicopters are much worse.'),
+    p('visitTime', 'Doctor’s visit', 2, 60, 1, 's', 'How long the doctor needs in the yard.'),
+  ] },
   { id: 'foot', set: 'flight', name: 'On foot, ground crew and rigging', items: [
     p('walkPace', 'Walking speed', 1, 10, 0.5, 'm/s', 'How fast you walk when you are out of the helicopter.'),
     p('crewSees', 'Ground crew waves from', 40, 400, 10, 'm', 'How close you have to be before the ground crew at a load starts to signal.'),

@@ -6,9 +6,9 @@ import { board } from './tours.js';
 import { Game } from './game.js';
 import { BRANCHES, JOBS } from './jobs.js';
 import { fit, needsNoLine, rigLine } from './missions.js';
-import { FRONT, BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, CUT, LOG_YARD, POWER, powerAt, wireY, riverX, canyonZ, groundHeight } from './terrain.js';
+import { FRONT, BURNT, BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, CUT, LOG_YARD, POWER, powerAt, wireY, riverX, canyonZ, groundHeight } from './terrain.js';
 import { DITCHED, STANDS, WRECK, LIGHTHOUSE, HIGHRISE, ROOFS, BLAZE, RIG, RIG_DROP, LANE, streetX, streetZ } from './city.js';
-import { VILLAGE, STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, HERD, PEN, THIN, REFUGE } from './arctic.js';
+import { VILLAGE, STATION_DROP, FOOTINGS, LIFT, ROPE_START, WHEELS, SKI_TOP, SKI_END, CORNICES, DEBRIS, HERD, PEN, THIN, REFUGE } from './arctic.js';
 import { DIG, VILLAGES, FORMS, SCAN, YARD, CROSSING, PLOTS, CLEARING, IDOL, PLINTH } from './jungle.js';
 import { lineZ } from './junglejobs.js';
 import { DRIFT } from './overboard.js';
@@ -18,6 +18,7 @@ import { LINEMAN, facing } from './lineman.js';
 import { RAMP } from './heavyjobs.js';
 import { LOG } from './logging.js';
 import { tie } from './rigging.js';
+import { GARDEN } from './followups.js';
 
 const facingRidge = Math.atan2(BASE.x - RIDGE.x, BASE.z - RIDGE.z);
 // Towards the ridge from the valley, the last stretch of the usual route.
@@ -179,6 +180,23 @@ const JOB_FLIGHTS = {
     { id: 'wildline', name: 'Pour a line of water along the fire', craft: 'tandem', rig: 'bucket', water: 1, face: FRONT[6], at: { x: FRONT[3].x - 30, z: FRONT[3].z - 30, up: 75, over: 45 } },
     { id: 'wildfill', name: 'Fill the giant bucket in the river', craft: 'tandem', rig: 'bucket', face: FRONT[4], at: { x: riverX(FRONT[0].z), z: FRONT[0].z, up: 22, over: WATER } },
   ],
+  hotspots: [
+    { id: 'hotspots', name: 'From the pad, in the Wren', craft: 'small' },
+    { id: 'embers', name: 'Search the burnt hillside with infrared', craft: 'small', ir: true, cabin: 190, set: { phase: 'search' }, face: BURNT[2], at: { x: 180, z: -215, up: 55, over: 25 } },
+    { id: 'embersHeavy', name: 'The same in the Atlas, which fans the embers', craft: 'heavy', ir: true, cabin: 190, set: { phase: 'search' }, face: BURNT[2], at: { x: 180, z: -215, up: 70, over: 25 } },
+  ],
+  haulrope: [
+    { id: 'haulrope', name: 'From the village, in the Wren', craft: 'small' },
+    { id: 'wheel', name: 'Lay the rope into the first wheel', craft: 'small', carry: true, face: LIFT.to, at: { x: ROPE_START.x - 14, z: ROPE_START.z - 20, up: 46 } },
+    { id: 'wheelTop', name: 'The last tower and the top station', craft: 'small', carry: true, set: { at: 2, begun: true }, face: LIFT.to, at: { x: WHEELS[1].x - 8, z: WHEELS[1].z - 11, up: 40 } },
+    { id: 'wheelMule', name: 'The first wheel in the windier Mule', carry: true, face: LIFT.to, at: { x: ROPE_START.x - 14, z: ROPE_START.z - 20, up: 46 } },
+  ],
+  doctor: [
+    { id: 'doctor', name: 'From the trading post, in the Wren', craft: 'small' },
+    { id: 'yard', name: 'Land in the yard between the houses', craft: 'small', cabin: 95, set: { phase: 'fly' }, face: GARDEN, at: { x: GARDEN.x - 70, z: GARDEN.z + 40, up: 45, over: 60 } },
+    { id: 'yardMule', name: 'The same in the louder Mule', cabin: 95, set: { phase: 'fly' }, face: GARDEN, at: { x: GARDEN.x - 70, z: GARDEN.z + 40, up: 45, over: 60 } },
+    { id: 'yardUp', name: 'Take off with the family', craft: 'small', landed: true, cabin: 250, set: { phase: 'home' }, turn: 0, at: { x: GARDEN.x, z: GARDEN.z, up: 0 } },
+  ],
   refuge: [
     { id: 'refuge', name: 'From the village, in the Bison', craft: 'tandem' },
     { id: 'ledge', name: 'Back onto the ledge', craft: 'tandem', turn: Math.PI, at: { x: REFUGE.x, z: REFUGE.z + RAMP + 14, up: 5, over: REFUGE.y } },
@@ -267,7 +285,7 @@ export function startScenario(id, options) {
   if (!s.at) return g;
   h.x = s.at.x; h.z = s.at.z; h.y = (s.at.over ?? groundHeight(h.x, h.z)) + s.at.up; h.yaw = s.turn ?? (s.face ? Math.atan2(h.x - s.face.x, h.z - s.face.z) : facingRidge);
   h.fuel = T.fuelMax * (s.fuel ?? 1);
-  if (s.landed) { Object.assign(g.hook, { x: h.x + 3, z: h.z - 1, y: groundHeight(h.x + 3, h.z - 1) }); return g; }
+  if (s.landed) { Object.assign(g.hook, { x: h.x + 3, z: h.z - 1, y: groundHeight(h.x + 3, h.z - 1) }); if (s.set) Object.assign(g.field, s.set); if (s.cabin) h.cabin = s.cabin; return g; }
   h.grounded = false;
   const v = s.speed ?? 0;
   h.vx = -Math.sin(h.yaw) * v; h.vz = -Math.cos(h.yaw) * v;

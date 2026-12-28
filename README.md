@@ -27,6 +27,7 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | `src/northjobs.js` | Herding reindeer, and resting on thin ice; drawn by `src/northjobsview.js` |
 | `src/junglejobs.js` | Scanning for ruins, the sleeping tapir, the flood; drawn by `src/junglejobsview.js` |
 | `src/heavyjobs.js` | Jobs only the Bison can do: long loads on two hooks, lost aircraft, the rear ramp on a ledge, and the wildfire |
+| `src/followups.js` | Follow-up jobs for the Wren: hot spots, the ski lift rope and a doctor's visit; drawn by `src/followupsview.js` |
 | `src/heavyview.js` | The Bison, its hooks and loads, the rebuilt village, the lost aircraft and the mountain refuge |
 | `src/foot.js` | Getting out of the helicopter anywhere, walking, and hooking a load up by hand |
 | `src/marshal.js` | The ground crew at each load: signals to the pilot and what they say; drawn by `src/crewview.js` |

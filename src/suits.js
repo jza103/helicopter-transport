@@ -49,6 +49,9 @@ const SUITS = {
   homes: { best: ['tandem'], tandem: 'The only one with two hooks, and the only one that can lift a house.' },
   recover: { best: ['tandem'], tandem: 'The only one with two hooks, and strong enough for a plane full of water.' },
   wildfire: { best: ['tandem'], tandem: 'Three tons of water a trip. No other bucket keeps up with this fire.' },
+  hotspots: { best: ['small'], small: 'Its gentle downwash leaves embers alone a few meters away, and it fits between the trees.', medium: 'Has to land further from each hot spot, and there is not much room.', heavy: 'Its downwash reaches the embers from almost every place where it can land.', tandem: 'Its storm of downwash wakes every ember on the hillside.' },
+  haulrope: { best: ['small'], small: 'Answers quickest over each wheel, and hardly blows the rope about.', medium: 'Strong and steady, but its downwash swings the rope a little.', heavy: 'Its downwash throws the light rope around.', tandem: 'The rope end dances in its downwash.' },
+  doctor: { best: ['small'], small: 'Quiet, and the only one with room to spare in the yard.', medium: 'Fits with little room, and is loud enough to wake the baby.', heavy: 'Barely fits between the houses, and it is very loud.', tandem: 'Two rotors do not fit between the houses.' },
   refuge: { best: ['tandem'], tandem: 'The only one with a ramp at the back.' },
 };
 
@@ -59,6 +62,7 @@ function barred(j, craft) {
   if (people > a.seats) return `Cannot do it. It has ${a.seats} seats, and ${people} people are waiting.`;
   if (j.kind === 'saw' && craft === 'small') return 'Cannot do it. The saw is too heavy for it.';
   if (craft === 'tandem' && j.kind === 'saw') return 'Cannot do it. The front rotor is too close to where the saw has to work.';
+  if (craft === 'tandem' && j.kind === 'housecall') return 'Cannot do it. Its two rotors do not fit between the houses.';
   if (craft === 'tandem' && j.kind === 'lineman') return 'Cannot do it. It has wheels, so there is no skid for the lineman to stand on.';
   return '';
 }
