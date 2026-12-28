@@ -252,6 +252,7 @@ export const GROUPS = [
     p('touchPedalDead', 'Tail rotor dead zone', 0, 0.6, 0.02, '%', 'Sideways movement that is ignored, so sliding the collective does not turn you.', 100),
   ] },
   { id: 'vr', set: 'feel', name: 'VR cockpit', items: [
+    p('vrHaptic', 'Vibration', 0, 2.5, 0.1, '%', 'How strongly the controllers shake: clicks as controls move, stops, buttons and warnings. In the cockpit: hold Y on the collective and move its thumbstick.', 100),
     p('vrTilt', 'Cyclic: lean for full stick', 10, 60, 1, '°', 'How far your hand leans the stick for full cyclic. More is finer.'),
     p('vrSlide', 'Cyclic: moving your hand counts', 0, 1, 0.05, '%', 'The stick answers to turning your wrist and to moving your whole hand. Zero is the wrist only.', 100),
     p('vrCyclicCurve', 'Cyclic curve', 1, 4, 0.1, '', '1 is a straight line. Higher is finer near the center.'),
@@ -266,7 +267,9 @@ export const GROUPS = [
     p('vrStickHigh', 'Cyclic: height', -30, 30, 1, 'cm', 'Moves the stick up or down.', 100),
     p('vrSeatUp', 'Seat: height', -30, 30, 1, 'cm', 'Raises or lowers you in the cockpit. The blue buttons beside the collective do the same.', 100),
     p('vrSeatBack', 'Seat: back', -30, 30, 1, 'cm', 'Moves you away from the panel, or closer to it.', 100),
-    p('vrHaptic', 'Vibration', 0, 1.5, 0.05, '%', 'How strongly the controllers shake: clicks as controls move, stops, buttons and warnings.', 100),
+    p('vrMirrorUp', 'Mirror: tilt', -40, 40, 1, '°', 'Turns the mirror outside up or down. Zero shows the belly and what hangs below. The blue knob in the cockpit does the same.'),
+    p('vrMirrorSide', 'Mirror: turn', -40, 40, 1, '°', 'Turns the mirror outside to the left or right.'),
+    p('vrMirrorWide', 'Mirror: how much it shows', 30, 110, 5, '°', 'A rounder mirror shows more, but makes the load look smaller and further away.'),
   ] },
   { id: 'keys', set: 'feel', name: 'Keyboard feel', items: [
     p('keyCyclicSens', 'Cyclic strength', 0.2, 1, 0.05, '%', 'Cyclic while an arrow key is held.', 100),
@@ -276,11 +279,11 @@ export const GROUPS = [
   ] },
 ];
 
-const FEEL_DEFAULTS = {
+export const FEEL_DEFAULTS = {
   padCyclicSens: 1, padCyclicCurve: 1.5, padCyclicDead: 0.12, padPedalSens: 1, padPedalCurve: 2.2, padPedalDead: 0.02, padPedalRamp: 2.4, triggerForce: 0.7, triggerLink: 0.7,
   padLeverSens: 0.42, padLeverCurve: 1.5, padLeverDead: 0.05, padLeverStart: 0.1, padLeverRamp: 0.9, padSmooth: 0, padTrimStep: 0.3, padPedalStep: 0.16, lookSpeed: 2.4, lookCurve: 1.5,
   touchCyclicSens: 1, touchCyclicCurve: 1.8, touchCyclicDead: 0, touchReach: 96, touchLeverFine: 520, touchLeverFast: 190, touchPedalSens: 1, touchPedalCurve: 1.5, touchPedalDead: 0.3,
-  vrTilt: 28, vrSlide: 0.4, vrCyclicCurve: 1.3, vrCyclicDead: 0.02, vrSmooth: 0.04, vrTwist: 35, vrTwistDead: 4, vrTwistCurve: 1.4, vrPedalTrim: 0.2, vrTravel: 0.28, vrLeverHigh: 0, vrStickHigh: 0, vrSeatUp: 0, vrSeatBack: 0, vrHaptic: 0.8,
+  vrTilt: 28, vrSlide: 0.4, vrCyclicCurve: 1.3, vrCyclicDead: 0.02, vrSmooth: 0.04, vrTwist: 35, vrTwistDead: 4, vrTwistCurve: 1.4, vrPedalTrim: 0.2, vrTravel: 0.28, vrLeverHigh: 0, vrStickHigh: 0, vrSeatUp: 0, vrSeatBack: 0, vrMirrorUp: 0, vrMirrorSide: 0, vrMirrorWide: 60, vrHaptic: 1.2,
   messageTime: 1, slingSize: 1, slingWidth: 6.5, slingAngle: 0, mirrorWide: 60, mirrorTilt: 22,
   keyCyclicSens: 1, keyCyclicRamp: 1.8, keyCyclicBack: 5, keyLeverSens: 0.26,
 };

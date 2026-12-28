@@ -274,6 +274,8 @@ export const fieldOf = g => FIELD[g.current?.kind] ?? null;
 /** True while the player aims the searchlight with the view. Once someone is found, the crew can hold it. */
 export const aimsLamp = g => { const o = fieldOf(g); return !!o?.lamp && (o.searching?.(g.field) ?? true); };
 /** The searchlight is lit: aimed by the player, or held on someone. */
+/** Whether the main button turns infrared on and off right now. */
+export const seesHeat = g => !g.crashed && !g.walk && !!g.toolOn && (g.ir || g.buttonLabel === 'Infrared');
 export const lampLit = g => (aimsLamp(g) && !fieldOf(g).noLight) || !!g.field?.hold || ownLight(g);
 /** 0 in daylight, 1 at night. A job with a time of day of its own keeps it, the others go by the player's choice. */
 export const darkness = g => { const f = fieldOf(g); return f && (f.lamp || g.inLesson || g.current.kind === 'frost') ? f.dark(g, g.field) : g.options.night ? 1 : 0; };

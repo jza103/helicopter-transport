@@ -13,7 +13,7 @@ import { TOURS, photoStop } from './tours.js';
 import { fireLeft } from './missions.js';
 import { atPoint, pullStrap } from './rigging.js';
 import { door } from './foot.js';
-import { canLight, fieldOf } from './field.js';
+import { canLight, fieldOf, seesHeat } from './field.js';
 import { findBrief, freeBrief, quarry, toggleLight } from './finds.js';
 import { canFloat, fitFloats, floatWarning } from './floats.js';
 import { FINDS, findOf } from './findlist.js';
@@ -34,6 +34,7 @@ import { DevPanel, drawTabs, tabOf } from './devpanel.js';
 import { finishNow, gameAt, jump, nextFlight, nextUntested, service, startOver } from './devtools.js';
 import { byNumber } from './numbers.js';
 import { useWorld } from './world.js';
+import { freeze } from './steady.js';
 import { VR, canVR } from './vr.js';
 
 const $ = id => document.getElementById(id);
@@ -123,6 +124,11 @@ function setView(mode) {
   if (mode === 'chase' && view.mode === 'cockpit') view.recentre(game.heli.yaw);
   view.mode = mode;
   if (mode !== 'down') lastView.set(mode);
+}
+/** From the headset, the light's handle and button also switch infrared, on the jobs that have it. */
+function switchHeat() {
+  game.toggleHook(); if (game.ir && !input.settings.slingView) toggleSling();
+  reply(game.ir ? 'Infrared: look at the screen on your right. Warm things are white' : 'Infrared off');
 }
 function toggleSling() {
   if (vr.on) { input.settings.slingView = !input.settings.slingView; return menu.save(); } // the cockpit screen has no mirror
@@ -465,7 +471,7 @@ function hint(step) {
   const lines = {
     touch: [`Slide your ${lever} thumb up to raise the collective. It stays where you leave it.`, `Hold your ${stick} thumb and lean it to tilt. Let go to level out.`, 'Tap Trim while leaning to hold that lean. Hold Trim to clear it.'],
     keyboard: ['Hold W to raise the collective. It stays where you leave it.', 'Use the arrow keys to tilt and A and D for the tail rotor.', 'Press T while tilting to hold that tilt. Hold T to clear it.'],
-    vr: ['Take the collective with your left hand and squeeze to hold it. Pull it up slowly. It stays where you leave it.', `Your right hand holds the stick. Lean it to tilt${input.assist ? '' : ', and twist it like a jar lid for the pedals'}.`, 'The lower button on the stick trims it where you hold it. The left thumbstick trims the pedals while you hold the collective.'],
+    vr: ['Take the collective with your left hand and squeeze to hold it. Pull it up slowly. It stays where you leave it.', `Your right hand holds the stick. Lean it to tilt${input.assist ? '' : ', and twist it like a jar lid for the pedals'}.`, 'The cards beside the controls name their buttons. X on the collective freezes the helicopter in a steady hover, and flies on.'],
     gamepad: [`Hold ${tokenName(b.colUp)} to raise the collective. It stays where you leave it.`,
       input.assist ? `Tilt with the ${tokenName(b.cyclic).toLowerCase()}.` : `Torque swings the nose right. Hold ${tokenName(b.pedalL)} to keep it straight.`,
       b.trim && b.trimPedal ? `${tokenName(b.trim)} trims everything where you hold it, ${tokenName(b.trimPedal)} only the tail rotor. Hold to clear.` : 'Set up trim buttons under Pause, Controls.'],
@@ -517,6 +523,7 @@ function hud(dt) {
   let line = j || game.tour ? game.brief : game.awayNext ? 'Open the world map to see which places have a job for you.' : hunt ? 'Found. Fly on, or pause and pick another test flight.' : game.choosing ? 'Press the button on the right to see what is open.' : 'Fly free, or pause and pick a job to fly again.';
   if (game.free && (!hunt || !quarry(game))) line = freeBrief(game);
   if (game.held) line = game.inLesson ? game.brief + (game.heli.grounded ? '' : ' Move any control to start.') : `${game.test ? 'Test flight. ' : ''}Move any control to start.`;
+  else if (game.frozen) line = input.device === 'vr' ? 'Frozen in a steady hover. Hold the upper button on a control and move its thumbstick to change settings.' : `Frozen in a steady hover. ${input.device === 'gamepad' && input.settings.bind.freeze ? tokenName(input.settings.bind.freeze) : 'K'} flies on.`;
   else if (spied && (game.near || sought || !j)) line = spied;
   else if (game.walk) line = game.brief;
   else if (game.servicing) line = game.servicing + '…';
@@ -732,7 +739,9 @@ function frame(now) {
       if (a === 'pause') { pause(true); break; }
       if (a === 'hook') game.toggleHook();
       if (a === 'out') door(game);
-      if (a === 'light') toggleLight(game);
+      if (a === 'light') vr.on && seesHeat(game) ? switchHeat() : toggleLight(game);
+      if (a === 'freeze') { reply(freeze(game, input)); sound.tone(game.frozen ? 520 : 700, 0.07, 0.08); }
+      if (a === 'mirror') { input.settings.vrMirror = !input.settings.vrMirror; menu.save(); }
       if (a === 'messages') { openMessages(null); break; }
       if (a === 'dev') { openDev(); break; }
       if (a === 'jump') dev.app.jump();
@@ -753,10 +762,10 @@ function frame(now) {
     // Test flights that begin in the air wait for the first touch of a control.
     takeOver();
     if (game.held && (Math.hypot(input.fwd, input.right, input.yaw) > 0.05 || Math.abs(input.lever - game.heli.lever) > 0.01)) game.held = false;
-    bank = game.held ? 0 : bank + dt * dev.speed;
+    bank = game.held || game.frozen ? 0 : bank + dt * dev.speed;
     // A mistake in the rules must never stop the picture: skip the rest of this frame and say so.
     if (game.field || game.light) { game.sight = view.sight(game.heli); game.crewLight = input.device === 'touch'; }
-    try { while (bank >= STEP && !game.held) { game.step(input, STEP); bank -= STEP; } } catch (e) { bank = 0; report(e); }
+    try { while (bank >= STEP && !game.held && !game.frozen) { game.step(input, STEP); bank -= STEP; } } catch (e) { bank = 0; report(e); }
     handleEvents();
     if ((saveIn -= dt) < 0) { saveIn = 5; saveGame(); }
   }

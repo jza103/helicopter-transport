@@ -2,14 +2,14 @@
 // The page's own menus and readouts stay in charge. The tablet and the gauges show what they say.
 import * as THREE from '../vendor/three.min.js';
 import { AIRCRAFT } from './aircraft.js';
-import { Cockpit } from './cockpit.js';
-import { CockpitView } from './cockpitview.js';
+import { Cockpit, buzz } from './cockpit.js';
+import { CockpitView, MIRROR } from './cockpitview.js';
 import { TABLET, Tablet } from './tablet.js';
-import { lampLit } from './field.js';
+import { canLight, lampLit, seesHeat } from './field.js';
 
 const $ = id => document.getElementById(id);
 const TINY = 0.004; // a part's radius over its distance, about half a degree across
-const SCREEN_EVERY = 3; // frames between pictures on the sling screen
+const TURNS = 3; // frames between pictures on the sling screen, and between those in the mirror
 export const canVR = async () => { try { return !!(await navigator.xr?.isSessionSupported('immersive-vr')); } catch { return false; } };
 
 export class VR {
@@ -43,7 +43,7 @@ export class VR {
       session.addEventListener('end', () => setTimeout(() => this.stop()));
       // The headset's own menu takes the controllers away, so nobody can fly.
       session.addEventListener('visibilitychange', () => { if (session.visibilityState !== 'visible' && this.on) this.app.menu(); });
-      xr.enabled = true; xr.setReferenceSpaceType('local');
+      this.warm(); xr.enabled = true; xr.setReferenceSpaceType('local');
       await xr.setSession(session);
       if (this.session !== session) return;
       xr.setFoveation(0.8);
@@ -90,16 +90,18 @@ export class VR {
     this.base = new THREE.Matrix4().makeRotationY(-e.y).multiply(new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z)); this.fresh = false;
   }
 
-  /** Fingertips on the tablet, and pointing at it from further off with the trigger. */
+  /** The tablet: touch it or point at it, and pull the trigger. */
   touch() {
-    const g = this.tablet.g, pit = this.pit; this.placeTablet(); g.updateMatrix(); const to = this.m.copy(g.matrix).invert(); this.tablet.dot.visible = false; this.touched ??= {}; this.pulled ??= {};
+    const g = this.tablet.g, pit = this.pit; this.placeTablet(); g.updateMatrix(); const to = this.m.copy(g.matrix).invert(); this.tablet.dot.visible = false; this.pulled ??= {};
     for (const side of ['left', 'right']) {
-      const o = this.pads[side], h = pit.hands[side]; pit.busy[side] = false; if (!o || pit.holds[side] || (pit.mode === 'foot' && side === 'left')) { this.touched[side] = undefined; continue; }
-      const p = o.tip.clone().applyMatrix4(to), scale = g.scale.x, on = q => Math.abs(q.x) < TABLET.wide / 2 && Math.abs(q.y) < TABLET.tall / 2, tap = q => { if (this.tablet.press(q.x / TABLET.wide + 0.5, 0.5 - q.y / TABLET.tall)) pit.pulse(side, 0.6, 28); };
-      const deep = p.z * scale, was = this.touched[side]; if (on(p) && deep > -0.05 && deep < 0.09) { pit.busy[side] = true; if (was > 0.004 && deep <= 0.004) tap(p); }
-      this.touched[side] = on(p) ? deep : undefined;
-      const pull = h.trigger > 0.6, d = o.aim.clone().transformDirection(to), far = d.z < -0.05 && p.z > 0 ? -p.z / d.z : -1, hit = far > 0 && far * scale < 1.6 ? p.clone().addScaledVector(d, far) : null;
-      if (hit && on(hit)) { pit.busy[side] = pit.busy[side] || pit.mode === 'foot'; this.tablet.dot.visible = true; this.tablet.dot.position.set(hit.x, hit.y, 0.003); if (pull && !this.pulled[side]) tap(hit); }
+      const o = this.pads[side], h = pit.hands[side]; pit.busy[side] = false; if (!o || pit.holds[side] || (pit.mode === 'foot' && side === 'left')) continue;
+      const p = o.tip.clone().applyMatrix4(to), scale = g.scale.x, on = q => Math.abs(q.x) < TABLET.wide / 2 && Math.abs(q.y) < TABLET.tall / 2, deep = p.z * scale, close = on(p) && deep > -0.06 && deep < 0.06;
+      const d = o.aim.clone().transformDirection(to), far = d.z < -0.05 && p.z > 0 ? -p.z / d.z : -1, hit = close ? p : far > 0 && far * scale < 1.6 && !pit.near[side] ? p.clone().addScaledVector(d, far) : null;
+      const pull = h.trigger > (this.pulled[side] ? 0.35 : 0.6);
+      if (hit && on(hit)) {
+        pit.busy[side] = close || pit.mode === 'foot'; this.tablet.dot.visible = true; this.tablet.dot.position.set(hit.x, hit.y, 0.003);
+        if (pull && !this.pulled[side] && this.tablet.press(hit.x / TABLET.wide + 0.5, 0.5 - hit.y / TABLET.tall)) pit.pulse(side, 0.6, 28);
+      }
       this.pulled[side] = pull;
     }
   }
@@ -124,14 +126,18 @@ export class VR {
     this.m.multiplyMatrices(this.seat.matrixWorld, this.headAt).decompose(view.cam.position, view.cam.quaternion, this.v); view.cam.updateMatrixWorld();
     this.e.setFromQuaternion(view.cam.quaternion, 'YXZ'); this.heading = this.e.y;
     // Being put somewhere else is a blink, not a flash of movement.
-    const from = this.was ?? h, jumped = game !== this.of || Math.hypot(h.x - from.x, h.y - from.y, h.z - from.z) > 15 || this.map !== game.map; this.was = { x: h.x, y: h.y, z: h.z }; this.of = game; this.map = game.map;
+    const from = this.was ?? h, jumped = game !== this.of || Math.hypot(h.x - from.x, h.y - from.y, h.z - from.z) > 15 || this.map !== game.map; this.was = { x: h.x, y: h.y, z: h.z }; this.of = game; if (this.map !== game.map) this.cold = true; this.map = game.map;
     if (jumped) this.dim = 1; else this.dim = Math.max(0, Math.min(1, (this.dim ?? 0) + (game.crashed ? dt * 0.35 : -dt * 2)));
     this.veil.material.opacity = Math.min(game.crashed ? 0.75 : 1, this.dim); this.veil.visible = this.dim > 0.01;
   }
 
   show(game, dt, say) {
     this.cockpit.poseHands(this.pit, this.app.input, !game.walk);
-    if (!game.walk) this.cockpit.update(game, this.pit, this.app.input, say);
+    this.reflects = null;
+    if (!game.walk) {
+      const { input } = this.app; this.cockpit.update(game, this.pit, input, say);
+      this.reflects = this.cockpit.aimMirror(input.settings.vrMirror, input.feel, this.v.setFromMatrixPosition(this.m.multiplyMatrices(this.seat.matrix, this.headAt)).clone(), dt);
+    }
     this.tablet.update(this.app.panel(), dt, [say.foot]);
     const t = say.target, eye = this.app.view.cam.position; this.mark.visible = !!t && !game.crashed;
     if (t) { this.mark.position.set(t.x, t.y + 3, t.z); const d = this.mark.position.distanceTo(eye); this.mark.scale.setScalar(d * 0.028); this.mark.rotation.y = Math.atan2(eye.x - t.x, eye.z - t.z); }
@@ -141,7 +147,7 @@ export class VR {
   shake() {
     const k = this.app.input.feel.vrHaptic, best = {};
     for (const p of this.pit.pulses.splice(0)) if (!best[p.side] || p.strength > best[p.side].strength) best[p.side] = p;
-    for (const side in best) { const pad = this.pads?.[side]?.pad, a = pad?.hapticActuators?.[0], s = Math.min(1, best[side].strength * k); if (s <= 0) continue; try { if (a?.pulse) a.pulse(s, best[side].ms); else pad?.vibrationActuator?.playEffect?.('dual-rumble', { duration: best[side].ms, strongMagnitude: s, weakMagnitude: s }); } catch {} }
+    for (const side in best) { const pad = this.pads?.[side]?.pad, a = pad?.hapticActuators?.[0], b = buzz(best[side], k); if (!b) continue; try { if (a?.pulse) a.pulse(b.strength, b.ms); else pad?.vibrationActuator?.playEffect?.('dual-rumble', { duration: b.ms, strongMagnitude: b.strength, weakMagnitude: b.strength }); } catch {} }
   }
 
   /** From the lamp under the nose, the way its handle points. It stays level while the helicopter leans. */
@@ -156,18 +162,41 @@ export class VR {
     for (const k in view.maps) if (all || k === view.map) view.maps[k].group.traverse(m => { if (m.isMesh && !m.isInstancedMesh) { const e = m.matrixWorld.elements, far = Math.hypot(e[12] - eye.x, e[13] - eye.y, e[14] - eye.z); m.layers.mask = all || size(m) * m.matrixWorld.getMaxScaleOnAxis() > far * TINY ? 1 : 0; } });
   }
 
+  /** Draws the world with the second camera into one of the cockpit's own pictures. `show` lists [object, visible] for as long as that takes. */
+  picture(target, show) {
+    const { view } = this.app, r = view.r, xr = r.xr.enabled, to = r.getRenderTarget(), all = [[this.rig, false], [this.mark, false], ...show], were = all.map(([o]) => o.visible); all.forEach(([o, on]) => { o.visible = on; });
+    r.xr.enabled = false; view.small.aspect = 1; view.small.updateProjectionMatrix(); view.dome.position.copy(view.small.position);
+    r.setRenderTarget(target); r.clear(); r.render(view.s, view.small); r.setRenderTarget(to); r.xr.enabled = xr;
+    all.forEach(([o], i) => { o.visible = were[i]; }); view.dome.position.copy(view.cam.position);
+  }
+  /**
+   * Materials need another shader for the cockpit's pictures than for the headset. Making them all when the first picture is
+   * drawn stopped the game for a moment, so they are made here, while the player is not flying yet.
+   */
+  warm() {
+    const { view } = this.app, r = view.r, to = r.getRenderTarget(), xr = r.xr.enabled, was = r.shadowMap.autoUpdate; this.cold = false;
+    r.xr.enabled = false; r.shadowMap.autoUpdate = false; r.setRenderTarget(this.cockpit.target); r.compile(view.s, view.small); r.setRenderTarget(to); r.xr.enabled = xr;
+    for (const t of [this.cockpit.target, this.cockpit.reflected]) this.picture(t, []);
+    r.shadowMap.autoUpdate = was;
+  }
+  /** Whether a place in the cockpit is anywhere near the middle of what the player looks at. */
+  inSight(at) { const e = this.v.set(...at).applyMatrix4(this.rig.matrixWorld).sub(this.app.view.cam.position).normalize(); return e.dot(this.app.view.cam.getWorldDirection(new THREE.Vector3())) > 0.4; }
+
   render(game) {
-    const { view, input } = this.app, r = view.r, s = this.cockpit.screen.material.uniforms, look = view.insetFor(game), on = !game.walk && input.settings.slingView && !!look.name;
-    s.on.value = on ? 1 : 0; s.gray.value = game.ir ? 1 : 0; if (this.count++ % 40 === 0) this.trim();
-    // Shadows on every other frame, never on one that also draws the screen's picture.
+    const { view, input } = this.app, r = view.r, c = this.cockpit, s = c.screen.material.uniforms, look = view.insetFor(game), on = !game.walk && input.settings.slingView && !!look.name, turn = this.count++ % TURNS;
+    if (this.cold) this.warm();
+    s.on.value = on ? 1 : 0; s.gray.value = game.ir ? 1 : 0; if (this.count % 40 === 0) this.trim();
+    const mirror = this.reflects, both = on && this.inSight([0.44, -0.44, -0.53]), glass = mirror && this.inSight(MIRROR.at);
+    // Shadows wait for a frame that draws no other picture.
     r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = false;
-    if (on && this.count % SCREEN_EVERY === 0) {
-      const to = r.getRenderTarget(), was = [this.rig.visible, this.mark.visible]; this.rig.visible = this.mark.visible = false; r.xr.enabled = false;
-      const hidden = view.aimSmall(game, game.heli), were = hidden.map(o => o.visible); hidden.forEach(o => { o.visible = false; });
-      view.small.aspect = 1; view.small.updateProjectionMatrix(); view.dome.position.copy(view.small.position);
-      r.setRenderTarget(this.cockpit.target); r.clear(); r.render(view.s, view.small); r.setRenderTarget(to); r.xr.enabled = true;
-      hidden.forEach((o, i) => { o.visible = were[i]; }); [this.rig.visible, this.mark.visible] = was; view.dome.position.copy(view.cam.position);
-    } else r.shadowMap.needsUpdate = this.count % 2 === 0;
+    if (both && turn === 0) {
+      const lit = view.hemi.intensity; if (game.ir) view.hemi.intensity = 1.7;
+      this.picture(c.target, [...view.aimSmall(game, game.heli), view.field.beam].map(o => [o, false])); view.hemi.intensity = lit;
+    } else if (glass && turn === 1) {
+      const m = this.rig.matrixWorld, p = mirror.at.applyMatrix4(m), d = mirror.d.transformDirection(m), up = mirror.up.transformDirection(m);
+      view.place({ p, look: p.clone().add(d), up, fov: input.feel.vrMirrorWide });
+      this.picture(c.reflected, [...view.heli.shell.map(o => [o, true]), ...[view.heli.cabin, view.nose, view.zone, view.under, view.aimRing, view.field.beam].map(o => [o, false])]);
+    } else r.shadowMap.needsUpdate = turn === 2 || this.count % 2 === 0;
     r.render(view.s, this.cam);
   }
 
@@ -176,11 +205,12 @@ export class VR {
     const cells = [...document.querySelectorAll('#top dl > div')].filter(d => !d.hidden && !['height', 'speed', 'climb', 'fuel', 'airNow'].includes(d.querySelector('dd').id)).map(d => [d.querySelector('dt').textContent, d.querySelector('dd').textContent, d.classList.contains('bad')]);
     const t = game.target(), h = game.heli, air = game.gauge?.air, far = t && Math.round(Math.hypot(t.x - (game.walk ?? h).x, t.z - (game.walk ?? h).z)), look = this.app.view.insetFor(game), screen = this.app.input.settings.slingView;
     // The job's own numbers come before the weight that is always there.
+    const { input } = this.app, toast = $('toast').classList.contains('on'), heat = seesHeat(game), lamp = heat ? game.buttonLabel : canLight(game) ? (game.light ? 'Light off' : 'Light on') : 'No light by day';
     const lift = cells.filter(c => c[1].includes('kg') && c[0] === AIRCRAFT[game.craft].name), rest = cells.filter(c => !lift.includes(c));
     return {
-      warn: $('toast').classList.contains('on') ? $('toast').textContent : $('warn').textContent, air, target: t, lit: lampLit(game) || game.aiming,
+      warn: toast ? $('toast').textContent : game.frozen ? 'Frozen. Press X on the collective, or Fly on, to go on' : $('warn').textContent, calm: !toast && !!game.frozen, frozen: !!game.frozen, mirror: input.settings.vrMirror, air, target: t, lit: lampLit(game) || game.aiming,
       data: [...(t ? [[t.label, far + ' m', !!t.heavy]] : []), ...rest, ...lift], screen: !screen ? 'Screen off' : look.name ? look.title : 'Nothing to show',
-      names: { hook: game.buttonLabel, light: $('light').hidden ? '' : 'Light', sling: 'Screen', out: game.canStepOut ? 'Get out' : '' }, ready: { hook: game.buttonReady },
+      names: { hook: game.buttonLabel, light: heat ? lamp : $('light').hidden ? '' : 'Light', freeze: game.frozen ? 'Fly on' : game.heli.grounded ? '' : 'Freeze', sling: 'Screen', out: game.canStepOut ? 'Get out' : '' }, ready: { hook: game.buttonReady, freeze: game.frozen }, lamp,
       foot: `${$('version').textContent} · ${Math.round(this.fps)} frames per second`,
     };
   }

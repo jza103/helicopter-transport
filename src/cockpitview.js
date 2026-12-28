@@ -2,12 +2,24 @@
 // Everything hangs in a group whose middle is the pilot's eyes, at real size. The rules are in cockpit.js.
 import * as THREE from '../vendor/three.min.js';
 import { C, mat, box, cyl, put, beam, fuse } from './parts.js';
-import { BUTTONS, LAMP, LEVER, STICK } from './cockpit.js';
+import { show as valueOf } from './feel.js';
+import { ADJUSTS, BUTTONS, KNOB, LAMP, LEVER, STICK } from './cockpit.js';
 import { TUNE as T } from './tuning.js';
 
 const FONT = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif', FLOOR = -1.14;
 const glow = (color, more) => new THREE.MeshBasicMaterial({ color, fog: false, ...more });
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+/** The mirror stands on an arm ahead of the nose glass. `hinge` is where the arm folds down, out of sight. */
+export const MIRROR = { at: [0.34, -0.45, -1.9], hinge: [0.34, -1.12, -1.8], size: 0.23 };
+
+/** What each control can do, in the words of the hand that holds it. */
+function guide(what, side, held, say) {
+  const [low, high] = side === 'left' ? ['X', 'Y'] : ['A', 'B'], hold = held ? [] : [['Grip', 'Take hold']];
+  if (what === 'cyclic') return [...hold, ['Twist', 'Pedals'], [low, 'Trim here'], [`Hold ${low}`, 'Trim off'], [high, say.names.hook || 'Hook'], [`Hold ${high}`, 'Settings'], ['Stick', 'Nudge trim']];
+  if (what === 'lever') return [...hold, [low, say.frozen ? 'Fly on' : 'Freeze'], [`Hold ${low}`, 'Pedal trim off'], [high, 'Sling screen'], [`Hold ${high}`, 'Settings'], ['Stick', 'Pedal trim']];
+  return [[held ? 'Turn' : 'Grip', what === 'lamp' ? 'Aim the light' : 'Aim the mirror'], ['Trigger', what === 'lamp' ? say.lamp : say.mirror ? 'Fold away' : 'Turn to me']];
+}
 
 /** A little screen that is only drawn again when its text changes. */
 class Sign {
@@ -51,7 +63,7 @@ export class CockpitView {
     this.cabin(g, dark, gray);
 
     // The panel, a little below the view ahead.
-    const panel = put(g, new THREE.Group(), 0, 0, -0.668); put(panel, box(0.8, 0.31, 0.02, dark), -0.075, -0.47, -0.012); put(panel, box(0.84, 0.02, 0.13, gray), -0.075, -0.3, -0.03); put(g, box(0.16, 0.55, 0.14, dark), -0.38, -0.88, -0.74);
+    const panel = put(g, new THREE.Group(), 0, 0, -0.668); put(panel, box(0.8, 0.31, 0.02, dark), -0.075, -0.47, -0.012); put(panel, box(0.84, 0.02, 0.13, gray), -0.075, -0.3, -0.03); put(g, box(0.16, 0.55, 0.14, dark), -0.38, -0.88, -0.74); put(panel, box(0.17, 0.12, 0.02, dark), -0.39, -0.65, -0.012);
     const km = [[0, '0'], [40, '40'], [80, '80'], [120, '120'], [160, '160'], [200, '200'], [240, '']];
     const at = (d, x, y) => { put(panel, d.g, x, y, 0); return d; };
     this.speed = at(dial('SPEED', 'km/h', km, [[0, 25, '#5b6a72'], [200, 240, '#d9412b']]), -0.235, -0.415);
@@ -93,6 +105,24 @@ export class CockpitView {
     this.arm = box(0.026, 0.026, 1, gray); g.add(this.arm);
     this.lever = put(g, new THREE.Group()); const tube = put(this.lever, cyl(0.02, 0.02, 0.16, dark, 10)); tube.rotation.x = Math.PI / 2; put(this.lever, box(0.05, 0.035, 0.05, dark), 0, 0.012, -0.095); put(this.lever, box(0.014, 0.01, 0.014, glow(0x7fd0e8)), 0, 0.034, -0.095);
     this.lamp = put(g, new THREE.Group(), ...LAMP); put(this.lamp, cyl(0.01, 0.014, 0.06, gray, 8), 0, -0.035, 0); this.head = put(this.lamp, new THREE.Group()); const can = put(this.head, cyl(0.03, 0.024, 0.055, mat(0xe0a526), 12)); can.rotation.x = -Math.PI / 2; this.bulb = put(this.head, new THREE.Mesh(new THREE.CircleGeometry(0.025, 16), glow(0x5b6a72)), 0, 0, -0.029); this.bulb.rotation.y = Math.PI;
+    // The mirror's knob, on top of the sling screen, and the mirror itself outside.
+    this.knob = put(g, new THREE.Group(), ...KNOB); put(this.knob, cyl(0.009, 0.012, 0.06, gray, 8), 0, -0.035, 0); this.turner = put(this.knob, new THREE.Group()); put(this.turner, cyl(0.026, 0.026, 0.02, mat(0x2f7e94), 14)).rotation.x = Math.PI / 2; put(this.turner, box(0.006, 0.02, 0.004, glow(0xfff6e6)), 0, 0.012, 0.012);
+    this.reflected = new THREE.WebGLRenderTarget(384, 384, { samples: 2 }); const { at: m, hinge, size } = MIRROR;
+    this.arch = put(g, new THREE.Group(), ...hinge); const rod = beam(this.arch, [0, 0, 0], [0, m[1] - hinge[1] - size * 0.6, m[2] - hinge[2] - 0.03], 0.022, gray); this.pane = put(this.arch, new THREE.Group(), 0, m[1] - hinge[1], m[2] - hinge[2]);
+    const rim = put(this.pane, cyl(size * 1.07, size * 0.9, 0.05, dark, 24), 0, 0, -0.03); rim.rotation.x = Math.PI / 2;
+    this.glass = put(this.pane, new THREE.Mesh(new THREE.CircleGeometry(size, 32), new THREE.ShaderMaterial({ uniforms: { map: { value: this.reflected.texture }, bend: { value: 1 } },
+      vertexShader: `varying vec2 at; void main() { at = position.xy / ${size.toFixed(3)}; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      // Round like a real one: more of the world towards the rim, left and right swapped.
+      fragmentShader: `uniform sampler2D map; uniform float bend; varying vec2 at; void main() { float d = min(length(at), 1.0); vec2 p = d > 0.001 ? at / d * tan(d * bend) / tan(bend) : at; p.x = -p.x;
+        gl_FragColor = vec4(texture2D(map, p * 0.5 + 0.5).rgb * vec3(0.93, 0.97, 0.98) * (1.0 - 0.3 * smoothstep(0.85, 1.0, d)), 1.0);\n#include <colorspace_fragment>\n}` })), 0, 0, 0.002);
+    this.fold = 1;
+
+    // Cards: what the buttons on a control do, and the setting that the thumbstick is changing.
+    this.guides = {}; for (const [k, x, y, z, turn] of [['cyclic', 0.19, -0.6, -0.36, -0.35], ['lever', -0.165, -0.7, -0.3, 0.1], ['lamp', -0.375, -0.13, -0.6, 0.35], ['knob', 0.45, -0.14, -0.52, -0.6]]) {
+      const rows = k === 'cyclic' || k === 'lever' ? 7 : 2, s = new Sign(0.19, 0.0225 * rows, 380, 45 * rows); put(g, s.m, x, y, z).rotation.set(rows > 2 ? -0.75 : -0.15, turn, 0, 'YXZ'); s.m.material.transparent = true; s.m.visible = false; this.guides[k] = s;
+    }
+    this.card = new Sign(0.36, 0.15, 1080, 450); put(g, this.card.m, 0, -0.125, -0.6).rotation.x = -0.15; this.card.m.visible = false;
+
     this.feet = [-1, 1].map(s => { const p = put(g, new THREE.Group(), s * 0.12, FLOOR + 0.16, -0.78); put(p, box(0.1, 0.17, 0.02, gray)).rotation.x = -0.5; put(p, box(0.02, 0.02, 0.2, gray), 0, -0.05, -0.1); return p; });
 
     this.buttons = {};
@@ -105,8 +135,8 @@ export class CockpitView {
     put(g, box(0.19, 0.03, 0.34, dark), -0.6, -0.632, -0.18);
 
     this.hands = { left: hand('left'), right: hand('right') };
-    const moving = [this.grip, this.stick, this.lever, this.head, ...this.feet, ...Object.values(this.hands).map(h => h.g)];
-    for (const o of moving) fuse(o, moving.filter(k => k !== o)); fuse(g, [...moving, this.arm, this.airBox]);
+    const moving = [this.grip, this.stick, this.lever, this.head, this.turner, this.arch, this.pane, ...this.feet, ...Object.values(this.hands).map(h => h.g)];
+    for (const o of moving) fuse(o, moving.filter(k => k !== o)); fuse(g, [...moving, this.arm, this.airBox, this.card.m, ...Object.values(this.guides).map(s => s.m)]);
     // A little light of its own, so controls and hands can be found at night.
     for (const o of [g, ...Object.values(this.hands).flatMap(h => [h.g, h.finger])]) o.traverse(m => { if (m.material?.isMeshLambertMaterial) m.material.emissive.set(0x0b0d0f); });
     this.v = new THREE.Vector3(); this.up = new THREE.Vector3(0, 1, 0);
@@ -135,6 +165,8 @@ export class CockpitView {
     this.head.rotation.set(pit.lamp.pitch, pit.lamp.yaw, 0, 'YXZ'); this.bulb.material.color.set(say.lit ? 0xfff2c0 : 0x5b6a72);
     this.feet.forEach((o, i) => { o.position.z = -0.78 - (i ? 1 : -1) * input.yaw * 0.07; });
 
+    this.turner.rotation.set(-f.vrMirrorUp / 40, -f.vrMirrorSide / 40, 0, 'YXZ');
+    this.labels(pit, input, say); this.setting(pit, input);
     this.speed.set(Math.hypot(h.vx, h.vz) * 3.6); this.torque.set(h.power / Math.max(1, h.powerLimit) * 100); this.height.set(h.agl); this.climb.set(h.vy); this.rotor.set(h.rpm * 100); this.fuel.set(h.fuel / game.spec.fuelMax * 100);
     const s = Math.sin(h.yaw), c = Math.cos(h.yaw), ahead = (x, z) => ({ right: x * c - z * s, fwd: -(x * s + z * c) }), d = ahead(h.vx, h.vz), k = 0.038 / 12, m = Math.hypot(d.right, d.fwd) * k, cap = m > 0.038 ? 0.038 / m : 1;
     this.dot.position.set(d.right * k * cap, d.fwd * k * cap, 0.005);
@@ -143,7 +175,7 @@ export class CockpitView {
     this.goal.visible = !!say.target; if (say.target) round(this.goal, ahead(say.target.x - h.x, say.target.z - h.z));
     const slip = v => clamp(v, -1, 1) * 0.16; this.set.position.x = slip(h.pedal ?? 0); this.need.position.x = slip(h.pedalNeed ?? 0); this.need.visible = (h.loose ?? 0) > 0.05; this.trimmed.position.x = slip(input.trim.yaw); this.trimmed.visible = input.pedalTrimmed;
 
-    this.warn.show(say.warn, (x, W, H) => { x.fillStyle = say.warn ? '#d9412b' : '#141b20'; x.fillRect(0, 0, W, H); if (say.warn) write(x, say.warn, W / 2, H / 2 + 3, 58, '#fff6e6', 'center', W - 30); });
+    this.warn.show(say.warn + (say.calm ? '~' : ''), (x, W, H) => { x.fillStyle = !say.warn ? '#141b20' : say.calm ? '#2f7e94' : '#d9412b'; x.fillRect(0, 0, W, H); if (say.warn) write(x, say.warn, W / 2, H / 2 + 3, 58, '#fff6e6', 'center', W - 30); });
     this.airBox.visible = !!say.air; if (say.air) this.air.show(say.air.text + say.air.good, (x, W, H) => { x.fillStyle = say.air.good ? '#2f7e6d' : '#23313a'; x.fillRect(0, 0, W, H); write(x, 'AIR TEMP', W / 2, 30, 34, '#ffc861'); write(x, say.air.text, W / 2, 106, 108, '#fff6e6', 'center', W - 16); });
     this.data.show(JSON.stringify(say.data), (x, W, H) => { x.fillStyle = '#10161a'; x.fillRect(0, 0, W, H); say.data.slice(0, 4).forEach(([n, v, bad], i) => { const y = H * (i + 0.5) / 4; if (bad) { x.fillStyle = '#d9412b'; x.fillRect(0, y - H / 8, W, H / 4); } write(x, n, 12, y + 2, 38, bad ? '#fff6e6' : '#ffc861', 'left', W * 0.55); write(x, v, W - 12, y + 2, 46, '#fff6e6', 'right', W * 0.5); }); });
     this.title.show(say.screen, (x, W, H) => { x.fillStyle = '#10161a'; x.fillRect(0, 0, W, H); write(x, say.screen, W / 2, H / 2 + 2, 36, '#fff6e6', 'center', W - 10); });
@@ -153,6 +185,41 @@ export class CockpitView {
       o.m.position.z = down ? -0.009 : 0; o.m.material.color.copy(o.color).multiplyScalar(!on ? 0.2 : down || pit.isNear(b.id) ? 1.3 : say.ready[b.id] ? 0.85 + 0.45 * Math.sin(game.time * 7) : 0.75);
       o.s.show(name || b.name, (x, W, H) => { write(x, (name || b.name).toUpperCase(), W / 2, H / 2, 54, on ? '#fff6e6' : '#7b878d', 'center', W - 4); });
     }
+  }
+
+  /** Names the buttons of a control beside it, while a hand holds it or is about to. */
+  labels(pit, input, say) {
+    const near = input.settings.vrLabels ? pit.around(input) : new Set();
+    for (const k in this.guides) {
+      const s = this.guides[k], side = pit.holder(k); s.m.visible = near.has(k); if (!near.has(k)) continue;
+      const list = guide(k, side ?? (k === 'cyclic' || k === 'knob' ? 'right' : 'left'), !!side, say);
+      s.show(JSON.stringify(list), (c, W, H) => { c.fillStyle = 'rgba(16, 22, 26, 0.88)'; c.fillRect(0, 0, W, list.length * 45); list.forEach(([b, does], i) => { write(c, b, 10, i * 45 + 24, 34, '#ffc861', 'left', 116); write(c, does, 132, i * 45 + 24, 36, '#fff6e6', 'left', W - 140); }); });
+    }
+  }
+  /** The setting that the thumbstick changes, with what the controls give right now. */
+  setting(pit, input) {
+    const i = pit.adjusting; this.card.m.visible = !!i; if (!i) return;
+    const v = input.feel[i.key], what = pit.adjust.what, list = ADJUSTS[what], share = (v * i.scale - i.min) / (i.max - i.min), pc = n => Math.round(n * 20) * 5, low = pit.adjust.side === 'left' ? 'X' : 'A';
+    const now = what === 'lever' ? `Collective ${pc(input.lever)}%   Pedal trim ${pc(input.trim.yaw)}%` : `Lean ${pc(Math.hypot(input.fwd, input.right))}%   Pedals ${pc(input.yaw)}%`;
+    this.card.show(i.key + v + now, (c, W, H) => {
+      c.fillStyle = '#10161a'; c.fillRect(0, 0, W, H); write(c, i.name, 34, 62, 62, '#ffc861', 'left', W - 380); write(c, valueOf(i, v), W - 34, 66, 92, '#fff6e6', 'right', 320);
+      c.fillStyle = '#3b454d'; c.fillRect(34, 138, W - 68, 26); c.fillStyle = '#ffc861'; c.fillRect(34, 138, (W - 68) * share, 26);
+      write(c, now, 34, 226, 52, '#fff6e6', 'left', W - 180); write(c, `${list.indexOf(i) + 1} of ${list.length}`, W - 34, 226, 46, '#b9c4c9', 'right');
+      write(c, 'Thumbstick left and right: change', 34, 312, 44, '#b9c4c9', 'left', W - 68); write(c, `Up and down: next setting    ${low}: back to default`, 34, 382, 44, '#b9c4c9', 'left', W - 68);
+    });
+  }
+  /**
+   * Swings the mirror up or away and turns it. `look` is where the eyes are. Returns what the mirror sees from there:
+   * a place, a direction and which way is up, in cockpit directions, or nothing while it is folded away.
+   */
+  aimMirror(open, f, look, dt) {
+    this.fold = clamp(this.fold + (open ? -dt : dt) * 2, 0, 1); const e = this.fold * this.fold * (3 - 2 * this.fold); this.arch.rotation.x = -e * 1.9; this.arch.visible = this.fold < 1; if (e > 0) return null;
+    const at = this.v.set(...MIRROR.at), tilt = 22 * Math.PI / 180, eye = at.clone().negate().normalize(), down = new THREE.Vector3(0, -Math.cos(tilt), Math.sin(tilt)), n = eye.add(down).normalize();
+    // Half way between the pilot's eyes and what hangs below, then turned by the knob.
+    const yaw = Math.atan2(n.x, n.z) + f.vrMirrorSide * Math.PI / 180, pitch = Math.asin(n.y) + f.vrMirrorUp * Math.PI / 180;
+    this.pane.rotation.set(-pitch, yaw, 0, 'YXZ'); n.set(0, 0, 1).applyEuler(this.pane.rotation); this.glass.material.uniforms.bend.value = f.vrMirrorWide * Math.PI / 360;
+    const d = at.clone().sub(look).normalize(), up = new THREE.Vector3(0, 1, 0); up.addScaledVector(d, -up.dot(d)).normalize();
+    return { at: at.clone(), d: d.reflect(n), up: up.reflect(n) };
   }
 
   /** Puts each hand where the controller is, or on the control that it holds. */
