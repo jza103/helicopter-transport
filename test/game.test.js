@@ -12,7 +12,7 @@ import { fieldOf, airTemp } from '../src/field.js';
 import { LESSONS } from '../src/school.js';
 import { TOURS } from '../src/tours.js';
 import { Game, STEP } from '../src/game.js';
-import { JOBS, judge, newRun, isOpen, openJobs, jobOf, standing } from '../src/jobs.js';
+import { JOBS, judge, newRun, isOpen, openJobs, allOpen, mapOpen, mapLockedBy, lockedBy, leadsText, jobOf, standing } from '../src/jobs.js';
 import { SCENARIOS, SCENARIO_GROUPS, startScenario } from '../src/scenarios.js';
 import { HIGHRISE, HELIPORT, RIG, RIG_DROP, LANE } from '../src/city.js';
 import { VILLAGE, STATION, STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, CLINIC } from '../src/arctic.js';
@@ -584,13 +584,44 @@ test('medals: care decides, a crash or no wind rules out gold, and a replay only
   assert.ok(g.pick('scenic')); g.finishJob('', 95); assert.equal(g.medals.scenic, 3);
   assert.equal(g.done.filter(id => id === 'scenic').length, 1);
 });
-test('branches: any order, crossover jobs need both sides, and the Atlas comes after three', () => {
-  const g = new Game(); g.skipTo('fire');
-  assert.equal(g.pick('canyon'), false); assert.ok(g.pick('scenic')); g.finishJob('', 90);
-  assert.ok(g.pick('canyon')); g.finishJob('', 90); assert.equal(g.pick('transport'), false); assert.equal(g.owns('heavy'), false);
-  assert.ok(g.pick('rescue')); g.finishJob('', 90); assert.ok(g.owns('heavy') && g.pick('power') && g.pick('transport'));
-  const n = new Game(JSON.parse(JSON.stringify(g.save())));
-  assert.equal(n.current.id, 'transport'); assert.deepEqual([n.medals, [...n.done].sort()], [g.medals, [...g.done].sort()]);
+// Finishes a job on the spot, the way a barely good enough flight would.
+const finish = (g, ...ids) => { for (const id of ids) { assert.ok(g.pick(id), `${id} is still locked: ${lockedBy(g, jobOf(id))}`); g.run.hurt = 1; g.finishJob('', 0); } return g; };
+test('branches: any order, and jobs on one map open jobs on another', () => {
+  const g = finish(new Game(), 'survey', 'lumber', 'fuel'); assert.deepEqual(['city', 'arctic', 'jungle'].map(id => mapOpen(g, id)), [false, false, false]);
+  assert.equal(g.pick('canyon'), false); assert.match(lockedBy(g, jobOf('canyon')), /oil rig” in the harbor city/); assert.match(mapLockedBy(g, 'city'), /Christmas trees.*scenic tour” in the autumn valley/); assert.equal(g.travel('city'), false);
+  assert.match(leadsText(g, jobOf('scenic')), /oil rig” in the harbor city/);
+  g.pick('scenic'); g.events = []; g.finishJob('', 90); assert.match(g.events.at(-1).text, /now fly to the harbor city.*Change the crew on the oil rig \(Harbor city\)/);
+  assert.ok(mapOpen(g, 'city') && !g.pick('canyon')); finish(g, 'shuttle'); assert.equal(g.map, 'city'); assert.ok(mapOpen(g, 'arctic'));
+  finish(g, 'canyon', 'medicine', 'rescue', 'transport'); assert.equal(g.map, 'valley');
+  assert.ok(!g.owns('heavy') && !isOpen(g, jobOf('power'))); assert.match(lockedBy(g, jobOf('power')), /ice station” in the frozen north\. That also brings the Atlas/);
+  finish(g, 'harvest', 'rooftop'); assert.match(leadsText(g, jobOf('icebase')), /the Atlas/); finish(g, 'icebase'); assert.ok(g.owns('heavy')); finish(g, 'power', 'pump', 'towers');
+  assert.ok(g.pick('beacon') === false && g.pick('fire')); const n = new Game(JSON.parse(JSON.stringify(g.save())));
+  assert.equal(n.current.id, 'fire'); assert.deepEqual([n.medals, [...n.done].sort()], [g.medals, [...g.done].sort()]);
+});
+test('bronze is enough to open everything, whichever job is flown first, and every map calls the player back', () => {
+  for (const order of [a => a[0], a => a.at(-1)]) {
+    const g = new Game(), trips = []; let next;
+    while ((next = order(allOpen(g)))) { finish(g, next.id); trips.push(next.map); }
+    assert.ok(JOBS.every(j => j.kind === 'lesson' || g.medals[j.id] === 1)); assert.ok(!g.choosing);
+    assert.ok(new Set(trips).size === 4 && trips.filter((m, i) => m !== trips[i - 1]).length > 4, 'maps are not played one after another');
+  }
+  for (const map of ['valley', 'city', 'arctic', 'jungle']) assert.ok(JOBS.some(j => j.map === map && j.branch !== 'start' && j.needs.some(n => jobOf(n).map !== map)), map);
+  assert.ok(JOBS.filter(j => j.craft === 'heavy').every(j => j.cargo.some(c => c.mass > AIRCRAFT.medium.lift)), 'only the Atlas can lift these');
+});
+test('when a map has nothing left to do, the button opens the world map', () => {
+  const g = finish(new Game(), 'survey', 'lumber', 'fuel', 'harvest'); assert.equal(g.buttonLabel, 'Pick a job'); finish(g, 'rooftop'); assert.ok(g.awayNext); assert.equal(g.buttonLabel, 'World map');
+  assert.ok(g.travel('valley')); assert.equal(g.awayNext, false);
+});
+test('a save from before the maps were linked keeps its jobs, medals and Atlas', () => {
+  const old = { v: 3, map: 'jungle', openAll: false, craft: 'heavy', fleet: { heavy: { fuel: 200, health: 90, wear: 5 } }, done: ['survey', 'lumber', 'fuel', 'scenic', 'chase', 'bridge'], medals: { scenic: 3, chase: 2, bridge: 1 }, best: {}, run: {}, job: 'relief', crashes: 0, flown: 99, lastPad: 'base', rig: 'hook', cargo: [] };
+  let g = new Game(old);
+  for (let i = 0; i < 2; i++) {
+    assert.deepEqual([g.map, g.current.id, g.craft, Math.round(g.fleet.heavy.wear), g.medals.bridge], ['jungle', 'relief', 'heavy', 5, 1]);
+    for (const id of ['canyon', 'peaks', 'power', 'chase', 'bridge', 'relief']) assert.ok(isOpen(g, jobOf(id)), id);
+    for (const id of ['icebase', 'canopy', 'saw', 'transport']) assert.ok(!isOpen(g, jobOf(id)), id);
+    g = new Game(JSON.parse(JSON.stringify(g.save())));
+  }
+  assert.ok(g.travel('city') && g.travel('valley')); assert.equal(g.travel('arctic'), false); assert.ok(g.owns('heavy'));
 });
 test('a save from the old single line of jobs keeps its jobs, stars and helicopters', () => {
   const g = new Game({ v: 2, job: 7, craft: 'heavy', fleet: {}, stars: { river: 3, peaks: 2, canyon: 1 }, crashes: 0, flown: 99, lastPad: 'camp', rig: 'hook' });
@@ -840,7 +871,7 @@ test('cold air lifts more', () => {
   const g = startScenario('freeArctic', { wind: 'off' }), warm = startScenario('free', { wind: 'off' }); g.heli.y = warm.heli.y = 50; assert.ok(g.canLift() > warm.canLift() * 1.1);
 });
 test('roofs are for landing on, walls are not, and there is room to fly under the rig', () => {
-  const g = new Game(); assert.ok(g.travel('city')); const h = g.heli, put = o => { g.rig = 'none'; Object.assign(g.heli, { vx: 0, vy: 0, vz: 0, pitch: 0, roll: 0, grounded: false }, o); };
+  const g = new Game(); g.openAll = true; assert.ok(g.travel('city')); const h = g.heli, put = o => { g.rig = 'none'; Object.assign(g.heli, { vx: 0, vy: 0, vz: 0, pitch: 0, roll: 0, grounded: false }, o); };
   put({ x: HIGHRISE.x, z: HIGHRISE.z, y: HIGHRISE.y + 1 }); settle(g, 3); assert.ok(h.grounded && Math.abs(h.y - HIGHRISE.y) < 0.1 && !g.crashes);
   put({ x: HIGHRISE.x + 30, z: HIGHRISE.z, y: 40, vx: -20 }); for (let t = 0; t < 1; t += STEP) g.step({ ...centred, lever: 0.6 }); assert.equal(g.crashes, 1); assert.match(g.events.findLast(e => e.type === 'crash').text, /building/);
   settle(g, 4); put({ x: 900, z: -60, y: 6 }); g.step({ ...centred, lever: 0.6 }); assert.ok(!g.crashed && g.heli.health === 100 && g.heli.y < 10 && Math.abs(g.heli.agl - 8.5) < 3, `agl ${g.heli.agl}`);
@@ -850,15 +881,16 @@ test('cargo dropped at sea sinks and is replaced at the dock', () => {
   for (let t = 0; t < 8; t += STEP) g.step({ ...centred, lever: 0.6 });
   assert.ok(Math.hypot(c.x - c.home.x, c.z - c.home.z) < 1 && c.health === 100 && g.run.worst === 0); assert.ok(g.events.some(e => /sank.*loading dock/.test(e.text)));
 });
-test('maps: free to pick, medals and progress stay, and each job belongs to one map', () => {
-  const g = new Game(); assert.equal(g.map, 'valley'); assert.equal(g.current.id, 'survey');
-  g.medals.chase = 2; g.done.push('chase'); g.heli.fuel = 50;
+test('maps: free to pick when everything is open for testing; medals, progress and helicopters come along', () => {
+  const g = new Game(); assert.equal(g.map, 'valley'); assert.equal(g.current.id, 'survey'); assert.equal(g.travel('city'), false);
+  g.openAll = true; g.medals.chase = 2; g.done.push('chase'); g.heli.fuel = 50;
   assert.ok(g.travel('city')); assert.ok(g.choosing && !g.current); assert.ok(Math.abs(g.heli.x - HELIPORT.x) < 1 && Math.round(g.heli.fuel) === 50);
   assert.deepEqual(openJobs(g).map(j => j.id), ['rooftop', 'shuttle', 'pump', 'ship']); settle(g, 0.5); assert.ok(g.switchTo('heavy'));
   let n = new Game(JSON.parse(JSON.stringify(g.save()))); assert.deepEqual([n.map, n.medals.chase, n.craft], ['city', 2, 'heavy']);
-  assert.ok(n.travel('valley')); assert.deepEqual([n.current.id, n.craft, n.medals.chase], ['survey', 'small', 2], 'the lent Atlas stays in the city');
+  assert.ok(n.travel('valley')); assert.equal(n.craft, 'heavy', 'it comes along');
   assert.ok(n.pick('ship')); assert.equal(n.map, 'city'); assert.ok(n.pick('liftoff')); assert.equal(n.map, 'valley');
   n = new Game(JSON.parse(JSON.stringify(n.save()))); assert.deepEqual([n.map, n.current.id], ['city', 'ship']);
+  n.openAll = false; assert.equal(n.travel('arctic'), false); assert.ok(n.travel('valley')); assert.deepEqual([n.current.id, n.craft, n.medals.chase], ['survey', 'small', 2], 'back to the real progress');
   const old = new Game({ v: 3, craft: 'medium', fleet: {}, done: ['survey', 'lumber', 'fuel', 'rescue', 'search'], medals: { search: 3 }, best: {}, run: {}, job: 'chase', crashes: 0, flown: 9, lastPad: 'ridge', rig: 'none', cargo: [] });
   assert.deepEqual([old.map, old.current.id, old.medals.search], ['city', 'chase', 3]); assert.ok(Math.abs(old.heli.x - HELIPORT.x) < 1); assert.ok(old.travel('valley') && old.did('search'));
 });

@@ -1,7 +1,7 @@
 {
   "name": "helicopter-transport",
   "private": true,
-  "version": "0.25.0",
+  "version": "0.26.0",
   "type": "module",
   "scripts": {
     "start": "npx --yes http-server -c-1 -p 8080 .",
@@ -9,5 +9,5 @@
     "vendor": "esbuild node_modules/three/build/three.module.js --bundle --minify --format=esm --outfile=vendor/three.min.js",
     "build": "node tools/build.mjs"
   },
-  "devDependencies": { "esbuild": "^0.25.0", "three": "0.186.1" }
+  "devDependencies": { "esbuild": "^0.26.0", "three": "0.186.1" }
 }

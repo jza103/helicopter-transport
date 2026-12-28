@@ -29,7 +29,7 @@ dl .bad { background: var(--red); }
 dl .lift { position: relative; min-width: 104px; max-width: 150px; overflow: hidden; } dl .tight { box-shadow: inset 0 0 0 2px var(--gold); } #craft { font-weight: 700; color: var(--gold); } .bad #craft { color: inherit; }
 #liftBar { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--gold); } .bad #liftBar { background: #fff6e6; }
 #marker.heavy #markText { background: var(--red); border-radius: 6px; padding: 2px 8px; white-space: normal; width: max-content; max-width: 210px; margin: 0 auto; }
-#openAll { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; line-height: 1.2; } #openAll b { color: var(--gold); }
+.openAll { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; line-height: 1.2; } .openAll b { color: var(--gold); }
 .card .target { display: grid; grid-template-columns: 20px 1fr; } .card .target i { width: 13px; height: 13px; margin-top: 6px; border-radius: 50%; }
 #warn { position: fixed; left: 50%; translate: -50% 0; width: max-content; max-width: calc(100% - 32px); text-align: center; border-radius: 8px; padding: 8px 16px; opacity: 0; pointer-events: none; }
 #warn { top: 27%; background: var(--red); font-size: 22px; font-weight: 700; }
@@ -95,15 +95,38 @@ dl .lift { position: relative; min-width: 104px; max-width: 150px; overflow: hid
 .sheet p { margin: 0; font-weight: 500; }
 button.focus { outline: 3px solid var(--gold); outline-offset: 2px; }
 .rows .card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; text-align: left; padding: 11px 14px; line-height: 1.25; }
-#hangarList, #jobsList, #mapsList { grid-auto-rows: max-content; }
+#hangarList, #jobsList { grid-auto-rows: max-content; }
 .card strong { font-size: 21px; }
 .medal { display: inline-block; width: 18px; height: 18px; margin-right: 8px; border-radius: 50%; vertical-align: -2px; border: 3px solid #0003; } .m1 { background: #c98147; } .m2 { background: #d5dbe0; } .m3 { background: var(--gold); }
 .rows .card b { text-align: right; max-width: 170px; }
 .card span { grid-column: 1 / -1; font-weight: 500; }
 .card:disabled { opacity: .75; cursor: default; }
-#controlsPanel, #testPanel, #hangar, #mapsPanel, #jobsPanel { grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }
+#controlsPanel, #testPanel, #hangar, #jobsPanel { grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }
 #jobsPanel { grid-template-rows: auto auto auto auto minmax(0, 1fr) auto; }
 #jobsMaps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; } #jobsMaps [aria-pressed=true] { background: var(--gold); color: #23313a; }
+#jobsMaps button { padding: 0 6px; line-height: 1.15; } #jobsMaps .closed { opacity: .6; }
+/* The world map: a picture with a name plate on every place, and what there is to do in the one you look at. */
+#mapsPanel { width: min(1080px, calc(100% - 24px)); height: min(700px, calc(100% - 24px)); overflow: hidden; grid-template: "title note note" auto "picture picture place" minmax(0, 1fr) "all all done" auto / auto minmax(0, 1fr) minmax(0, 380px); gap: 12px 16px; align-items: center; }
+#mapsPanel h2 { grid-area: title; } #mapsNote { grid-area: note; } #openAllMaps { grid-area: all; } #mapsDone { grid-area: done; }
+#worldPicture { grid-area: picture; position: relative; justify-self: center; align-self: center; aspect-ratio: 600 / 470; max-height: 100%; width: 100%; background: #35697a; border-radius: 10px; overflow: hidden; container-type: inline-size; }
+#worldPicture > svg { display: block; width: 100%; height: 100%; } .land.closed { filter: saturate(.2) brightness(.62); }
+.route { fill: none; stroke: #fff6e6; stroke-width: 3; stroke-dasharray: 2 9; stroke-linecap: round; opacity: .35; } .route.on { opacity: 1; stroke-dasharray: 9 8; }
+.you circle { fill: var(--red); stroke: #fff6e6; stroke-width: 3; } .you path { fill: #fff6e6; }
+#mapsPanel .pin { position: absolute; width: max-content; translate: -50% -50%; min-height: 48px; padding: 5px 12px 6px; display: grid; justify-items: center; gap: 1px; line-height: 1.1; background: #23313aeb; white-space: nowrap; }
+#mapsPanel .pin strong { font-size: 19px; } #mapsPanel .pin span, .placeHead span { display: flex; align-items: center; gap: 4px; font-size: 17px; } #mapsPanel .pin em, .placeHead em { font-style: normal; font-weight: 500; margin-left: 5px; } #mapsPanel .pin .lock { margin-right: 2px; }
+#mapsPanel .pin[aria-pressed=true] { background: var(--gold); color: #23313a; } #mapsPanel .pin.closed:not([aria-pressed=true]) { color: #d5dbe0; }
+#mapsPanel .pin i, .placeHead i, .job i { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 2px #0003; } #mapsPanel .pin i:not(:first-child), .placeHead i:not(:first-child) { margin-left: 4px; }
+.lock { width: 14px; height: 16px; }
+#worldPlace { grid-area: place; align-self: stretch; overflow-y: auto; display: grid; grid-auto-rows: max-content; gap: 8px; align-content: start; }
+.placeHead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 10px; } .placeHead h3 { margin: 0; font-size: 24px; }
+#mapsPanel .job { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 1px 10px; align-items: center; text-align: left; padding: 8px 12px; line-height: 1.2; background: #fff6e61a; }
+.job b { color: var(--gold); } .job span { grid-column: 2 / -1; font-weight: 500; font-size: 17px; } .job .todo { box-shadow: inset 0 0 0 2px var(--gold); } #mapsPanel .job:disabled { cursor: default; color: #d5dbe0; background: #0002; }
+#mapsPanel .main:disabled { background: #fff6e61a; color: #d5dbe0; cursor: default; }
+@media (max-width: 699px) and (min-height: 560px) {
+  #mapsPanel { padding: 14px; height: calc(100% - 24px); gap: 8px; grid-template: "title title" auto "note note" auto "picture picture" auto "place place" minmax(0, 1fr) "all done" auto / minmax(0, 1fr) auto; } #mapsNote { font-size: 17px; line-height: 1.2; } .placeHead span { display: none; }
+  #mapsPanel .pin { padding: 4px 9px 5px; } #mapsPanel .pin strong { font-size: 17px; } #mapsPanel .pin span { font-size: 15px; gap: 3px; } #mapsPanel .pin i { width: 12px; height: 12px; }
+}
+@media (max-height: 559px) { #mapsPanel { padding: 12px; gap: 8px 12px; width: calc(100% - 16px); grid-template-columns: auto minmax(0, 1fr) minmax(0, 48%); } #worldPicture { width: auto; height: 100%; } #mapsPanel .pin { padding: 3px 9px; } #mapsPanel .pin strong { font-size: 16px; } #mapsPanel .pin span { font-size: 15px; } }
 #tunePanel { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; width: min(620px, calc(100% - 24px)); }
 .pair { display: grid; grid-template-columns: 1fr 1.6fr 1.6fr; gap: 8px; }
 .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px; }

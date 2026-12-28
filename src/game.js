@@ -7,7 +7,7 @@ import { fieldOf } from './field.js';
 import { newCrew, stepCrew } from './crew.js';
 import { stepWires } from './saw.js';
 import { setUp, borrow, giveBack } from './school.js';
-import { JOBS, LOADS, MEDALS, ATLAS_AFTER, jobIndex, jobOf, branchJobsDone, isOpen, openJobs, newRun, judge, upgrade } from './jobs.js';
+import { JOBS, LOADS, MEDALS, jobIndex, jobOf, isOpen, openJobs, allOpen, mapOpen, placeName, newRun, judge, upgrade } from './jobs.js';
 import { board, endTour, stepTour, tourWaiting, tourTarget, tourBrief } from './tours.js';
 import { RIGS, suits, rigFor, needsNoLine, newFires, resetRig, fit, rigsFor, rigLoad, rigLine, rigFloor, rigButton, rigLabel, stepRig, rigTarget, rigBrief, rigDone, stowed } from './missions.js';
 import { AMBULANCE, MILL } from './terrain.js';
@@ -26,10 +26,12 @@ export class Game {
     this.time = 0; this.job = 0; this.crashes = 0; this.flown = 0; this.lastPad = 'base'; this.rig = 'hook'; this.hook = {}; this.fires = newFires();
     this.craft = 'small'; this.fleet = {}; this.tour = null; this.loan = null; this.schooled = false;
     this.done = []; this.medals = {}; this.best = {}; this.run = newRun();
+    this.kept = { jobs: [], craft: [] }; // opened under older rules, so it stays open
     this.events = []; this.crashed = 0; this.carry = null; this.wind = { x: 0, y: 0, z: 0 };
     if (saved) saved = upgrade(saved);
     this.openAll = !!saved?.openAll; // for play-testing: every job, helicopter and attachment
     if (saved) {
+      this.kept = saved.kept;
       this.done = JOBS.map(j => j.id).filter(id => saved.done?.includes(id)); this.medals = { ...saved.medals }; this.best = { ...saved.best };
       const j = jobOf(saved.job);
       // A job that has moved to another map since takes the player along.
@@ -55,32 +57,32 @@ export class Game {
   /** The map in use, and its first pad. */
   get place() { return MAPS[this.map]; }
   get home() { const p = this.place.pads[0]; return { x: p.x, z: p.z, y: groundHeight(p.x, p.z) }; }
-  /** Everything is unlocked: for testing, or because this map is still free to try. */
-  get openHere() { return this.openAll || !!this.place.free; }
-  owns(craft) { const a = AIRCRAFT[craft].after; return !a || this.openHere || (a === 'branches' ? branchJobsDone(this) >= ATLAS_AFTER : this.did(a)); }
+  owns(craft) { const a = AIRCRAFT[craft].after; return !a || this.openAll || this.did(a) || this.kept.craft.includes(craft); }
 
   // Between jobs, the player picks the next one unless only one is left.
-  get choosing() { return !this.current && !this.tour && (this.schooled || openJobs(this).length > 0); }
+  get choosing() { return !this.current && !this.tour && (this.schooled || allOpen(this).length > 0); }
+  /** Nothing is left to do on this map for now, but there is on another one. */
+  get awayNext() { return this.choosing && !this.schooled && !openJobs(this).length; }
   get inLesson() { return this.current?.kind === 'lesson'; }
   get canPick() { return (!(this.carry || this.heli?.cabin) || this.inLesson) && !this.aboard && !this.tour && !this.crashed; }
-  moveOn() {
-    const open = openJobs(this);
-    if (open.length === 1) this.begin(open[0].id); else { this.job = JOBS.length; this.loadCargo(); }
+  // With one job left to do, it starts by itself.
+  moveOn(open = allOpen(this)) {
+    if (open.length === 1 && open[0].map === this.map) this.begin(open[0].id); else { this.job = JOBS.length; this.loadCargo(); }
   }
   /** Moves to another map's first pad, helicopter and all, and leaves the current job. */
   travel(id) {
-    if (!this.canPick || !(id in MAPS) || (id === this.map && !this.inLesson)) return false;
+    if (!this.canPick || !(id in MAPS) || !mapOpen(this, id) || (id === this.map && !this.inLesson)) return false;
     this.schooled = false; this.run = newRun(); this.job = JOBS.length;
     if (this.loan) giveBack(this);
     this.loadCargo();
     if (id !== this.map) this.moveTo(id);
-    this.moveOn();
+    this.moveOn(openJobs(this));
     return true;
   }
   moveTo(id) {
     const kept = this.heli;
     this.map = id; useWorld(this.place.world); this.lastPad = 'base'; this.movers = []; this.fires = newFires();
-    // A helicopter that is only lent out on one map stays there.
+    // Every helicopter comes along.
     if (kept) this.stable();
     if (!this.owns(this.craft)) { this.craft = 'small'; this.heli = null; }
     if (!rigsFor(this).includes(this.rig)) this.rig = 'hook';
@@ -107,7 +109,7 @@ export class Game {
   /** For test flights: as if everything before this job had been flown. */
   skipTo(id) {
     // Flight school asks for nothing first, so it is tried out as a new player would find it.
-    const done = new Set(JOBS.slice(0, jobIndex(id)).filter(j => j.branch !== 'school' && jobOf(id)?.kind !== 'lesson').map(j => j.id)), add = j => j?.needs.forEach(n => { done.add(n); add(jobOf(n)); });
+    const done = new Set(JOBS.slice(0, jobIndex(id)).filter(j => j.branch !== 'school' && jobOf(id)?.kind !== 'lesson').map(j => j.id)), add = j => j && [...j.needs, ...(j.craft ? [AIRCRAFT[j.craft].after] : [])].forEach(n => { if (!done.has(n)) { done.add(n); add(jobOf(n)); } });
     add(jobOf(id));
     this.done = [...done];
     if (jobOf(id)) this.begin(id); else { this.job = JOBS.length; this.loadCargo(); }
@@ -121,7 +123,7 @@ export class Game {
     const own = this.loan ?? this;
     if (!this.loan) this.stable();
     return {
-      v: 3, map: own.map, openAll: this.openAll, craft: own.craft, fleet: own.fleet, done: this.done, medals: this.medals, best: this.best, run: this.loan ? {} : this.run, job: this.loan ? this.loan.job : this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: own.lastPad, rig: own.rig, fires: this.fires.map(f => f.heat), cut: this.field?.trees?.map(t => +t.cut),
+      v: 3, map: own.map, kept: this.kept, openAll: this.openAll, craft: own.craft, fleet: own.fleet, done: this.done, medals: this.medals, best: this.best, run: this.loan ? {} : this.run, job: this.loan ? this.loan.job : this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: own.lastPad, rig: own.rig, fires: this.fires.map(f => f.heat), cut: this.field?.trees?.map(t => +t.cut),
       cargo: (this.loan ? [] : this.cargo).map(({ x, y, z, delivered, health }) => ({ x, y, z, delivered, health })),
     };
   }
@@ -214,7 +216,7 @@ export class Game {
     return !!this.pad?.fuel(this) && this.heli.grounded && this.heli.lever < 0.25 && !this.carry && !this.aboard && !this.heli.cabin && !this.tour && !this.crashed;
   }
   /** Until the ridge is built, the Mule is only found at the sawmill. */
-  isHere(craft) { return craft !== 'medium' || this.did('lumber') || this.openHere || !!this.test || this.pad?.id === 'mill'; }
+  isHere(craft) { return craft !== 'medium' || this.did('lumber') || this.openAll || !!this.test || this.pad?.id === 'mill'; }
   /** Standing next to the Mule on the job that needs it. */
   get offered() { return this.canSwitch && this.current?.id === 'lumber' && this.craft === 'small' && this.isHere('medium'); }
   switchTo(craft) {
@@ -232,7 +234,7 @@ export class Game {
 
   get buttonLabel() {
     if (this.inLesson) return 'Start over';
-    if (this.choosing && !this.carry) return 'Pick a job';
+    if (this.choosing && !this.carry) return this.awayNext ? 'World map' : 'Pick a job';
     if (tourWaiting(this)) return 'Board';
     if (this.offered) return 'Fly the Mule';
     if (this.toolOn) return fieldOf(this).label(this, this.field);
@@ -554,14 +556,14 @@ export class Game {
   }
 
   finishJob(text, care) {
-    const j = this.current, first = !this.did(j.id), medal = judge(j, this.run, care), before = new Set(openJobs(this)), atlas = this.owns('heavy'), old = this.medals[j.id] ?? 0;
+    const j = this.current, first = !this.did(j.id), medal = judge(j, this.run, care), before = new Set(allOpen(this)), atlas = this.owns('heavy'), maps = Object.keys(MAPS).filter(id => !mapOpen(this, id)), old = this.medals[j.id] ?? 0;
     if (j.kind === 'rescue') resetRig(this);
     if (first) this.done.push(j.id);
     this.medals[j.id] = Math.max(old, medal);
     if (this.inLesson) this.best[j.id] = Math.max(this.best[j.id] ?? 0, Math.floor(care));
     else if (medal >= old) this.best[j.id] = Math.min(medal > old ? Infinity : this.best[j.id] ?? Infinity, Math.round(this.run.time));
-    const fresh = openJobs(this).filter(o => !before.has(o)).map(o => o.title);
-    const news = [first ? j.done : medal > old ? 'Your best so far.' : '', !atlas && this.owns('heavy') ? 'The Atlas heavy lifter has arrived in the hangar.' : '', fresh.length ? `New: ${fresh.join(', ')}.` : ''];
+    const fresh = allOpen(this).filter(o => !before.has(o)).map(o => o.title + (o.map === this.map ? '' : ` (${MAPS[o.map].name})`)), reached = maps.filter(id => mapOpen(this, id));
+    const news = [first ? j.done : medal > old ? 'Your best so far.' : '', !atlas && this.owns('heavy') ? 'The Atlas heavy lifter has arrived in the hangar.' : '', ...reached.map(id => `You can now fly to ${placeName(id)}.`), fresh.length ? `New: ${fresh.join(', ')}.` : ''];
     this.emit('job', [`${MEDALS[medal]} medal.`, text, ...news].filter(Boolean).join(' '), { result: { title: j.title, medal, lines: [text, ...news].filter(Boolean) } });
     if (!this.inLesson) return this.moveOn();
     // After a lesson the player picks what comes next, even if only one job is open.

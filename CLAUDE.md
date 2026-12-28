@@ -22,7 +22,9 @@ The README above has the commands and the file map. Use the map to open only the
 - `rain: true` on a map sends downpours across it; `storm: true` on a job keeps it raining.
 - A tree with a fifth value is a jungle tree: a bare trunk under a crown that wide (`treeReach` in `world.js`).
 - A sling job can have its own `line` length, `spots` (one drop place per load) and `bolted` (each load is held until the crew has fixed it).
-- `free: true` opens everything on a map. Jason has not decided how players reach maps in the main game.
+- Progression is the `needs` of each job in `jobs.js`, and they cross maps on purpose: jobs on one map open jobs on others. A map opens with the first of its jobs. The Mule and the Atlas come from a job (`after` in `aircraft.js`), and `craft` on a job names a helicopter it cannot be done without. Medals never block anything.
+- `openAll` opens everything for play-testing. Jason uses it, so it must keep working beside the real progression.
+- When `needs` change, players keep what they had: `kept` in the save holds what an older build had opened.
 - Jason loves how the autumn valley looks. Leave its look alone.
 
 ## When you add something

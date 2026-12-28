@@ -1,6 +1,5 @@
 // Every map: its ground, its pads and what else the rules need to know about it.
-// `free` opens all of its jobs, helicopters and attachments. New maps stay free until Jason
-// decides how players reach them.
+// A map opens with the first of its jobs that does (`mapOpen` in jobs.js).
 import { VALLEY, BASE, RIDGE, HOSPITAL, CAMP, WORKSHOP, MILL, FARM, POLES, LANDMARKS } from './terrain.js';
 import { CITY, HELIPORT, CITY_SHOP, DOCK, RIG } from './city.js';
 import { ARCTIC, VILLAGE, SNOW_SHOP, STATION, looseSnow } from './arctic.js';
@@ -26,7 +25,7 @@ export const MAPS = {
     stores: [[FARM, 'the farm'], [MILL, 'the sawmill']],
   },
   city: {
-    id: 'city', name: 'Harbor city', about: 'Streets and towers, a loading dock, and an oil rig out at sea. Roof lifts, a police chase, ships and rig flights.', world: CITY, free: true,
+    id: 'city', name: 'Harbor city', about: 'Streets and towers, a loading dock, and an oil rig out at sea. Roof lifts, a police chase, ships and rig flights.', world: CITY,
     edges: { x: [-790, 1240], z: [-790, 790] }, leaving: 'Leaving the harbor: turn back', water: 'the sea', deep: true,
     pads: [
       { id: 'base', name: 'The heliport', x: HELIPORT.x, z: HELIPORT.z, r: 9, fuel: always, open: always },
@@ -36,7 +35,7 @@ export const MAPS = {
     obstacles: [], stores: [[DOCK, 'the loading dock']],
   },
   arctic: {
-    id: 'arctic', name: 'Frozen north', about: 'A ski village, steep snow slopes and an ice station on the sea ice. Your rotor blows up blinding snow near the ground, but cold air lifts more.', world: ARCTIC, free: true,
+    id: 'arctic', name: 'Frozen north', about: 'A ski village, steep snow slopes and an ice station on the sea ice. Your rotor blows up blinding snow near the ground, but cold air lifts more.', world: ARCTIC,
     edges: { x: [-790, 1240], z: [-790, 790] }, leaving: 'Leaving the coast: turn back', water: 'the icy sea', deep: true,
     air: 1.1, loose: looseSnow, // thicker air than on a mild day, and snow for the rotor to blow up
     pads: [
@@ -47,7 +46,7 @@ export const MAPS = {
     obstacles: [], stores: [[VILLAGE, 'the village']],
   },
   jungle: {
-    id: 'jungle', name: 'Deep jungle', about: 'Tall trees with few places to land, a temple, river villages and a bridge site. Hot air lifts less, and downpours drift across the map.', world: JUNGLE, free: true,
+    id: 'jungle', name: 'Deep jungle', about: 'Tall trees with few places to land, a temple, river villages and a bridge site. Hot air lifts less, and downpours drift across the map.', world: JUNGLE,
     edges: { x: [-790, 1240], z: [-790, 790] }, leaving: 'Leaving the river: turn back', water: 'the river',
     air: 0.95, rain: true, // thin, hot air, and rain that comes and goes
     pads: [

@@ -30,6 +30,7 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | `src/tuning.js`, `src/feel.js`, `src/tune.js` | Flight numbers; sliders and presets; the Tune screen |
 | `src/version.js` | The version on screen |
 | `src/maps.js` | The list of maps: pads, edges, and what the player stands on or runs into |
+| `src/worldmap.js` | The world map screen: medals per map, what is open and what opens the rest |
 | `src/world.js` | What every map's ground is made of: height grid, trees, solid boxes |
 | `src/terrain.js` | The autumn valley, the canyon and the trees |
 | `src/city.js` | The harbor city, loading dock and oil rig; drawn by `src/cityview.js` |
