@@ -87,7 +87,8 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | `src/maps.js` | The list of maps: pads, edges, and what the player stands on or runs into |
 | `src/worldmap.js` | The world map screen: medals per map, what is open and what opens the rest |
 | `src/world.js` | What every map's ground is made of: height grid, trees, solid boxes |
-| `src/terrain.js` | The autumn valley, the canyon and the trees |
+| `src/terrain.js` | The autumn valley, the canyon, the Narrows, the lake country and the trees |
+| `src/lakeview.js` | Drawing the lake country: the lodge, the waterfall and the power station |
 | `src/city.js` | The harbor city, loading dock and oil rig; drawn by `src/cityview.js` |
 | `src/ship.js` | The harbor pilot job and its moving ship |
 | `src/arctic.js` | The frozen north: village, lift, ridge and ice station; drawn by `src/arcticview.js` |

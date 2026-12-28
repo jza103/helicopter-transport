@@ -1,27 +1,34 @@
 // Draws the power line, the marked trees beside it, and the saw on its pole.
 import * as THREE from '../vendor/three.min.js';
 import { C, mat, box, cyl, put, cast } from './parts.js';
-import { POWER, POLES, powerAt, wireY, groundHeight } from './terrain.js';
+import { POWER, LAKE_LINE, powerAt, wireY, groundHeight } from './terrain.js';
 import { BLADES, newTrees } from './saw.js';
+
+/** Poles and wires of one power line. */
+function powerLine(L, at, high) {
+  const out = new THREE.Group(), wood = mat(0x6d4a30), face = Math.atan2(-L.uz, L.ux);
+  for (const p of L.poles) {
+    const g = new THREE.Group(), y = groundHeight(p.x, p.z); g.position.set(p.x, y, p.z); g.rotation.y = face;
+    put(g, cyl(0.16, 0.24, L.height + 0.8, wood, 7), 0, (L.height + 0.8) / 2, 0); put(g, box(0.2, 0.22, 4, wood), 0, L.height - 0.3, 0);
+    for (const w of L.wires) put(g, cyl(0.09, 0.13, 0.35, mat(0x4f8f8a), 6), 0, L.height - 0.05, w);
+    out.add(cast(g));
+  }
+  const pos = [], idx = [], r = 0.055;
+  for (const w of L.wires) for (let s = 0; s <= L.length + 0.01; s += 3) {
+    const o = at(s, w), y = high(s), n = pos.length / 3;
+    pos.push(o.x + L.uz * r, y, o.z - L.ux * r, o.x - L.uz * r, y, o.z + L.ux * r, o.x, y + r, o.z, o.x, y - r, o.z);
+    if (s) idx.push(n - 4, n, n - 3, n - 3, n, n + 1, n - 2, n + 2, n - 1, n - 1, n + 2, n + 3);
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx);
+  out.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x1c2024, side: THREE.DoubleSide })));
+  return out;
+}
 
 export class SawView {
   constructor(scene) {
     this.s = scene;
-    const wood = mat(0x6d4a30), dark = mat(C.dark), face = Math.atan2(-POWER.uz, POWER.ux);
-    for (const p of POLES) {
-      const g = new THREE.Group(), y = groundHeight(p.x, p.z); g.position.set(p.x, y, p.z); g.rotation.y = face;
-      put(g, cyl(0.16, 0.24, POWER.height + 0.8, wood, 7), 0, (POWER.height + 0.8) / 2, 0); put(g, box(0.2, 0.22, 4, wood), 0, POWER.height - 0.3, 0);
-      for (const w of POWER.wires) put(g, cyl(0.09, 0.13, 0.35, mat(0x4f8f8a), 6), 0, POWER.height - 0.05, w);
-      scene.add(cast(g));
-    }
-    const pos = [], idx = [], r = 0.055;
-    for (const w of POWER.wires) for (let s = 0; s <= POWER.length + 0.01; s += 3) {
-      const at = powerAt(s, w), y = wireY(s), n = pos.length / 3;
-      pos.push(at.x + POWER.uz * r, y, at.z - POWER.ux * r, at.x - POWER.uz * r, y, at.z + POWER.ux * r, at.x, y + r, at.z, at.x, y - r, at.z);
-      if (s) idx.push(n - 4, n, n - 3, n - 3, n, n + 1, n - 2, n + 2, n - 1, n - 1, n + 2, n + 3);
-    }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx);
-    const wires = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x1c2024, side: THREE.DoubleSide })); wires.frustumCulled = false; scene.add(wires);
+    const dark = mat(C.dark);
+    scene.add(powerLine(POWER, powerAt, wireY), powerLine(LAKE_LINE, LAKE_LINE.at, LAKE_LINE.y));
 
     // The saw: its origin is the tip, the pole runs up from there.
     this.saw = new THREE.Group(); this.disks = [];

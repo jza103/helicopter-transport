@@ -5,7 +5,7 @@ import { TUNE as T } from './tuning.js';
 import { AIRCRAFT, downwash } from './aircraft.js';
 import { fansBelow, fireLeft, onTarget } from './missions.js';
 import { callOut } from './snow.js';
-import { BURNT, BUS, CAMP, FRONT, HIGHFIRE, POWER, SEEDS, TANK_SPOT, canyonZ, powerAt, riverX, wireY } from './terrain.js';
+import { BURNT, LAKE_LINE, BUS, CAMP, FRONT, HIGHFIRE, POWER, SEEDS, TANK_SPOT, canyonZ, powerAt, riverX, wireY } from './terrain.js';
 import { groundHeight, clearTo, WATER } from './world.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -185,35 +185,38 @@ export const seeding = {
 
 /* ---- A look along the power line ---- */
 const SWEEP = 20; // degrees off the middle where a stretch of wire has still been looked at
-const PARTS = 32, JOINTS = 4, HOLD = 1.4, FRAME = 9, HELP = 6, SAFE = 11; // stretches of line, bad joints, s to record one, degrees off the middle, more for touch, m from the wire
+const JOINTS = [4, 3], PARTS = [32, 34], HOLD = 1.4, FRAME = 9, HELP = 6, SAFE = 11; // stretches of line, bad joints, s to record one, degrees off the middle, more for touch, m from the wire
 export const REACH = 48; // m the camera sees a hot joint from
 const nameOf = { near: 'Too close', far: 'Too far', fast: 'Too fast', frame: 'Off the line' };
 export const inspect = {
   lamp: true, noLight: true, dark: () => 0,
   button: g => { g.ir = !g.ir; }, label: g => (g.ir ? 'Normal view' : 'Infrared'),
   start() {
-    const line = Array.from({ length: PARTS }, (_, i) => { const s = (i + 0.5) * POWER.length / PARTS; return { ...powerAt(s, 0), y: wireY(s), seen: false }; });
-    // Bad joints in four different quarters of the line, on any of the three wires.
-    const hot = Array.from({ length: JOINTS }, (_, i) => { const s = (i + 0.15 + Math.random() * 0.7) * POWER.length / JOINTS, side = POWER.wires[Math.floor(Math.random() * 3)]; return { kind: 'joint', ...powerAt(s, side), y: wireY(s), held: 0, found: false }; });
-    return { line, hot, begun: false, lit: 0, total: 0, on: false, wrong: '' };
+    const lines = [{ length: POWER.length, at: powerAt, y: wireY }, LAKE_LINE], line = [], hot = [];
+    lines.forEach(({ length, at, y }, n) => {
+      for (let i = 0; i < PARTS[n]; i++) { const s = (i + 0.5) * length / PARTS[n]; line.push({ n, ...at(s, 0), y: y(s), seen: false }); }
+      // Bad joints in different stretches of the line, on any of the three wires.
+      for (let i = 0; i < JOINTS[n]; i++) { const s = (i + 0.15 + Math.random() * 0.7) * length / JOINTS[n], side = POWER.wires[Math.floor(Math.random() * 3)]; hot.push({ n, kind: 'joint', ...at(s, side), y: y(s), held: 0, found: false }); }
+    });
+    return { n: 0, line, hot, begun: false, lit: 0, total: 0, on: false, wrong: '' };
   },
   step(g, f, dt) {
     const h = g.heli, see = g.sight ?? { x: h.x - Math.sin(h.yaw) * 40, z: h.z - Math.cos(h.yaw) * 40 }, p = see.from ?? h, eye = { x: see.x - p.x, y: Math.max(WATER, groundHeight(see.x, see.z)) - p.y, z: see.z - p.z }, long = Math.hypot(eye.x, eye.y, eye.z) || 1;
     // The middle of the picture is judged from where the player looks, the distance from the helicopter.
     const off = o => { const b = { x: o.x - p.x, y: o.y - p.y, z: o.z - p.z }, d = Math.hypot(o.x - h.x, o.y - h.y, o.z - h.z); return { o, d, a: Math.acos(clamp((eye.x * b.x + eye.y * b.y + eye.z * b.z) / (long * Math.hypot(b.x, b.y, b.z)), -1, 1)) * 180 / Math.PI - (g.crewLight ? HELP : 0) }; };
-    const parts = f.line.map(off), near = Math.min(...parts.map(p => p.d)), framed = parts.filter(p => p.a < FRAME), best = framed.length ? framed.reduce((a, b) => (b.d < a.d ? b : a)) : parts[0], pace = Math.hypot(h.vx, h.vy, h.vz);
+    const parts = f.line.filter(o => o.n === f.n).map(off), near = Math.min(...parts.map(p => p.d)), framed = parts.filter(p => p.a < FRAME), best = framed.length ? framed.reduce((a, b) => (b.d < a.d ? b : a)) : parts[0], pace = Math.hypot(h.vx, h.vy, h.vz);
     f.near = near; f.on = false; f.wrong = ''; f.look = framed.length ? parts.reduce((a, b) => (b.a < a.a ? b : a)).o : null; // the zoomed picture follows the wire
     if (h.grounded || near > 120) return;
     f.wrong = near < SAFE ? 'near' : !framed.length ? 'frame' : best.d > REACH ? 'far' : pace > T.lineScan ? 'fast' : '';
     f.on = g.ir && !f.wrong;
     if (f.on) f.begun = true; // the first good picture starts the count
-    if (!f.begun) return;
+    if (!f.begun) return; // nor does the way to the second line
     f.total += dt; if (f.on) f.lit += dt;
     if (f.on) for (const p of parts) if (p.a < SWEEP && p.d < REACH * 1.3) p.o.seen = true;
     for (const o of f.hot) {
-      if (o.found) continue; const s = off(o);
+      if (o.found || o.n !== f.n) continue; const s = off(o);
       o.held = f.on && s.a < FRAME * 0.75 && s.d < REACH && clearTo(h, o) >= 1 ? o.held + dt : Math.max(0, o.held - dt);
-      if (o.held >= HOLD) { o.found = true; const n = f.hot.filter(o => !o.found).length; g.emit('delivered', `A hot joint, on its way to breaking. Marked for the lineman. ${n ? `${n} more somewhere on the line.` : 'That is all of them.'}`); }
+      if (o.held >= HOLD) { o.found = true; const n = f.hot.filter(o => o.n === f.n && !o.found).length; g.emit('delivered', `A hot joint, on its way to breaking. Marked for the lineman. ${n ? `${n} more somewhere on the line.` : f.n ? 'That is all of them.' : 'That is all of them here. Now the line at the lake, from the lodge to the power station under the waterfall. It has three.'}`); if (!n && !f.n) { f.n = 1; f.begun = false; break; } }
     }
   },
   zone: () => null,
@@ -221,10 +224,11 @@ export const inspect = {
   care: (g, f) => (f.total > 0 ? 100 * f.lit / f.total : 100),
   result: (g, f) => `A clear picture ${Math.round(f.total > 0 ? 100 * f.lit / f.total : 100)}% of the time.`,
   target(g, f) {
-    const o = f.line.filter(o => !o.seen).sort((a, b) => far(a, g.heli) - far(b, g.heli))[0] ?? f.hot.find(o => !o.found);
-    return o && { x: o.x, y: o.y, z: o.z, label: f.begun ? 'Look here' : 'Power line' };
+    const o = f.line.filter(o => o.n === f.n && !o.seen).sort((a, b) => far(a, g.heli) - far(b, g.heli))[0] ?? f.hot.find(o => o.n === f.n && !o.found);
+    return o && { x: o.x, y: o.y, z: o.z, label: f.begun && far(o, g.heli) < 400 ? 'Look here' : f.n ? 'Power line at the lake' : 'Power line' };
   },
   brief(g, f) {
+    if (f.n && !(f.near < 70)) return 'Follow the river through the Narrows. The second line runs along the east shore of the lake.';
     if (g.heli.grounded || !(f.near < 70)) return 'A tired joint in a wire gets hot long before it breaks. Fly to the power line southwest of base.';
     if (!g.ir) return 'Switch to infrared. A bad joint glows white.';
     if (f.wrong === 'near') return `Too close to the wires. Keep more than ${SAFE} m away.`;
@@ -232,7 +236,7 @@ export const inspect = {
     if (f.wrong === 'fast') return `Slower, under ${Math.round(T.lineScan * 3.6)} km/h, or the picture smears.`;
     if (f.wrong === 'frame') return 'Turn the view until the wires run through the middle of the picture.';
     if (f.hot.some(o => o.held > 0.2 && !o.found)) return 'Something glows. Hold it in the middle.';
-    return f.line.every(o => o.seen) ? 'You have seen the whole line. Go back for the joints you missed.' : 'Fly beside the line, slowly, and slide the view along the wires. The blue beads vanish where the picture was clear, so look where there are still some.';
+    return f.line.every(o => o.seen || o.n !== f.n) ? 'You have seen the whole line. Go back for the joints you missed.' : 'Fly beside the line, slowly, and slide the view along the wires. The blue beads vanish where the picture was clear, so look where there are still some.';
   },
-  gauge: (g, f) => (f.begun ? { name: 'Clear picture', whole: true, text: `${Math.round(f.total > 0 ? 100 * f.lit / f.total : 100)}%`, bad: !f.on, extra: ['Hot joints', `${f.hot.filter(o => o.found).length} of ${JOINTS}`], state: nameOf[f.wrong] } : null),
+  gauge: (g, f) => (f.begun || f.n ? { name: 'Clear picture', whole: true, text: `${Math.round(f.total > 0 ? 100 * f.lit / f.total : 100)}%`, bad: !f.on, extra: ['Hot joints', `${f.hot.filter(o => o.n === f.n && o.found).length} of ${JOINTS[f.n]}`], state: nameOf[f.wrong] } : null),
 };

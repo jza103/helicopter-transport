@@ -16,9 +16,10 @@ import { shot } from './cityjobs.js';
 import { C, mat, box, cyl, put, cast, person, Puffs } from './parts.js';
 import { dropPoint } from './snow.js';
 import { ablaze, aim, fires, onTarget, stowed, rigLine } from './missions.js';
-import { HIKER, AMBULANCE, HOSPITAL, WATER, BASE, RIDGE, CAMP, WORKSHOP, MILL, LANDMARKS, VALLEY, BOULDERS, groundHeight, groundSlope } from './terrain.js';
+import { HIKER, LAWN, LODGE, AMBULANCE, HOSPITAL, WATER, BASE, RIDGE, CAMP, WORKSHOP, MILL, LANDMARKS, VALLEY, BOULDERS, groundHeight, groundSlope } from './terrain.js';
 import { useWorld, clearTo, crownsNear, smooth } from './world.js';
 import { floorAt } from './maps.js';
+import { LakeView } from './lakeview.js';
 import { landMesh, valleyPaint, forest, padDecal, shopDecal, windsock, boulders } from './landview.js';
 import { CityView } from './cityview.js';
 import { ArcticView } from './arcticview.js';
@@ -186,6 +187,13 @@ function basketModel() {
 const VIEWS = { city: CityView, arctic: ArcticView, jungle: JungleView };
 const VALLEY_TONES = { haze: C.haze, zenith: C.zenith, sun: C.sun, above: 0xcfe3ee, below: 0x8a6a48, near: 260, far: 1500 };
 
+/** The parts of the valley that never move or hide by themselves, with their middle and reach. */
+function farParts(land, not) {
+  land.updateMatrixWorld(true);
+  const parts = land.children.flatMap(o => (o.isGroup && (o.children[0]?.receiveShadow || o.children[0]?.isInstancedMesh) && o.children.every(m => m.isMesh) && !o.position.lengthSq() ? o.children : [o])).filter(o => !not.includes(o));
+  return parts.map(o => { const s = new THREE.Box3().setFromObject(o).getBoundingSphere(new THREE.Sphere()); return { o, c: s.center, r: s.radius }; });
+}
+
 export class View {
   constructor(canvas) {
     this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -201,7 +209,7 @@ export class View {
     this.sky(); this.socks = []; this.finds = new FindsView(this.s); this.tip = 0;
     // Everything that belongs to one map hangs under its own group, shown only on that map.
     useWorld(VALLEY); this.land = new THREE.Group(); this.s.add(this.land); this.maps = { valley: { group: this.land, socks: this.socks } };
-    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees), boulders(BOULDERS)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.field = new FieldView(this.s, this.land); this.embers = new EmbersView(this.land); this.valleyJobs = new ValleyJobsView(this.land); this.sawView = new SawView(this.land); this.linemanView = new LinemanView(this.land); new LogView(this.land);
+    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees), boulders(BOULDERS)); this.lake = new LakeView(this.land, (x, z, at) => this.sock(x, z, at)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.distant = farParts(this.land, [this.before, this.built, this.depot, this.sick]); this.field = new FieldView(this.s, this.land); this.embers = new EmbersView(this.land); this.valleyJobs = new ValleyJobsView(this.land); this.sawView = new SawView(this.land); this.linemanView = new LinemanView(this.land); new LogView(this.land);
 
     this.hook = new THREE.Group();
     put(this.hook, cyl(0.28, 0.28, 0.4, mat(C.red), 8), 0, 0.45, 0);
@@ -263,8 +271,8 @@ export class View {
   }
 
   river() {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(2150, 1700), mat(0x3f8d98, { transparent: true, opacity: 0.88 }));
-    m.rotation.x = -Math.PI / 2; m.position.set(225, WATER, 0); this.land.add(m);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2150, 2800), mat(0x3f8d98, { transparent: true, opacity: 0.88 }));
+    m.rotation.x = -Math.PI / 2; m.position.set(225, WATER, -550); this.land.add(m);
   }
 
   base() {
@@ -354,8 +362,8 @@ export class View {
     this.medics = new THREE.Group(); g.add(this.medics);
     [-1, 1].forEach(s => { put(this.medics, person(0x2f7e94), 11.5, 0.05, s * 1.2).rotation.y = -1.6; });
     this.land.add(cast(g)); this.sock(-12, -12, HOSPITAL);
-    // The patient and a medic wait beside the camp pad.
-    this.sick = new THREE.Group(); put(this.land, this.sick, CAMP.x + 10.5, CAMP.y, CAMP.z + 3);
+    // The patient and a medic wait beside the lodge pad.
+    this.sick = new THREE.Group(); put(this.land, this.sick, LODGE.x + 10.5, LODGE.y, LODGE.z + 3);
     put(this.sick, basketModel(), 0, 0, 0); put(this.sick, person(0xd9412b), 1.4, 0, 0.6).rotation.y = -1.6; cast(this.sick);
   }
 
@@ -460,7 +468,7 @@ export class View {
     const fill = game.water / game.spec.bucketSize; this.bucket.userData.water.visible = fill > 0.02;
     this.bucket.userData.water.position.y = 0.1 + fill * 1.25; this.bucket.userData.water.scale.setScalar(0.8 + fill * 0.24);
     this.basket.userData.patient.visible = game.aboard;
-    this.hiker.visible = game.current?.kind === 'rescue' && !game.aboard;
+    this.hiker.visible = game.current?.kind === 'rescue' && !game.aboard; { const p = game.resting ? LAWN : HIKER; this.hiker.position.set(p.x + 1.6, groundHeight(p.x + 1.6, p.z), p.z); }
     this.missionEffects(game, dt);
     const tied = this.rigging.ringAt(game.carry); if (tied) this.hook.position.set(tied.x, tied.y - 0.1, tied.z);
     const end = this.basket.visible ? this.basket.position : tied ?? game.hook;
@@ -499,6 +507,8 @@ export class View {
     this.sun.target.position.set(h.x, lg, h.z);
     this.sun.position.copy(this.sun.target.position).add(new THREE.Vector3(-62, 95, -40));
     this.dome.position.copy(this.cam.position);
+    // The haze hides everything further away than this, so there is no point in drawing it.
+    if (this.map === 'valley') for (const { o, c, r } of this.distant) o.visible = Math.hypot(c.x - this.cam.position.x, c.z - this.cam.position.z) - r < VALLEY_TONES.far;
     const off = h.yaw - this.camYaw - this.orbit.yaw, apart = Math.abs(Math.atan2(Math.sin(off), Math.cos(off)));
     const show = this.noseCue && this.mode === 'chase' && !game.crashed && !game.walk ? Math.min(1, Math.max(0, (apart - 0.4) / 0.5)) : 0;
     this.nose.visible = show > 0; this.noseMat.opacity = 0.9 * show; this.nose.position.set(h.x, h.y, h.z); this.nose.rotation.y = h.yaw; this.nose.scale.setScalar(AIRCRAFT[h.craft].look.scale);
@@ -609,7 +619,7 @@ export class View {
     if (f0) { this.aimRing.position.set(f0.x, f0.y + 1, f0.z); this.aimRing.scale.setScalar(5); this.aimRing.material.color.set(fieldOf(game).ready(game, game.field) ? 0x8dff7a : 0x2f9fe0); }
     if (aiming) { const a = aim(game); this.aimRing.position.set(a.x, groundHeight(a.x, a.z) + 1, a.z); this.aimRing.scale.setScalar(a.r); this.aimRing.material.color.set(onTarget(game, a) ? 0x8dff7a : 0x6fd6f0); }
     this.smoke.update(dt, 0.8, game.wind);
-    if (game.current?.kind === 'rescue' && !game.aboard && Math.random() < dt * 8) this.flare.add({ life: 4, x: HIKER.x + 3.2, y: HIKER.y + 0.5, z: HIKER.z - 1, vx: rnd(0.6), vy: 3.4, vz: rnd(0.6) });
+    if (game.current?.kind === 'rescue' && !game.aboard && !game.resting && Math.random() < dt * 8) this.flare.add({ life: 4, x: HIKER.x + 3.2, y: HIKER.y + 0.5, z: HIKER.z - 1, vx: rnd(0.6), vy: 3.4, vz: rnd(0.6) });
     this.flare.update(dt, 0.2, game.wind);
     const b = game.hook;
     if (dt && game.open) for (let i = 0; i < 5; i++) this.water.add({ life: 2.6, x: b.x + rnd(1.2), y: b.y, z: b.z + rnd(1.2), vx: b.vx + rnd(5), vy: b.vy - 2 - Math.random() * 3, vz: b.vz + rnd(5) });

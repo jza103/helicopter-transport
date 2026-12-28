@@ -89,7 +89,7 @@ export const TUNE = {
   discomfort: 1,
   passengerNerves: 1,
   comfortGrace: 0.8, // s of rough flying that people forgive before it costs comfort
-  patientDrain: 0.3, // % per second
+  patientDrain: 0.22, // % per second
 
   // The Bison
   loadTurn: 1.5, // how hard two hooks turn a long load after the helicopter
@@ -140,9 +140,9 @@ export const TUNE = {
   shipSpeed: 5, // m/s, the freighter that needs a harbor pilot
   shipHeave: 0.7, // m its deck rises and falls
   chaseTime: 85, // s of light on the suspect to finish
-  frostChill: 0.04, // °C per second
+  frostChill: 0.034, // °C per second
   washWarm: 1.4, // °C per second right under the rotor
-  frostTime: 150, // s until sunrise
+  frostTime: 270, // s until sunrise
   layerLow: 14, // m above the ground, lowest middle of the warm layer
   layerHigh: 34, // m, highest
   layerThick: 11, // m from the middle to where it stops helping

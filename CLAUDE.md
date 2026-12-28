@@ -49,6 +49,8 @@ The README above has the commands and the file map. Use the map to open only the
 - A trail (`TRAILS` in `findlist.js`) is a line of finds with the same `trail`: each `clue` is what the page before it says, and `ring` is the hollow a page marks. No marker ever leads to a step. Keep the last step unsolvable without the others. `nook` landing finds are no lookouts.
 - To draw or measure under a roof, pass a height to `groundHeight` or use `floorAt`; without it you get the roof.
 - Jason loves how the autumn valley looks. Leave its look alone.
+- The valley goes on in the north: the river runs through the Narrows (z -560 to -1150) to a lake with a lodge pad. Nine jobs go there or have a second leg, because Jason found missions too short; the fire (107) is the length he liked. Trees up there come last in the list, so the old ones stay where they were.
+- The ground and the forest are drawn in patches of 600 to 700 m (`landview.js`), and patches out of view cost nothing. Keep new scenery in groups that can be culled, for the headset.
 
 ## When you add something
 

@@ -20,8 +20,14 @@ export function valleyPaint() {
   };
 }
 
-/** The ground of a map as one mesh, a color for each triangle. */
+const PATCH = 60; // cells along one side of a patch of ground, 600 m
+/** The ground of a map in patches, a color for each triangle. Only the patches in view are drawn. */
 export function landMesh(w, paint) {
+  const group = new THREE.Group(), m = new THREE.MeshLambertMaterial({ vertexColors: true });
+  for (let j = 0; j < w.rows; j += PATCH) for (let i = 0; i < w.cols; i += PATCH) group.add(patch(w, paint, m, i, j));
+  return group;
+}
+function patch(w, paint, material, i0, j0) {
   const pos = [], col = [], c = new THREE.Color();
   const tri = (...p) => {
     const mid = k => (p[0][k] + p[1][k] + p[2][k]) / 3;
@@ -29,7 +35,7 @@ export function landMesh(w, paint) {
     for (const v of p) { pos.push(...v); col.push(c.r, c.g, c.b); }
   };
   const v = (i, j) => [w.west + i * CELL, w.grid[j * (w.cols + 1) + i], w.north + j * CELL];
-  for (let j = 0; j < w.rows; j++) for (let i = 0; i < w.cols; i++) {
+  for (let j = j0; j < Math.min(w.rows, j0 + PATCH); j++) for (let i = i0; i < Math.min(w.cols, i0 + PATCH); i++) {
     tri(v(i, j), v(i, j + 1), v(i + 1, j));
     tri(v(i + 1, j), v(i, j + 1), v(i + 1, j + 1));
   }
@@ -37,7 +43,7 @@ export function landMesh(w, paint) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  const m = new THREE.Mesh(g, material);
   m.receiveShadow = true;
   return m;
 }
@@ -60,19 +66,23 @@ export function boulders(solids, colors = [0x8c7a70, 0x7d6d64, 0x9a887b]) {
 }
 
 export function forest(trees, shades = [0x3f5b45, 0x4c6a48, 0x35503f, 0xc27a30, 0xd39a3a]) {
-  const group = new THREE.Group(), n = trees.length;
+  const group = new THREE.Group(), stands = new Map();
+  // One stand of trees for each piece of the map, so that those out of view are not drawn.
+  trees.forEach((t, i) => { const k = `${Math.floor(t[0] / 700)},${Math.floor(t[1] / 700)}`; stands.has(k) ? stands.get(k).push([t, i]) : stands.set(k, [[t, i]]); });
   const cone = new THREE.ConeGeometry(1, 1, 6); cone.translate(0, 0.5, 0);
-  const a = new THREE.InstancedMesh(cone, mat(0xffffff), n), b = new THREE.InstancedMesh(cone, mat(0xffffff), n);
+  for (const stand of stands.values()) group.add(...treeStand(stand, cone, shades));
+  return group;
+}
+function treeStand(stand, cone, shades) {
+  const n = stand.length, a = new THREE.InstancedMesh(cone, mat(0xffffff), n), b = new THREE.InstancedMesh(cone, mat(0xffffff), n);
   const m = new THREE.Matrix4(), c = new THREE.Color();
-  trees.forEach(([x, z, h, y], i) => {
+  stand.forEach(([[x, z, h, y], i], k) => {
     c.set(shades[(i * 7) % (i % 3 ? 3 : 5)]);
-    m.makeScale(h * 0.27, h * 0.7, h * 0.27).setPosition(x, y, z); a.setMatrixAt(i, m); a.setColorAt(i, c);
-    m.makeScale(h * 0.19, h * 0.62, h * 0.19).setPosition(x, y + h * 0.38, z); b.setMatrixAt(i, m); b.setColorAt(i, c.offsetHSL(0, 0, 0.03));
+    m.makeScale(h * 0.27, h * 0.7, h * 0.27).setPosition(x, y, z); a.setMatrixAt(k, m); a.setColorAt(k, c);
+    m.makeScale(h * 0.19, h * 0.62, h * 0.19).setPosition(x, y + h * 0.38, z); b.setMatrixAt(k, m); b.setColorAt(k, c.offsetHSL(0, 0, 0.03));
   });
   a.castShadow = b.castShadow = true;
-  a.frustumCulled = b.frustumCulled = false;
-  group.add(a, b);
-  return group;
+  return [a, b];
 }
 
 function decal(draw, size) {

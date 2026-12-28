@@ -2,7 +2,7 @@
 // orchard frost watch. Each works on a Game through `g.field`; there is no rendering here.
 import { TUNE as T } from './tuning.js';
 import { downwash, lightOf } from './aircraft.js';
-import { SEARCH, ORCHARD, ROCKS } from './terrain.js';
+import { SEARCH, SEARCH2, ORCHARD, ROCKS, ROCKS2 } from './terrain.js';
 import { groundHeight, groundSlope, clearTo, WATER } from './world.js';
 import { GRID, streetX, streetZ } from './city.js';
 
@@ -66,13 +66,20 @@ function spot(from, least, most, apart = []) {
 const light = { lamp: true, button: g => { g.ir = !g.ir; }, label: g => (g.ir ? 'Searchlight' : 'Infrared') };
 const share = f => (f.total > 0 ? 100 * f.lit / f.total : 100);
 
+// Two people are out there. The first one tells where the second went.
+const PARTIES = [
+  { area: SEARCH, rocks: ROCKS, brief: 'Someone is lost on the hills east of the river. Infrared shows anything warm, but not through rock.' },
+  { area: SEARCH2, rocks: ROCKS2, brief: 'Her brother went for help at the lake. Follow the river through the Narrows, then search the hills west of the water.' },
+];
 const search = {
   ...light, dark: () => 1,
-  start() {
+  start() { return { ...this.party(0), lit: 0, total: 0 }; },
+  party(n) {
+    const { area, rocks } = PARTIES[n];
     // Out of the wind behind one of the rocks, so they only show from above or from the far side. A deer likes such a place too.
-    const [one, two] = [...ROCKS].sort(() => Math.random() - 0.5), hiker = warm('hiker', at(one.lee.x, one.lee.z)), hot = [hiker, warm('deer', at(two.lee.x, two.lee.z))];
-    for (let i = 0; i < 5; i++) hot.push(warm(i < 3 ? 'deer' : 'embers', spot(SEARCH, 15, SEARCH.r - 5, [...hot, ...ROCKS])));
-    return { hot, hiker, seen: 0, team: 0, lit: 0, total: 0, whistle: 75, checked: 0 };
+    const [one, two] = [...rocks].sort(() => Math.random() - 0.5), hiker = warm('hiker', at(one.lee.x, one.lee.z)), hot = [hiker, warm('deer', at(two.lee.x, two.lee.z))];
+    for (let i = 0; i < 5; i++) hot.push(warm(i < 3 ? 'deer' : 'embers', spot(area, 15, area.r - 5, [...hot, ...rocks])));
+    return { n, area, hot, hiker, found: false, seen: 0, team: 0, whistle: 75, checked: 0 };
   },
   step(g, f, dt) {
     const l = (f.lamp = lamp(g)), k = f.hiker;
@@ -82,6 +89,7 @@ const search = {
       f.total += dt; if (f.on) f.lit += dt;
       // The ground team walks to the light, and stumbles along without it.
       f.team = Math.min(1, f.team + dt / T.teamTime * (f.on ? 1 : 0.35));
+      if (f.team >= 1 && !f.n) { Object.assign(f, this.party(1)); g.emit('delivered', 'She is safe, but her brother walked on up the river to the lake for help, hours ago. Go and find him.'); }
       return;
     }
     // Nobody can tell what a warm shape is in passing. The light has to rest on it, whatever it is.
@@ -90,19 +98,19 @@ const search = {
     f.seen = o ? o.held / T.spotHold : 0;
     if (f.seen >= 1) {
       o.known = true; f.seen = 0;
-      if (o === k) { f.found = true; f.lit = f.total = 0; f.teamFrom = spot(k, 55, 75); return g.emit('delivered', 'That is the hiker! Keep the light on them so the ground team can find the way.'); }
+      if (o === k) { f.found = true; f.teamFrom = spot(k, 55, 75); return g.emit('delivered', f.n ? 'That is her brother! Keep the light on him so the people from the lodge can find the way.' : 'That is the hiker! Keep the light on them so the ground team can find the way.'); }
       f.checked++;
       g.emit('miss', (o.kind === 'deer' ? 'Only a deer.' : 'An old campfire, still warm.') + (f.checked === 2 ? ' The hiker will be out of the wind. Look behind the rocks.' : ' Keep looking.'));
     }
-    if (far(g.heli, SEARCH) < SEARCH.r + 60 && (f.whistle -= dt) < 0) { f.whistle = 60; if (far(g.heli, k) > 30) g.emit('hint', `The ground team hears a whistle, ${towards(g.heli, k)} of you.`); }
+    if (far(g.heli, f.area) < f.area.r + 60 && (f.whistle -= dt) < 0) { f.whistle = 60; if (far(g.heli, k) > 30) g.emit('hint', `The ground team hears a whistle, ${towards(g.heli, k)} of you.`); }
   },
-  done: (g, f) => f.team >= 1,
+  done: (g, f) => f.n === PARTIES.length - 1 && f.team >= 1,
   care: (g, f) => share(f),
-  result: (g, f) => `Light on the hiker ${Math.round(share(f))}% of the time.`,
-  target: (g, f) => (f.found ? { ...f.hiker, label: 'Hold the light here' } : far(g.heli, SEARCH) > SEARCH.r + 40 ? { x: SEARCH.x, z: SEARCH.z, y: groundHeight(SEARCH.x, SEARCH.z) + 10, label: 'Search area' } : null),
+  result: (g, f) => `Both are safe. Light on them ${Math.round(share(f))}% of the time.`,
+  target: (g, f) => (f.found ? { ...f.hiker, label: 'Hold the light here' } : far(g.heli, f.area) > f.area.r + 40 ? { x: f.area.x, z: f.area.z, y: groundHeight(f.area.x, f.area.z) + 10, label: 'Search area' } : null),
   brief(g, f) {
     if (f.found) return f.on ? `Hold it there. The ground team is ${Math.ceil(70 * (1 - f.team))} m away.` : f.lamp?.power > 0 ? 'The light slipped off. Bring it back to the hiker.' : 'Too far away for the light. Move closer.';
-    if (far(g.heli, SEARCH) > SEARCH.r + 40) return 'Someone is lost on the hills east of the river. Infrared shows anything warm, but not through rock.';
+    if (far(g.heli, f.area) > f.area.r + 40) return PARTIES[f.n].brief;
     if (g.ir) return 'Warm things glow white. Put one in the middle of the view, then switch to the searchlight.';
     return f.seen > 0.05 ? 'Something is there. Hold the light on it until you can tell what it is.' : 'The light points at the middle of your view. Rest it on anything warm. Rocks hide whoever sits behind them.';
   },

@@ -6,7 +6,7 @@ import { board } from './tours.js';
 import { Game } from './game.js';
 import { BRANCHES, JOBS } from './jobs.js';
 import { fit, needsNoLine, rigLine } from './missions.js';
-import { LUMBER, BUS, CAMP, SEEDS, TANK_SPOT, HIGHFIRE, FRONT, BURNT, BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, CUT, LOG_YARD, POWER, powerAt, wireY, riverX, canyonZ, groundHeight } from './terrain.js';
+import { LUMBER, FALLS, LAKE, LAKE_LINE, LAWN, LODGE, SEARCH2, BUS, CAMP, SEEDS, TANK_SPOT, HIGHFIRE, FRONT, BURNT, BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, CUT, LOG_YARD, POWER, powerAt, wireY, riverX, canyonZ, groundHeight } from './terrain.js';
 import { DITCHED, STANDS, WRECK, LIGHTHOUSE, HIGHRISE, ROOFS, BLAZE, RIG, RIG_DROP, LANE, SLIP, streetX, streetZ } from './city.js';
 import { VILLAGE, STATION_DROP, FOOTINGS, LIFT, ROPE_START, WHEELS, SKI_TOP, SKI_END, CORNICES, DEBRIS, HERD, PEN, THIN, REFUGE, RIB, FALLEN, STATION } from './arctic.js';
 import { DIG, VILLAGES, FORMS, SCAN, YARD, CROSSING, PLOTS, CLEARING, IDOL, PLINTH } from './jungle.js';
@@ -20,6 +20,7 @@ import { RAMP } from './heavyjobs.js';
 import { LOG } from './logging.js';
 import { tie } from './rigging.js';
 import { GARDEN } from './followups.js';
+import { FIELD } from './field.js';
 import { FINDS, stepsOf } from './findlist.js';
 import { numberOf } from './numbers.js';
 
@@ -32,6 +33,7 @@ const crestY = 212; // m, the top of the snowy ridge
 const JOB_FLIGHTS = {
   survey: [
     { id: 'survey', name: 'From the pad, in the Wren', craft: 'small' },
+    { id: 'motor', name: 'Fetch the motor from the farm', craft: 'small', sent: 1, face: FARM, at: { x: MILL.x, z: MILL.z - 90, up: 50, over: MILL.y } },
   ],
   lumber: [
     { id: 'job1', name: 'From the sawmill pad', pad: 'mill' },
@@ -45,8 +47,9 @@ const JOB_FLIGHTS = {
     { id: 'job2', name: 'From the pad' },
     { id: 'swing', name: 'Calm a swinging load', carry: true, sway: 8, at: { x: BASE.x, z: BASE.z - 160, up: 70 } },
     { id: 'place2', name: 'Set fuel drums down beside the ridge crew', at: { ...back(75), up: 45, over: RIDGE.y }, carry: true, fuel: 0.6 },
-    { id: 'second', name: 'Atlas has gold, now win the Mule its own medal', craft: 'medium', wings: { heavy: 3 }, at: { x: RIDGE.x + 25, z: RIDGE.z + 14, up: 32, over: RIDGE.y }, carry: true, fuel: 0.6 },
+    { id: 'second', name: 'Atlas has gold, now win the Mule its own medal', craft: 'medium', wings: { heavy: 3 }, at: { x: LODGE.x + 52, z: LODGE.z + 28, up: 32, over: LODGE.y }, carry: true, sent: 1, load: 1, fuel: 0.6 },
     { id: 'pad', name: 'Land on the ridge helipad', at: { ...back(90), up: 30, over: RIDGE.y } },
+    { id: 'narrows', name: 'Take the second load through the Narrows', carry: true, sent: 1, load: 1, speed: 12, fuel: 0.8, turn: -0.25, at: { x: riverX(-600), z: -600, up: 55, over: WATER } },
   ],
   fire: [
     { id: 'fire', name: 'From the pad' },
@@ -62,6 +65,7 @@ const JOB_FLIGHTS = {
   search: [
     { id: 'search', name: 'From the pad' },
     { id: 'infrared', name: 'Search the hills with infrared', face: SEARCH, ir: true, at: { x: SEARCH.x - 95, z: SEARCH.z + 60, up: 70 } },
+    { id: 'brother', name: 'Search for her brother at the lake', face: SEARCH2, party: 1, at: { x: SEARCH2.x + 190, z: SEARCH2.z + 60, up: 70 } },
   ],
   courier: [
     { id: 'courier', name: 'From the heliport, in the Wren', craft: 'small' },
@@ -191,6 +195,7 @@ const JOB_FLIGHTS = {
   inspect: [
     { id: 'inspect', name: 'From the pad, in the Wren', craft: 'small' },
     { id: 'wires', name: 'Fly along the wires with infrared', craft: 'small', ir: true, turn: Math.atan2(-POWER.ux, -POWER.uz) - 0.6, at: { ...powerAt(-6, -27), up: 22 } },
+    { id: 'lakewires', name: 'The second line, at the lake', craft: 'small', ir: true, set: { n: 1 }, turn: Math.atan2(-LAKE_LINE.ux, -LAKE_LINE.uz) - 0.6, at: { ...LAKE_LINE.at(-6, -27), up: 22, over: LAKE_LINE.poles[0].y } },
   ],
   evacuate: [
     { id: 'evacuate', name: 'From the pad' },
@@ -288,22 +293,26 @@ const JOB_FLIGHTS = {
     { id: 'spin', name: 'Winch: stop a spinning basket and bring it in', rig: 'hoist', aboard: true, face: BASE, at: { x: HIKER.x, z: HIKER.z, up: 40, over: HIKER.y } },
     { id: 'haul', name: 'With a rope in the Wren, from the pad', craft: 'small' },
     { id: 'reach', name: 'Rope: set the stretcher down by the hiker', craft: 'small', rig: 'rope', face: HIKER, at: { x: HIKER.x - 30, z: HIKER.z + 30, up: 45, over: HIKER.y } },
-    { id: 'handover', name: 'Rope: set the patient down by the ambulance', craft: 'small', rig: 'rope', aboard: true, face: BASE, at: { x: AMBULANCE.x, z: AMBULANCE.z - 90, up: 55 } },
+    { retired: true }, // 103f set the patient down at base, which is now 103g at the lodge
+    { id: 'lawn', name: 'Rope: set the patient down at the lodge, then take them aboard', craft: 'small', rig: 'rope', aboard: true, face: LODGE, at: { x: LODGE.x - 75, z: LODGE.z + 10, up: 55, over: LODGE.y } },
   ],
   scenic: [
     { id: 'scenic', name: 'From the pad, in the Wren', craft: 'small' },
     { id: 'photo', name: 'Photo stop: put the spires on one side', craft: 'small', tour: 'river', stop: 2, at: { x: riverX(-330), z: -330, up: 50 }, turn: 0 },
+    { id: 'narrowstour', name: 'Tourists through the Narrows to the waterfall', craft: 'small', tour: 'river', stop: 3, speed: 12, turn: -0.25, at: { x: riverX(-600), z: -600, up: 55, over: WATER } },
+    { id: 'fallsphoto', name: 'Photo stop: the waterfall', craft: 'small', tour: 'river', stop: 3, face: FALLS, at: { x: LAKE.x, z: LAKE.z, up: 45, over: WATER } },
   ],
   peaks: [
     { id: 'peaks', name: 'From the pad, in the Wren', craft: 'small' },
   ],
   transport: [
-    { id: 'transport', name: 'From the canyon camp', pad: 'camp' },
+    { id: 'transport', name: 'From the lake lodge', pad: 'lodge' },
     { id: 'ward', name: 'Approach the hospital with the patient', tour: 'patient', mood: 80, speed: 20, turn: Math.PI / 2, at: { x: HOSPITAL.x + 260, z: HOSPITAL.z, up: 60, over: 60 } },
   ],
   canyon: [
     { id: 'canyon', name: 'From the pad' },
     { id: 'slot', name: 'Fly the canyon with passengers', tour: 'canyon', turn: -Math.PI / 2, at: { x: 330, z: canyonZ(330), up: 45 } },
+    { id: 'campswap', name: 'Land at the camp and take the others home', tour: 'canyon', stop: 2, face: CAMP, at: { x: CAMP.x - 130, z: canyonZ(CAMP.x - 130), up: 45 } },
   ],
   power: [
     { id: 'heavy', name: 'From the pad, in the Atlas', craft: 'heavy' },
@@ -393,6 +402,8 @@ export function startScenario(id, options) {
   h.vx = -Math.sin(h.yaw) * v; h.vz = -Math.cos(h.yaw) * v;
   h.yaw += s.skid ?? 0; // nose off to the left of the flight path
   if (s.placed) Object.assign(g.cargo[0], { ...s.placed, y: groundHeight(s.placed.x, s.placed.z), r: undefined, delivered: true, onGround: true });
+  if (s.party) Object.assign(g.field, FIELD.search.party(s.party));
+  for (const c of g.cargo.slice(0, s.sent ?? 0)) { const p = g.current.spots?.[0] ?? g.current.drop; Object.assign(c, { x: p.x, z: p.z, y: groundHeight(p.x, p.z), delivered: true }); }
   if (s.rig) { fit(g, s.rig); g.events = []; }
   if (s.water) g.water = g.spec.bucketSize * s.water;
   if (s.aboard === 'pilot') { g.aboard = true; Object.assign(g.field, { phase: 'fly', z: LANE.from - 100, speed: T.shipSpeed }); }

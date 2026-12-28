@@ -5,7 +5,7 @@ import { AIRCRAFT, downwash } from './aircraft.js';
 import { massOf } from './flight.js';
 import { mind } from './comfort.js';
 import { fieldOf } from './field.js';
-import { groundHeight, riverX, WATER, FIRE, HIKER, AMBULANCE } from './terrain.js';
+import { groundHeight, riverX, WATER, FIRE, HIKER, AMBULANCE, LODGE, LAWN } from './terrain.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -37,12 +37,15 @@ export const rigsFor = g => Object.keys(RIGS).filter(k => (!RIGS[k].after || g.o
 export const rigFor = g => { const r = fieldOf(g)?.wants?.(g) ?? g.current?.rig ?? (needsNoLine(g) ? 'none' : 'hook'); return r === 'hoist' && !AIRCRAFT[g.craft].hoist ? 'rope' : r; };
 /** Passenger flights, night jobs and the orchard are flown with nothing underneath. */
 export const needsNoLine = g => g.current?.kind === 'tour' || (!!fieldOf(g) && !g.current.rig);
-export const suits = g => (!!fieldOf(g) && !g.current.rig) || g.rig === rigFor(g) || (g.rig === 'rope' && g.current?.rig === 'hoist');
+/** On a rope the patient flies only to the nearest place to land. Then it is the lawn, the pad beside it, and in the cabin the ambulance. */
+export const patientGoes = g => (g.rig === 'rope' ? LAWN : AMBULANCE);
+export const suits = g => (!!fieldOf(g) && !g.current.rig) || g.rig === rigFor(g) || (g.rig === 'rope' && g.current?.rig === 'hoist') || inCabin(g);
+const inCabin = g => g.rig === 'none' && g.aboard && g.current?.kind === 'rescue';
 export const stowed = g => g.rig === 'none' || g.rig === 'hoist' && g.winch <= WINCH.stowed + 0.05;
 
 export function resetRig(g) {
   g.water = 0; g.open = false; g.winch = WINCH.stowed; g.winchDir = 0;
-  g.spin = 0; g.angle = 0; g.boarding = 0; g.loading = 0; g.handed = 0; g.stalled = false; g.aboard = false; g.comfort = 100; g.splash = []; g.drop = null;
+  g.spin = 0; g.angle = 0; g.boarding = 0; g.loading = 0; g.handed = 0; g.resting = false; g.stalled = false; g.aboard = false; g.comfort = 100; g.splash = []; g.drop = null;
 }
 export function fit(g, rig) {
   const h = g.heli;
@@ -197,6 +200,13 @@ export function discomfort(g) {
 function stepPatient(g, dt) {
   const b = g.hook, inside = stowed(g);
   if (g.current?.kind !== 'rescue') return;
+  if (g.resting) {
+    const h = g.heli; g.loading = clamp(g.loading + (h.grounded && h.lever < 0.25 && Math.hypot(h.x - LODGE.x, h.z - LODGE.z) < 9 ? dt : -dt) / WINCH.loading, 0, 1);
+    if (g.loading < 1) return;
+    const { comfort } = g; fit(g, 'none'); g.events.pop();
+    Object.assign(g, { aboard: true, comfort }); h.cabin = PATIENT;
+    return g.emit('secured', 'The rope is off, and the patient is in the cabin with the medic. Fly them to the ambulance at base.');
+  }
   if (!g.aboard) {
     const ready = b.onGround && !inside && Math.hypot(b.x - HIKER.x, b.z - HIKER.z) < 4 && Math.hypot(b.vx, b.vz) < 1;
     g.boarding = clamp(g.boarding + (ready ? dt : -dt), 0, 4);
@@ -204,8 +214,10 @@ function stepPatient(g, dt) {
     return;
   }
   // Comfort: spinning is worst, then swinging about, then rough flying.
-  // A hanging patient can also be set down, and the ambulance crew takes over.
-  g.handed = clamp(g.handed + (b.onGround && !inside && Math.hypot(b.x - AMBULANCE.x, b.z - AMBULANCE.z) < AMBULANCE.r && Math.hypot(b.vx, b.vz) < 1 ? dt : -dt), 0, HANDOVER);
+  // A hanging patient can also be set down, and helpers take over.
+  const goal = patientGoes(g);
+  g.handed = clamp(g.handed + (b.onGround && !inside && Math.hypot(b.x - goal.x, b.z - goal.z) < goal.r && Math.hypot(b.vx, b.vz) < 1 ? dt : -dt), 0, HANDOVER);
+  if (goal === LAWN && g.handed >= HANDOVER) { Object.assign(g, { resting: true, aboard: false, loading: 0, handed: 0 }); return g.emit('delivered', 'They are safely down. Now land on the lodge pad, and the patient flies on in the cabin.'); }
   // At nothing left it is bronze at best, but the patient still needs that hospital.
   g.comfort = Math.max(0, g.comfort - discomfort(g) * dt);
 }
@@ -223,7 +235,8 @@ export function rigTarget(g) {
     const f = g.fires.reduce((a, b) => (b.heat > a.heat ? b : a));
     return { x: f.x, z: f.z, y: f.y + 6, label: 'Drop water here' };
   }
-  if (g.aboard) return { x: AMBULANCE.x, z: AMBULANCE.z, y: AMBULANCE.y, label: stowed(g) ? 'Land by the ambulance' : g.rig === 'rope' ? 'Set the patient down here' : 'Ambulance' };
+  if (g.resting) return { ...LODGE, label: 'Land to take the patient aboard' };
+  if (g.aboard) { const p = patientGoes(g); return { x: p.x, z: p.z, y: groundHeight(p.x, p.z), label: stowed(g) ? 'Land by the ambulance' : p === LAWN ? 'Set the patient down here' : 'Ambulance' }; }
   return { x: HIKER.x, z: HIKER.z, y: groundHeight(HIKER.x, HIKER.z) + 2, label: 'Hiker' };
 }
 
@@ -239,10 +252,11 @@ export function rigBrief(g) {
     return g.water < 60 ? 'Lower the bucket into the river. The deeper it is, the more it takes, and you can keep moving.' : onTarget(g) ? 'On target. Drop now.' : 'Put the blue ring over the flames. It turns green when the water will hit.';
   }
   const rope = g.rig === 'rope';
+  if (g.resting) return g.loading > 0 ? 'Collective down while they carry the patient over.' : 'Lay the rope down beside the pad and land. The patient flies on in the cabin.';
   if (!g.aboard) return g.boarding > 0 ? 'Hold it there while the medic straps the patient in.' : rope ? 'Hover high above the hiker and set the stretcher down beside them.' : 'Hover above the hiker and lower the basket beside them.';
-  if (g.handed > 0) return 'Hold it there while the ambulance crew takes over.';
+  if (g.handed > 0) return `Hold it there while the ${rope ? 'people from the lodge take over' : 'ambulance crew takes over'}.`;
   if (stowed(g)) return 'Fly smoothly to base and land by the ambulance.';
-  if (rope) return 'The patient flies below you. Start and stop slowly, and set them down in the ring by the ambulance.';
+  if (rope) return 'The patient flies below you. Start and stop slowly, and set them down in the ring on the lawn beside the lake lodge.';
   if (g.stalled) return 'Winch stopped because the basket is spinning. Fly forward at 30 km/h, or lower it.';
   if (g.loading > 0) return 'The crew is pulling the basket in at the door. Keep it steady.';
   if (g.winchDir < 0 && g.winch <= WINCH.door + 0.01) return 'The crew cannot reach a spinning basket. Fly forward at 30 km/h.';

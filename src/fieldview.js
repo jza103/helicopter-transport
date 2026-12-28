@@ -2,7 +2,7 @@
 // searchlight, cars, and whoever is out there at night.
 import * as THREE from '../vendor/three.min.js';
 import { C, mat, box, cyl, put, cast, person } from './parts.js';
-import { BASE, RIDGE, CAMP, HOSPITAL, FARM, LOADING, ORCHARD, ROAD, roadX, groundHeight, WATER } from './terrain.js';
+import { BASE, LODGE, RIDGE, CAMP, HOSPITAL, FARM, LOADING, ORCHARD, ROAD, roadX, groundHeight, WATER } from './terrain.js';
 import { lamp, lampLit, trailing } from './field.js';
 
 const glow = color => new THREE.MeshBasicMaterial({ color, fog: false });
@@ -98,7 +98,7 @@ export class FieldView {
 
   padLights() {
     const at = p => Array.from({ length: 10 }, (_, i) => { const x = p.x + Math.cos(i * 0.6283) * 10, z = p.z + Math.sin(i * 0.6283) * 10; return [x, groundHeight(x, z) + 0.4, z]; }).flat();
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([BASE, HOSPITAL, RIDGE, CAMP].flatMap(at), 3));
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([BASE, HOSPITAL, RIDGE, CAMP, LODGE].flatMap(at), 3));
     this.pads = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffc861, size: 5, sizeAttenuation: false, transparent: true, fog: false, depthWrite: false })); this.pads.frustumCulled = false; this.s.add(this.pads);
   }
 

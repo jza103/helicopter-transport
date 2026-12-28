@@ -9,8 +9,8 @@ import { stepWires } from './saw.js';
 import { setUp, borrow, giveBack } from './school.js';
 import { JOBS, LOADS, MEDALS, flying, jobIndex, jobOf, isOpen, openJobs, allOpen, mapOpen, placeName, newRun, judge, upgrade } from './jobs.js';
 import { board, endTour, stepTour, tourWaiting, tourTarget, tourBrief } from './tours.js';
-import { RIGS, suits, rigFor, needsNoLine, newFires, resetRig, fit, rigsFor, rigLoad, rigLine, rigFloor, rigButton, rigLabel, stepRig, rigTarget, rigBrief, rigDone, stowed } from './missions.js';
-import { AMBULANCE, MILL } from './terrain.js';
+import { RIGS, patientGoes, suits, rigFor, needsNoLine, newFires, resetRig, fit, rigsFor, rigLoad, rigLine, rigFloor, rigButton, rigLabel, stepRig, rigTarget, rigBrief, rigDone, stowed } from './missions.js';
+import { LODGE, MILL } from './terrain.js';
 import { groundHeight, groundSlope, treesNear, treeReach, useWorld, WATER } from './world.js';
 import { newRain, stepRain, digBrief } from './rain.js';
 import { newSnow, stepSnow, stepBolts, boltBrief } from './snow.js';
@@ -639,7 +639,7 @@ export class Game {
 
   finishJob(text, care, forced) {
     const j = this.current, first = !this.did(j.id), medal = forced ?? judge(j, this.run, care), before = new Set(allOpen(this)), waiting = Object.keys(AIRCRAFT).filter(id => !this.owns(id)), maps = Object.keys(MAPS).filter(id => !mapOpen(this, id)), old = this.medals[j.id] ?? 0;
-    if (j.kind === 'rescue') resetRig(this);
+    if (j.kind === 'rescue') { resetRig(this); this.heli.cabin = 0; }
     if (first) this.done.push(j.id);
     const won = award(this, j, medal);
     this.medals[j.id] = Math.max(old, medal);
@@ -663,7 +663,7 @@ export class Game {
   get zone() {
     if (this.tour) { const t = tourTarget(this), at = t.zone ?? t; return { x: at.x, z: at.z, r: at.r ?? 9 }; }
     if (fieldOf(this)?.zone) return fieldOf(this).zone(this, this.field);
-    return this.aboard ? AMBULANCE : this.spot;
+    return this.resting ? { x: LODGE.x, z: LODGE.z, r: 9 } : this.aboard ? patientGoes(this) : this.spot;
   }
   /** Where the next load goes. Some jobs have a place for each one. */
   get spot() { const j = this.current; return j?.spots ? j.spots[this.cargo[0]?.long ? this.cargo.indexOf(this.carry ?? this.cargo.find(c => !c.delivered)) : this.cargo.filter(c => c.delivered).length] ?? null : j?.drop ?? null; }
