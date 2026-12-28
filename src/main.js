@@ -32,6 +32,7 @@ import { DevPanel, drawTabs, tabOf } from './devpanel.js';
 import { finishNow, gameAt, jump, nextFlight, nextUntested, service, startOver } from './devtools.js';
 import { byNumber } from './numbers.js';
 import { useWorld } from './world.js';
+import { VR, canVR } from './vr.js';
 
 const $ = id => document.getElementById(id);
 const KEY = 'helicopter-transport';
@@ -53,8 +54,9 @@ try { view = new View($('scene')); } catch (e) {
 }
 
 let told = ''; // the last thing that broke, shown next to the version number
+let vr = { on: false };
 let running = false, last = 0, bank = 0, saveIn = 5, toastFor = 0; // toastFor is for the middle of the screen
-const flying = () => running && !document.hidden;
+const flying = () => running && (vr.on || !document.hidden);
 // Whenever the rules hand over another helicopter, or put it somewhere else, the controls start from its settings.
 let flown = game.heli, taught = false;
 function takeOver() {
@@ -105,6 +107,7 @@ function setView(mode) {
   if (mode !== 'down') lastView.set(mode);
 }
 function toggleSling() {
+  if (vr.on) { input.settings.slingView = !input.settings.slingView; return menu.save(); } // the cockpit screen has no mirror
   const look = view.insetFor(game), mirrored = !look.name || !!look.sling, to = turnSling(input.settings, mirrored);
   menu.save();
   reply(`${mirrored ? 'Sling view' : look.name}: ${mirrored ? SLING[to] : to === 'off' ? 'off' : 'on'}.${look.none && to !== 'off' ? ` ${look.none}.` : ''}`);
@@ -115,7 +118,7 @@ $('slingStyle').onclick = () => { turnSling(input.settings); menu.save(); };
 /** What works the sling view on the device in hand. */
 function slingKey() {
   const b = input.settings.bind;
-  return { keyboard: 'V', touch: 'Tap' }[input.device] ?? (b.sling ? tokenName(b.sling) : `Hold ${tokenName(b.view)}`);
+  return { keyboard: 'V', touch: 'Tap', vr: 'Screen button' }[input.device] ?? (b.sling ? tokenName(b.sling) : `Hold ${tokenName(b.view)}`);
 }
 $('inset').onclick = toggleSling;
 $('sling').onclick = () => { $('sling').blur(); toggleSling(); };
@@ -136,6 +139,18 @@ const padText = () => ({
 $('go').onclick = () => { $('start').hidden = true; pause(false); };
 $('menu').onclick = () => pause(true);
 $('resume').onclick = () => pause(false);
+// The headset. The page's menus stay in charge: the tablet in the cockpit shows whichever is open.
+const sheets = () => [...document.querySelectorAll('.sheet')].find(p => !p.hidden) ?? null;
+let flatView = null;
+vr = new VR({
+  get game() { return game; }, input, view, flying, frame: t => { try { frame(t); } catch (e) { report(e); } },
+  panel: sheets, menu: () => { if (running) pause(true); }, resume: () => { only(null); pause(false); }, use: () => game.toggleHook(),
+  began: () => { $('pauseVR').hidden = true; flatView = view.mode; view.mode = 'cockpit'; only(null); pause(false); },
+  ended: () => { $('pauseVR').hidden = false; view.mode = flatView ?? 'chase'; view.eye = null; view.recentre(game.heli.yaw); view.resize(); if (running) pause(true); requestAnimationFrame(tick); },
+});
+const enterVR = () => vr.start().catch(e => report(`VR did not start: ${e.message}`));
+for (const id of ['goVR', 'pauseVR']) $(id).onclick = enterVR;
+canVR().then(yes => { for (const id of ['goVR', 'pauseVR']) $(id).hidden = !yes; });
 const menu = new ControlsMenu($('bindings'), input, () => { saveControls(); tuner?.save(); });
 function saveControls() { controls.set(packControls(input.settings)); thumbs(); showStyle(); }
 let tuner = null;
@@ -405,20 +420,22 @@ $('wipe').onclick = () => {
 };
 addEventListener('resize', () => view.resize());
 addEventListener('pagehide', () => input.dual.release());
-document.addEventListener('visibilitychange', () => { if (document.hidden) input.dual.release(); if (document.hidden && running) pause(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) input.dual.release(); if (document.hidden && running && !vr.on) pause(true); });
 document.addEventListener('contextmenu', e => { if (!e.target.matches('textarea')) e.preventDefault(); });
 
 const FOOT_HINTS = {
   touch: 'Left thumb walks, right thumb looks around. The button does whatever is closest at hand.',
+  vr: 'The left stick walks and the right one turns you. Pull a trigger to use whatever is at hand. The tablet is on your left wrist.',
   keyboard: 'Walk with W, A, S and D, and drag the mouse to look around. Space does whatever is closest at hand, X gets back in.',
 };
 const footHint = () => { const b = input.settings.bind; return FOOT_HINTS[input.device] ?? `Walk with the ${tokenName(b.cyclic).toLowerCase()}, look with the ${tokenName(b.look).toLowerCase()}. ${tokenName(b.hook)} does whatever is closest at hand.`; };
-const STRAP_HINTS = { touch: '', keyboard: ' Q and E shorten and lengthen a strap.' };
+const STRAP_HINTS = { touch: '', vr: '', keyboard: ' Q and E shorten and lengthen a strap.' };
 function hint(step) {
   const b = input.settings.bind, swap = input.settings.swapThumbs, lever = swap ? 'right' : 'left', stick = swap ? 'left' : 'right';
   const lines = {
     touch: [`Slide your ${lever} thumb up to raise the collective. It stays where you leave it.`, `Hold your ${stick} thumb and lean it to tilt. Let go to level out.`, 'Tap Trim while leaning to hold that lean. Hold Trim to clear it.'],
     keyboard: ['Hold W to raise the collective. It stays where you leave it.', 'Use the arrow keys to tilt and A and D for the tail rotor.', 'Press T while tilting to hold that tilt. Hold T to clear it.'],
+    vr: ['Take the collective with your left hand and squeeze to hold it. Pull it up slowly. It stays where you leave it.', `Your right hand holds the stick. Lean it to tilt${input.assist ? '' : ', and twist it like a jar lid for the pedals'}.`, 'The lower button on the stick trims it where you hold it. The left thumbstick trims the pedals while you hold the collective.'],
     gamepad: [`Hold ${tokenName(b.colUp)} to raise the collective. It stays where you leave it.`,
       input.assist ? `Tilt with the ${tokenName(b.cyclic).toLowerCase()}.` : `Torque swings the nose right. Hold ${tokenName(b.pedalL)} to keep it straight.`,
       b.trim && b.trimPedal ? `${tokenName(b.trim)} trims everything where you hold it, ${tokenName(b.trimPedal)} only the tail rotor. Hold to clear.` : 'Set up trim buttons under Pause, Controls.'],
@@ -661,13 +678,16 @@ function menus(actions, moves) {
   }
 }
 
+let vrWait = 0, vrFly = 0, vrSay = null; // seconds since the readouts were last worked out for the headset
+/** The page's own clock. In the headset, the headset calls `frame` instead. */
+function tick(now) { if (vr.on) return; requestAnimationFrame(tick); frame(now); }
 function frame(now) {
-  requestAnimationFrame(frame);
   const dt = Math.min(0.1, last ? (now - last) / 1000 : 0.016);
   last = now;
-  input.live = live.open && flying(); input.walk(!!game.walk); input.canStepOut = game.canStepOut; input.canLight = !game.walk && canLight(game); input.heading = view.foot.yaw;
+  if (vr.on) vr.read(dt);
+  input.live = live.open && flying(); input.walk(!!game.walk); input.canStepOut = game.canStepOut; input.canLight = !game.walk && canLight(game); input.heading = vr.on ? vr.heading : view.foot.yaw;
   input.update(flying() ? dt : 0);
-  const actions = input.take(), moves = input.takeMenu();
+  const actions = input.take().filter(a => !(a === 'keep' ? (saveControls(), tuner.refresh(), 1) : a === 'centre' && (vr.fresh = true))), moves = input.takeMenu();
   if (flying()) {
     for (const a of actions) {
       if (a === 'pause') { pause(true); break; }
@@ -706,7 +726,7 @@ function frame(now) {
   view.level = input.settings.cockpitLevel;
   view.turnCamera(input.look, input.feel.lookSpeed, flying() ? dt : 0);
   if (input.drag.x || input.drag.y) { if (flying()) view.drag(input.drag.x, input.drag.y); input.drag = { x: 0, y: 0 }; }
-  view.mirror = input.settings.slingMirror; view.feel = input.feel;
+  view.mirror = input.settings.slingMirror && !vr.on; view.feel = input.feel;
   const look = view.insetFor(game), box = $('inset'), on = input.settings.slingView;
   $('sling').hidden = !look.name;
   // Like the button under it, this one says what it does next.
@@ -714,8 +734,14 @@ function frame(now) {
   if (look.name) num('sling', does); $('sling').classList.toggle('open', on);
   box.hidden = !(running && on && look.name); box.classList.toggle('mirror', !!look.mirror); box.style.setProperty('--size', input.feel.slingSize); view.noseCue = input.settings.noseCue; view.inset = null;
   if (!box.hidden) { num('insetName', look.title); num('insetHint', `${slingKey()}: ${next === 'mirror' ? 'mirror' : 'close'}`); const r = box.getBoundingClientRect(); view.inset = { x: r.left + 2, y: r.top + 2, w: r.width - 4, h: r.height - 4 }; }
+  if (vr.on) {
+    // Nobody sees the page, so its readouts only have to keep up with the gauges' texts.
+    view.inset = null; vrWait += dt; vrFly += flying() ? dt : 0;
+    if (vrWait > 0.1) { hud(vrFly); vrSay = vr.say(game); vrWait = vrFly = 0; }
+    vr.show(game, dt, vrSay ??= vr.say(game));
+  }
   view.update(game, flying() ? dt : 0);
-  hud(flying() ? dt : 0);
+  if (!vr.on) hud(flying() ? dt : 0);
 }
 
 // Anything that breaks shows next to the version number, so it can be read out.
@@ -727,5 +753,5 @@ $('go').textContent = store.get()?.flown > 5 ? 'Continue flying' : 'Start flying
 $('go').disabled = false;
 self.claude?.hot?.snapshot?.(() => { saveGame(); return {}; });
 // For the browser console and the automated checks.
-self.heliGame = { get game() { return game; }, input, view, JOBS, dev };
-requestAnimationFrame(frame);
+self.heliGame = { get game() { return game; }, vr, input, view, JOBS, dev };
+requestAnimationFrame(tick);

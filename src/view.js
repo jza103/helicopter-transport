@@ -383,6 +383,7 @@ export class View {
   }
 
   resize() {
+    if (this.vr) return; // the headset sets the size, and leaving it calls this again
     const w = innerWidth, h = innerHeight;
     this.r.setPixelRatio(Math.min(devicePixelRatio, w < 900 ? 1.75 : 1.5));
     this.r.setSize(w, h, false);
@@ -485,13 +486,15 @@ export class View {
     if (this.map === 'valley') { this.sawView.update(game, dt, this.chips); this.linemanView.update(game, dt); this.embers.update(game, dt); this.valleyJobs.update(game, dt); } this.chips.update(dt, 9.8);
     this.blowMotes(game, dt);
     this.blowDust(h, dt); this.spray.update(game, dt, groundHeight(h.x, h.z));
-    this.moveCamera(game, h, dt); this.rigging.update(game, dt, this.cam, this.foot.inside); this.marshals.update(game, dt);
+    if (this.vr) this.vr.place(game, h, dt, this.heli); else this.moveCamera(game, h, dt);
+    this.rigging.update(game, dt, this.cam, this.foot.inside || !!this.vr); this.marshals.update(game, dt);
     this.sun.target.position.set(h.x, lg, h.z);
     this.sun.position.copy(this.sun.target.position).add(new THREE.Vector3(-62, 95, -40));
     this.dome.position.copy(this.cam.position);
     const off = h.yaw - this.camYaw - this.orbit.yaw, apart = Math.abs(Math.atan2(Math.sin(off), Math.cos(off)));
     const show = this.noseCue && this.mode === 'chase' && !game.crashed && !game.walk ? Math.min(1, Math.max(0, (apart - 0.4) / 0.5)) : 0;
     this.nose.visible = show > 0; this.noseMat.opacity = 0.9 * show; this.nose.position.set(h.x, h.y, h.z); this.nose.rotation.y = h.yaw; this.nose.scale.setScalar(AIRCRAFT[h.craft].look.scale);
+    if (this.vr) return this.vr.render(game);
     this.r.render(this.s, this.cam);
     if (this.inset) this.renderInset(game, h);
   }
@@ -514,9 +517,22 @@ export class View {
   // A camera that follows the load, a mirror on the nose, or a camera beside the searchlight
   // that zooms in on what it lights.
   renderInset(game, h) {
-    const { x, y, w, h: tall } = this.inset, c = this.small, r = this.r, place = v => { c.up.copy(v.up); c.position.copy(v.p); c.lookAt(v.look.x, v.look.y, v.look.z); c.fov = v.fov; };
+    const { x, y, w, h: tall } = this.inset, c = this.small, r = this.r;
+    if (this.insetFor(game).mirror) return this.renderMirror(game, h);
+    const hidden = this.aimSmall(game, h);
+    c.aspect = w / tall; c.updateProjectionMatrix();
+    const were = hidden.map(o => o.visible); hidden.forEach(o => { o.visible = false; });
+    const low = innerHeight - y - tall; this.dome.position.copy(c.position); r.shadowMap.autoUpdate = false;
+    r.setScissorTest(true); r.setScissor(x, low, w, tall); r.setViewport(x, low, w, tall);
+    r.render(this.s, c);
+    r.setScissorTest(false); r.setViewport(0, 0, innerWidth, innerHeight); r.shadowMap.autoUpdate = true;
+    hidden.forEach((o, i) => { o.visible = were[i]; });
+  }
+  place(v) { const c = this.small; c.up.copy(v.up); c.position.copy(v.p); c.lookAt(v.look.x, v.look.y, v.look.z); c.fov = v.fov; }
+  /** Points the second camera at what matters now, and returns what would be in its way. */
+  aimSmall(game, h) {
+    const c = this.small, place = v => this.place(v);
     let hidden = [this.heli.g, this.nose, this.zone];
-    if (this.insetFor(game).mirror) return this.renderMirror(game, h, place);
     if (this.lineman(game)) { place(sideCamera(h, AIRCRAFT[h.craft].look.scale)); hidden = [this.nose, this.zone]; }
     else if (this.ramp(game)) { place(rampCamera(h, RAMP)); hidden = [this.nose, this.zone]; }
     else if (aimsLamp(game) || aimsLight(game)) {
@@ -530,18 +546,12 @@ export class View {
       const b = game.carry ?? (this.basket.visible ? this.basket.position : game.hook), saw = game.rig === 'saw';
       place(gameCamera(h, { x: b.x, y: b.y + (saw ? BLADES / 2 : 0), z: b.z }, this.feel, saw, (x, z) => Math.max(WATER, groundHeight(x, z))));
     }
-    c.aspect = w / tall; c.updateProjectionMatrix();
-    const were = hidden.map(o => o.visible); hidden.forEach(o => { o.visible = false; });
-    const low = innerHeight - y - tall; this.dome.position.copy(c.position); r.shadowMap.autoUpdate = false;
-    r.setScissorTest(true); r.setScissor(x, low, w, tall); r.setViewport(x, low, w, tall);
-    r.render(this.s, c);
-    r.setScissorTest(false); r.setViewport(0, 0, innerWidth, innerHeight); r.shadowMap.autoUpdate = true;
-    hidden.forEach((o, i) => { o.visible = were[i]; });
+    return hidden;
   }
 
   // Drawn to a texture first, then flipped and bent like a round convex mirror. The helicopter's own
   // belly and line show in it; the game's markers do not.
-  renderMirror(game, h, place) {
+  renderMirror(game, h) {
     const { x, y, w, h: tall } = this.inset, c = this.small, r = this.r, low = innerHeight - y - tall, size = Math.round(w * r.getPixelRatio() * 1.4);
     if (!this.glass) {
       this.glass = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, samples: 4 });
@@ -559,7 +569,7 @@ export class View {
       this.pane.frustumCulled = false;
     }
     if (this.glass.width !== size) this.glass.setSize(size, size);
-    place(mirrorCamera(h, AIRCRAFT[h.craft].look.mirror ?? AIRCRAFT[h.craft].look.scale, this.feel));
+    this.place(mirrorCamera(h, AIRCRAFT[h.craft].look.mirror ?? AIRCRAFT[h.craft].look.scale, this.feel));
     this.pane.material.uniforms.bend.value = c.fov * Math.PI / 360;
     c.aspect = 1; c.updateProjectionMatrix(); this.dome.position.copy(c.position);
     // From the pilot's seat the hull is not drawn, but the mirror still sees it.
@@ -646,9 +656,9 @@ export class View {
     const f = this.ir ? 'grayscale(1) contrast(1.05) brightness(1.15)' : ''; if (this.filter !== f) { this.filter = f; this.r.domElement.style.filter = f; }
   }
 
-  /** The point on the ground in the middle of the view, where the searchlight goes. */
+  /** The point on the ground in the middle of the view, where the searchlight goes. In VR its own handle points it. */
   sight(h) {
-    const d = this.cam.getWorldDirection(new THREE.Vector3()), p = this.cam.position, from = Math.hypot(h.x - p.x, h.y - p.y, h.z - p.z);
+    const { p, d } = this.vr?.ray(h) ?? { p: this.cam.position, d: this.cam.getWorldDirection(new THREE.Vector3()) }, from = Math.hypot(h.x - p.x, h.y - p.y, h.z - p.z);
     const hits = t => p.y + d.y * t < Math.max(WATER, groundHeight(p.x + d.x * t, p.z + d.z * t));
     let t = from;
     for (; t < from + 420; t += 3) if (hits(t)) break;
