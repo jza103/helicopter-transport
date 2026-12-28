@@ -1,6 +1,7 @@
 // Jobs done from the air with nothing on the hook: night search, police chase and
 // orchard frost watch. Each works on a Game through `g.field`; there is no rendering here.
 import { TUNE as T } from './tuning.js';
+import { downwash } from './aircraft.js';
 import { SEARCH, ORCHARD } from './terrain.js';
 import { groundHeight, groundSlope, clearTo, WATER } from './world.js';
 import { GRID, streetX, streetZ } from './city.js';
@@ -179,7 +180,7 @@ const ROWS = 5, COLS = 6, BLOCK = 14, FROST = -1; // °C where blossom starts to
 const saved = f => 100 * (1 - f.blocks.reduce((n, b) => n + b.hurt, 0) / f.blocks.length);
 export const wash = g => {
   const h = g.heli, high = h.y - groundHeight(h.x, h.z), v = Math.hypot(h.vx, h.vz);
-  return { reach: 15 + 5 * h.lever + T.rotorRadius * (g.spec.rotorRadius / T.rotorRadius - 1), high, strength: h.grounded ? 0 : smooth(5, 11, high) * inLayer(g.field, high) / (1 + (v / 9) ** 2) };
+  return { reach: 15 + 5 * h.lever + T.rotorRadius * (g.spec.rotorRadius / T.rotorRadius - 1), high, strength: h.grounded ? 0 : downwash(g.craft) * smooth(5, 11, high) * inLayer(g.field, high) / (1 + (v / 9) ** 2) };
 };
 // On a still night the ground chills the air next to it, and a layer of warmer air floats above.
 // Its height differs each time and shifts while you work, so the thermometer is the only guide.
@@ -212,7 +213,7 @@ const frost = {
     f.time += dt; driftLayer(f.layer, dt);
     const w = wash(g), h = g.heli;
     if (inLayer(f, w.high) > 0.6) f.goodAt = w.high; // the last height that worked, to tell when the layer has left it
-    f.low = w.high < 6 && !h.grounded; f.helping = false;
+    f.low = w.high < 6 * downwash(g.craft) && !h.grounded; f.helping = false;
     for (const b of f.blocks) {
       const d = far(b, h), k = clamp(1.15 - d / w.reach, 0, 1) * w.strength;
       if (k > 0.15) f.helping = true;

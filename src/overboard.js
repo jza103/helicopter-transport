@@ -5,6 +5,7 @@ import { ROOFS } from './city.js';
 import { WATER } from './world.js';
 import { lamp } from './field.js';
 import { discomfort, stowed } from './missions.js';
+import { roofAdvice, settled, tooHeavy } from './cityjobs.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -55,7 +56,7 @@ export const overboard = {
     if (f.left <= 0) { g.emit('job-failed', 'The water is too cold for this attempt, so a patrol boat picked them up. Go again.'); g.placeAtPad('base'); }
   },
   zone: (g, f) => (f.phase === 'home' ? HOSPITAL : null),
-  done: (g, f) => f.phase === 'home' && (stowed(g) ? g.heli.grounded && g.heli.lever < 0.25 && g.heli.y > HOSPITAL.y - 1 && far(g.heli, HOSPITAL) < HOSPITAL.r + 1 : f.held >= HOLD),
+  done: (g, f) => f.phase === 'home' && (stowed(g) ? settled(g) && g.heli.y > HOSPITAL.y - 1 && far(g.heli, HOSPITAL) < HOSPITAL.r + 1 : f.held >= HOLD),
   care: (g, f) => clamp(f.left, 0, 100),
   result: (g, f) => `Body warmth at ${Math.round(clamp(f.left, 0, 100))}%.`,
   target(g, f) {
@@ -66,6 +67,7 @@ export const overboard = {
   brief(g, f) {
     if (f.phase === 'home') {
       if (f.held > 0) return 'Hold it there while the nurses take over.';
+      if (stowed(g) && tooHeavy(g) && far(g.heli, HOSPITAL) < 60) return g.heli.grounded ? roofAdvice(g) : `The roof carries ${T.roofHolds} kg, less than you weigh. Settle softly, and keep the power on.`;
       if (stowed(g)) return 'Fly smoothly, and land on the roof with the red cross.';
       if (g.rig === 'rope') return 'The sailor hangs below you. Start and stop slowly, and set them down on the roof with the red cross.';
       return g.spin > 1.5 ? 'The basket is spinning. Ease into forward flight, or lower it.' : 'Fly forward at about 30 km/h while you raise the basket, so it does not spin.';

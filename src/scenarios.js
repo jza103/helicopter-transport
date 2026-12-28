@@ -46,6 +46,7 @@ const JOB_FLIGHTS = {
     { id: 'fill', name: 'Fill the bucket at the river', rig: 'bucket', face: FIRE, at: { x: riverX(FIRE.z), z: FIRE.z, up: 20, over: WATER } },
     { id: 'douse', name: 'Drop water on the fire', rig: 'bucket', water: 1, face: FIRE, at: { x: FIRE.x - 60, z: FIRE.z + 30, up: 60, over: 21 } },
     { id: 'douseSmall', name: 'Drop water in the Wren', craft: 'small', rig: 'bucket', water: 1, face: FIRE, at: { x: FIRE.x - 60, z: FIRE.z + 30, up: 60, over: 21 } },
+    { id: 'douseHeavy', name: 'Drop water in the Atlas, from higher up', craft: 'heavy', rig: 'bucket', water: 1, face: FIRE, at: { x: FIRE.x - 60, z: FIRE.z + 30, up: 70, over: 21 } },
   ],
   frost: [
     { id: 'frost', name: 'From the pad' },
@@ -58,6 +59,7 @@ const JOB_FLIGHTS = {
   courier: [
     { id: 'courier', name: 'From the heliport, in the Wren', craft: 'small' },
     { id: 'roofpad', name: 'Land on the roof of the city hospital', craft: 'small', set: { stop: 1, box: 'blood' }, speed: 10, face: ROOFS[1], at: { x: ROOFS[1].x + 110, z: ROOFS[1].z + 60, up: 35, over: ROOFS[1].y } },
+    { id: 'roofHeavy', name: 'The same in the Atlas, too heavy for the roof', craft: 'heavy', set: { stop: 1, box: 'blood' }, speed: 10, face: ROOFS[1], at: { x: ROOFS[1].x + 110, z: ROOFS[1].z + 60, up: 35, over: ROOFS[1].y } },
   ],
   news: [
     { id: 'news', name: 'From the heliport, in the Wren', craft: 'small' },
@@ -67,10 +69,12 @@ const JOB_FLIGHTS = {
   herd: [
     { id: 'herd', name: 'From the village, in the Wren', craft: 'small' },
     { id: 'drive', name: 'Behind the reindeer', craft: 'small', face: PEN, at: { x: HERD.x + 58, z: HERD.z - 86, up: 30 } },
+    { id: 'driveHeavy', name: 'Behind the reindeer in the loud Atlas', craft: 'heavy', face: PEN, at: { x: HERD.x + 80, z: HERD.z - 118, up: 45 } },
   ],
   ice: [
     { id: 'ice', name: 'From the village, in the Wren', craft: 'small' },
     { id: 'thin', name: 'Touch down on the thin ice', craft: 'small', set: { phase: 'fly' }, cabin: 180, face: THIN[0], at: { x: THIN[0].x - 40, z: THIN[0].z + 25, up: 16 } },
+    { id: 'thinMule', name: 'The same in the heavier Mule', set: { phase: 'fly' }, cabin: 180, face: THIN[0], at: { x: THIN[0].x - 40, z: THIN[0].z + 25, up: 16 } },
   ],
   scan: [
     { id: 'scan', name: 'From the trading post, in the Wren', craft: 'small' },

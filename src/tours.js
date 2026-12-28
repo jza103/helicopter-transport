@@ -1,7 +1,7 @@
 // Passenger flights: who gets on, what they want to see, and how they feel about it.
 // Works on a Game; there is no rendering in here.
 import { TUNE as T } from './tuning.js';
-import { AIRCRAFT } from './aircraft.js';
+import { AIRCRAFT, loudness } from './aircraft.js';
 import { massOf } from './flight.js';
 import { groundHeight, riverX, canyonZ, BASE, RIDGE, FIRE, CAMP, HOSPITAL, LANDMARKS } from './terrain.js';
 import { HELIPORT, RIG } from './city.js';
@@ -16,7 +16,7 @@ const PHOTO = { seconds: 5, speed: 3, angle: 40 * Math.PI / 180 };
 
 export const TOURS = {
   river: {
-    name: 'River tour', people: 2, end: BASE, look: 'Show two tourists the valley.',
+    name: 'River tour', sights: true, people: 2, end: BASE, look: 'Show two tourists the valley.',
     stops: [
       photo('the lookout tower', 128, 70, LANDMARKS.tower, null),
       stop('the burned forest', FIRE.x - 30, FIRE.z),
@@ -24,7 +24,7 @@ export const TOURS = {
     ],
   },
   peaks: {
-    name: 'Ridge and rim tour', people: 2, end: BASE, look: 'A high tour. The wind is stronger up there.',
+    name: 'Ridge and rim tour', sights: true, people: 2, end: BASE, look: 'A high tour. The wind is stronger up there.',
     stops: [
       stop('the ridge helipad', RIDGE.x, RIDGE.z, 70),
       photo('the north wall', -60, -640),
@@ -99,8 +99,9 @@ export function stepTour(g, dt) {
   ];
   let worst = null, cost = 0;
   for (const b of bothers) { cost += b[1]; if (b[1] > 0.4 && b[1] > (worst?.[1] ?? 0)) worst = b; }
-  // Calm flying slowly wins them back.
-  g.mood = clamp(g.mood + ((cost > 0 ? -cost * T.passengerNerves : h.grounded || sick ? 0 : 0.35) - (sick ? T.patientDrain : 0)) * dt, 0, 100);
+  // Calm flying slowly wins them back. On a sightseeing flight noise wears on people, so a loud helicopter gets less patience.
+  const noise = t.sights ? loudness(g.craft) : 1;
+  g.mood = clamp(g.mood + ((cost > 0 ? -cost * T.passengerNerves * noise : h.grounded || sick ? 0 : 0.35 / noise) - (sick ? T.patientDrain : 0)) * dt, 0, 100);
   if (sick && g.touchdown > 1) g.mood = Math.max(0, g.mood - (g.touchdown - 1) * 12);
   g.touchdown = 0;
   if (worst) { g.gripe = worst[0]; g.gripeFor = 1.6; } else if ((g.gripeFor = (g.gripeFor ?? 0) - dt) < 0) g.gripe = '';

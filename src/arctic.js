@@ -79,7 +79,8 @@ const ship = [{ x: BREAKER.x, z: BREAKER.z, w: 20, d: 84, top: BREAKER.y }, { x:
 export const HERD = { x: 235, z: 60, r: 22 };
 export const PEN = { x: 62, z: 318, r: 17 };
 // Young ice over old leads. `bears` is the share of a helicopter's weight each place can carry.
-export const THIN = [{ x: 460, z: 300, bears: 0.45 }, { x: 685, z: 50, bears: 0.36 }, { x: 465, z: -255, bears: 0.28 }].map(p => ({ ...p, r: 6 }));
+/** `bears` is how many kilograms the ice carries. */
+export const THIN = [{ x: 460, z: 300, bears: 440 }, { x: 685, z: 50, bears: 350 }, { x: 465, z: -255, bears: 270 }].map(p => ({ ...p, r: 6 }));
 
 /** The open ice has nothing to slow the wind down. */
 const breeze = (x, z) => { const sea = smooth(0, 160, x - shoreX(z)); return { faster: 1 + 0.2 * sea, rough: -0.08 * sea }; };

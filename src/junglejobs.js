@@ -2,7 +2,7 @@
 // net, and a village in a flood. Each works on a Game through `g.field`; there is no rendering here.
 import { TUNE as T } from './tuning.js';
 import { SCAN, VILLAGES } from './jungle.js';
-import { AIRCRAFT } from './aircraft.js';
+import { AIRCRAFT, loudness } from './aircraft.js';
 import { discomfort } from './missions.js';
 import { groundHeight } from './world.js';
 
@@ -75,7 +75,7 @@ export const tapir = {
     const h = g.heli, c = g.cargo[0]; if (!c) return;
     f.rock = g.carry && !c.onGround ? Math.max(0, Math.hypot(c.vx - h.vx, c.vy - h.vy, c.vz - h.vz) - QUIET) : 0;
     if (g.carry) f.begun = true;
-    if (f.begun) f.sleep -= (T.tapirWakes + (f.rock * 1.5 + (c.onGround ? 0 : discomfort(g) * 0.4)) * T.tapirRock) * dt + (100 - c.health) * 0.8;
+    if (f.begun) f.sleep -= (T.tapirWakes * loudness(g.craft) + (f.rock * 1.5 + (c.onGround ? 0 : discomfort(g) * 0.4)) * T.tapirRock) * dt + (100 - c.health) * 0.8;
     c.health = 100;
     if (f.rock > 1 && (f.told ?? -99) < g.time - 12) { f.told = g.time; g.emit('missed', 'The net is swinging, and an ear twitches. Fly slower, and gently.'); }
     // It kicks before it is awake, and the net starts to swing by itself.
@@ -95,7 +95,7 @@ export const tapir = {
     if (f.rock > 0.6) return 'The net is swinging. Move over it as it comes back, and slow down.';
     if (f.sleep < NEARLY_AWAKE) return 'It is kicking in its sleep! Get it down soon, and gently.';
     if (Math.hypot(g.heli.x - hills.x, g.heli.z - hills.z) < 130) return 'Slow down early. Then lower it softly into the clearing and let go.';
-    return 'Speed up and slow down gently, so the net hangs still. It wakes a little every minute.';
+    return `Speed up and slow down gently, so the net hangs still. It wakes a little every minute${loudness(g.craft) > 1 ? `, and faster below the loud ${AIRCRAFT[g.craft].name}` : ''}.`;
   },
   gauge: (g, f) => (f.begun ? { name: 'Asleep', whole: true, text: `${Math.round(Math.max(0, f.sleep))}%`, bad: f.sleep < NEARLY_AWAKE || f.rock > 0.6 } : null),
 };

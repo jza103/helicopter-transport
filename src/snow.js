@@ -1,7 +1,7 @@
 // The frozen north: whiteouts, lift towers that get bolted down, skiers on a ridge,
 // avalanche charges, and the search for someone under the snow. Works on a Game; no rendering here.
 import { TUNE as T } from './tuning.js';
-import { AIRCRAFT } from './aircraft.js';
+import { AIRCRAFT, downwash } from './aircraft.js';
 import { SKI_TOP, SKI_END, CORNICES, DEBRIS, CLINIC } from './arctic.js';
 import { landHeight, groundHeight, groundSlope, smooth, WATER } from './world.js';
 import { stowed, discomfort } from './missions.js';
@@ -23,7 +23,7 @@ export function stepSnow(g, dt) {
   if (!loose) return;
   const ground = landHeight(h.x, h.z), onSnow = ground > WATER && groundHeight(h.x, h.z, h.y) < ground + 0.1;
   const high = h.agl * T.rotorRadius / g.spec.rotorRadius, pace = Math.hypot(h.vx, h.vz);
-  const wash = onSnow ? (h.grounded ? smooth(0.2, 0.55, h.lever) : 1) * (1 - smooth(5, 18, high)) / (1 + (pace / 9) ** 2) : 0;
+  const wash = onSnow ? (h.grounded ? smooth(0.2, 0.55, h.lever) : 1) * (1 - smooth(5 * downwash(g.craft), 18 * downwash(g.craft), high)) / (1 + (pace / 9) ** 2) : 0;
   let left = 0;
   if (wash > 0.02) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
     const k = patch(h.x + i * PATCH, h.z + j * PATCH), was = s.swept.get(k) ?? 1;
@@ -76,7 +76,8 @@ const landed = (g, p, r) => g.heli.grounded && g.heli.lever < 0.25 && far(g.heli
 function ride(g) { const bump = Math.max(0, (g.touchdown ?? 0) - 1.2) * 8; g.touchdown = 0; return bump; }
 
 /* ---- Skiers ---- */
-const SKIERS = 5, SKIER = 95, STEP_OFF = 1.4, BOARD = 4; // people, kg each with skis, s each, s for all
+export const SKIERS = 5;
+const SKIER = 95, STEP_OFF = 1.4, BOARD = 4; // people, kg each with skis, s each, s for all
 const upSlope = p => { const s = groundSlope(p.x, p.z); return Math.atan2(-s.x, -s.z); };
 const turned = (h, to) => Math.abs(Math.atan2(Math.sin(to - h.yaw), Math.cos(to - h.yaw)));
 export const ski = {
@@ -206,7 +207,7 @@ export const beacon = {
     const h = g.heli, b = g.hook;
     // Knocks to the basket arrive as lost comfort. Everything counts against the skier's condition.
     f.left += Math.min(0, g.comfort - 100); g.comfort = 100;
-    f.blown = f.phase === 'dig' && h.agl < 13 && far(h, f.skier) < 18 && !h.grounded;
+    f.blown = f.phase === 'dig' && h.agl < 13 * downwash(g.craft) && far(h, f.skier) < 18 * downwash(g.craft) && !h.grounded;
     if (f.phase === 'search' || f.phase === 'dig') { if (!h.grounded || f.begun) { f.begun = true; f.left -= T.airDrain * dt; } }
     if (f.phase === 'dig' && !f.blown && (f.dig -= dt) <= 0) { f.phase = 'lift'; g.emit('delivered', 'They are out and breathing. Lower the basket beside the team.'); }
     if (f.phase === 'lift') {

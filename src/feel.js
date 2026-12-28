@@ -89,6 +89,7 @@ export const GROUPS = [
     p('fireGrowth', 'Fire growth', 0, 2, 0.05, '%/s', 'How fast spot fires recover between drops.'),
     p('basketSpin', 'Basket spin', 0, 5, 0.1, '', 'How hard your rotor wash spins the rescue basket in a hover.'),
     p('winchSpeed', 'Winch speed', 0.4, 3, 0.1, 'm/s', 'How fast the rescue winch winds with someone in the basket. An empty basket moves half as fast again.'),
+    p('sizeMatters', 'Bigger is louder and windier', 0, 2, 0.1, '×', 'How much more noise and downwash the bigger helicopters make. It matters to reindeer, the tapir, tourists, flames, snow and the rescue basket. Zero makes all three alike.'),
     p('rescueRope', 'Rescue rope length', 18, 50, 1, 'm', 'The fixed rope that carries a patient below the helicopter. Longer is calmer under the rotor but harder to place.'),
     p('discomfort', 'Patient sensitivity', 0, 3, 0.1, '×', 'How quickly spinning, swinging and rough flying wear the patient down.'),
     p('patientDrain', 'Patient worsens', 0, 2, 0.05, '%/s', 'On hospital flights: how fast the patient gets worse on their own. Rough flying adds to it.'),
@@ -116,6 +117,7 @@ export const GROUPS = [
   { id: 'city', set: 'flight', name: 'Organ courier and news camera', items: [
     p('organDrain', 'Organs lose freshness', 0, 1, 0.02, '%/s', 'How fast a donor organ gets worse in its cold box. Rough flying adds to it.'),
     p('coldWater', 'Sailor gets cold', 0, 1, 0.02, '%/s', 'How fast someone in the sea loses body warmth. Once they are out of the water it is a quarter of that.'),
+    p('roofHolds', 'Hospital roofs carry', 1000, 5000, 100, 'kg', 'The most weight a hospital roof in the city can take. A heavier helicopter has to hold up the rest with its rotor.'),
     p('steadyShot', 'Camera forgives', 0.15, 0.8, 0.05, 'rad', 'How far you can lean before the news picture counts as shaky. Turning quickly shakes it too.'),
   ] },
   { id: 'snow', set: 'flight', name: 'Snow, ice and reindeer', items: [

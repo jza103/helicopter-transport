@@ -6,13 +6,14 @@ import { TUNE as T } from '../src/tuning.js';
 import { newHeli, stepHeli, massOf, powerNeeded, engineLimit } from '../src/flight.js';
 import { AIRCRAFT, specOf } from '../src/aircraft.js';
 import { windAt } from '../src/wind.js';
-import { fireLeft, fit, stowed } from '../src/missions.js';
+import { fireLeft, fit, stepRig, stowed } from '../src/missions.js';
 import { stepCrew } from '../src/crew.js';
 import { fieldOf, airTemp } from '../src/field.js';
 import { hands, facing, touching, newFaults, LINEMAN } from '../src/lineman.js';
 import { LOG, nextLogs, liftAtCut } from '../src/logging.js';
 import { LESSONS } from '../src/school.js';
-import { TOURS } from '../src/tours.js';
+import { TOURS, stepTour } from '../src/tours.js';
+import { better, suitText, verdict } from '../src/suits.js';
 import { Game, STEP } from '../src/game.js';
 import { JOBS, judge, newRun, isOpen, openJobs, allOpen, mapOpen, mapLockedBy, lockedBy, leadsText, jobOf, standing } from '../src/jobs.js';
 import { SCENARIOS, SCENARIO_GROUPS, startScenario } from '../src/scenarios.js';
@@ -775,7 +776,7 @@ test('thin ice: a light touch drills all three places; full weight cracks it and
   flyTo(g, VILLAGE, () => 50, () => h.y > 45);
   for (const s of g.field.spots) {
     flyTo(g, s, () => 40, () => Math.hypot(h.x - s.x, h.z - s.z) < 2 && Math.hypot(h.vx, h.vz) < 1, 200, 26); flyTo(g, s, () => h.y - 1.6, () => h.grounded, 90);
-    let lever = h.lever; for (let t = 0; t < 40 && !s.done; t += STEP) { lever = clamp(lever + ((g.field.load - s.bears * 0.6) > 0 ? 0.06 : -0.06) * Math.min(1, Math.abs(g.field.load - s.bears * 0.6) * 8) * STEP, 0, 1); const p = pilot(g, s, h.y); g.step({ ...p, lever }); }
+    let lever = h.lever; for (let t = 0; t < 40 && !s.done; t += STEP) { lever = clamp(lever + ((g.field.load - s.bears * 0.6) > 0 ? 0.06 : -0.06) * Math.min(1, Math.abs(g.field.load - s.bears * 0.6) / massOf(h) * 8) * STEP, 0, 1); const p = pilot(g, s, h.y); g.step({ ...p, lever }); }
     assert.ok(s.done, `load ${g.field.load.toFixed(2)}, worked ${s.work.toFixed(1)}`); flyTo(g, s, () => 40, () => h.y > 32);
   }
   flyTo(g, VILLAGE, () => 50, () => near(g, VILLAGE), 200, 26); landAt(g, VILLAGE); assert.ok(g.medals.ice >= 2, g.events.at(-1).text); assert.equal(h.cabin, 0);
@@ -1397,4 +1398,48 @@ test('the sling view: the game camera keeps the load in the middle, the mirror l
     assert.ok(at(off(2, 0)).x > 0.1, 'right is right'); assert.ok(at(off(0, 2)).y < rest.y - 0.1, 'forward is down');
     assert.ok(Math.abs(at(off(0, 0), { ...h, pitch: -0.2 }).y - rest.y) > 0.1 && Math.abs(at(off(0, 0), { ...h, roll: 0.2 }).x) > 0.1, 'it leans along');
   }
+});
+
+// Each helicopter has its own strengths.
+test('every job says how each helicopter that can fly it does, and names at least one that suits it', () => {
+  for (const j of JOBS.filter(j => j.kind !== 'lesson')) {
+    const all = Object.keys(AIRCRAFT).map(c => verdict(j, c));
+    assert.ok(all.every(v => v?.why), `${j.id}: ${JSON.stringify(all)}`); assert.ok(all.some(v => v.level === 'best'), j.id);
+  }
+  const best = c => JOBS.filter(j => verdict(j, c)?.level === 'best').length;
+  for (const c of Object.keys(AIRCRAFT)) assert.ok(best(c) >= 8, `${c}: ${best(c)}`);
+  const g = new Game(); assert.match(suitText(g, jobOf('rescue')), /^Until you have the Mule, take the Wren\./); assert.equal(better(g, jobOf('rescue')), null);
+  g.openAll = true; g.craft = 'heavy'; assert.equal(better(g, jobOf('herd')), 'Wren'); assert.equal(better(g, jobOf('fire')), null);
+  assert.equal(verdict(jobOf('canyon'), 'small').level, 'no'); assert.equal(verdict(jobOf('liftoff'), 'small'), null);
+});
+test('a louder helicopter frightens the reindeer from further away and wakes the tapir sooner; the slider switches that off', () => {
+  const calm = craft => { const g = startScenario('drive', { ...all, wind: 'off' }), o = g.field.deer[0]; g.craft = g.heli.craft = craft; Object.assign(g.heli, { x: o.x + 44, z: o.z, y: groundHeight(o.x, o.z) + 10, grounded: false }); fieldOf(g).step(g, g.field, STEP); return g.field.scared; };
+  assert.ok(calm('heavy') > calm('small'), `${calm('heavy')} ${calm('small')}`);
+  const sleep = craft => { const g = startScenario('tapirfly', { ...all, wind: 'off' }); g.craft = g.heli.craft = craft; g.carry.vx = g.heli.vx = 0; for (let t = 0; t < 5; t += STEP) fieldOf(g).step(g, g.field, STEP); return 100 - g.field.sleep; };
+  const sooner = sleep('heavy') - sleep('small'); assert.ok(Math.abs(sooner - 5 * T.tapirWakes * 0.9) < 0.02, `${sooner}`);
+  T.sizeMatters = 0; try { assert.ok(Math.abs(sleep('heavy') - sleep('small')) < 0.01); } finally { T.sizeMatters = 1; }
+});
+test('thin ice counts kilograms: the Atlas can still drill, but has to hold up nearly all of its weight', () => {
+  for (const craft of ['medium', 'heavy']) {
+    const g = startScenario('thin', { ...all, wind: 'light' }), s = g.field.spots[0], y = groundHeight(s.x, s.z); g.craft = craft; g.placeAtPad(); const h = g.heli; h.cabin = 180; g.held = false; Object.assign(h, { x: s.x, z: s.z, y: y + 6, grounded: false, lever: 0.6, blade: 0.6 });
+    flyTo(g, s, () => h.y - 1.2, () => h.grounded, 60); let lever = h.lever;
+    for (let t = 0; t < 60 && !s.done; t += STEP) { const off = (g.field.load - s.bears * 0.6) / massOf(h); lever = clamp(lever + Math.sign(off) * 0.06 * Math.min(1, Math.abs(off) * 8) * STEP, 0, 1); g.step({ ...pilot(g, s, h.y), lever }); }
+    assert.ok(s.done && s.bears / massOf(h) < 0.27, `${craft}: load ${g.field.load.toFixed(0)}, worked ${s.work.toFixed(1)}, crashes ${g.crashes}`);
+  }
+});
+test('hospital roofs: the Wren and the Mule can rest on them, the Atlas has to hold up part of its weight', () => {
+  const on = (craft, share) => { const g = startScenario('roofpad', { ...all, wind: 'off' }), r = ROOFS[1]; g.craft = craft; g.placeAtPad(); Object.assign(g.field, { stop: 1, box: 'blood' }); const h = g.heli; g.held = false; Object.assign(h, { x: r.x, z: r.z, y: r.y }); const lever = share * massOf(h) * 9.81 / g.spec.fullThrust / 1.13; for (let t = 0; t < 6; t += STEP) g.step({ ...centred, lever }); return g; };
+  assert.equal(on('small', 0).field.stop, 2); assert.equal(on('medium', 0).field.stop, 2);
+  const flat = on('heavy', 0); assert.equal(flat.field.stop, 1); assert.match(flat.brief, /creaking/);
+  const light = on('heavy', 0.6); assert.equal(light.field.stop, 2, light.brief);
+});
+test('downwash reaches further below a bigger helicopter: flames, the dig, loose snow and the basket', () => {
+  const fans = (craft, up) => { const g = onPad('fire', craft), f = g.fires[0]; Object.assign(g.heli, { x: f.x, z: f.z, y: f.y + up, grounded: false }); g.step({ ...centred, lever: 0.6 }); return g.fanning; };
+  assert.deepEqual([fans('small', 20), fans('medium', 20), fans('medium', 30), fans('heavy', 30), fans('heavy', 55)], [false, true, false, true, false]);
+  const spin = craft => { const g = startScenario('spin', { ...all, wind: 'off' }); g.craft = g.heli.craft = craft; g.spin = 0; g.winch = 6; g.winchDir = 0; Object.assign(g.hook, { x: g.heli.x, z: g.heli.z, y: g.heli.y - 6 }); for (let t = 0; t < 1; t += STEP) stepRig(g, STEP); return g.spin; };
+  assert.ok(spin('heavy') > 1.3 * spin('medium'));
+});
+test('tourists lose patience faster in a loud helicopter', () => {
+  const mood = craft => { const g = onPad('scenic', craft); g.toggleHook(); Object.assign(g.heli, { y: 80, grounded: false, roll: 0.45, thrust: massOf(g.heli) * 9.81 }); for (let t = 0; t < 1; t += STEP) stepTour(g, STEP); return 100 - g.mood; };
+  assert.ok(mood('heavy') > 1.7 * mood('small') && mood('small') > 1, `${mood('small')} ${mood('heavy')}`);
 });
