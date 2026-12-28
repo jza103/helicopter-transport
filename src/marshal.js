@@ -12,8 +12,8 @@ const SHARE = 30, ROAM = 40, ASIDE = 3.2; // m between loads that share a person
 const LIFT = 4; // s they signal that the load may go up
 const PACE = 2.4;
 
-/** Nobody is there for a load that the pilot has to rig (`straps`) or hook up (`byHand`), or for one in the water. */
-const served = c => !c.straps && !c.byHand && !c.floats;
+/** Nobody is there for a load that the pilot has to rig (`straps`) or hook up (`byHand`), or for one in the water or out on thin ice (`alone`). */
+const served = c => !c.straps && !c.byHand && !c.floats && !c.alone;
 
 /** A clear place beside a load to stand and be seen from, or null. */
 function besideOf(g, c) {

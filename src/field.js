@@ -18,6 +18,7 @@ import { overboard } from './overboard.js';
 import { homes, ramp, recover, wildfire } from './heavyjobs.js';
 import { mopup, haul, housecall } from './followups.js';
 import { evacuate, firetank, seeding, inspect } from './valleyjobs.js';
+import { gullies, bends, satellite } from './joinedjobs.js';
 import { rigging } from './rigging.js';
 import { lesson } from './school.js';
 
@@ -250,7 +251,7 @@ const frost = {
   gauge: (g, f) => (f.begun ? { name: 'Blossom', text: Math.round(saved(f)) + '%', bad: f.blocks.some(b => b.temp < FROST), extra: ['Sunrise', Math.max(0, Math.ceil(T.frostTime - f.time)) + ' s'], air: airNow(g, f) } : null),
 };
 
-export const FIELD = { search, chase, frost, saw, lineman, ship, ski, blast, beacon, medicine, pour, courier, news, overboard, herd, ice, scan, tapir, flood, homes, ramp, recover, wildfire, mopup, haul, housecall, evacuate, firetank, seeding, inspect, rigging, lesson };
+export const FIELD = { search, chase, frost, saw, lineman, ship, ski, blast, beacon, medicine, pour, courier, news, overboard, herd, ice, scan, tapir, flood, homes, ramp, recover, wildfire, mopup, haul, housecall, evacuate, firetank, seeding, inspect, gullies, bends, satellite, rigging, lesson };
 /** The rules of the current job, when it is one of these. */
 export const fieldOf = g => FIELD[g.current?.kind] ?? null;
 /** 0 in daylight, 1 at night. */

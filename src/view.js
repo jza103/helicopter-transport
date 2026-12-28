@@ -133,6 +133,12 @@ function cargoModel(kind) {
     put(g, cyl(0.8, 0.8, 0.8, drum, 12), 0, 1.3, 0); put(g, cyl(0.8, 0.25, 0.6, drum, 12), 0, 0.6, 0); put(g, cyl(0.7, 0.7, 0.08, mat(0xe0a526), 10), 0, 0.22, 0);
     for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.785; put(g, box(0.1, 1.1, 0.1, dark), Math.cos(a) * 0.85, 0.55, Math.sin(a) * 0.85); }
     const mix = cyl(0.72, 0.72, 0.06, mat(0xe9d9a0), 10); put(g, mix, 0, 1.6, 0); g.userData.mix = mix;
+  } else if (kind === 'satellite') {
+    const gold = mat(0xe0a526), blue = mat(0x2b4f86), dark = mat(C.dark);
+    put(g, box(1.5, 1.7, 1.5, gold), 0, 1, 0); put(g, box(1.6, 0.15, 1.6, dark), 0, 0.12, 0); put(g, cyl(0.7, 0.25, 0.45, mat(0xf4f1ea), 12), 0.2, 2, 0.1).rotation.z = 0.3;
+    const wing = put(g, new THREE.Group(), 0.8, 1.2, 0); put(wing, box(3, 0.08, 1.3, blue), 1.6, 0, 0); for (let i = 0; i < 4; i++) put(wing, box(0.05, 0.1, 1.32, mat(C.cream)), 0.4 + i * 0.8, 0, 0); wing.rotation.z = 0.12;
+    const bent = put(g, new THREE.Group(), -0.8, 1.2, 0); put(bent, box(1.6, 0.08, 1.3, blue), -0.8, 0, 0); bent.rotation.z = 0.75; // the other wing broke in the fall
+    for (const [x, z] of [[0.5, 0.76], [-0.4, 0.76], [0.2, -0.76]]) put(g, box(0.4, 0.5, 0.05, dark), x, 1, z);
   } else if (kind === 'idol') return jaguar();
   else if (kind === 'skip') {
     const steel = mat(0xe0a526), dark = mat(C.dark);
@@ -575,7 +581,7 @@ export class View {
     this.steam.update(dt, 1.5, game.wind);
     const aiming = burning && game.rig === 'bucket' && (game.water > 20 || game.open) && !game.dipped && !game.crashed;
     // An avalanche charge gets the same ring, over the spot where it would come down.
-    const f0 = game.current?.kind === 'blast' && !game.crashed && fieldOf(game).tool(game) && game.field.slabs.some(s => !s.gone) ? dropPoint(game) : null;
+    const f0 = ['blast', 'gullies'].includes(game.current?.kind) && !game.crashed && fieldOf(game).tool(game, game.field) && game.field.slabs.some(s => !s.gone) ? dropPoint(game) : null;
     this.aimRing.visible = aiming || !!f0;
     if (f0) { this.aimRing.position.set(f0.x, f0.y + 1, f0.z); this.aimRing.scale.setScalar(5); this.aimRing.material.color.set(fieldOf(game).ready(game, game.field) ? 0x8dff7a : 0x2f9fe0); }
     if (aiming) { const a = aim(game); this.aimRing.position.set(a.x, groundHeight(a.x, a.z) + 1, a.z); this.aimRing.scale.setScalar(a.r); this.aimRing.material.color.set(onTarget(game, a) ? 0x8dff7a : 0x6fd6f0); }

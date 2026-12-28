@@ -1,7 +1,7 @@
 // The jobs: what each needs first, which branch it belongs to, and how it earns medals.
 import { BASE, RIDGE, HIKER, CAMP, FARM, LOADING, MILL, LOGS, LOG_YARD, SEEDS, TANK_SPOT, onCut, powerAt } from './terrain.js';
 import { DOCK, HIGHRISE, RIG_DROP, STANDS, DITCHED, WRECK } from './city.js';
-import { VILLAGE, STATION_DROP, FOOTINGS, ROPE_START } from './arctic.js';
+import { VILLAGE, STATION_DROP, FOOTINGS, ROPE_START, RIB, FALLEN } from './arctic.js';
 import { POST, DIG, VILLAGES, CHUTE, YARD, CROSSING, PLOTS, IDOL, PLINTH } from './jungle.js';
 import { MAPS } from './maps.js';
 import { LEVEL } from './rigging.js';
@@ -195,6 +195,13 @@ export const JOBS = [
   {
     id: 'seeding', branch: 'fire', needs: ['hotspots'], kind: 'seeding', rig: 'hook', title: 'Seed the burnt hillside', about: 'Spread grass seed over the ash before the rain washes the soil away. Too slow and it lands in heaps, too fast and it lands thin, and the wind carries it off. The truck has 960 kg, enough if little is wasted.', medal: comfort(65, 85, 'hillside seeded'),
     done: 'Green shoots by spring.', cargo: [{ kind: 'spreader', name: 'seed spreader', mass: 90, tall: 1.7, area: 1.5, grade: 'sturdy', x: SEEDS.x, z: SEEDS.z }], crew: around(SEEDS, [-10, -4], [-9, 6]),
+  },
+  // Two kinds of work in one job (joinedjobs.js).
+  { id: 'bends', map: 'city', branch: 'city', needs: ['shuttle', 'transport'], kind: 'bends', title: 'Fly a diver low', about: 'A diver on the oil rig has the bends: bubbles in the blood that grow as the air gets thinner. Fly them to a pressure chamber in town, low over the waves and then between the buildings. Every meter above 20 m makes it worse.', done: 'Six hours in the chamber, and the diver walks out.', medal: comfort(65, 82, 'diver’s condition') },
+  { id: 'gullies', map: 'arctic', branch: 'arctic', needs: ['blast', 'beacon'], kind: 'gullies', rig: 'hoist', title: 'Clear the snow, then save the skier', about: 'A skier with a broken leg sits between two gullies, and loaded snow hangs above both. Set off both slopes with charges, wait for the snow to settle, and only then go down and lift the skier out.', done: 'The patrol skis home, and the skier flies.', medal: comfort(50, 70, 'skier’s condition'), drop: { x: RIB.x, z: RIB.z, r: 5 } },
+  {
+    id: 'satellite', map: 'arctic', branch: 'arctic', needs: ['ice', 'pump'], craft: 'heavy', relay: true, kind: 'satellite', rig: 'hook', title: 'Bring back a fallen satellite', about: 'A 1,700 kg satellite came down on thin ice. First find it in the Wren and rest lightly beside it while an engineer ties the straps. Then change to the Atlas at the ice station, and lift it on a long line, high enough that your downwash does not break the ice.', medal: comfort(60, 85, 'ice and satellite'),
+    line: 32, done: 'It still has a week of pictures on board.', cargo: [{ kind: 'satellite', name: 'satellite', mass: 1700, tall: 2.2, area: 2, alone: true, ...FALLEN[0] }],
   },
   // Flight school (school.js): always open, flown in a borrowed Mule, in this order.
   lesson('liftoff', 'Lift off to a hover', 'Rise gently to 5 m and hold it for 5 seconds.', 'within 2 m of the start, nose within 8°, climbing under 1.5 m/s', 'Small, early corrections beat big, late ones.'),

@@ -8,7 +8,7 @@ import { BRANCHES, JOBS } from './jobs.js';
 import { fit, needsNoLine, rigLine } from './missions.js';
 import { BUS, CAMP, SEEDS, TANK_SPOT, HIGHFIRE, FRONT, BURNT, BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, CUT, LOG_YARD, POWER, powerAt, wireY, riverX, canyonZ, groundHeight } from './terrain.js';
 import { DITCHED, STANDS, WRECK, LIGHTHOUSE, HIGHRISE, ROOFS, BLAZE, RIG, RIG_DROP, LANE, streetX, streetZ } from './city.js';
-import { VILLAGE, STATION_DROP, FOOTINGS, LIFT, ROPE_START, WHEELS, SKI_TOP, SKI_END, CORNICES, DEBRIS, HERD, PEN, THIN, REFUGE } from './arctic.js';
+import { VILLAGE, STATION_DROP, FOOTINGS, LIFT, ROPE_START, WHEELS, SKI_TOP, SKI_END, CORNICES, DEBRIS, HERD, PEN, THIN, REFUGE, RIB, FALLEN, STATION } from './arctic.js';
 import { DIG, VILLAGES, FORMS, SCAN, YARD, CROSSING, PLOTS, CLEARING, IDOL, PLINTH } from './jungle.js';
 import { lineZ } from './junglejobs.js';
 import { DRIFT } from './overboard.js';
@@ -206,6 +206,22 @@ const JOB_FLIGHTS = {
     { id: 'seedline', name: 'Spread the first line', carry: true, set: { mix: 320, stock: 640 }, face: FRONT[5], at: { x: 185, z: -290, up: 42, over: 18 } },
     { id: 'seedfill', name: 'Set the spreader down by the truck', carry: true, set: { begun: true, stock: 640 }, face: SEEDS, at: { x: SEEDS.x + 45, z: SEEDS.z + 15, up: 30 } },
   ],
+  bends: [
+    { id: 'bends', name: 'From the heliport, in the Wren', craft: 'small' },
+    { id: 'bendsea', name: 'Low over the sea with the diver', craft: 'small', cabin: 175, set: { phase: 'home' }, face: ROOFS[2], speed: 20, at: { x: RIG.x - 80, z: RIG.z + 10, up: 30, over: WATER } },
+    { id: 'bendstown', name: 'Between the buildings to the chamber', craft: 'small', cabin: 175, set: { phase: 'home' }, turn: Math.PI / 2, at: { x: 205, z: streetZ(7), up: 24, over: WATER } },
+  ],
+  gullies: [
+    { id: 'gullies', name: 'From the village' },
+    { id: 'gulliesup', name: 'Clear the two loaded slopes', rig: 'hoist', set: { begun: true }, face: CORNICES[1], at: { x: 75, z: CORNICES[1].z + 60, up: 60, over: crestY } },
+    { id: 'gulliesdown', name: 'Lift the skier once the snow has settled', rig: 'hoist', cleared: true, face: RIB, at: { x: RIB.x + 30, z: RIB.z + 45, up: 45 } },
+  ],
+  satellite: [
+    { id: 'satellite', name: 'From the village, in the Wren', craft: 'small' },
+    { id: 'satland', name: 'Rest on the ice beside the satellite', craft: 'small', cabin: 100, set: { phase: 'fly' }, fallen: { x: 45, z: 35 }, at: { x: FALLEN[0].x + 45, z: FALLEN[0].z + 35, up: 30 } },
+    { id: 'satlift', name: 'Lift it with the Atlas', craft: 'heavy', set: { phase: 'lift', found: true }, fallen: { x: 40, z: 25 }, at: { x: FALLEN[0].x + 40, z: FALLEN[0].z + 25, up: 48 } },
+    { id: 'satswap', name: 'Change to the Atlas at the ice station', craft: 'small', cabin: 100, set: { phase: 'back', found: true }, face: STATION, at: { x: STATION.x - 70, z: STATION.z - 30, up: 30 } },
+  ],
   haulrope: [
     { id: 'haulrope', name: 'From the village, in the Wren', craft: 'small' },
     { id: 'wheel', name: 'Lay the rope into the first wheel', craft: 'small', carry: true, face: LIFT.to, at: { x: ROPE_START.x - 14, z: ROPE_START.z - 20, up: 46 } },
@@ -331,6 +347,8 @@ export function startScenario(id, options) {
   if (s.set) Object.assign(g.field, s.set);
   if (s.set?.water === 0) g.carry.mass = g.carry.dry;
   if (s.cabin) h.cabin = s.cabin;
+  if (s.cleared) { g.field.phase = 'lift'; for (const o of g.field.slabs) Object.assign(o, { gone: true, t: 99 }); }
+  if (s.fallen) { const p = { ...FALLEN[0], y: groundHeight(FALLEN[0].x, FALLEN[0].z) }; g.field.site = p; Object.assign(g.cargo[0], p, { home: { x: p.x, z: p.z } }); h.yaw = Math.atan2(s.fallen.x, s.fallen.z); }
   if (s.lineman) { g.field.phase = 'fly'; h.cabin = LINEMAN; }
   if (s.set?.mix) g.carry.mass = 90 + s.set.mix;
   if (s.mix) { g.field.mix = s.mix; g.field.age = 10; }
