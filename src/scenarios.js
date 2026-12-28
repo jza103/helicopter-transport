@@ -19,6 +19,7 @@ import { LINEMAN, facing } from './lineman.js';
 import { RAMP } from './heavyjobs.js';
 import { LOG } from './logging.js';
 import { tie } from './rigging.js';
+import { visit } from './yard.js';
 import { GARDEN } from './followups.js';
 import { FIELD } from './field.js';
 import { FINDS, stepsOf } from './findlist.js';
@@ -144,6 +145,13 @@ const JOB_FLIGHTS = {
     { id: 'canopy', name: 'From the trading post' },
     { id: 'hole', name: 'Lower a load through the hole in the canopy', carry: true, fuel: 0.7, face: DIG, at: { x: DIG.x + 25, z: DIG.z + 45, up: 95, over: DIG.y } },
   ],
+  rigyard: [
+    { id: 'rigyard', name: 'From the base' },
+    { id: 'yardbench', name: 'In the yard, at the saw bench', yard: 0 },
+    { id: 'yardengine', name: 'In the yard, at the heavy engine', yard: 1 },
+    { id: 'yardwindows', name: 'In the yard, at the window frames', yard: 2 },
+    { id: 'yardbeam', name: 'In the yard, two cranes and the beam', yard: 3 },
+  ].map(s => (s.yard === undefined ? s : { ...s, landed: true, turn: 0, at: { x: MILL.x, z: MILL.z, up: 0 } })),
   jaguar: [
     { id: 'jaguar', name: 'From the trading post' },
     { id: 'jaguarfoot', name: 'Landed beside it, ready to get out', landed: true, face: IDOL, at: { x: CLEARING.x - 1, z: CLEARING.z + 3, up: 0 } },
@@ -407,7 +415,7 @@ export function startScenario(id, options) {
   h.fuel = K.fuelMax * (s.fuel ?? 1);
   if (s.raft) { const f = g.field, raft = f.groups[0]; Object.assign(raft, { x: h.x + 32, z: h.z - 6 }); Object.assign(f, { phase: 'lift', begun: true, hold: raft, left: 85 }); }
   if (s.salted) { const f = g.field; f.groups[0].n = 0; Object.assign(f, { phase: 'home', safe: 6, begun: true, left: 90 }); h.cabin = 510; h.salt = T.saltLoss; h.fuel *= 0.8; }
-  if (s.landed) { Object.assign(g.hook, { x: h.x + 3, z: h.z - 1, y: groundHeight(h.x + 3, h.z - 1) }); if (s.set) Object.assign(g.field, s.set); if (s.cabin) h.cabin = s.cabin; return g; }
+  if (s.landed) { Object.assign(g.hook, { x: h.x + 3, z: h.z - 1, y: groundHeight(h.x + 3, h.z - 1) }); if (s.set) Object.assign(g.field, s.set); if (s.yard !== undefined) visit(g, s.yard); if (s.cabin) h.cabin = s.cabin; return g; }
   h.grounded = false;
   const v = s.speed ?? 0;
   h.vx = -Math.sin(h.yaw) * v; h.vz = -Math.cos(h.yaw) * v;

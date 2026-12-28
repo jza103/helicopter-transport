@@ -1,10 +1,11 @@
 // The jobs: what each needs first, which branch it belongs to, and how it earns medals.
-import { BASE, LODGE, LUMBER, RIDGE, HIKER, CAMP, FARM, LOADING, MILL, LOGS, LOG_YARD, SEEDS, TANK_SPOT, onCut, powerAt } from './terrain.js';
+import { RIG_YARD, BASE, LODGE, LUMBER, RIDGE, HIKER, CAMP, FARM, LOADING, MILL, LOGS, LOG_YARD, SEEDS, TANK_SPOT, onCut, powerAt } from './terrain.js';
 import { DOCK, HIGHRISE, RIG_DROP, STANDS, DITCHED, WRECK } from './city.js';
 import { VILLAGE, STATION_DROP, FOOTINGS, ROPE_START, RIB, FALLEN } from './arctic.js';
 import { POST, DIG, VILLAGES, CHUTE, YARD, CROSSING, PLOTS, IDOL, PLINTH } from './jungle.js';
 import { MAPS } from './maps.js';
 import { LEVEL } from './rigging.js';
+import { BAR, LOADS as YARD_LOADS } from './yard.js';
 import { STUDENT } from './story.js';
 import { AIRCRAFT } from './aircraft.js';
 
@@ -77,6 +78,13 @@ export const JOBS = [
     tips: ['There are two ways to hook a load up, and both are fine on every job with a ground crew.', 'From the air: bring the hook over the load and press the button. The crew connects it. You can also lay the hook on the ground near them, and they will fetch it.', 'By hand: land within 12 m of the load, get out, take the hook and carry it over yourself. From the sawmill pad the line just reaches the lumber.'],
     cargo: [{ kind: 'lumber', name: 'lumber', mass: 620, grade: 'sturdy', x: LUMBER.x, z: LUMBER.z }],
     drop: { x: RIDGE.x, z: RIDGE.z, r: 9 },
+  },
+  // On foot beside the sawmill, with cranes in place of a helicopter (yard.js). It teaches what the stone jaguar asks for.
+  {
+    id: 'rigyard', branch: 'lift', needs: ['lumber'], kind: 'yard', onFoot: true, title: 'Learn to rig a load', about: 'Four loads in the yard beside the sawmill, and two cranes to lift them. Clip the straps on, have the crane lift it, and see at once how it hangs. Then lower it and change something. Try as often as you like.',
+    tips: ['A crane does the lifting here, so you see at once what your straps do. Nothing breaks, and nobody counts how often you try.', 'The one rule of rigging: a load swings until its balance point hangs right below the ring that joins the straps.', 'Stand beside a strap place to clip a strap on or off, or to change its length. Step back from the load, and the button works the crane.'],
+    medal: { silver: `every load hangs within ${BAR.silver}° of level`, gold: `every load hangs within ${BAR.gold}° of level` }, done: 'You can rig anything now. Somewhere in the jungle lies a stone jaguar that needs it.',
+    cargo: YARD_LOADS.map(({ kind, name, mass }) => ({ kind, name, mass, yaw: Math.PI / 2, x: RIG_YARD.x + RIG_YARD.bays[kind][0], z: RIG_YARD.z + RIG_YARD.bays[kind][1] })),
   },
   {
     id: 'fuel', branch: 'lift', needs: ['lumber'], title: 'Stock the ridge with fuel', brief: 'Two loads of fuel drums are waiting back at base, one for the ridge and one for the lodge at the lake. They are heavy, so keep some speed in the climb.', about: 'One load up to the ridge, the other through the Narrows to the lake lodge. The river is the low way there. Needs the Mule or larger.', medal: SLING,
@@ -157,9 +165,9 @@ export const JOBS = [
     cargo: [{ kind: 'crate', name: 'food crate', mass: 260, ...inYard(22, 2) }, { kind: 'tent', name: 'tent bundle', mass: 200, grade: 'sturdy', ...inYard(30, 2) }, { kind: 'crate', name: 'instrument crate', mass: 230, grade: 'fragile', ...inYard(26, 10) }],
   },
   {
-    id: 'jaguar', map: 'jungle', branch: 'jungle', needs: ['canopy'], kind: 'rigging', rig: 'hook', title: 'Rig the stone jaguar yourself', brief: 'A stone jaguar lies in a clearing in the forest, and nobody is there to hook it on. Land beside it.',
+    id: 'jaguar', map: 'jungle', branch: 'jungle', needs: ['canopy', 'rigyard'], kind: 'rigging', rig: 'hook', title: 'Rig the stone jaguar yourself', brief: 'A stone jaguar lies in a clearing in the forest, and nobody is there to hook it on. Land beside it.',
     about: 'A stone jaguar lies in an empty clearing. Land beside it, get out, clip four straps to it and bring the line over. Where the straps go and how long they are decides how it hangs. Needs the Mule or larger.',
-    tips: ['The stone hangs with its balance point right below the ring that joins the straps. A chalk cross on its side marks that point.', 'It is close behind the heavy head. So the straps in front of the cross have to be shorter than the ones behind it.', 'With three straps on, the screen shows how it would hang. Change one pair at a time and watch the number.'],
+    tips: ['The stone hangs with its balance point right below the ring that joins the straps. A chalk cross on its side marks that point.', 'It is close behind the heavy head. So the straps in front of the cross have to be shorter than the ones behind it.', 'It is the engine from the rigging yard again, only in stone and without a crane. With three straps on, the screen shows how it would hang.'],
     medal: { silver: 'hangs within 12° of level, jaguar at 90% or better', gold: 'hangs within 5° of level, and not a scratch' }, done: 'The jaguar stands at the trading post, and the whole river comes to see it.',
     cargo: [{ kind: 'idol', name: 'stone jaguar', mass: 620, tall: 1.5, area: 2, again: 'The researchers will glue it together where you found it.', ...IDOL }], drop: PLINTH,
   },
@@ -294,6 +302,7 @@ function targets(j, run, care) {
   let silver, gold;
   if (j.medal.par) { silver = run.work <= j.medal.par[0]; gold = run.work <= j.medal.par[1]; }
   else if (j.kind === 'rigging') { silver = run.worst >= 90 && run.tilt <= LEVEL.silver; gold = run.worst >= 99.5 && run.tilt <= LEVEL.gold; }
+  else if (j.kind === 'yard') { silver = run.tilt <= BAR.silver; gold = run.tilt <= BAR.gold; }
   else if (j.kind === 'pour') { silver = run.spilt < 200; gold = run.spilt < 50 && run.worst >= 99.5; }
   else if (j.cargo && !j.medal.care) { silver = run.worst >= 90; gold = run.worst >= 99.5 && run.inside; }
   else if (j.kind === 'saw') { silver = !run.wires && !run.lost && run.snags <= 1; gold = !run.snags && !run.healthy && !run.risk; }
@@ -302,20 +311,20 @@ function targets(j, run, care) {
   else if (j.kind === 'blast') { silver = run.missed <= 1; gold = !run.missed && !run.close; }
   else { silver = care >= j.medal.care[0]; gold = care >= j.medal.care[1]; }
   if (run.hurt) silver = false;
-  return { silver, gold: silver && gold && (j.kind === 'lesson' || (!run.crashes && !run.calm)) };
+  return { silver, gold: silver && gold && (j.kind === 'lesson' || j.onFoot || (!run.crashes && !run.calm)) };
 }
 export function judge(j, run, care) { const t = targets(j, run, care); return t.gold ? 3 : t.silver ? 2 : 1; }
 
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 /** What each medal on this job takes, in words, best first. */
-export const medalRows = j => [[3, j.kind === 'lesson' ? j.medal.gold : `${j.medal.gold}, wind on, no crash`], [2, j.medal.silver + (j.crew ? ', nobody hurt' : '')], [1, j.kind === 'lesson' ? 'finish the lesson' : 'finish the job']];
+export const medalRows = j => [[3, j.kind === 'lesson' || j.onFoot ? j.medal.gold : `${j.medal.gold}, wind on, no crash`], [2, j.medal.silver + (j.crew ? ', nobody hurt' : '')], [1, j.kind === 'lesson' ? 'finish the lesson' : 'finish the job']];
 /** How the current attempt stands: the medal it would earn right now, and why. Null when there is no job. */
 export function standing(g) {
   const j = g.current, run = g.run;
   if (!j) return null;
   const care = g.care ?? 100, t = targets(j, run, care), medal = t.gold ? 3 : t.silver ? 2 : 1;
-  const now = j.medal.par ? (run.work ? clock(run.work) : '') : j.kind === 'rigging' ? `${run.tilt < 1 ? '' : `hung ${Math.round(run.tilt)}° off level, `}jaguar ${Math.floor(run.worst)}%` : j.kind === 'pour' ? `${Math.round(run.spilt)} kg spilled` : j.cargo && !j.medal.care ? `load ${Math.floor(run.worst)}%` : j.kind === 'fire' ? `${run.missed} missed` : j.kind === 'blast' ? `${run.missed} wasted${run.close ? `, ${run.close} too close` : ''}` : j.kind === 'saw' ? (run.snags ? `${run.snags} ${run.snags > 1 ? 'snags' : 'snag'}` : '') : j.kind === 'lineman' && (run.bonds || run.wires) ? (run.wires ? 'wire touched' : `bond broken ${run.bonds > 1 ? `${run.bonds} times` : 'once'}`) : g.care === null ? '' : j.kind === 'lesson' ? `score ${Math.floor(care)}` : `${Math.floor(care)}%`;
-  const out = j.kind === 'lesson' ? '' : run.hurt ? 'bronze at best after someone was hurt' : run.crashes ? 'no gold after a crash' : run.calm ? 'no gold with the wind off' : '';
+  const now = j.medal.par ? (run.work ? clock(run.work) : '') : j.kind === 'rigging' ? `${run.tilt < 1 ? '' : `hung ${Math.round(run.tilt)}° off level, `}jaguar ${Math.floor(run.worst)}%` : j.kind === 'yard' ? (run.tilt < 1 ? '' : `worst ${Math.round(run.tilt)}° off level`) : j.kind === 'pour' ? `${Math.round(run.spilt)} kg spilled` : j.cargo && !j.medal.care ? `load ${Math.floor(run.worst)}%` : j.kind === 'fire' ? `${run.missed} missed` : j.kind === 'blast' ? `${run.missed} wasted${run.close ? `, ${run.close} too close` : ''}` : j.kind === 'saw' ? (run.snags ? `${run.snags} ${run.snags > 1 ? 'snags' : 'snag'}` : '') : j.kind === 'lineman' && (run.bonds || run.wires) ? (run.wires ? 'wire touched' : `bond broken ${run.bonds > 1 ? `${run.bonds} times` : 'once'}`) : g.care === null ? '' : j.kind === 'lesson' ? `score ${Math.floor(care)}` : `${Math.floor(care)}%`;
+  const out = j.kind === 'lesson' || j.onFoot ? '' : run.hurt ? 'bronze at best after someone was hurt' : run.crashes ? 'no gold after a crash' : run.calm ? 'no gold with the wind off' : '';
   return { medal, now, out, rows: medalRows(j).map(([m, text]) => ({ medal: m, text, met: m <= medal })) };
 }
 
@@ -358,5 +367,7 @@ export function upgrade(s) {
   }
   // Until v0.45 the ridge's fuel opened the Christmas trees, and those opened the rooftop.
   if (s.v === 4) s = { ...s, v: 5, kept: { ...s.kept, jobs: [...new Set([...s.kept?.jobs ?? [], ...(s.done?.includes('fuel') ? ['harvest'] : [])])], craft: s.kept?.craft ?? [] } };
-  return s.v === 5 ? s : null;
+  // Until v0.53 the jaguar did not wait for the rigging yard.
+  if (s.v === 5) s = { ...s, v: 6, kept: { jobs: [...new Set([...s.kept?.jobs ?? [], ...(s.done?.includes('canopy') ? ['jaguar'] : [])])], craft: s.kept?.craft ?? [] } };
+  return s.v === 6 ? s : null;
 }

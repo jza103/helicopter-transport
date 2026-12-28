@@ -1,7 +1,7 @@
 // Draws the Bison, its two hooks and long loads, the rebuilt village and the mountain refuge.
 import * as THREE from '../vendor/three.min.js';
 import { AIRCRAFT } from './aircraft.js';
-import { C, mat, box, cyl, put, cast, person, pile, fuse, gables } from './parts.js';
+import { C, mat, box, cyl, put, cast, person, pile, fuse, gables, beam } from './parts.js';
 import { REFUGE } from './arctic.js';
 import { STANDS } from './city.js';
 import { CROSSING, PLOTS, JUNGLE } from './jungle.js';

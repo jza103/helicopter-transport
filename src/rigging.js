@@ -1,10 +1,11 @@
 // Loads that need straps: the pilot lands, gets out (foot.js), clips the straps on, picks how long each one is,
-// and brings the line over. The straps decide how the load hangs. Works on a Game; there is no rendering here.
-// Every step is one a hand could do (take, clip, pull tight, carry the hook), so VR can replace the buttons later.
+// and brings the line over. The straps decide how the load hangs. In the rigging yard (yard.js) a crane lifts it instead.
+// Works on a Game; there is no rendering here. In VR the hands do each step themselves: `g.walk.at` is the strap place they touch.
 import { TUNE as T } from './tuning.js';
 import { floorAt } from './maps.js';
 import { groundHeight } from './world.js';
 import { canGetOut, lineOn } from './foot.js';
+import { inYard } from './yard.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -12,14 +13,26 @@ const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
 const DEG = 180 / Math.PI;
 
 /* ---- The load and its straps ---- */
-// Measured from the point the load balances on, in meters: x to its right, z towards its tail. The head is
-// solid stone and the body is hollow, so that point is close behind the head.
-export const BALANCE = { x: 0, y: 0.75, z: 0 };
-export const BODY = { half: 0.5, head: -1.15, tail: 2.1, high: 1.5 };
-export const POINTS = [['neck', -0.3], ['belly', 0.85], ['hips', 1.75]].flatMap(([part, z]) => [-1, 1].map(s => ({ part, side: s < 0 ? 'left' : 'right', x: s * BODY.half, y: 0.95, z })));
+// Measured from the point the load balances on, in meters: x to its right, z towards its far end. `balance` is how high that
+// point is, `body` the box around the load, and `parts` the places that take a strap on each side: name, z, and height.
+const shape = (ends, balance, body, half, parts, more) => ({
+  ends, balance: { x: 0, y: balance, z: 0 }, body, parts: parts.map(p => p[0]), points: parts.flatMap(([part, z, y]) => [-1, 1].map(s => ({ part, side: s < 0 ? 'left' : 'right', x: s * half, y, z }))), hooks: 1, ...more,
+});
+export const SHAPES = {
+  // The head is solid stone and the body is hollow, so it balances close behind the head.
+  idol: shape(['head', 'tail'], 0.75, { half: 0.5, head: -1.15, tail: 2.1, high: 1.5 }, 0.5, [['neck', -0.3, 0.95], ['belly', 0.85, 0.95], ['hips', 1.75, 0.95]]),
+  // The loads of the rigging yard.
+  bench: shape(['red end', 'blue end'], 0.65, { half: 0.7, head: -1.2, tail: 1.2, high: 1.2 }, 0.7, [['red end', -1, 1], ['blue end', 1, 1]], { chalk: 1.22 }),
+  engine: shape(['flywheel', 'radiator'], 0.7, { half: 0.6, head: -0.95, tail: 2.45, high: 1.45 }, 0.6, [['flywheel', -0.6, 0.9], ['radiator', 2.1, 0.9]], { chalk: 1.47 }),
+  windows: shape(['red end', 'blue end'], 0.8, { half: 0.5, head: -2.1, tail: 2.1, high: 1.6 }, 0.5, [['red end', -1.9, 1.3], ['blue end', 1.9, 1.3]], { chalk: 1.62 }),
+  // It takes a hook near each end. The winch makes one end heavy, and the straps clip on higher there.
+  beam: shape(['winch', 'thin end'], 0.6, { half: 0.45, head: -3.6, tail: 6.4, high: 1.6 }, 0.45, [['winch', -3.2, 1.5], ['first joint', -1.4, 0.7], ['middle', 0.8, 0.7], ['last joint', 3.4, 0.7], ['thin end', 5.8, 0.7]], { hooks: 2, chalk: 0.93 }),
+};
+export const shapeOf = c => SHAPES[c.kind] ?? SHAPES.idol;
+export const { points: POINTS } = SHAPES.idol;
 export const STRAPS = 4, NOTCH = 0.2, SHORTEST = 1.8, LONGEST = 3.2; // how many, and m
 const FIRST = 2.4; // m, a strap as it comes out of the bag
-const CORNERS = [-1, 1].flatMap(s => [BODY.head, BODY.tail].flatMap(z => [0, BODY.high].map(y => ({ x: s * BODY.half, y, z }))));
+const cornersOf = ({ body: b }) => (b.corners ??= [-1, 1].flatMap(s => [b.head, b.tail].flatMap(z => [0, b.high].map(y => ({ x: s * b.half, y, z })))));
 const UP = { x: 0, y: 1, z: 0 };
 
 export const strapsOn = c => c.straps.filter(Boolean).length;
@@ -27,8 +40,8 @@ export const strapsOn = c => c.straps.filter(Boolean).length;
  * Where the ring that joins the straps ends up, seen from the load. A hanging load sinks as far below the ring
  * as its straps allow, so this is the point furthest from the balance point that every strap still reaches.
  */
-export function ringOf(straps) {
-  const on = POINTS.map((p, i) => ({ p, long: straps[i] })).filter(o => o.long);
+export function ringOf(straps, { points, balance: BALANCE } = SHAPES.idol) {
+  const on = points.map((p, i) => ({ p, long: straps[i] })).filter(o => o.long);
   if (!on.length) return null;
   const r = { x: 0, y: 5, z: 0 };
   const reach = () => { for (const { p, long } of on) { const d = Math.hypot(r.x - p.x, r.y - p.y, r.z - p.z); if (d > long) for (const k of ['x', 'y', 'z']) r[k] = p[k] + (r[k] - p[k]) * long / d; } };
@@ -39,19 +52,36 @@ export function ringOf(straps) {
   }
   return r;
 }
+/** The ring of a hook that has only the straps of one place, `k`: it swings freely towards the ends. */
+function ringAt(straps, { points }, k) {
+  const [a, b] = [straps[2 * k], straps[2 * k + 1]], p = points[2 * k], half = Math.abs(p.x);
+  if (!a || !b) return { x: a ? -half : half, y: p.y + (a || b), z: p.z };
+  const x = clamp((a * a - b * b) / (4 * half), -half, half);
+  return { x, y: p.y + Math.sqrt(Math.max(0.01, a * a - (x + half) ** 2)), z: p.z };
+}
+/** The places that have a strap, from the front. */
+export const usedParts = c => shapeOf(c).parts.map((_, k) => k).filter(k => c.straps[2 * k] || c.straps[2 * k + 1]);
 /** Works out how the load will hang. Call it whenever a strap changes. */
 export function tie(c) {
-  const ring = ringOf(c.straps);
-  c.sling = null;
-  if (!ring) { c.tall = BODY.high; return; }
-  const d = Math.hypot(ring.x - BALANCE.x, ring.y - BALANCE.y, ring.z - BALANCE.z), up = { x: (ring.x - BALANCE.x) / d, y: (ring.y - BALANCE.y) / d, z: (ring.z - BALANCE.z) / d };
-  // How steeply the straps pull. A flat one squeezes the load.
-  const steep = POINTS.map((p, i) => ({ long: c.straps[i], pull: { x: ring.x - p.x, y: ring.y - p.y, z: ring.z - p.z } })).filter(o => o.long && Math.hypot(o.pull.x, o.pull.y, o.pull.z) > o.long - 0.05)
-    .map(o => Math.asin(clamp(dot(o.pull, up) / o.long, -1, 1)) * DEG);
-  c.sling = { ring, up, tilt: Math.acos(clamp(up.y, -1, 1)) * DEG, steep: Math.min(...steep, 90) };
-  c.tall = dot(ring, c.lean) - lowest(c.lean);
+  const o = shapeOf(c), { points, balance: B } = o, used = usedParts(c); c.sling = null;
+  if (!used.length) { c.tall = o.body.high; return; }
+  let rings, up, shares = [1], tips = false;
+  if (o.hooks > 1 && used.length > 1) {
+    // Two hooks at the same height: the load turns until the balance point is right below the line between them.
+    const [a, b] = (rings = [ringAt(c.straps, o, used[0]), ringAt(c.straps, o, used.at(-1))]), d = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
+    const t = ((B.x - a.x) * d.x + (B.y - a.y) * d.y + (B.z - a.z) * d.z) / dot(d, d), p = { x: a.x + d.x * t, y: a.y + d.y * t, z: a.z + d.z * t }, n = Math.hypot(p.x - B.x, p.y - B.y, p.z - B.z);
+    up = { x: (p.x - B.x) / n, y: (p.y - B.y) / n, z: (p.z - B.z) / n }; shares = [1 - t, t]; tips = t < 0.03 || t > 0.97;
+  } else {
+    const r = ringOf(c.straps, o), d = Math.hypot(r.x - B.x, r.y - B.y, r.z - B.z); rings = [r]; up = { x: (r.x - B.x) / d, y: (r.y - B.y) / d, z: (r.z - B.z) / d };
+  }
+  // How steeply each tight strap pulls, and how hard, as a share of the weight. A flat one squeezes the load.
+  const ringFor = i => (rings.length < 2 ? rings[0] : i >> 1 === used[0] ? rings[0] : i >> 1 === used.at(-1) ? rings[1] : null);
+  const taut = points.map((p, i) => { const long = c.straps[i], r = long && ringFor(i); if (!r) return null; const pull = { x: r.x - p.x, y: r.y - p.y, z: r.z - p.z }; return Math.hypot(pull.x, pull.y, pull.z) > long - 0.05 ? { angle: Math.asin(clamp(dot(pull, up) / long, -1, 1)) * DEG, hook: rings.indexOf(r) } : null; });
+  const many = rings.map((_, k) => taut.filter(q => q?.hook === k).length), pulls = taut.filter(Boolean).map(q => shares[q.hook] / many[q.hook] / Math.max(0.1, Math.sin(q.angle / DEG)));
+  c.sling = { ring: rings[0], rings, shares, tips, up, tilt: Math.acos(clamp(up.y, -1, 1)) * DEG, steep: Math.min(...taut.filter(Boolean).map(q => q.angle), 90), pull: Math.max(...pulls, 0), taut: taut.map(Boolean) };
+  c.tall = dot(rings[0], c.lean) - lowest(c.lean, o);
 }
-const lowest = up => Math.min(...CORNERS.map(p => dot(p, up)));
+const lowest = (up, o) => Math.min(...cornersOf(o).map(p => dot(p, up)));
 /** Turns a direction of the load upright: the shortest turn that takes `up` straight up. */
 function level(v, up) {
   // Rodrigues, about the axis up x Y = (-up.z, 0, up.x).
@@ -60,57 +90,61 @@ function level(v, up) {
 }
 /** A point on the load, in the world. The balance point always stays above the load's own x and z. */
 export function onLoad(c, p) {
-  const v = level({ x: p.x - BALANCE.x, y: p.y, z: p.z - BALANCE.z }, c.lean), b = level({ x: 0, y: BALANCE.y, z: 0 }, c.lean), s = Math.sin(c.yaw), k = Math.cos(c.yaw);
+  const o = shapeOf(c), BALANCE = o.balance, v = level({ x: p.x - BALANCE.x, y: p.y, z: p.z - BALANCE.z }, c.lean), b = level({ x: 0, y: BALANCE.y, z: 0 }, c.lean), s = Math.sin(c.yaw), k = Math.cos(c.yaw);
   const x = v.x - b.x, z = v.z - b.z;
-  return { x: c.x + x * k + z * s, y: c.y + v.y - lowest(c.lean), z: c.z - x * s + z * k };
+  return { x: c.x + x * k + z * s, y: c.y + v.y - lowest(c.lean, o), z: c.z - x * s + z * k };
 }
 /** Which way it hangs, in words. */
 export function hangs(c) {
-  const { up, tilt } = c.sling, n = Math.round(tilt);
-  return n < 1 ? 'level' : Math.abs(up.z) >= Math.abs(up.x) ? `${n}° ${up.z > 0 ? 'head down' : 'tail down'}` : `${n}° down on its ${up.x > 0 ? 'left' : 'right'} side`;
+  const { up, tilt } = c.sling, n = Math.round(tilt), [front, back] = shapeOf(c).ends;
+  return n < 1 ? 'level' : Math.abs(up.z) >= Math.abs(up.x) ? `${n}° ${up.z > 0 ? front : back} down` : `${n}° down on its ${up.x > 0 ? 'left' : 'right'} side`;
 }
 /** What to change so that it hangs better. */
-function advice(c) {
-  const { up } = c.sling;
+export function advice(c) {
+  const { up } = c.sling, [front] = shapeOf(c).ends;
   if (strapsOn(c) < 3) return 'It needs more straps.';
   if (Math.abs(up.x) > Math.abs(up.z)) return 'Make the straps on both sides equally long.';
-  return up.z > 0 ? 'The ring has to be nearer the head: shorten the straps there, or lengthen the ones behind.' : 'The ring is too close to the head: lengthen the straps there, or shorten the ones behind.';
+  return up.z > 0 ? `The ring has to be nearer the ${front}: shorten the straps there, or lengthen the ones behind.` : `The ring is too close to the ${front}: lengthen the straps there, or shorten the ones behind.`;
 }
-const PARTS = ['neck', 'belly', 'hips'], LENGTHS = Array.from({ length: Math.round((LONGEST - SHORTEST) / NOTCH) + 1 }, (_, i) => Math.round((SHORTEST + i * NOTCH) * 10) / 10);
-const tiltOf = straps => { const c = { straps, lean: UP }; tie(c); return c.sling?.tilt ?? 90; };
+const LENGTHS = Array.from({ length: Math.round((LONGEST - SHORTEST) / NOTCH) + 1 }, (_, i) => Math.round((SHORTEST + i * NOTCH) * 10) / 10);
+const tiltOf = (kind, straps) => { const c = { kind, straps, lean: UP }; tie(c); return c.sling?.tilt ?? 90; };
 /** The one change to a pair of straps that levels it best, in words. Worked out once for each way it is rigged. */
 export function nextStep(c) {
   const key = c.straps.join(); if (c.step?.key === key) return c.step.text;
-  const on = [0, 1, 2].filter(k => c.straps[2 * k] || c.straps[2 * k + 1]), odd = on.find(k => c.straps[2 * k] !== c.straps[2 * k + 1]);
+  const PARTS = shapeOf(c).parts, on = usedParts(c), odd = on.find(k => c.straps[2 * k] !== c.straps[2 * k + 1]);
   let text = '';
   if (odd !== undefined) text = c.straps[2 * odd] && c.straps[2 * odd + 1] ? `Make both straps on the ${PARTS[odd]} equally long.` : `Use a strap on each side of the ${PARTS[odd]}.`;
-  else if (on.length < 2) text = 'Put two straps on the neck and two on the hips.';
-  else if (!on.includes(0)) text = 'The cross is close behind the head, so two straps have to go on the neck.';
+  else if (on.length < 2) text = `Put two straps on the ${PARTS[0]} and two on the ${PARTS.at(-1)}.`;
+  else if (!on.includes(0)) text = `The balance point is close to the ${PARTS[0]}, so two straps have to go there.`;
   else {
     let best = { tilt: Infinity };
-    for (const k of on) for (const long of LENGTHS) { const s = [...c.straps]; s[2 * k] = s[2 * k + 1] = long; const tilt = tiltOf(s); if (tilt < best.tilt - 0.01) best = { tilt, k, long }; }
+    for (const k of on) for (const long of LENGTHS) { const s = [...c.straps]; s[2 * k] = s[2 * k + 1] = long; const tilt = tiltOf(c.kind, s); if (tilt < best.tilt - 0.01) best = { tilt, k, long }; }
     text = `Try ${best.long.toFixed(1)} m on both sides of the ${PARTS[best.k]}.`;
   }
   c.step = { key, text }; return text;
 }
 /** Takes every strap off, for a load that fell out of them or starts over. */
-export function strip(c) { c.straps = POINTS.map(() => 0); c.lean = { ...UP }; c.slip = 0; tie(c); }
+export function strip(c) { c.straps = shapeOf(c).points.map(() => 0); c.lean = { ...UP }; c.slip = 0; tie(c); }
 
 /* ---- By hand ---- */
 const REACH = 1.5; // m from a strap point
-const load = g => g.cargo.find(c => c.straps);
+/** The load with straps that the pilot works on: the one the yard has in hand, or the only one there is. */
+export const load = g => (g.current?.kind === 'yard' ? g.field.c : g.cargo.find(c => c.straps));
 /** Parked, or standing, beside a load that still has to be rigged by hand. */
-export const besideRig = g => { const c = g.current?.kind === 'rigging' && load(g); return !!c && !c.delivered && !c.lost && c.onGround !== false && far(g.heli, c) < 30 && far(c, g.current.drop) > g.current.drop.r; };
+export const besideRig = g => { if (inYard(g)) return true; const c = g.current?.kind === 'rigging' && load(g); return !!c && !c.delivered && !c.lost && c.onGround !== false && far(g.heli, c) < 30 && far(c, g.current.drop) > g.current.drop.r; };
 const rigNow = g => canGetOut(g) && besideRig(g);
 
 const reachable = g => {
-  const w = g.walk, c = load(g); if (!c || c.lost || c.delivered) return null;
-  let best = null; POINTS.forEach((p, i) => { const d = far(onLoad(c, p), w); if (d < REACH && d < (best?.d ?? 9)) best = { i, d }; });
+  const w = g.walk, c = load(g); if (!c || c.lost || c.delivered || c.held) return null;
+  if (w.at >= 0 && w.at < c.straps.length) return { i: w.at, d: 0 };
+  let best = null; shapeOf(c).points.forEach((p, i) => { const d = far(onLoad(c, p), w); if (d < REACH && d < (best?.d ?? 9)) best = { i, d }; });
   return best;
 };
 /** The strap point the pilot could work on right now, or -1. */
 export const atPoint = g => (g.walk && !g.walk.hook ? reachable(g)?.i ?? -1 : -1);
-export const pointName = i => `${POINTS[i].part}, ${POINTS[i].side}`;
+export const pointName = (c, i) => { const p = shapeOf(c).points[i]; return `${p.part}, ${p.side}`; };
+/** How long the strap at hand is, or 0. */
+export const strapAtHand = g => { const i = atPoint(g); return i < 0 ? 0 : load(g).straps[i]; };
 
 /** What the straps at hand offer the pilot, if any are: d is how close, 0 to 1. */
 export function strapWork(g) {
@@ -152,7 +186,7 @@ export const rigging = {
     const want = c.sling?.up ?? UP, k = Math.min(1, (how ? 2 : 5) * dt), l = c.lean;
     for (const a of ['x', 'y', 'z']) l[a] += (UP[a] + (want[a] - UP[a]) * how - l[a]) * k;
     const n = Math.hypot(l.x, l.y, l.z); for (const a of ['x', 'y', 'z']) l[a] /= n;
-    if (c.sling) c.tall = dot(c.sling.ring, l) - lowest(l);
+    if (c.sling) c.tall = dot(c.sling.ring, l) - lowest(l, shapeOf(c));
     const up = lift(g, c), few = strapsOn(c) < 3;
     c.yawV = up && few ? Math.min(2.5, c.yawV + 0.5 * dt) : c.yawV * Math.exp(-(c.onGround ? 6 : 0.7) * dt); c.yaw += c.yawV * dt;
     if (up) {
@@ -199,7 +233,7 @@ export const rigging = {
   },
   gauge(g) {
     const c = load(g), i = atPoint(g), would = strapsOn(c) > 2 && c.sling ? ['Would hang', hangs(c)] : null;
-    if (i >= 0) return { name: `Strap, ${pointName(i)}`, text: c.straps[i] ? `${c.straps[i].toFixed(1)} m` : 'None', extra: would ?? ['Straps on', `${strapsOn(c)} of ${STRAPS}`] };
+    if (i >= 0) return { name: `Strap, ${pointName(c, i)}`, text: c.straps[i] ? `${c.straps[i].toFixed(1)} m` : 'None', extra: would ?? ['Straps on', `${strapsOn(c)} of ${STRAPS}`] };
     if (g.walk) return { name: 'Straps on', text: `${strapsOn(c)} of ${STRAPS}`, ...(would && { extra: would }) };
     if (!lift(g, c)) return null;
     return { name: 'Hangs', text: c.sling.tilt < 1 ? 'Level' : `${Math.round(c.sling.tilt)}° off`, bad: c.sling.tilt > LEVEL.silver, extra: ['Straps hold', `${Math.round(100 * (1 - c.slip))}%`] };

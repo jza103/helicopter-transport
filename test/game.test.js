@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import { DEFAULTS } from '../src/feel.js';
 import { gameCamera, mirrorCamera } from '../src/slingview.js';
 import { TUNE as T } from '../src/tuning.js';
@@ -32,7 +33,8 @@ import { GARDEN, WALK, fansWithin } from '../src/followups.js';
 import { canGetOut, door, footLabel, gapTo } from '../src/foot.js';
 import { crewSays } from '../src/marshal.js';
 import { MAPS, floorAt } from '../src/maps.js';
-import { POINTS, atPoint, hangs, nextStep, onLoad, pullStrap, strapsOn, strip, tie } from '../src/rigging.js';
+import { BAR, inYard } from '../src/yard.js';
+import { load, shapeOf, POINTS, atPoint, hangs, nextStep, onLoad, pullStrap, strapsOn, strip, tie } from '../src/rigging.js';
 import { STOPS, shot } from '../src/cityjobs.js';
 import { PONTOON, SLIP } from '../src/city.js';
 import { fitFloats, offSwell, surfaceAt, swellOf } from '../src/floats.js';
@@ -202,7 +204,7 @@ test('the sling jobs can be flown from start to finish and unlock in order', () 
     trips++;
   }
   assert.equal(trips, 5);
-  assert.deepEqual(openJobs(g).map(j => j.id), ['student', 'rescue', 'fire']); assert.ok(g.choosing);
+  assert.deepEqual(openJobs(g).map(j => j.id), ['student', 'rescue', 'rigyard', 'fire']); assert.ok(g.choosing);
   assert.equal(g.heli.health, 100);
 });
 
@@ -1457,7 +1459,7 @@ test('the sling view: the game camera keeps the load in the middle, the mirror l
 
 // Each helicopter has its own strengths.
 test('every job says how each helicopter that can fly it does, and names at least one that suits it', () => {
-  for (const j of JOBS.filter(j => j.kind !== 'lesson')) {
+  for (const j of JOBS.filter(j => j.kind !== 'lesson' && !j.onFoot)) {
     const all = Object.keys(AIRCRAFT).map(c => verdict(j, c));
     assert.ok(all.every(v => v?.why), `${j.id}: ${JSON.stringify(all)}`); assert.ok(all.some(v => v.level === 'best'), j.id);
   }
@@ -1772,6 +1774,54 @@ test('rigging by hand: only beside such a load, only four straps, only as far as
   const crate = startScenario('canopy', all); settle(crate, 0.5); assert.ok(!crate.walk && !crate.mustRig);
 });
 
+// The rigging yard. A pilot who stands beside a strap place, and presses only what a player could press.
+const atYard = id => { const g = startScenario(id, { ...all, wind: 'light' }); settle(g, 0.3); return g; };
+function yardStrap(g, part, long) {
+  const c = load(g), o = shapeOf(c);
+  o.points.forEach((p, i) => {
+    if (p.part !== part) return;
+    const at = onLoad(c, { ...p, x: p.x + Math.sign(p.x) * 0.9 }); Object.assign(g.walk, { x: at.x, z: at.z }); g.step({ ...centred, lever: 0 }); assert.equal(atPoint(g), i, part);
+    if (!c.straps[i] !== !long) { assert.match(footLabel(g), long ? /Clip a strap on/ : /Take strap off/); g.toggleHook(); }
+    for (let n = 0; n < 9 && long && Math.abs(c.straps[i] - long) > 0.05; n++) pullStrap(g, Math.sign(long - c.straps[i]));
+  });
+}
+/** Steps back, has it lifted, watches, and has it lowered. Returns what the pilot was told. */
+function tryLift(g) {
+  const c = load(g); g.events = []; Object.assign(g.walk, { x: c.x, z: c.z + 3.6 }); g.step({ ...centred, lever: 0 }); assert.equal(footLabel(g), 'Lift it'); g.toggleHook();
+  let top = 0; for (let t = 0; t < 14; t += STEP) { g.step({ ...centred, lever: 0 }); top = Math.max(top, c.y - MILL.y); }
+  if (footLabel(g) === 'Lower it') { g.toggleHook(); settle(g, 5); } assert.equal(g.field.phase, 'ground'); assert.ok(!c.held); return { top, c, text: g.events.map(e => e.text).join(' '), said: c.said };
+}
+test('the rigging yard: every load can be rigged for gold with what the cranes show, and it ends back in the helicopter', () => {
+  const g = atYard('yardbench'); assert.ok(inYard(g) && g.walk); g.field.c = g.cargo[0]; const [bench, engine, windows, beam] = g.cargo;
+  let r = tryLift(g); assert.ok(r.top > 1.2 && !bench.best); assert.match(r.said, /blue end down.*longer straps hangs low/);
+  yardStrap(g, 'blue end', 2); r = tryLift(g); assert.ok(bench.best < 1); assert.match(r.text, /^.*Level\. Straps of equal length/); assert.match(g.brief, /On to the diesel engine/);
+  const go = c => { Object.assign(g.walk, { x: c.x, z: c.z + 3.6 }); settle(g, 0.1); assert.equal(load(g), c); };
+  go(engine); assert.notEqual(footLabel(g), 'Lift it'); yardStrap(g, 'flywheel', 2.4); yardStrap(g, 'radiator', 2.4); assert.equal(strapsOn(engine), 4);
+  r = tryLift(g); assert.match(r.text, /slid out/); assert.equal(strapsOn(engine), 0); assert.equal(engine.health, 100); assert.ok(Math.abs(engine.y - MILL.y) < 0.5);
+  yardStrap(g, 'flywheel', 2.4); yardStrap(g, 'radiator', 3.2); tryLift(g); assert.ok(engine.best < BAR.gold, hangs(engine));
+  go(windows); r = tryLift(g); assert.ok(!windows.best); assert.match(r.said, /Longer straps pull more upright/); assert.ok(g.events.some(e => e.type === 'creak'));
+  for (const end of ['red end', 'blue end']) yardStrap(g, end, 3); tryLift(g); assert.ok(windows.best < 1);
+  go(beam); yardStrap(g, 'winch', 2.4); g.walk.z = beam.z + 3.6; g.walk.x = beam.x; settle(g, 0.1); g.toggleHook(); assert.match(g.events.at(-1).text, /other crane has nothing/);
+  yardStrap(g, 'thin end', 2.4); r = tryLift(g); assert.ok(r.top < 0.05, 'too heavy for one crane'); assert.match(r.said, /crane at the winch would carry 1,?\d\d0 kg/);
+  yardStrap(g, 'thin end', 0); yardStrap(g, 'last joint', 2.4); r = tryLift(g); assert.ok(beam.best < BAR.pass && beam.best > BAR.gold); assert.match(r.said, /winch down.*Shorten the straps at the winch/); assert.equal(standing(g).medal, 2);
+  yardStrap(g, 'winch', 2); yardStrap(g, 'last joint', 2.8); tryLift(g); assert.ok(beam.best < 1); assert.ok(!g.did('rigyard')); assert.match(g.target().label, /Get back in/);
+  const n = new Game(JSON.parse(JSON.stringify(g.save()))); assert.deepEqual(n.cargo.map(c => c.straps), g.cargo.map(c => c.straps));
+  Object.assign(g.walk, { x: g.heli.x + 2.5, z: g.heli.z }); settle(g, 0.1); door(g); settle(g, 0.1); assert.equal(g.medals.rigyard, 3); assert.ok(!g.walk);
+});
+test('the rigging yard: from the base to the first load, on real feet, and nobody stands beside a load that goes up', () => {
+  const g = startScenario('rigyard', { ...all, wind: 'light' }), h = g.heli; assert.match(g.target().label, /Land beside/); flyTo(g, h, () => 90, () => h.y > 85); flyTo(g, MILL, () => 90, () => far2(h, MILL) < 1.5 && Math.hypot(h.vx, h.vz) < 1, 200); flyTo(g, MILL, () => h.y - 2, () => h.grounded); settle(g, 1);
+  assert.equal(g.buttonLabel, 'Get out'); g.toggleHook(); assert.ok(g.walk); assert.match(g.brief, /Walk over to the saw bench/); const c = g.cargo[0];
+  walkTo(g, { x: c.x, z: c.z + 3 }); assert.equal(footLabel(g), 'Lift it'); walkTo(g, { x: c.x, z: c.z + 1.2 }, () => gapTo(c, g.walk) < 0.6); if (atPoint(g) < 0) { g.toggleHook(); assert.match(g.events.at(-1).text, /Step back/); }
+  // Every load can be reached, all around, from a helicopter on the pad.
+  for (const o of g.cargo) for (const x of [-1, 1]) for (const p of [shapeOf(o).points[0], shapeOf(o).points.at(-1)]) { const at = onLoad(o, { ...p, x: x * 1.7 }); for (const q of g.cargo) assert.ok(gapTo(q, at) > 0.4, `${o.kind} ${q.kind}`); assert.ok(far2(at, h) < 43, o.kind); }
+});
+test('the rigging yard: the crane answers to the load at hand, too few straps slip, and the jaguar waits for the lessons', () => {
+  const g = atYard('yardengine'), c = load(g); assert.equal(c.kind, 'engine'); yardStrap(g, 'radiator', 2.4); const r = tryLift(g); assert.match(r.text, /slid out/); assert.equal(strapsOn(c), 0);
+  const p = new Game(); p.skipTo('jaguar'); assert.ok(p.did('rigyard')); p.done = p.done.filter(id => id !== 'rigyard'); assert.ok(!isOpen(p, jobOf('jaguar')));
+  const old = { ...p.save(), v: 5 }; assert.ok(isOpen(new Game(old), jobOf('jaguar')), 'an older save keeps it');
+  for (const h of [0, 1]) assert.ok(Math.abs(g.field.hooks[h].x) < 1e4);
+});
+
 test('any load can be hooked up and let go by hand, and the line and the landing spot decide which ones are in reach', () => {
   const g = startScenario('byhand', { ...all, wind: 'light' }), h = g.heli, c = g.cargo[0]; settle(g, 0.5);
   assert.equal(g.buttonLabel, 'Get out'); g.toggleHook(); assert.ok(g.walk && !g.canPick); assert.match(g.brief, /take the hook/); const fuel = h.fuel;
@@ -1812,7 +1862,7 @@ test('the ground crew waves the helicopter in, signals the way, hooks the load u
   assert.equal(g.events.filter(e => /We will hook up the lumber/.test(e.text)).length, 1); assert.equal(g.run.hurt, 0);
   flyTo(g, c, () => MILL.y + 30, () => c.y > MILL.y + 8); for (let t = 0; t < 5; t += STEP) g.step(pilot(g, c, MILL.y + 35)); assert.equal(g.marshals[0].sign, 'idle');
   // Every load has someone there, but for the stone jaguar and the satellite, which nobody waits beside.
-  for (const j of JOBS.filter(j => j.cargo)) { const o = startScenario(SCENARIOS.find(s => s.job === j.id).id, all); settle(o, 0.1); assert.equal(o.marshals.length > 0, j.kind !== 'rigging' && j.id !== 'satellite', j.id); for (const m of o.marshals) assert.ok(m.loads.every(l => gapTo(l, m) > 0.5) && m.y > WATER, j.id); }
+  for (const j of JOBS.filter(j => j.cargo)) { const o = startScenario(SCENARIOS.find(s => s.job === j.id).id, all); settle(o, 0.1); assert.equal(o.marshals.length > 0, !['rigging', 'yard'].includes(j.kind) && j.id !== 'satellite', j.id); for (const m of o.marshals) assert.ok(m.loads.every(l => gapTo(l, m) > 0.5) && m.y > WATER, j.id); }
 });
 
 // Each helicopter that suits a job has its own medal there.
@@ -1823,7 +1873,7 @@ test('helicopter medals: only a suited helicopter wins one, a replay only improv
   assert.match(fly('search', 'heavy', 90), /No medal for the Atlas.*Wren and the Mule/); assert.deepEqual(g.wings.search, { small: 2, medium: 3 }); assert.equal(g.medals.search, 3);
   assert.deepEqual([tally(g, 'small').won, tally(g, 'medium').gold, tally(g, 'heavy').won], [1, 1, 0]);
   assert.deepEqual(new Game(JSON.parse(JSON.stringify(g.save()))).wings, g.wings);
-  assert.ok(JOBS.every(j => j.kind === 'lesson' || j.relay ? !suited(j).length : suited(j).length)); assert.equal(g.flownJobs, 1);
+  assert.ok(JOBS.every(j => j.kind === 'lesson' || j.relay || j.onFoot ? !suited(j).length : suited(j).length)); assert.equal(g.flownJobs, 1);
 });
 test('helicopter medals: changing before the work starts is fine, sharing the work wins none', () => {
   const g = new Game(); g.openAll = true; g.pick('fuel'); g.craft = 'heavy'; g.placeAtPad('base');
@@ -1996,7 +2046,7 @@ test('the satellite: the Wren rests on the ice for the straps, the Atlas lifts i
 
 // Jason's test plan and notes use these numbers. Add new ones at the end of a line, and never change one.
 const FIXED = {
-  1: 'survey scenic rescue search lumber fuel fire frost harvest inspect canyon transport peaks evacuate saw lineman logging power firetank wildfire hotspots seeding student circuit',
+  1: 'survey scenic rescue search lumber fuel fire frost harvest inspect canyon transport peaks evacuate saw lineman logging power firetank wildfire hotspots seeding student circuit rigyard',
   2: 'courier news chase rooftop shuttle ship overboard pump bends recover capsized liferaft saltspray roughsea',
   3: 'herd ice icebase heliski beacon blast gullies towers haulrope satellite refuge',
   4: 'scan tapir canopy jaguar medicine relief bridge flood homes doctor',
@@ -2005,6 +2055,14 @@ const FIXED = {
   7: 'free freeCity freeArctic freeJungle',
   8: 'bear handprints needle prospector whale rowboat bees stack owl mammoth cairn sledge idol face mailplane tabletop tinbox sunhill deerwall splitrock skyring cranetip icecave dryroom',
 };
+test('every file that draws imports the building blocks it uses', () => {
+  // Tests never draw, so a missing import would only show as a map that does not load.
+  const read = f => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'), blocks = [...read('parts.js').matchAll(/^export (?:const|function|class) (\w+)/gm)].map(m => m[1]);
+  for (const f of readdirSync(new URL('../src', import.meta.url)).filter(f => /js$/.test(f) && f !== 'parts.js')) {
+    const text = read(f); if (!text.includes("'./parts.js'")) continue;
+    for (const b of blocks) if (new RegExp(`(?<![.\\w])${b}\\(`).test(text)) assert.match(text, new RegExp(`(import \\{[^}]*\\b${b}\\b[^}]*\\} from|(const|let|function|class) [^;]*\\b${b}\\b)`), `${f} uses ${b}`);
+  }
+});
 test('every mission and test flight has a number, and numbers never change', () => {
   const fixed = Object.entries(FIXED).flatMap(([map, ids]) => ids.split(' ').map((id, i) => [Number(map) * 100 + i + 1, id]));
   assert.deepEqual(NUMBERED.map(m => [m.n, m.id]), fixed);
@@ -2061,7 +2119,7 @@ test('jumping to the target leaves a calm hover near it, with the load still on 
 test('test results lead to the next untested mission and read well as text', () => {
   const r = { 101: { ok: true, note: '', v: '0.41', code: '101a', craft: 'small' }, 102: { ok: false, note: 'Too\n bumpy ', v: '0.41', code: '102b', craft: 'medium' }, 103: { ok: null, note: 'Later', v: '0.41', code: '103', craft: 'small' } };
   assert.equal(nextUntested(r, 'survey').job, 'rescue'); assert.equal(nextUntested(r, 'glide').id, 'bear'); assert.equal(nextUntested(r, 'dryroom').job, 'rescue'); assert.equal(codeOf(nextFlight('lumber', 'lumber') ?? 'job1'), '105a'); assert.equal(codeOf(nextFlight('job1', 'lumber')), '105b');
-  assert.equal(report(r, '0.41'), 'Helicopter Transport test results, v0.41, 3 of 93 missions and finds\n101 Get the sawmill running: Works. (101a, Wren, v0.41)\n102 Fly a scenic tour: Needs work. (102b, Mule, v0.41) Too bumpy\n103 Rescue the injured hiker: Has a note. (103, Wren, v0.41) Later');
+  assert.equal(report(r, '0.41'), 'Helicopter Transport test results, v0.41, 3 of 94 missions and finds\n101 Get the sawmill running: Works. (101a, Wren, v0.41)\n102 Fly a scenic tour: Needs work. (102b, Mule, v0.41) Too bumpy\n103 Rescue the injured hiker: Has a note. (103, Wren, v0.41) Later');
 });
 
 // Things to find, and the helicopters' own light.

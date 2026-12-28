@@ -162,8 +162,8 @@ export class Game {
     const own = this.loan ?? this;
     if (!this.loan) this.stable();
     return {
-      v: 5, map: own.map, kept: this.kept, fault: this.fault, openAll: this.openAll, craft: own.craft, fleet: own.fleet, done: this.done, medals: this.medals, wings: this.wings, best: this.best, finds: this.finds, free: this.free, stones: this.stones, floats: this.floats, lent: this.lent, run: this.loan ? {} : this.run, job: this.loan ? this.loan.job : this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: own.lastPad, rig: own.rig, fires: this.fires.map(f => f.heat), cut: this.field?.trees?.map(t => +t.cut),
-      cargo: (this.loan ? [] : this.cargo).map(({ x, y, z, yaw, delivered, health, straps }) => ({ x, y, z, yaw, delivered, health, straps })),
+      v: 6, map: own.map, kept: this.kept, fault: this.fault, openAll: this.openAll, craft: own.craft, fleet: own.fleet, done: this.done, medals: this.medals, wings: this.wings, best: this.best, finds: this.finds, free: this.free, stones: this.stones, floats: this.floats, lent: this.lent, run: this.loan ? {} : this.run, job: this.loan ? this.loan.job : this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: own.lastPad, rig: own.rig, fires: this.fires.map(f => f.heat), cut: this.field?.trees?.map(t => +t.cut),
+      cargo: (this.loan ? [] : this.cargo).map(({ x, y, z, yaw, delivered, health, straps, best }) => ({ x, y, z, yaw, delivered, health, straps, best })),
     };
   }
 
@@ -503,7 +503,7 @@ export class Game {
     }
 
     for (const c of this.cargo) {
-      if (c === this.carry || c.delivered) continue;
+      if (c === this.carry || c.delivered || c.held) continue; // a crane may have it
       c.vy -= T.gravity * dt; this.moveBody(c, dt);
       if (c.lost && (c.lost -= dt) <= 0) this.sendHome(c);
     }

@@ -12,6 +12,7 @@ const RAD = Math.PI / 180;
 export const STICK = [0, -0.62, -0.38], LEVER = [-0.34, -0.74, -0.2], LAMP = [-0.375, -0.24, -0.6], KNOB = [0.45, -0.25, -0.52];
 const REACH = { cyclic: 0.14, lever: 0.14, lamp: 0.1, knob: 0.1 }; // how near a hand must be to take hold
 export const STICK_ARM = 0.48, STICK_LEAN = 0.28; // m from the floor to the grip, and radians at full stick
+const PULL = 0.07; // m a hand pulls a strap for one notch
 const ZONE = 0.05, HOLD = 0.6, HOLD_TO_ADJUST = 0.3; // m, and seconds
 
 /** What the thumbstick can change in flight while the upper button is held, by the control that the hand holds. */
@@ -75,6 +76,7 @@ export class Cockpit {
     this.raw = { fwd: 0, right: 0, twist: 0 }; // how far the stick is from its trimmed place, 1 is all the way
     this.lamp = { yaw: 0, pitch: -0.5 }; // where the searchlight or camera points, from the nose
     this.down = {}; this.near = {}; this.marks = {}; this.pulses = []; this.mode = 'fly'; this.dt = 0; this.turn = 0; this.busy = {};
+    this.touching = { left: -1, right: -1 }; this.felt = {}; this.gripped = {}; this.strap = -1; this.pulling = null; // on foot: straps under the hands, and the one held
     this.adjust = null; this.at = { cyclic: 0, lever: 0, foot: 0 }; // the setting in hand, and where each list was left
   }
   /** Shakes one hand, or both when no side is given. */
@@ -277,13 +279,29 @@ export class Cockpit {
   isDown(id) { return this.down.left?.id === id || this.down.right?.id === id; }
   isNear(id) { return this.near.left?.id === id || this.near.right?.id === id; }
 
-  /** Out of the helicopter: the left stick walks, the right one turns, smoothly or in steps, and a trigger uses what is at hand. */
+  /**
+   * Out of the helicopter: the left stick walks, the right one turns, smoothly or in steps, and a trigger uses what is at hand.
+   * `touching` says which strap place each hand is on, or -1. There a squeeze takes hold of the strap: pulled down it gets
+   * shorter, let up it gets longer, one click for every notch.
+   */
   walk(input, dt) {
     const l = this.hands.left, r = this.hands.right, push = v => (Math.abs(v ?? 0) > 0.15 && this.adjust?.side !== 'left' ? v : 0);
     input.fwd = -push(l?.y); input.right = push(l?.x); input.yaw = 0; input.lever = 0;
-    for (const side of ['left', 'right']) { const h = this.hands[side], b = this.before[side]; if (!h) continue; const on = h.trigger > 0.6; if (on && !b.trigger && !this.busy[side]) { input.actions.push('hook'); this.pulse(side, 0.4, 30); } b.trigger = on; }
+    if (!this.pulling) this.strap = [this.touching.right, this.touching.left].find(i => i >= 0) ?? -1;
+    for (const side of ['left', 'right']) { const h = this.hands[side], b = this.before[side]; if (!h) continue; const on = h.trigger > 0.6; if (on && !b.trigger && !this.busy[side]) { if (this.touching[side] >= 0) this.strap = this.touching[side]; input.actions.push('hook'); this.pulse(side, 0.4, 30); } b.trigger = on; }
+    for (const side of ['left', 'right']) this.strapIn(side, input);
     const x = this.adjust?.side === 'right' ? 0 : r?.x ?? 0, w = this.before.right, f = input.feel;
     if (!input.settings.vrSnap) this.turn -= respond(x, 1, f.vrTurnCurve, 0.12) * f.vrTurn * RAD * dt;
     else if (Math.abs(x) > 0.6 && !w.turned) { this.turn -= Math.sign(x) * Math.PI / 6; w.turned = true; } else if (Math.abs(x) < 0.3) w.turned = false;
+  }
+  strapIn(side, input) {
+    const h = this.hands[side], at = this.touching[side], held = this.pulling?.side === side ? this.pulling : null, was = this.felt[side]; this.felt[side] = at;
+    if (h && at >= 0 && was !== at && !held) this.pulse(side, 0.2, 15);
+    const on = !!h && h.squeeze > (held ? 0.35 : 0.6), pressed = on && !this.gripped[side]; this.gripped[side] = on;
+    if (held && !on) { this.pulling = null; return this.pulse(side, 0.25, 25); }
+    if (!held && pressed && at >= 0 && !this.pulling) { this.pulling = { side, i: at, y: h.p[1] }; return this.pulse(side, 0.55, 40); }
+    if (!held) return;
+    this.strap = held.i; const d = h.p[1] - held.y;
+    if (Math.abs(d) >= PULL) { held.y += Math.sign(d) * PULL; input.actions.push(d < 0 ? 'shorter' : 'longer'); this.pulse(side, 0.6, 25); }
   }
 }

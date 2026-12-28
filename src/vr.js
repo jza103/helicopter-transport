@@ -7,10 +7,12 @@ import { Cockpit, buzz } from './cockpit.js';
 import { CockpitView, MIRROR } from './cockpitview.js';
 import { show as valueOf } from './feel.js';
 import { TABLET, Tablet } from './tablet.js';
+import { load, onLoad, shapeOf } from './rigging.js';
 import { canLight, lampLit, seesHeat } from './field.js';
 
 const $ = id => document.getElementById(id);
 const TINY = 0.004; // a part's radius over its distance, about half a degree across
+const TOUCH = 0.4; // m from a strap place to a fingertip that can work it
 const TURNS = 3; // frames between pictures on the sling screen, and between those in the mirror
 export const canVR = async () => { try { return !!(await navigator.xr?.isSessionSupported('immersive-vr')); } catch { return false; } };
 
@@ -84,7 +86,16 @@ export class VR {
       pit.hands[side] = { p: p.toArray(), q: q.toArray(), tip: tip.toArray(), squeeze: b(1).value ?? 0, trigger: b(0).value ?? 0, press: !!b(3).pressed, low: !!b(4).pressed, high: !!b(5).pressed, x: pad.axes[2] ?? 0, y: pad.axes[3] ?? 0 };
       this.pads[side] = { pad, tip, aim };
     }
-    this.touch();
+    this.straps(); this.touch();
+  }
+  /** On foot: which strap place each hand is on. The game then works on that one, instead of the one nearest to the feet. */
+  straps() {
+    const g = this.app.game, w = g.walk, c = w && load(g), pit = this.pit;
+    for (const side of ['left', 'right']) {
+      const o = this.pads[side]; pit.touching[side] = -1; if (!o || !c?.straps || c.held || c.lost) continue;
+      const p = this.v.copy(o.tip).applyMatrix4(this.rig.matrixWorld); let best = TOUCH;
+      shapeOf(c).points.forEach((q, i) => { const s = onLoad(c, q), d = Math.hypot(s.x - p.x, s.y - p.y, s.z - p.z); if (d < best) { best = d; pit.touching[side] = i; } });
+    }
   }
   /** Puts the player's eyes at the pilot's, facing the nose, wherever they sit or stand in the room. */
   sitDown() {
