@@ -1,12 +1,12 @@
-// The VR cockpit: the cabin around the pilot, the controls that hands hold, the gauges and buttons, and the hands.
+// The VR cockpit: the controls that hands hold, the gauges and buttons, and the hands. The seats and walls are in cabinview.js.
 // Everything hangs in a group whose middle is the pilot's eyes, at real size. The rules are in cockpit.js.
 import * as THREE from '../vendor/three.min.js';
 import { C, mat, box, cyl, put, beam, fuse } from './parts.js';
 import { show as valueOf } from './feel.js';
 import { BUTTONS, KNOB, LAMP, LEVER, STICK, STICK_ARM, STICK_LEAN } from './cockpit.js';
-import { TUNE as T } from './tuning.js';
+import { FLOOR } from './cabinview.js';
 
-const FONT = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif', FLOOR = -1.14;
+const FONT = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif';
 const glow = (color, more) => new THREE.MeshBasicMaterial({ color, fog: false, ...more });
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -97,7 +97,6 @@ export class CockpitView {
   constructor() {
     const sheet = new Sheet(), row = [[0, 0], [256, 0], [512, 0], [768, 0], [0, 256], [256, 256], [512, 256]], face = (w, h, ...size) => sheet.cell(...row.shift(), w, h, ...size);
     const g = (this.g = new THREE.Group()), dark = mat(C.dark), gray = mat(0x3b454d), cream = mat(C.cream);
-    this.cabin(g, dark, gray);
 
     // The panel, a little below the view ahead.
     const panel = put(g, new THREE.Group(), 0, 0, -0.668); put(panel, box(0.8, 0.31, 0.02, dark), -0.075, -0.47, -0.012); put(panel, box(0.84, 0.02, 0.13, gray), -0.075, -0.3, -0.03); put(g, box(0.16, 0.55, 0.14, dark), -0.38, -0.88, -0.74); put(panel, box(0.17, 0.12, 0.02, dark), -0.39, -0.65, -0.012);
@@ -189,19 +188,6 @@ export class CockpitView {
     // A little light of its own, so controls and hands can be found at night.
     for (const o of [g, ...Object.values(this.hands).flatMap(h => [h.g, h.finger])]) o.traverse(m => { if (m.material?.isMeshLambertMaterial) m.material.emissive.set(0x0b0d0f); });
     this.v = new THREE.Vector3(); this.up = new THREE.Vector3(0, 1, 0);
-  }
-
-  /** Seat, floor, posts and roof. The doors are off and the nose is glass, so the load can be seen by leaning out. */
-  cabin(g, dark, gray) {
-    const shell = (this.shell = put(g, new THREE.Group())), right = 0.38, left = -1.05, back = 0.6;
-    put(shell, box(0.5, 0.09, 0.48, mat(0x6b5a48)), 0, -0.79, 0.06); put(shell, box(0.5, 0.72, 0.09, mat(0x6b5a48)), 0, -0.42, 0.33).rotation.x = 0.12; put(shell, box(0.44, 0.3, 0.4, gray), 0, -0.98, 0.1);
-    const mid = (left + right) / 2, wide = right - left;
-    put(shell, box(wide, 0.03, 1.02, gray), mid, FLOOR, back - 0.51); put(shell, box(wide, 1.65, 0.04, gray), mid, -0.36, back); put(shell, box(wide, 0.04, 0.95, gray), mid, 0.46, back - 0.47);
-    const bar = (a, b, w = 0.03) => beam(shell, a, b, w, dark);
-    for (const [x, inner] of [[right, right - 0.12], [left, left + 0.2]]) {
-      bar([x, 0.45, -0.35], [inner, -0.34, -0.98]); bar([inner, -0.34, -0.98], [inner, FLOOR, -1.05]); bar([x, FLOOR, back], [x, FLOOR, -0.45], 0.05); bar([x, FLOOR, -0.45], [inner, FLOOR, -1.05]); bar([x, 0.45, back - 0.05], [x, FLOOR, back - 0.05], 0.05);
-    }
-    bar([right, 0.45, -0.35], [left, 0.45, -0.35], 0.04); bar([right - 0.12, FLOOR, -1.05], [left + 0.2, FLOOR, -1.05]); bar([mid, 0.45, -0.35], [mid, -0.34, -1.12], 0.022); bar([right - 0.12, -0.34, -0.98], [mid, -0.34, -1.12], 0.022); bar([left + 0.2, -0.34, -0.98], [mid, -0.34, -1.12], 0.022); bar([0.2, FLOOR + 0.08, -0.9], [-0.2, FLOOR + 0.08, -0.9], 0.03);
   }
 
   /** Sets every control and gauge from the game, the cockpit's rules and the texts that the page shows. */

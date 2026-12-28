@@ -13,6 +13,7 @@ import { hands, facing, touching, newFaults, LINEMAN } from '../src/lineman.js';
 import { LOG, nextLogs, liftAtCut } from '../src/logging.js';
 import { LESSONS } from '../src/school.js';
 import { TOURS, stepTour } from '../src/tours.js';
+import { CABINS, insideOf, photographers } from '../src/cabin.js';
 import { better, suitText, verdict } from '../src/suits.js';
 import { noteCraft, suited, tally, underway, wingText } from '../src/craftmedals.js';
 import { Game, STEP } from '../src/game.js';
@@ -2283,4 +2284,25 @@ test('tricky landing spots: into the ice cave and behind the waterfall and out a
     assert.ok(isFound(g, id), id); assert.ok(!canShow(g, findsOn(f.map)[0]), 'no lookout'); flyTo(g, h, () => p.y + 4, () => h.y > p.y + 3, 30); flyTo(g, door, () => p.y + 5, () => far2(h, door) < 3, 60, 5);
   }
   const g = startScenario('cranetip', calmAir), h = g.heli, p = siteOf(g, findOf('cranetip')); g.held = false; flyTo(g, p, () => p.y + 20, () => far2(h, p) < 0.8 && Math.hypot(h.vx, h.vz) < 0.6); flyTo(g, p, () => h.y - 1.2, () => h.grounded); settle(g, 1.5); assert.ok(isFound(g, 'cranetip')); assert.equal(h.y, p.y);
+});
+
+test('every helicopter has a seat for each passenger, and nobody sits in another one', () => {
+  for (const id in AIRCRAFT) {
+    const { seats, left, right, back, out } = CABINS[id]; assert.equal(seats.length, AIRCRAFT[id].seats, id);
+    for (const [i, a] of [{ x: 0, z: 0.06 }, ...seats].entries()) { assert.ok(a.x > left && a.x < right && a.z < back, id); for (const b of seats.slice(i)) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 0.45, `${id} ${i}`); }
+    assert.ok(seats[0].x < -0.8 && seats[out].x > -0.2, 'a window on each side');
+  }
+});
+test('whoever is on board sits in the cabin', () => {
+  const inside = (id, set = () => {}) => { const g = startScenario(id, all); set(g); return insideOf(g); }, all = { wind: 'off' };
+  assert.deepEqual(inside('photo').people, [{ seat: 0, kind: 'tourist' }, { seat: 2, kind: 'tourist' }]); assert.equal(inside('campbus').people.length, 6);
+  const home = inside('ledgeHome'); assert.ok(home.people.length === 12 && home.cat === 1); assert.equal(inside('slot').people.length, 5);
+  const ward = inside('ward'); assert.ok(ward.litter && ward.people[0].kind === 'medic'); assert.equal(inside('photo', g => { g.crashed = 1; }).people.length, 0);
+  for (const s of SCENARIOS) { const g = startScenario(s.id, all), { people, litter, boxes } = insideOf(g), { seats } = CABINS[g.craft]; assert.ok(people.every(p => seats[p.seat]) && new Set(people.map(p => p.seat)).size === people.length, s.id); if (g.heli.cabin && s.job !== 'lineman') assert.ok(people.length || litter || boxes, `${s.id} carries nobody`); }
+});
+test('the tourist whose window it is points until it faces the sight, then takes the photos', () => {
+  const g = startScenario('photo', { wind: 'off' }), h = g.heli, s = TOURS.river.stops[2], o = s.landmark, face = off => { h.yaw = Math.atan2(h.x - o.x, h.z - o.z) + off; };
+  g.sides[2] = 'left'; assert.equal(photographers(g).stage, 'ready'); Object.assign(h, { x: s.x, z: s.z, vx: 0, vy: 0, vz: 0, agl: 40 });
+  face(Math.PI / 2); assert.equal(photographers(g).stage, 'point'); face(-Math.PI / 2); let p = photographers(g); assert.ok(p.stage === 'shoot' && p.side === 'left' && Math.abs(p.yaw - Math.PI / 2) < 0.01);
+  h.vx = 6; assert.equal(photographers(g).stage, 'aim'); h.vx = 0; let flashes = 0, was = false; for (g.seen = 0; g.seen < 4.99; g.seen += STEP) { p = photographers(g); if (p.snap && !was) flashes++; was = p.snap; } assert.equal(flashes, 5);
 });

@@ -1,7 +1,7 @@
 // Draws the Bison, its two hooks and long loads, the rebuilt village and the mountain refuge.
 import * as THREE from '../vendor/three.min.js';
 import { AIRCRAFT } from './aircraft.js';
-import { C, mat, box, cyl, put, cast, person, pile, beam, gables } from './parts.js';
+import { C, mat, box, cyl, put, cast, person, pile, fuse, gables } from './parts.js';
 import { REFUGE } from './arctic.js';
 import { STANDS } from './city.js';
 import { CROSSING, PLOTS, JUNGLE } from './jungle.js';
@@ -34,15 +34,10 @@ export function bison(sign) {
     return hub;
   };
   const ahead = rotor(4.7, -apart, 0), aft = rotor(6.1, apart, Math.PI / blades);
-  cast(g);
+  const shell = [hull, roof, nose, eyes, front, band]; fuse(ahead); fuse(aft); fuse(ramp); fuse(g, [...shell, ahead, aft, ramp]); cast(g);
   for (const hub of [ahead, aft]) { const blur = new THREE.Mesh(new THREE.CircleGeometry(R, 40), new THREE.MeshBasicMaterial({ color: C.dark, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false })); blur.rotation.x = -Math.PI / 2; put(g, blur, 0, hub.position.y + 0.03, hub.position.z); }
-  // From the pilot's seat: window frames and a dash instead of the nose.
-  const cabin = new THREE.Group(); g.add(cabin);
-  for (const s of [-1, 1]) { beam(cabin, [s * 0.8, 1.9, -7.2], [s * 1.05, 3.4, -6.1], 0.07, dark); beam(cabin, [s * 1.2, 1.8, -5], [s * 1.05, 3.4, -5], 0.07, dark); beam(cabin, [s * 1.05, 3.4, -6.1], [s * 1.05, 3.4, -5], 0.07, dark); }
-  beam(cabin, [-1.05, 3.4, -6.1], [1.05, 3.4, -6.1], 0.07, dark); beam(cabin, [0, 1.9, -7.3], [0, 3.4, -6.1], 0.05, dark); put(cabin, box(1.8, 0.35, 0.35, dark), 0, 1.75, -7).rotation.x = -0.35;
-  cabin.visible = false;
   const tail = new THREE.Group();
-  return { g, rotor: ahead, aft, tail, band, cabin, eye: [0.45, 2.75, -5.6], shell: [hull, roof, nose, eyes, front, band] };
+  return { g, rotor: ahead, aft, tail, band, shell };
 }
 
 const COATS = { 'blue house': 0x3f7fa6, 'yellow house': 0xe2b04a };

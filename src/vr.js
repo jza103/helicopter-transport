@@ -2,6 +2,7 @@
 // The page's own menus and readouts stay in charge. The tablet and the gauges show what they say.
 import * as THREE from '../vendor/three.min.js';
 import { AIRCRAFT } from './aircraft.js';
+import { CABINS } from './cabin.js';
 import { Cockpit, buzz } from './cockpit.js';
 import { CockpitView, MIRROR } from './cockpitview.js';
 import { show as valueOf } from './feel.js';
@@ -118,13 +119,14 @@ export class VR {
 
   /** Moves the player along with the helicopter, or with the pilot on foot. Runs instead of the page's camera. */
   place(game, h, dt, heli) {
-    const w = game.walk, inside = !w, pit = this.pit, view = this.app.view, look = AIRCRAFT[h.craft].look, eye = heli.eye ?? [0, 2.02, -1.15];
+    const w = game.walk, inside = !w, pit = this.pit, view = this.app.view, eye = CABINS[h.craft].eye;
     if (w && this.walking !== w) pit.turn = w.look; this.walking = w;
-    heli.cabin.visible = false; for (const m of heli.shell) m.visible = !inside;
+    heli.cabin.visible = inside; for (const m of heli.shell) m.visible = !inside;
     // A crash tips the helicopter over but not the player.
     const level = game.crashed ? 0 : 1;
-    if (inside) { this.rig.quaternion.setFromEuler(this.e.set(h.pitch * level, h.yaw, h.roll * level, 'YXZ')); this.rig.position.set(Math.min(1.25, Math.max(0.85, look.scale)) - 0.5, eye[1] * look.scale, eye[2] * look.scale).applyQuaternion(this.rig.quaternion).add(this.v.set(h.x, h.y, h.z)); } else { this.rig.rotation.set(0, pit.turn, 0); this.rig.position.set(w.x, w.y + 1.65, w.z); }
+    if (inside) { this.rig.quaternion.setFromEuler(this.e.set(h.pitch * level, h.yaw, h.roll * level, 'YXZ')); this.rig.position.set(...eye).applyQuaternion(this.rig.quaternion).add(this.v.set(h.x, h.y, h.z)); } else { this.rig.rotation.set(0, pit.turn, 0); this.rig.position.set(w.x, w.y + 1.65, w.z); }
     if (h.shake > 0.05 && inside) this.rig.position.y += Math.sin(game.time * 43) * 0.012 * h.shake;
+    heli.cabin.position.copy(this.rig.position); heli.cabin.quaternion.copy(this.rig.quaternion);
     this.cockpit.g.visible = inside; this.rig.updateMatrixWorld(true); if (inside) this.cockpit.bits.update();
     // The page's camera goes where the head is, for everything that asks it.
     this.m.multiplyMatrices(this.seat.matrixWorld, this.headAt).decompose(view.cam.position, view.cam.quaternion, this.v); view.cam.updateMatrixWorld();

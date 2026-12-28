@@ -6,7 +6,7 @@
 // Test flights add a letter, in the order of their list in scenarios.js, so new ones go at the end.
 const LIST = {
   101: ['survey', 'Is the second leg to the farm a good addition to a first job, or one trip too many?'],
-  102: ['scenic', 'Is the longer tour, through the Narrows to the lake and back, a good length now? Is the way there fun to fly?'],
+  102: ['scenic', 'Do the tourists in the cabin make it clear which way to turn for each photo? Is the longer tour, through the Narrows to the lake and back, a good length now?'],
   103: ['rescue', 'Is the flight to the lake and back interesting with a patient? In the Wren: is changing from the rope to the cabin at the lodge clear?'],
   104: ['search', 'Is the second search at the lake a good surprise, or too much? Is flying through the Narrows at night exciting?'],
   105: ['lumber', 'Did you hook the lumber up from the air or by hand? Was it clear that you can choose?'],
