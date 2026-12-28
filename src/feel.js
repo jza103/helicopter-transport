@@ -72,6 +72,8 @@ export const GROUPS = [
     p('crashSpeed', 'Crash speed', 4, 16, 0.5, 'm/s', 'Hitting the ground or an obstacle faster than this is a crash.'),
   ] },
   { id: 'saw', set: 'flight', name: 'Tree saw', items: [
+    p('logLine', 'Logging line length', 15, 50, 1, 'm', 'How far the hook hangs below you when logging. Longer keeps the rotor further from the trees, but the logs swing more slowly.'),
+    p('logFuel', 'Least fuel for logging', 0.1, 0.5, 0.05, '×', 'How much of a full tank the crew leaves in when you have fuel pumped out. Less fuel lifts more but runs out sooner.'),
     p('sawPole', 'Saw pole length', 12, 28, 1, 'm', 'From the belly to the tip of the saw. The lowest 6 m cut. A longer pole keeps the rotor further from the wires but swings more slowly.'),
     p('sawSnag', 'Speed that jams the saw', 2, 15, 0.5, 'm/s', 'Pushing the blades through a branch faster than this jams them. Two thirds of it or slower cuts fastest.'),
   ] },

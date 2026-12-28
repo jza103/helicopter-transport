@@ -7,7 +7,7 @@ The README above has the commands and the file map. Use the map to open only the
 ## How the code fits together
 
 - Plain JavaScript modules, no framework. three.js is the only library.
-- Rules never draw and drawing never decides rules. `flight.js`, `game.js`, `field.js`, `saw.js`, `school.js`, `crew.js`, `ship.js`, `snow.js`, `rain.js`, `missions.js` and `tours.js` run without a browser, which is how the tests fly whole jobs.
+- Rules never draw and drawing never decides rules. `flight.js`, `game.js`, `field.js`, `saw.js`, `logging.js`, `school.js`, `crew.js`, `ship.js`, `snow.js`, `rain.js`, `missions.js` and `tours.js` run without a browser, which is how the tests fly whole jobs.
 - `Game` in `game.js` holds all state. The other rule files are functions that take a `Game`.
 - Jobs flown with nothing on the hook, or with their own state, are entries in `FIELD` in `field.js`.
 - Units are SI. Every flight number belongs in `tuning.js`.

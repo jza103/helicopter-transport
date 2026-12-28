@@ -115,3 +115,18 @@ for (let n = 0; n < 5200 && trees.length < 1300; n++) {
   if (y > 190 || Math.hypot(s.x, s.z) > 0.95) continue;
   trees.push([x, z, 7 + hash(n, 3) * 8, y]);
 }
+
+// Loggers work on the steep slope above the sawmill. Tall firs still stand between the felled
+// logs, which lie with one end at these places and point downhill.
+export const CUT = { x: -310, z: 45, y: groundHeight(-310, 45) };
+const fall = groundSlope(CUT.x, CUT.z), steep = Math.hypot(fall.x, fall.z), DOWN = { x: -fall.x / steep, z: -fall.z / steep };
+/** A place on the cut: meters downhill and meters across the slope from its middle. */
+export const onCut = (down, across) => ({ x: CUT.x + DOWN.x * down - DOWN.z * across, z: CUT.z + DOWN.z * down + DOWN.x * across });
+export const LOGS = [[23, 0], [10, -18], [-23, -16], [-7, -3], [3, 14], [-16, 14]].map(p => onCut(...p));
+export const LOG_YARD = { x: MILL.x + 22, z: MILL.z + 30, r: 8 }; // by the trucks at the sawmill
+export const LOG_TRUCKS = [36, 42].map(x => ({ x: MILL.x + x, z: MILL.z + 12, y: groundHeight(MILL.x + x, MILL.z + 12) }));
+for (let n = 0, put = 0; n < 400 && put < 22; n++) {
+  const { x, z } = onCut((hash(n, 5) - 0.5) * 88, (hash(n, 6) - 0.5) * 76);
+  if (LOGS.some(l => Math.hypot(x - l.x, z - l.z) < 7.5 || Math.hypot(x - l.x - DOWN.x * 8, z - l.z - DOWN.z * 8) < 6) || trees.some(t => Math.hypot(x - t[0], z - t[1]) < 7)) continue;
+  trees.push([x, z, 12 + hash(n, 7) * 5, groundHeight(x, z)]); put++;
+}

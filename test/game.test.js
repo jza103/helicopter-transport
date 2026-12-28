@@ -9,6 +9,7 @@ import { windAt } from '../src/wind.js';
 import { fireLeft } from '../src/missions.js';
 import { stepCrew } from '../src/crew.js';
 import { fieldOf, airTemp } from '../src/field.js';
+import { LOG, nextLogs, liftAtCut } from '../src/logging.js';
 import { LESSONS } from '../src/school.js';
 import { TOURS } from '../src/tours.js';
 import { Game, STEP } from '../src/game.js';
@@ -18,7 +19,7 @@ import { HIGHRISE, HELIPORT, RIG, RIG_DROP, LANE } from '../src/city.js';
 import { VILLAGE, STATION, STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, CLINIC } from '../src/arctic.js';
 import { JUNGLE, POST, DIG, VILLAGES, FORMS, CHUTE, YARD } from '../src/jungle.js';
 import { treeReach } from '../src/world.js';
-import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, MILL, POWER, powerAt, alongPower, wireY, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
+import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, MILL, POWER, LOG_YARD, powerAt, alongPower, wireY, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
 
 const still = { x: 0, y: 0, z: 0 };
 const centred = { fwd: 0, right: 0, yaw: 0 };
@@ -778,21 +779,29 @@ test('avalanche charges: one on each slope and away in time is gold; staying is 
   const b = startScenario('charge', { fuel: true, damage: true, wind: 'off' }), s = b.field.slabs[3]; Object.assign(b.heli, { x: s.x, z: s.z, vx: 0 }); b.toggleHook();
   flyTo(b, s, () => s.y + 25, () => s.gone, 20); assert.ok(b.run.close === 1 && b.heli.health < 100);
 });
-test('a buried skier is found by the beacon alone, dug out and lifted to the clinic, by winch and by rope', () => {
-  for (const craft of ['medium', 'small']) {
+test('a buried skier is found by the beacon alone, dug out and lifted to the clinic, by winch and by rope, wherever they lie', () => {
+  // The game picks the place at random. Here: near the middle, and at the edge, where the beacon is out of range at first.
+  for (const [craft, away, turn] of [['medium', 15, 1], ['medium', DEBRIS.r - 5, 0], ['small', 15, 4], ['small', DEBRIS.r - 5, 0.8], ['small', DEBRIS.r - 5, 4.7]]) {
     const g = inCity('beacon'), rope = craft === 'small'; g.craft = craft; g.heli.craft = craft; g.placeAtPad(); settle(g, 0.5); g.toggleHook(); assert.equal(g.rig, rope ? 'rope' : 'hoist');
     const f = g.field, h = g.heli, high = rope ? 45 : 32, up = () => Math.max(groundHeight(h.x, h.z), groundHeight(DEBRIS.x, DEBRIS.z)) + high;
+    const there = { x: DEBRIS.x + Math.cos(turn) * away, z: DEBRIS.z + Math.sin(turn) * away }; Object.assign(f.skier, there, { y: groundHeight(there.x, there.z) });
     flyTo(g, VILLAGE, () => 90, () => h.y > 50); flyTo(g, { x: DEBRIS.x, z: DEBRIS.z }, up, () => Math.hypot(h.x - DEBRIS.x, h.z - DEBRIS.z) < 25, 200, 30);
-    // Goes only by what the receiver says: stronger to the front, rear, left or right.
-    let to = { x: h.x, z: h.z }, wait = 0; const ways = { front: 0, left: 1, rear: 2, right: 3 };
-    flyTo(g, { get x() { return to.x; }, get z() { return to.z; } }, up, () => { const way = /stronger to the (\w+)/.exec(g.brief)?.[1]; if (way && (wait -= STEP) < 0) { wait = 0.8; const a = h.yaw + ways[way] * Math.PI / 2; to = { x: h.x - Math.sin(a) * 11, z: h.z - Math.cos(a) * 11 }; } return g.buttonReady; }, 200);
+    // Goes only by what the receiver says: stronger to the front, rear, left or right. With no signal, it flies across the slide.
+    let to = { x: h.x, z: h.z }, wait = 0, leg = 0; const ways = { front: 0, left: 1, rear: 2, right: 3 };
+    flyTo(g, { get x() { return to.x; }, get z() { return to.z; } }, up, () => {
+      const way = /stronger to the (\w+)/.exec(g.brief)?.[1];
+      if (way && (wait -= STEP) < 0) { wait = 0.8; const a = h.yaw + ways[way] * Math.PI / 2; to = { x: h.x - Math.sin(a) * 11, z: h.z - Math.cos(a) * 11 }; }
+      if (!way && /No signal/.test(g.brief) && Math.hypot(h.x - to.x, h.z - to.z) < 6) { const a = leg++ * 2.4; to = { x: DEBRIS.x + Math.cos(a) * 40, z: DEBRIS.z + Math.sin(a) * 40 }; }
+      return g.buttonReady;
+    }, 200);
     g.toggleHook(); assert.equal(f.phase, 'dig'); const s = f.skier; flyTo(g, s, () => s.y + high, () => f.phase === 'lift', 60);
     if (!rope) g.toggleHook(); const hang = rope ? T.rescueRope : 14;
     flyTo(g, s, () => (Math.hypot(g.hook.x - s.x, g.hook.z - s.z) > 3 && !f.held ? s.y + hang + 6 : s.y + hang - 1), () => f.phase === 'home', 120);
     if (!rope) { if (g.winchDir >= 0) { g.toggleHook(); if (g.winchDir > 0) g.toggleHook(); } }
     flyTo(g, s, () => s.y + 50, () => h.y > s.y + 35); const end = rope ? CLINIC : VILLAGE; flyTo(g, end, () => 85, () => over(g, end, 3), 200, 14);
     if (rope) flyTo(g, end, () => Math.max(end.y + 29.5, h.y - 2), () => g.did('beacon'), 90); else landAt(g, VILLAGE);
-    assert.ok(g.medals.beacon >= 2, `${craft}: medal ${g.medals.beacon}, ${f.left}`);
+    // This pilot is slow and rough with the winch, so only the easy place has to earn a silver medal.
+    assert.ok(g.did('beacon') && (away > 15 || g.medals.beacon >= 2), `${craft}: medal ${g.medals.beacon}, ${f.left}`);
   }
 });
 test('whiteout: loose snow closes in when low, blows clear in place, and leaves packed pads and other maps alone', () => {
@@ -947,6 +956,38 @@ test('eight tree bundles can be slung to the truck on the short line', () => {
     flyTo(g, drop, () => 18 + 19, () => c.delivered || g.current?.id !== 'harvest');
   }
   assert.ok(g.medals.harvest >= 1);
+});
+
+test('logging: six uneven loads down to the trucks on one tank, light ones first, and the loader clears the ring', () => {
+  const g = inCity('logging'), h = g.heli, order = []; settle(g, 0.5); assert.equal(g.line, T.logLine); assert.match(g.brief, /Fuel is weight/);
+  while (g.current?.id === 'logging') {
+    const c = nextLogs(g); order.push(c.mass); assert.match(g.target().label, new RegExp(`${c.mass} kg`));
+    flyTo(g, { x: h.x, z: h.z }, () => 170, () => h.y > 150); flyTo(g, c, () => Math.max(groundHeight(h.x, h.z) + 45, c.y + 42), () => under(g, c) < 2 && slow(g) < 1);
+    flyTo(g, c, () => c.y + 31.5, () => g.hookable()); g.toggleHook(); assert.equal(g.carry, c); const y = c.y; let lowest = 9;
+    flyTo(g, c.home, () => y + 62, () => { if (c.y > groundHeight(c.x, c.z) + 0.5) lowest = Math.min(lowest, c.tall); return c.y > groundHeight(c.x, c.z) + 5; });
+    assert.ok(lowest > LOG.long - 1.5, `off the ground at ${lowest} m`);
+    flyTo(g, { x: c.home.x + 35, z: c.home.z - 28 }, () => Math.max(groundHeight(h.x, h.z) + 58, y + 45), () => h.x > c.home.x + 20, 60);
+    flyTo(g, LOG_YARD, () => Math.max(112, groundHeight(h.x, h.z) + 58), () => under(g, LOG_YARD) < 4 && slow(g) < 1.5);
+    flyTo(g, LOG_YARD, () => Math.max(90, h.y - 3), () => c.onGround && under(g, LOG_YARD) < 7); assert.match(g.brief, /Let go/); g.toggleHook();
+    flyTo(g, LOG_YARD, () => 120, () => (c.parked && h.y > 105) || !g.current?.logs);
+    if (g.current?.logs) assert.ok(c.parked && c.tall === LOG.flat && Math.hypot(c.x - LOG_YARD.x, c.z - LOG_YARD.z) > 12, 'on a truck');
+  }
+  assert.ok(order[0] < 600 && order.indexOf(720) > 2, `order ${order}`); assert.ok(g.medals.logging >= 2, `medal ${g.medals.logging}, ${g.run.work} s`);
+  assert.equal(g.crashes + g.run.hurt, 0); assert.equal(h.health, 100);
+});
+test('logging: the crew pumps fuel out for more lift, never below the reserve, and only on this job', () => {
+  const g = inCity('logging'); settle(g, 0.5); const lift = liftAtCut(g), full = g.spec.fuelMax; assert.equal(g.buttonLabel, 'Pump fuel out');
+  g.toggleHook(); settle(g, 5); assert.ok(g.heli.fuel < full * 0.8 && liftAtCut(g) > lift + 50); assert.match(g.servicing, /kg at the cut/);
+  settle(g, 20); assert.ok(Math.abs(g.heli.fuel - full * T.logFuel) < 1); assert.equal(g.buttonLabel, 'Refuel');
+  g.toggleHook(); settle(g, 3); assert.ok(g.heli.fuel > full * T.logFuel + 40); assert.equal(g.rig, 'hook');
+  const f = onPad('fire'); assert.equal(f.buttonLabel, 'Fit bucket');
+});
+test('logging: the crew walks a low, quiet hook over to the logs, but leaves a swinging one alone', () => {
+  const walk = pace => { const g = startScenario('logs', { ...all, wind: 'off' }), c = g.cargo[0]; g.held = false; Object.assign(g.heli, { x: c.x + 4, z: c.z, y: c.y + 31, fuel: 100 }); Object.assign(g.hook, { x: c.x + 5, y: groundHeight(c.x + 5, c.z) + 1, z: c.z, vx: pace, vz: 0, vy: 0 }); g.step({ ...centred, lever: 0.5 }); return g.hook.vx; };
+  assert.ok(walk(0) < -0.03, `${walk(0)}`); assert.ok(walk(4) > 3.8);
+});
+test('the crew of a guided carry is heard on screen', () => {
+  assert.ok(startScenario('footing', all).talks && startScenario('hole', all).talks && startScenario('logdrop', all).talks); assert.ok(!startScenario('cruise', all).talks);
 });
 
 test('every job can be opened for testing, and picked on a fresh save', () => {
