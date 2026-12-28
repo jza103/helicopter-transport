@@ -111,7 +111,7 @@ export class CityView {
     for (const s of [...at('shed'), ...at('hangar')]) { list.push([s.x, GROUND, s.z, s.w, s.top - GROUND - 1, s.d, C.cream], [s.x, s.top - 1, s.z, s.w + 1, 1, s.d + 1, s.kind === 'hangar' ? C.red : steel]); for (let z = s.z - s.d / 2 + 6; z < s.z + s.d / 2 - 2; z += 10) list.push([s.x + s.w / 2 + 0.05, GROUND, z, 0.2, 5.5, 6, 0x39454d]); }
     for (const s of at('gantry')) for (const a of [-1, 1]) for (const b of [-1, 1]) list.push([s.x + a * 2.8, GROUND, s.z + b * 5, 1, 38, 1, C.red]);
     for (const s of at('gantry')) for (const y of [10, 22, 34]) list.push([s.x, y, s.z - 5, 6, 0.7, 0.7, C.red], [s.x, y, s.z + 5, 6, 0.7, 0.7, C.red], [s.x - 2.8, y, s.z, 0.7, 0.7, 10, C.red], [s.x + 2.8, y, s.z, 0.7, 0.7, 10, C.red]);
-    for (const s of at('boom')) list.push([s.x, 40, s.z - 1.8, s.w, 2, 0.8, C.red], [s.x, 40, s.z + 1.8, s.w, 2, 0.8, C.red], [s.x + 18, 38.6, s.z, 4, 1.6, 4, C.cream], [178, 42, s.z, 5, 2, 5, C.cream]);
+    for (const s of at('boom')) list.push([s.x, 40, s.z - 1.8, s.w, 3.6, 0.8, C.red], [s.x, 40, s.z + 1.8, s.w, 3.6, 0.8, C.red], [s.x, 43.6, s.z, s.w, 0.4, 5, 0x9aa5ad], [s.x + 18, 38.6, s.z, 4, 1.6, 4, C.cream], [178, 42, s.z, 5, 2, 5, C.cream]);
     // The loading bay, and trucks waiting beside it.
     list.push([DOCK.x, GROUND + 0.03, DOCK.z - 4, 34, 0.08, 34, 0xc9b98f]);
     for (const [x, z, c] of [[112, 20, C.red], [112, 36, 0x2f7e94]]) list.push([x, GROUND + 1, z, 9, 0.4, 2.6, C.wood], [x - 6, GROUND + 0.5, z, 2.4, 2.6, 2.5, c], [x - 3, GROUND, z, 1, 1, 2.6, C.dark], [x + 3, GROUND, z, 1, 1, 2.6, C.dark], [x - 6, GROUND, z, 1, 1, 2.6, C.dark]);

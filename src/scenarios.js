@@ -20,7 +20,7 @@ import { RAMP } from './heavyjobs.js';
 import { LOG } from './logging.js';
 import { tie } from './rigging.js';
 import { GARDEN } from './followups.js';
-import { FINDS } from './findlist.js';
+import { FINDS, stepsOf } from './findlist.js';
 import { numberOf } from './numbers.js';
 
 const facingRidge = Math.atan2(BASE.x - RIDGE.x, BASE.z - RIDGE.z);
@@ -335,15 +335,18 @@ const SKILLS = [
 const NEARBY = {
   bear: [70, 120, 70], handprints: [-90, 12, 30], needle: [90, 70, 60], prospector: [-110, 70, 40], whale: [70, 95, 45], rowboat: [-150, 60, 45], bees: [-20, 110, 50], stack: [-120, 60, 45],
   owl: [150, 60, 40], mammoth: [-110, 60, 40], cairn: [90, 90, 60], sledge: [80, 110, 60], idol: [60, 70, 75], face: [-26, 60, 70], mailplane: [-90, 60, 65], tabletop: [-90, 80, 70],
+  tinbox: [40, 90, 40], sunhill: [90, 110, 40], deerwall: [70, 25, 45], splitrock: [95, 30, 45], skyring: [40, 95, 35], cranetip: [70, 80, 55], icecave: [40, 110, 30], dryroom: [-22, 105, 60],
 };
-const FIND_FLIGHTS = FINDS.map(f => { const [x, z, up] = NEARBY[f.id]; return { id: f.id, name: f.name, job: 'end', map: f.map, craft: f.sea ? 'medium' : 'small', night: f.how === 'light', rig: 'none', hunt: true, face: f, at: { x: f.x + x, z: f.z + z, up, ...(f.sea && { over: WATER }) } }; });
+/** The pages of a trail that come before a step, so that a flight to it starts with what the player would know. */
+const before = f => (f.trail ? stepsOf(f.trail).slice(0, stepsOf(f.trail).indexOf(f)).map(o => o.id) : []);
+const FIND_FLIGHTS = FINDS.map(f => { const [x, z, up] = NEARBY[f.id]; return { id: f.id, name: f.name, job: 'end', map: f.map, craft: f.sea ? 'medium' : 'small', night: f.how === 'light', rig: f.how === 'ring' ? 'hook' : 'none', hunt: true, free: true, finds: before(f), face: f, at: { x: f.x + x, z: f.z + z, up, ...(f.sea && { over: WATER }) } }; });
 
 /** The list on the Test flights screen: every job in order, then things that belong to no job. */
 export const SCENARIO_GROUPS = [
   ...JOBS.map(j => ({ job: j.id, name: j.branch === 'start' ? `First job: ${j.title}` : `${BRANCHES[j.branch]}: ${j.title}`, items: JOB_FLIGHTS[j.id].map(s => ({ ...s, job: j.id })) })),
   { name: 'Flying skills', items: SKILLS },
   { name: 'Things to find', items: FIND_FLIGHTS },
-  { name: 'Free flight', items: [{ id: 'free', name: 'Autumn valley, everything unlocked', job: 'end' }, { id: 'freeCity', name: 'Harbor city, everything unlocked', job: 'end', map: 'city' }, { id: 'freeArctic', name: 'Frozen north, everything unlocked', job: 'end', map: 'arctic' }, { id: 'freeJungle', name: 'Deep jungle, everything unlocked', job: 'end', map: 'jungle' }] },
+  { name: 'Free flight', items: [{ id: 'free', name: 'Autumn valley, everything unlocked', free: true, job: 'end' }, { id: 'freeCity', name: 'Harbor city, everything unlocked', free: true, job: 'end', map: 'city' }, { id: 'freeArctic', name: 'Frozen north, everything unlocked', free: true, job: 'end', map: 'arctic' }, { id: 'freeJungle', name: 'Deep jungle, everything unlocked', free: true, job: 'end', map: 'jungle' }] },
 ];
 // A flight that is gone leaves `retired` behind, so that the letters after it stay as they were.
 const CODES = Object.fromEntries(SCENARIO_GROUPS.flatMap(g => g.items.map((s, i) => [s.id, g.job ? numberOf(g.job) + 'abcdefghijklmnopqrstuvwxyz'[i] : String(numberOf(s.id))])));
@@ -374,7 +377,8 @@ export function hangStill(g) {
 export function startScenario(id, options) {
   const s = SCENARIOS.find(s => s.id === id), g = new Game();
   g.test = id; g.options = { ...options, night: !!s.night, ...(s.wind && { wind: s.wind }) }; g.light = !!s.night; g.hunt = s.hunt ? id : null;
-  g.skipTo(s.job); if (s.map) g.travel(s.map); if (needsNoLine(g)) g.rig = 'none';
+  if (s.finds) g.finds = [...s.finds];
+  g.skipTo(s.job); if (s.map) g.travel(s.map); if (s.free) g.startFree(); if (needsNoLine(g)) g.rig = 'none';
   g.craft = s.craft ?? 'medium'; g.flown = 30; if (s.floats) g.floats = true; g.placeAtPad(s.pad ?? 'base');
   if (s.wings) { g.medals[s.job] = Math.max(...Object.values(s.wings)); g.wings[s.job] = { ...s.wings }; if (!g.did(s.job)) g.done.push(s.job); }
   const h = g.heli, K = specOf(g.craft);

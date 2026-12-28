@@ -111,7 +111,15 @@ function shape(x, z) {
 export const NEEDLE = { x: 900, z: -60, w: 10, d: 10, up: 34, kind: 'needle', name: 'the needle' };
 NEEDLE.top = shape(NEEDLE.x, NEEDLE.z) + NEEDLE.up;
 export const BOULDERS = ROCKS.flatMap(({ x, z }) => [[0, 0, 8, 4.4, 5.5], [5.4, -1.2, 4.2, 5, 3.6], [-5.2, -0.9, 3.4, 4, 2.6]].map(([dx, dz, w, d, up]) => ({ x: x + dx, z: z + dz, w, d, up, top: shape(x + dx, z + dz) + up, kind: 'rock', name: 'the rocks' })));
-export const VALLEY = makeWorld({ cols: 215, rows: 170, shape, solids: [NEEDLE, ...BOULDERS] });
+// A rock on the western rim, split in two. The gap has a level floor, wide enough for a small helicopter between the halves.
+export const SPLIT = { x: -480, z: 450 };
+const splitTop = shape(SPLIT.x, SPLIT.z) + 5, half = side => ({ x: SPLIT.x + side * 10.5, z: SPLIT.z, w: 7, d: 25, top: splitTop + 15 + side * 2, kind: 'split', name: 'the split rock' });
+export const SPLIT_ROCK = [{ x: SPLIT.x, z: SPLIT.z, w: 15, d: 28, top: splitTop, kind: 'split', name: 'the split rock' }, half(-1), half(1)];
+// Eight hollows in a ring on a high snowfield, counted clockwise from the tall stone at its head, which stands in the north.
+export const RING = { x: 850, z: -450, r: 14 };
+export const HOLLOWS = Array.from({ length: 8 }, (_, i) => ({ x: RING.x + Math.sin(i * Math.PI / 4) * RING.r, z: RING.z - Math.cos(i * Math.PI / 4) * RING.r }));
+export const HEADSTONE = { x: RING.x, z: RING.z - 21, r: 1, h: 6.5, name: 'the tall stone' };
+export const VALLEY = makeWorld({ cols: 215, rows: 170, shape, solids: [NEEDLE, ...BOULDERS, ...SPLIT_ROCK] });
 useWorld(VALLEY); // what follows measures the ground
 
 const SPANS = 6;

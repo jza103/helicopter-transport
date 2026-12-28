@@ -23,8 +23,9 @@ import { SCENARIOS, SCENARIO_GROUPS, codeOf, startScenario } from '../src/scenar
 import { RAMP, SOAKED, halfTurn, rampAt } from '../src/heavyjobs.js';
 import { FIELD } from '../src/field.js';
 import { CHAPTERS, CODEX, entryOf } from '../src/codex.js';
-import { FINDS, findOf, findsOn } from '../src/findlist.js';
-import { canShow, findBrief, findTarget, isFound, quarry, siteOf, toggleLight } from '../src/finds.js';
+import { FINDS, TRAILS, findOf, findsOn, stepsOf } from '../src/findlist.js';
+import { STONES } from '../src/trail.js';
+import { canShow, findBrief, findTarget, freeBrief, nextStep as nextPage, isFound, quarry, siteOf, toggleLight } from '../src/finds.js';
 import { canLight, darkness, lamp } from '../src/field.js';
 import { GARDEN, WALK, fansWithin } from '../src/followups.js';
 import { canGetOut, door, footLabel, gapTo } from '../src/foot.js';
@@ -41,7 +42,7 @@ import { HIGHRISE, ROOFS, BLAZE, towers, HELIPORT, streetZ, RIG, RIG_DROP, LANE,
 import { VILLAGE, STATION, STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, CLINIC, HERD, PEN, THIN, REFUGE, ROPE_START, ROPE_END, RIB, FALLEN } from '../src/arctic.js';
 import { JUNGLE, TABLETOP, THRONE, POST, DIG, VILLAGES, FORMS, CHUTE, YARD, SCAN, CROSSING, CLEARING, IDOL, PLINTH } from '../src/jungle.js';
 import { treeReach } from '../src/world.js';
-import { BASE, LUMBER, RIDGE, ROCKS, FIRE, FRONT, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, MILL, POWER, LOG_YARD, BUS, SEEDS, TANK_SPOT, HIGHFIRE, powerAt, alongPower, wireY, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
+import { RING, HOLLOWS, SPLIT, BASE, LUMBER, RIDGE, ROCKS, FIRE, FRONT, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, MILL, POWER, LOG_YARD, BUS, SEEDS, TANK_SPOT, HIGHFIRE, powerAt, alongPower, wireY, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
 
 const still = { x: 0, y: 0, z: 0 };
 const centred = { fwd: 0, right: 0, yaw: 0 };
@@ -1972,7 +1973,7 @@ const FIXED = {
   5: 'liftoff spots takeoff level landing quick tactical calm ring glide',
   6: 'byhand signals hover slingview fin vrs lee lowfuel worn whiteout downpour engine longbeam floodlight nightload floatland floatslide',
   7: 'free freeCity freeArctic freeJungle',
-  8: 'bear handprints needle prospector whale rowboat bees stack owl mammoth cairn sledge idol face mailplane tabletop',
+  8: 'bear handprints needle prospector whale rowboat bees stack owl mammoth cairn sledge idol face mailplane tabletop tinbox sunhill deerwall splitrock skyring cranetip icecave dryroom',
 };
 test('every mission and test flight has a number, and numbers never change', () => {
   const fixed = Object.entries(FIXED).flatMap(([map, ids]) => ids.split(' ').map((id, i) => [Number(map) * 100 + i + 1, id]));
@@ -2029,15 +2030,15 @@ test('jumping to the target leaves a calm hover near it, with the load still on 
 });
 test('test results lead to the next untested mission and read well as text', () => {
   const r = { 101: { ok: true, note: '', v: '0.41', code: '101a', craft: 'small' }, 102: { ok: false, note: 'Too\n bumpy ', v: '0.41', code: '102b', craft: 'medium' }, 103: { ok: null, note: 'Later', v: '0.41', code: '103', craft: 'small' } };
-  assert.equal(nextUntested(r, 'survey').job, 'rescue'); assert.equal(nextUntested(r, 'glide').id, 'bear'); assert.equal(nextUntested(r, 'tabletop').job, 'rescue'); assert.equal(codeOf(nextFlight('lumber', 'lumber') ?? 'job1'), '105a'); assert.equal(codeOf(nextFlight('job1', 'lumber')), '105b');
-  assert.equal(report(r, '0.41'), 'Helicopter Transport test results, v0.41, 3 of 83 missions and finds\n101 Get the sawmill running: Works. (101a, Wren, v0.41)\n102 Fly a scenic tour: Needs work. (102b, Mule, v0.41) Too bumpy\n103 Rescue the injured hiker: Has a note. (103, Wren, v0.41) Later');
+  assert.equal(nextUntested(r, 'survey').job, 'rescue'); assert.equal(nextUntested(r, 'glide').id, 'bear'); assert.equal(nextUntested(r, 'dryroom').job, 'rescue'); assert.equal(codeOf(nextFlight('lumber', 'lumber') ?? 'job1'), '105a'); assert.equal(codeOf(nextFlight('job1', 'lumber')), '105b');
+  assert.equal(report(r, '0.41'), 'Helicopter Transport test results, v0.41, 3 of 91 missions and finds\n101 Get the sawmill running: Works. (101a, Wren, v0.41)\n102 Fly a scenic tour: Needs work. (102b, Mule, v0.41) Too bumpy\n103 Rescue the injured hiker: Has a note. (103, Wren, v0.41) Later');
 });
 
 // Things to find, and the helicopters' own light.
 const calmAir = { ...all, wind: 'light' };
 /** Hovers at a spot with the view on a point for a while, or until something is found. */
 function shine(g, at, aim, secs = 6) { const n = g.finds.length; g.held = false; Object.assign(g.heli, at, { vx: 0, vy: 0, vz: 0, grounded: false }); for (let t = 0; t < secs && g.finds.length === n; t += STEP) { g.sight = { ...aim }; g.step(pilot(g, at, at.y)); assert.equal(g.crashed, 0, `crashed at ${JSON.stringify(at)}: ${g.events.at(-1)?.text}`); } return g.finds.length > n; }
-const SEEN_FROM = { bear: [30, 40, 30], handprints: [0, 10, -45], whale: [10, 8, 60], rowboat: [30, 30, 30], owl: [60, 35, 60], mammoth: [30, 20, 40], idol: [2, 40, 2], face: [28, 12, 4] };
+const SEEN_FROM = { bear: [30, 40, 30], handprints: [0, 10, -45], whale: [10, 8, 60], rowboat: [30, 30, 30], owl: [60, 35, 60], mammoth: [30, 20, 40], idol: [2, 40, 2], face: [28, 12, 4], deerwall: [0, 10, 45] };
 test('the hidden things are spread over the maps, with lookouts, and a hint and a story each', () => {
   for (const map in MAPS) { const all = findsOn(map); assert.ok(all.length >= 4 && all.some(f => f.how === 'land') && all.some(f => f.how !== 'light'), map); }
   for (const f of FINDS) assert.ok(f.clue && f.story && (f.how !== 'light' || f.size) && numberOf(f.id) > 800, f.id);
@@ -2051,7 +2052,7 @@ test('hidden things that need a light: found in the dark from a hover, not by da
   }
 });
 test('hidden things on top of something: the Wren lands on each, lifts off again, and can show the way to the rest', () => {
-  for (const f of FINDS.filter(f => f.how === 'land')) {
+  for (const f of FINDS.filter(f => f.how === 'land' && !f.nook)) {
     const g = startScenario(f.id, calmAir), h = g.heli, p = siteOf(g, f); g.held = false; const other = findsOn(f.map).find(o => o !== f); assert.ok(!canShow(g, other), 'nothing is shown before');
     flyTo(g, p, () => p.y + 45, () => far2(h, p) < 1.2 && Math.hypot(h.vx, h.vz) < 0.8); flyTo(g, p, () => h.y - 1.5, () => h.grounded); settle(g, 1.5);
     assert.ok(isFound(g, f.id), f.id); assert.ok(canShow(g, other)); g.seek = other.id; assert.equal(g.target().label, other.name);
@@ -2059,7 +2060,7 @@ test('hidden things on top of something: the Wren lands on each, lifts off again
   }
 });
 test('hidden things on foot: land close by, get out and walk', () => {
-  const LAND = { prospector: { x: 221, z: -538 }, bees: { x: -439, z: -39 }, sledge: { x: -606, z: -391 }, mailplane: { x: 560, z: -10 } };
+  const LAND = { prospector: { x: 221, z: -538 }, bees: { x: -439, z: -39 }, sledge: { x: -606, z: -391 }, mailplane: { x: 560, z: -10 }, tinbox: { x: 206, z: 74 }, splitrock: { x: SPLIT.x, z: SPLIT.z + 2 } };
   for (const f of FINDS.filter(f => f.how === 'foot')) {
     const g = startScenario(f.id, calmAir), h = g.heli, to = LAND[f.id], p = siteOf(g, f), floor = floorAt(g, to.x, to.z, 999); g.held = false;
     flyTo(g, to, () => floor + 40, () => far2(h, to) < 1 && Math.hypot(h.vx, h.vz) < 0.7); flyTo(g, to, () => h.y - 2, () => h.grounded); settle(g, 1);
@@ -2191,9 +2192,9 @@ test('tree bundles take a drop from well over a meter', () => {
   assert.equal(drop(1.6), 100); assert.ok(drop(6) < 100);
 });
 test('hints about hidden things keep quiet during a job, and some never speak', () => {
-  const g = new Game(); g.skipTo('end'); Object.assign(g.heli, { x: -200, z: -125, y: 160, grounded: false }); g.options.wind = 'off'; g.step({ ...centred, lever: 0.6 }); assert.ok(g.events.some(e => /gray stands between/.test(e.text)));
+  const g = new Game(); g.skipTo('end'); g.startFree(); Object.assign(g.heli, { x: -200, z: -125, y: 160, grounded: false }); g.options.wind = 'off'; g.step({ ...centred, lever: 0.6 }); assert.ok(g.events.some(e => /gray stands between/.test(e.text)));
   const j = new Game(); j.skipTo('lumber'); Object.assign(j.heli, { x: -200, z: -125, y: 160, grounded: false }); j.step({ ...centred, lever: 0.6 }); assert.ok(!j.events.some(e => /gray stands/.test(e.text)));
-  const q = new Game(); q.skipTo('end'); const f = findOf('prospector'), x = 221, z = -538; Object.assign(q.heli, { x, z, y: groundHeight(x, z), grounded: true }); settle(q, 0.5); assert.ok(f.quiet && q.heli.grounded && !q.near);
+  const q = new Game(); q.skipTo('end'); q.startFree(); const f = findOf('prospector'), x = 221, z = -538; Object.assign(q.heli, { x, z, y: groundHeight(x, z), grounded: true }); settle(q, 0.5); assert.ok(f.quiet && q.heli.grounded && !q.near);
 });
 test('the stone throne can be sat on, not walked through, and sitting counts as the find', () => {
   const g = new Game(); g.skipTo('end'); g.openAll = true; g.travel('jungle'); g.options.wind = 'off'; Object.assign(g.heli, { x: TABLETOP.x - 2, z: TABLETOP.z - 1, y: TABLETOP.top, grounded: true }); Object.assign(g.hook, { x: TABLETOP.x, z: TABLETOP.z, y: TABLETOP.top }); settle(g, 0.1); door(g); assert.ok(g.walk); g.finds.length = 0;
@@ -2202,4 +2203,55 @@ test('the stone throne can be sat on, not walked through, and sitting counts as 
 });
 test('a save from before v0.46 keeps the Christmas trees open', () => {
   const g = new Game(); g.skipTo('fire'); const s = JSON.parse(JSON.stringify(g.save())); s.v = 4; const n = new Game(s); assert.ok(isOpen(n, jobOf('harvest')) && n.did('fuel')); assert.ok(!isOpen(new Game(JSON.parse(JSON.stringify(g.save()))), jobOf('harvest')));
+});
+
+// Free flight, the trail and the tricky landing spots.
+test('free flight: leaves the job, keeps quiet about new ones, travels, survives saving, and ends with a pick', () => {
+  const g = new Game(); g.skipTo('fire'); g.openAll = true; assert.equal(g.free, false); g.placeAtPad('base'); settle(g, 0.2);
+  assert.ok(g.startFree()); assert.ok(g.free && !g.current && !g.choosing); assert.match(g.events.at(-1).text, /lookout tower/); assert.equal(g.rig, 'hook');
+  g.crash('test'); settle(g, 4); assert.ok(g.free && !g.current, 'a crash does not end it');
+  assert.ok(g.startFree('city')); assert.ok(g.free && g.map === 'city' && !g.current); assert.doesNotMatch(g.events.at(-1).text, /lookout/);
+  const n = new Game(JSON.parse(JSON.stringify(g.save()))); assert.ok(n.free && n.map === 'city' && !n.current);
+  Object.assign(n.heli, { y: 90, grounded: false }); assert.equal(n.buttonLabel, 'Notebook'); n.toggleHook(); assert.equal(n.events.at(-1).type, 'notebook'); n.placeAtPad(); settle(n, 0.2);
+  assert.ok(n.pick('courier')); assert.ok(!n.free && n.current.id === 'courier');
+  const l = lessonFrom(JOBS.find(j => j.kind === 'lesson').id); assert.ok(l.startFree()); assert.ok(l.free && !l.loan && !l.current);
+});
+test('only free flight talks about odd things, and the most secret one is never mentioned', () => {
+  const pass = (map, x, z, y, free) => { const g = new Game(); g.skipTo('end'); g.openAll = true; if (map !== 'valley') g.travel(map); if (free) g.startFree(); g.events = []; g.options.wind = 'off'; Object.assign(g.heli, { x, z, y, grounded: false }); Object.assign(g.hook, { x, z, y: y - 12 }); settle(g, 0.3, 0.6); return g.events.filter(e => e.type === 'hint').map(e => e.text); };
+  assert.match(pass('city', 230, 60, 80, true).join(), /crane/); assert.deepEqual(pass('city', 230, 60, 80, false), []);
+  assert.match(pass('valley', 850, -380, 300, true).join(), /ring of hollows/); assert.deepEqual(pass('jungle', 361, -600, 90, true), []); assert.deepEqual(pass('arctic', 1040, 540, 40, true), []);
+  assert.ok(!canShow(Object.assign(new Game(), { openAll: true }), findOf('dryroom')));
+});
+test('a picture on the hill can be read from high above by day, not from low down, from the side or at night', () => {
+  const see = (up, off, night) => { const g = startScenario('sunhill', calmAir), f = findOf('sunhill'), p = siteOf(g, f); g.options.night = night; return [shine(g, { x: p.x + off, y: p.y + up, z: p.z }, p, 5), g]; };
+  const [yes, g] = see(80, 3, false); assert.ok(yes); assert.match(g.events.findLast(e => e.result).text, /Next page.*deer only comes out at night/); assert.equal(g.events.findLast(e => e.result).result.ring, 3);
+  assert.ok(!see(30, 3, false)[0] && !see(80, 45, false)[0] && !see(80, 3, true)[0]); assert.match(findBrief(see(30, 3, false)[1]), /Climb/);
+});
+test('the trail: every page leads to the next, and the pages together say where each stone goes', () => {
+  const g = new Game(), steps = stepsOf('ada'); assert.equal(steps.length, 5); assert.equal(nextPage(g, 'ada').id, 'tinbox'); assert.ok(TRAILS.every(t => stepsOf(t.id).length > 2));
+  g.finds.push('tinbox'); assert.equal(freeBrief(g), findOf('sunhill').clue); assert.ok(!canShow(Object.assign(g, { openAll: true }), findOf('skyring')), 'no marker gives a trail away');
+  const goal = Object.fromEntries(STONES.map(s => [s.mark, s.goal])); assert.deepEqual([goal.sun, goal.deer, goal.hand], [findOf('sunhill').ring, findOf('deerwall').ring, (findOf('deerwall').ring + 4) % 8]);
+});
+/** Flies the hook to a stone, picks it up, and sets it down in a hollow. */
+function moveStone(g, i, slot) {
+  const h = g.heli, c = g.cargo[i], spot = { ...c }, aim = (p, o) => { const n = far2(h, p) < 12; spot.x = p.x + (n ? h.x - o.x : 0); spot.z = p.z + (n ? h.z - o.z : 0); return far2(o, p); }, top = c.y + g.line + 1.6, still = () => Math.hypot(h.vx, h.vz) < 1;
+  flyTo(g, h, () => top + 12, () => h.y > top + 9); flyTo(g, spot, () => top + 10, () => aim(c, g.hook) < 1.2 && still()); flyTo(g, spot, () => top + 0.3, () => { aim(c, g.hook); return !!g.hookable(); }, 60); g.toggleHook(); assert.equal(g.carry, c);
+  flyTo(g, h, () => top + 12, () => c.y > spot.y + 6, 60); const p = HOLLOWS[slot]; flyTo(g, spot, () => top + 12, () => aim(p, c) < 0.8 && still()); flyTo(g, spot, () => h.y - 1.2, () => { aim(p, c); return c.onGround; }, 90); g.toggleHook(); assert.equal(g.carry, null); settle(g, 1.5, h.lever);
+  assert.equal(g.stones[i], slot, `stone ${i} lies ${far2(c, p)} m from the hollow`);
+}
+test('the Wren flies three stones into the ring: a wrong pattern does nothing, the right one ends the trail', () => {
+  const g = startScenario('skyring', { ...all, wind: 'off' }); g.held = false; assert.equal(g.cargo.length, 3); assert.equal(g.marshals.length, 0); assert.ok(g.canLift() > g.cargo[0].mass + 40, `lifts ${g.canLift()} kg up there`);
+  moveStone(g, 0, STONES[0].goal); moveStone(g, 1, STONES[1].goal); moveStone(g, 2, 7); assert.ok(!isFound(g, 'skyring')); assert.ok(g.events.some(e => /not each in its own/.test(e.text))); assert.match(findBrief(g), /nothing happens/);
+  const n = new Game(JSON.parse(JSON.stringify(g.save()))); assert.deepEqual(n.stones, g.stones); assert.ok(far2(n.cargo[2], HOLLOWS[7]) < 0.1, 'the stones stay where they were put');
+  moveStone(g, 2, STONES[2].goal); settle(g, 1, g.heli.lever); assert.ok(isFound(g, 'skyring')); assert.equal(g.cargo.length, 0); assert.match(g.events.findLast(e => e.result).text, /golden sun/);
+  const b = startScenario('skyring', all); b.stones = [3, 6, 7]; b.loadCargo(); b.returnCargo(); assert.deepEqual(b.stones, [null, null, null]);
+});
+test('tricky landing spots: into the ice cave and behind the waterfall and out again, and on the arm of the crane', () => {
+  const IN = { icecave: [0, 45], dryroom: [0, 40] };
+  for (const [id, [x, z]] of Object.entries(IN)) {
+    const g = startScenario(id, { ...all, wind: 'off' }), h = g.heli, f = findOf(id), p = siteOf(g, f), door = { x: p.x + x, z: p.z + z }; g.held = false;
+    flyTo(g, door, () => p.y + 28, () => far2(h, door) < 2); flyTo(g, door, () => p.y + 5, () => h.y < p.y + 6 && far2(h, door) < 1.5 && Math.hypot(h.vx, h.vz) < 1); flyTo(g, p, () => p.y + 4, () => far2(h, p) < 1.5, 60, 5); flyTo(g, p, () => h.y - 1.5, () => h.grounded, 40); settle(g, 1.5);
+    assert.ok(isFound(g, id), id); assert.ok(!canShow(g, findsOn(f.map)[0]), 'no lookout'); flyTo(g, h, () => p.y + 4, () => h.y > p.y + 3, 30); flyTo(g, door, () => p.y + 5, () => far2(h, door) < 3, 60, 5);
+  }
+  const g = startScenario('cranetip', calmAir), h = g.heli, p = siteOf(g, findOf('cranetip')); g.held = false; flyTo(g, p, () => p.y + 20, () => far2(h, p) < 0.8 && Math.hypot(h.vx, h.vz) < 0.6); flyTo(g, p, () => h.y - 1.2, () => h.grounded); settle(g, 1.5); assert.ok(isFound(g, 'cranetip')); assert.equal(h.y, p.y);
 });

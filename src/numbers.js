@@ -92,6 +92,14 @@ const LIST = {
   814: ['face', 'Is flying down into the dark gorge tense in a good way?'],
   815: ['mailplane', 'Is the clearing tight in a good way in the Wren? Did you try the Mule?'],
   816: ['tabletop', 'Did you find the seat and sit down? Is the view worth it?'],
+  817: ['tinbox', 'The trail starts here. Do you know what to do next after reading the page? Is it fun to look things up in the notebook?'],
+  818: ['sunhill', 'Is climbing until the picture makes sense a good moment? Can you read the ring from the air?'],
+  819: ['deerwall', 'Can you read which of the eight is filled in while you hold the light on it?'],
+  820: ['splitrock', 'Is landing between the two halves tense in a good way in the Wren? Did you try the Mule?'],
+  821: ['skyring', 'Can you work out where the three stones go from the pages alone? Is flying them into the hollows fun, or fiddly?'],
+  822: ['cranetip', 'Is a walkway as wide as your skids a fair landing spot?'],
+  823: ['icecave', 'Can you fly in and turn around without the camera getting in your way?'],
+  824: ['dryroom', 'There is no hint for this one at all. Would you ever have found it? Is flying through the water fun?'],
 };
 const NUMBERS = Object.fromEntries(Object.entries(LIST).map(([n, [id]]) => [id, Number(n)]));
 

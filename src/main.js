@@ -1,7 +1,7 @@
 import { TUNE as T } from './tuning.js';
 import { Game, JOBS, STEP } from './game.js';
 import { BRANCHES, MEDALS, craftWait, isOpen, jobOf, leadsText, lockedBy, mapLockedBy, mapOpen, medalRows, placeName, standing } from './jobs.js';
-import { drawWorld, nextCraft, wingMarks } from './worldmap.js';
+import { drawWorld, nextCraft, ringSketch, wingMarks } from './worldmap.js';
 import { AIRCRAFT, specOf } from './aircraft.js';
 import { better, suitText, verdict } from './suits.js';
 import { suited, tally, wing, wingText } from './craftmedals.js';
@@ -14,7 +14,7 @@ import { fireLeft } from './missions.js';
 import { atPoint, pullStrap } from './rigging.js';
 import { door } from './foot.js';
 import { canLight, fieldOf } from './field.js';
-import { findBrief, quarry, toggleLight } from './finds.js';
+import { findBrief, freeBrief, quarry, toggleLight } from './finds.js';
 import { canFloat, fitFloats, floatWarning } from './floats.js';
 import { FINDS, findOf } from './findlist.js';
 import { crewSays } from './marshal.js';
@@ -71,7 +71,7 @@ function takeOver() {
 // Notices have their own corner, clear of the objective and the view, and all of them go in the log.
 // Only a crash, when there is nothing left to fly, uses the middle of the screen.
 const messages = new Messages();
-const about = () => game.current?.title ?? game.place.name;
+const about = () => game.current?.title ?? (game.free ? 'Free flight' : null) ?? game.place.name;
 function toast(text, long, middle = false) {
   if (!middle) return messages.add(text, { long, about: about(), time: input.feel.messageTime });
   messages.note(text, { about: about(), warning: true });
@@ -93,13 +93,13 @@ function drawNotes() {
 // How a finished job went. It stays until it is tapped, the next job is picked, or half a minute of flying.
 let resultFor = 0;
 function showResult(r) {
-  resultFor = r ? 30 : 0; $('result').hidden = !r; $('result').className = '';
+  resultFor = r ? (r.find ? 60 : 30) : 0; $('result').hidden = !r; $('result').className = '';
   if (!r) return;
   const title = r.find ? 'Found' : `${MEDALS[r.medal]} medal`;
   messages.note(`${title}. ${[r.title, ...r.lines].map(l => l.replace(/\.?$/, '.')).join(' ')}`, { about: about() });
   const line = t => Object.assign(document.createElement('span'), { textContent: t }), head = document.createElement('strong');
   head.append(...(r.find ? [] : [dot(r.medal)]), r.find ? `Found, ${game.finds.length} of ${FINDS.length}` : title);
-  $('result').replaceChildren(head, line(r.find ? dev.named({ id: r.find, title: r.title }) : r.id ? dev.named(jobOf(r.id)) : r.title), ...r.lines.map(line));
+  $('result').replaceChildren(head, line(r.find ? dev.named({ id: r.find, title: r.title }) : r.id ? dev.named(jobOf(r.id)) : r.title), ...(r.ring === undefined ? [] : [ringSketch(r.ring)]), ...r.lines.map(line));
 }
 /** What to know before a job, once for each job. A medal that is still on screen goes first. */
 const tipped = new Set();
@@ -142,7 +142,7 @@ $('inset').onclick = toggleSling;
 $('sling').onclick = () => { $('sling').blur(); toggleSling(); };
 function pause(on) {
   running = !on;
-  $('pause').hidden = !on || tuning; if (on) showTime();
+  $('pause').hidden = !on || tuning; if (on) { showTime(); $('freeBtn').textContent = game.free ? 'Notebook' : 'Free flight'; }
   if (on && tuning) { $('tunePanel').hidden = false; tuner.refresh(); }
   if (!on) { tuning = false; document.activeElement?.blur(); }
   document.body.classList.toggle('playing', running);
@@ -288,18 +288,30 @@ function openJobs(from, school = game.schooled || game.inLesson, map = school ? 
 }
 
 // The world map: medals, what is open, and a flight to another map. `at` is the place that is looked at.
+/** The saved game for the screens of a test flight, with what that flight has found on top. */
+function withSaved() { const g = new Game(store.get()), t = game; g.finds = [...new Set([...g.finds, ...t.finds])]; g.test = t.test; useWorld(t.place.world); return g; }
+/** The notebook: clues, pages and stories of hidden things, on the world map screen. */
+function openNotebook(from) { openMaps(from); mapsFinds = true; openMaps(from); $('mapsDone').focus({ preventScroll: true }); }
+/** Leaves the job in hand and flies about. Hints about hidden things are only for this. */
+function flyFree(id = game.map) {
+  if (game.test) fly(new Game(store.get()));
+  if (!game.startFree(id)) return false;
+  showResult(null); clearToasts(); saveGame(); return true;
+}
+$('freeBtn').onclick = () => { if (game.free) return openNotebook('pause'); if (flyFree()) { $('pause').hidden = true; pause(false); } else { pause(false); toast(game.walk ? 'Get back into the helicopter before you start a free flight.' : 'Put down your load or passengers before you start a free flight.'); } };
 let mapsFrom = null, mapsAt = null, mapsFinds = false; // mapsFinds: the list shows hidden things instead of jobs
 function openMaps(from, at = game.map) {
   if (from !== mapsFrom || $('mapsPanel').hidden) mapsFinds = false;
   mapsFrom = from; mapsAt = at; if (from) $(from).hidden = true; else { pause(true); $('pause').hidden = true; }
-  $('mapsPanel').hidden = false;
+  $('mapsPanel').hidden = false; $('mapsPanel').querySelector('h2').textContent = mapsFinds ? 'Notebook' : 'World map';
   const can = !!game.test || game.canPick, look = id => { openMaps('mapsPanel' === mapsFrom ? null : mapsFrom, id); document.querySelector(`#worldPicture [data-map=${id}]`).focus({ preventScroll: true }); };
   $('mapsNote').textContent = game.test ? 'This is a test flight. Flying to a map returns you to your saved game.' : !can && game.walk ? 'Get back into the helicopter before you leave.' : !can ? 'Put down your load or passengers before you leave.' : game.openAll ? 'Everything is open for testing. Medals still count.' : nextCraft(game) || 'Every helicopter is yours.';
   $('openAllMaps').lastChild.textContent = game.openAll ? 'On' : 'Off'; $('openAllMaps').hidden = !!game.test;
   // A test flight has everything it needs open, so the map shows the saved game instead.
-  drawWorld({ picture: $('worldPicture'), detail: $('worldPlace'), game: game.test ? Object.assign(new Game(store.get()), { test: game.test }) : game, at, can, finds: mapsFinds, named: j => dev.named(j), act: {
+  drawWorld({ picture: $('worldPicture'), detail: $('worldPlace'), game: game.test ? withSaved() : game, at, can, finds: mapsFinds, named: j => dev.named(j), act: {
 look, finds: () => { mapsFinds = !mapsFinds; openMaps(mapsFrom, at); }, seek: id => { game.seek = game.seek === id ? null : id; openMaps(mapsFrom, at); },
     job: id => { if (game.test) fly(new Game(store.get())); openJobs('mapsPanel', false, mapsAt, id); },
+    free: id => { if (flyFree(id)) closeMaps(true); },
     fly: id => {
       if (game.test) fly(new Game(store.get()));
       if (game.map !== id && !game.travel(id)) return openMaps(mapsFrom, id);
@@ -470,6 +482,8 @@ function handleEvents() {
     if (e.type === 'in') sound.tone(140, 0.12, 0.2, 'triangle', 220);
     if (e.type === 'light') sound.tone(e.text === 'Light on' ? 500 : 380, 0.06, 0.12, 'triangle', e.text === 'Light on' ? 720 : 260);
     if (e.type === 'found') [659, 784, 988, 1319].forEach((f, i) => setTimeout(() => sound.tone(f, 0.35, 0.1, 'triangle'), i * 110));
+    if (e.type === 'notebook') { openNotebook(null); return; }
+    if (e.type === 'settle') { sound.tone(70, 0.5, 0.5, 'sine', 38); input.rumble(0.7, 220); saveGame(); }
     if (e.type === 'pick') { if (game.awayNext) openMaps(null); else openJobs(null); return; }
     if (e.type === 'hit') { toast(`${e.text}. Helicopter at ${Math.max(0, Math.round(game.heli.health))}%`); input.rumble(0.8, 250); sound.tone(90, 0.25, 0.4, 'sawtooth', 40); }
     if (e.type === 'cargo-hit' || e.type === 'cargo-lost') { input.rumble(e.type === 'cargo-hit' ? 0.5 : 0.9, 180); sound.tone(150, 0.18, 0.3, 'square', 60); }
@@ -498,9 +512,10 @@ function handleEvents() {
 const num = (id, v) => { if ($(id).textContent !== v) $(id).textContent = v; };
 function hud(dt) {
   const h = game.heli, j = game.current, sought = quarry(game), hunt = findOf(game.hunt), flight = game.test && !j && SCENARIOS.find(s => s.id === game.test), spied = !game.inLesson && findBrief(game);
-  num('job', j ? dev.named(j) : flight ? dev.named({ id: flight.id, title: flight.name }) : game.awayNext ? 'You are needed elsewhere' : game.choosing ? 'Pick your next job' : 'All jobs done');
+  num('job', j ? dev.named(j) : flight ? dev.named({ id: flight.id, title: flight.name }) : game.free ? 'Free flight' : game.awayNext ? 'You are needed elsewhere' : game.choosing ? 'Pick your next job' : 'All jobs done');
   const left = game.cargo.filter(c => !c.delivered).length;
   let line = j || game.tour ? game.brief : game.awayNext ? 'Open the world map to see which places have a job for you.' : hunt ? 'Found. Fly on, or pause and pick another test flight.' : game.choosing ? 'Press the button on the right to see what is open.' : 'Fly free, or pause and pick a job to fly again.';
+  if (game.free && (!hunt || !quarry(game))) line = freeBrief(game);
   if (game.held) line = game.inLesson ? game.brief + (game.heli.grounded ? '' : ' Move any control to start.') : `${game.test ? 'Test flight. ' : ''}Move any control to start.`;
   else if (spied && (game.near || sought || !j)) line = spied;
   else if (game.walk) line = game.brief;

@@ -1,8 +1,8 @@
 // The world map screen: every map in one picture, the medals won there, and what opens the rest.
 import { AIRCRAFT } from './aircraft.js';
 import { MAPS, MAP_IDS } from './maps.js';
-import { findsOn } from './findlist.js';
-import { canShow, isFound } from './finds.js';
+import { TRAILS, findsOn, stepsOf } from './findlist.js';
+import { canShow, isFound, nextStep } from './finds.js';
 import { suited, wing } from './craftmedals.js';
 import { MEDALS, craftWait, isOpen, jobsOn, leadsText, lockedBy, mapLockedBy, mapOpen } from './jobs.js';
 
@@ -57,6 +57,8 @@ export function drawWorld({ picture, detail, game, at, can, finds, act, named })
   }
   const m = MAPS[at], c = count(game, at), open = reached(at), go = el('button', 'main', !open ? 'Locked' : at === here && !game.test ? 'Pick a job here' : 'Fly here');
   go.disabled = !open || !can; go.onclick = () => (at === here && !game.test ? act.job(null) : act.fly(at));
+  const free = el('button', 'turn', at === here && game.free ? 'You are flying free here' : 'Free flight here, without a job'); free.hidden = !open; free.disabled = !can || (at === here && game.free); free.onclick = () => act.free(at);
+  if (finds) go.hidden = free.hidden = true; // the notebook has only pages
   // What can be flown comes first, then what is locked, then what is done.
   const rank = j => (game.did(j.id) ? 2 : isOpen(game, j) ? 0 : 1);
   const jobs = jobsOn(at).sort((a, b) => rank(a) - rank(b)).map(j => {
@@ -68,18 +70,31 @@ export function drawWorld({ picture, detail, game, at, can, finds, act, named })
     b.disabled = !ready; b.onclick = () => act.job(j.id);
     return b;
   });
-  const hidden = findsOn(at), got = hidden.filter(f => isFound(game, f.id)).length, turn = el('button', 'turn', finds ? 'Back to the jobs' : `Hidden things: ${got} of ${hidden.length} found`);
+  const hidden = findsOn(at), got = hidden.filter(f => isFound(game, f.id)).length, turn = el('button', 'turn', finds ? 'Back to the jobs' : `Notebook: ${got} of ${hidden.length} hidden things found`);
   turn.setAttribute('aria-expanded', !!finds); turn.onclick = act.finds; turn.hidden = !open;
-  if (finds && open) jobs.splice(0, Infinity, ...hidden.map(f => findRow(game, f, act, named)));
-  detail.replaceChildren(el('div', 'placeHead', el('h3', '', m.name), el('span', '', ...medals(c), el('em', '', `${c.done} of ${c.all} jobs`))), el('p', '', open ? m.about : `${mapLockedBy(game, at)} Then you can fly here.`), go, turn, ...jobs);
+  if (finds && open) jobs.splice(0, Infinity, ...TRAILS.filter(t => t.map === at).flatMap(t => trailRows(game, t, act, named)), ...hidden.filter(f => !f.trail).map(f => findRow(game, f, act, named)));
+  detail.replaceChildren(el('div', 'placeHead', el('h3', '', m.name), el('span', '', ...medals(c), el('em', '', `${c.done} of ${c.all} jobs`))), el('p', finds && open ? 'gone' : '', open ? m.about : `${mapLockedBy(game, at)} Then you can fly here.`), go, free, turn, ...jobs);
   detail.scrollTop = 0;
 }
 
-const HOW = { light: 'At night, with a light', foot: 'On foot', land: 'Land on it' };
+const HOW = { light: 'At night, with a light', foot: 'On foot', land: 'Land on it', air: 'From high above, by day', ring: 'With the cargo hook' };
+const SIDES = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
+/** The sketch of a ring that a page marks: eight hollows, the tall stone at the head, and one filled in. The tablet draws it from `data-ring`. */
+export function ringSketch(slot) {
+  const e = el('figure', 'ring'); e.dataset.ring = slot;
+  e.innerHTML = `<svg viewBox="0 0 100 108" role="img" aria-label="A ring of eight with a tall stone in the north. The one in the ${SIDES[slot]} is filled in."><rect x="46" y="1" width="8" height="16" rx="2"/>${SIDES.map((_, i) => `<circle${i === slot ? ' class="on"' : ''} cx="${50 + 34 * Math.sin(i * Math.PI / 4)}" cy="${62 - 34 * Math.cos(i * Math.PI / 4)}" r="8"/>`).join('')}</svg>`;
+  return e;
+}
+/** The clue to the next page of a trail, then the pages found so far. */
+function trailRows(game, t, act, named) {
+  const steps = stepsOf(t.id), next = nextStep(game, t.id), got = steps.filter(f => isFound(game, f.id));
+  return [el('h4', '', `${t.name}, ${got.length} of ${steps.length}`), ...[...(next ? [next] : []), ...got].map(f => findRow(game, f, act, named))];
+}
 /** Something hidden: its story once it is found, and a hint before that. */
 function findRow(game, f, act, named) {
   const got = isFound(game, f.id), row = el('div', 'job find'), sought = game.seek === f.id;
-  row.append(el('i', got ? 'm3' : 'todo'), el('strong', '', got ? named({ id: f.id, title: f.name }) : named({ id: f.id, title: HOW[f.how] })), el('b', '', got ? 'Found' : ''), el('span', '', got ? f.story : f.clue));
+  row.append(el('i', got ? 'm3' : 'todo'), el('strong', '', got ? named({ id: f.id, title: f.name }) : named({ id: f.id, title: f.secret ? 'One more thing' : HOW[f.how] })), el('b', '', got ? 'Found' : ''), el('span', '', got ? f.story : f.clue));
+  if (got && f.ring !== undefined) row.append(ringSketch(f.ring));
   if (canShow(game, f) && !game.test) { const b = el('button', '', sought ? 'Hide the marker' : 'Show me the way'); b.onclick = () => act.seek(f.id); row.append(b); }
   return row;
 }

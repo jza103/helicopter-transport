@@ -263,3 +263,9 @@ body:not(.playing) :is(#trims, #top, #actions, #sight, #inset, #live, #marker, #
 }
 @media (max-width: 699px) and (min-height: 560px) { #bar { height: 112px; } #drift { margin-left: -70px; } }
 @media (max-height: 559px) { #result.folded { width: 210px; } }
+/* The sketch of a ring that a page of a trail marks. */
+.ring { margin: 4px 0; } .ring svg { display: block; width: 92px; height: 99px; } .ring rect { fill: currentColor; } .ring circle { fill: none; stroke: currentColor; stroke-width: 3; } .ring .on { fill: #d9412b; }
+#mapsPanel .find .ring { grid-column: 2 / -1; } #worldPlace h4 { margin: 4px 0 0; font-size: 20px; color: var(--gold); }
+#mapsPanel .main[hidden], #worldPlace .gone { display: none; }
+/* A sideways phone has no room for the sketch or the next clue here. The notebook has both. */
+@media (max-height: 559px) { #result .ring, #result .ring ~ span ~ span { display: none; } }
