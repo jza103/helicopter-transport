@@ -4,6 +4,7 @@ import { VALLEY, BASE, RIDGE, HOSPITAL, CAMP, WORKSHOP, MILL, FARM, CUT, LOG_TRU
 import { CITY, HELIPORT, CITY_SHOP, DOCK, RIG } from './city.js';
 import { ARCTIC, VILLAGE, SNOW_SHOP, STATION, looseSnow } from './arctic.js';
 import { JUNGLE, POST, JUNGLE_SHOP, YARD } from './jungle.js';
+import { bodies } from './findlist.js';
 import { groundHeight, over, solidsNear, onTop } from './world.js';
 
 const always = () => true, never = () => false;
@@ -21,7 +22,7 @@ export const MAPS = {
       { id: 'hospital', name: 'The hospital', x: HOSPITAL.x, z: HOSPITAL.z, r: 9, fuel: never, open: always },
     ],
     // Round things to run into, on top of the solids of the ground itself.
-    obstacles: [{ x: BASE.x - 27, z: BASE.z + 4, r: 10, h: 9 }, { x: HOSPITAL.x + 21, z: HOSPITAL.z, r: 9, h: 10, name: 'the hospital' }, { x: MILL.x - 31, z: MILL.z + 4, r: 9, h: 8, name: 'the sawmill' }, ...Object.values(LANDMARKS), ...LOG_TRUCKS.map(t => ({ x: t.x, z: t.z, r: 4, h: 3.4, name: 'a log truck' })), ...POLES.map(p => ({ ...p, r: 0.4, h: 14, name: 'a power pole' }))],
+    obstacles: [{ x: BASE.x - 27, z: BASE.z + 4, r: 10, h: 9 }, { x: HOSPITAL.x + 21, z: HOSPITAL.z, r: 9, h: 10, name: 'the hospital' }, { x: MILL.x - 31, z: MILL.z + 4, r: 9, h: 8, name: 'the sawmill' }, ...Object.values(LANDMARKS), ...LOG_TRUCKS.map(t => ({ x: t.x, z: t.z, r: 4, h: 3.4, name: 'a log truck' })), ...POLES.map(p => ({ ...p, r: 0.4, h: 14, name: 'a power pole' })), ...bodies('valley')],
     stores: [[FARM, 'the farm'], [MILL, 'the sawmill'], [CUT, 'the cut']],
   },
   city: {
@@ -43,7 +44,7 @@ export const MAPS = {
       { id: 'shop', name: 'The workshop', x: SNOW_SHOP.x, z: SNOW_SHOP.z, r: 8, fuel: never, repair: true, open: always },
       { id: 'station', name: 'The ice station', x: STATION.x, z: STATION.z, r: 9, fuel: always, open: always },
     ],
-    obstacles: [], stores: [[VILLAGE, 'the village']],
+    obstacles: bodies('arctic'), stores: [[VILLAGE, 'the village']],
   },
   jungle: {
     id: 'jungle', name: 'Deep jungle', about: 'Tall trees with few places to land, a temple, river villages and a bridge site. Somewhere under the leaves is a lost city. Hot air lifts less, and downpours drift across the map.', world: JUNGLE,
@@ -54,7 +55,7 @@ export const MAPS = {
       { id: 'shop', name: 'The workshop', x: JUNGLE_SHOP.x, z: JUNGLE_SHOP.z, r: 8, fuel: never, repair: true, open: always },
       { id: 'site', name: 'The bridge site', x: YARD.x, z: YARD.z, r: 9, fuel: always, open: always },
     ],
-    obstacles: [], stores: [[POST, 'the trading post'], [YARD, 'the bridge site']],
+    obstacles: bodies('jungle'), stores: [[POST, 'the trading post'], [YARD, 'the bridge site']],
   },
 };
 export const MAP_IDS = Object.keys(MAPS);

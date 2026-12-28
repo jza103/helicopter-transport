@@ -1,7 +1,7 @@
 // The fixed number of every mission, and what to look for when testing it. The game, the test plan
 // document and the test results all use these numbers.
 // The rule: a number never changes and is never used twice. A new mission takes the next free number
-// of its map (1 valley, 2 city, 3 north, 4 jungle, 5 flight school, 6 flying skills, 7 free flight),
+// of its map (1 valley, 2 city, 3 north, 4 jungle, 5 flight school, 6 flying skills, 7 free flight, 8 things to find),
 // also when it is played earlier than its neighbors or moves to another map later.
 // Test flights add a letter, in the order of their list in scenarios.js, so new ones go at the end.
 const LIST = {
@@ -69,8 +69,25 @@ const LIST = {
   509: ['ring', 'Is the sideways escape clear from the instructions? Is it too easy?'],
   510: ['glide', 'Do you have enough time to flare and cushion the landing?'],
   // Test flights that belong to no mission, by the id of the flight.
-  601: ['byhand'], 602: ['signals'], 603: ['hover'], 604: ['slingview'], 605: ['fin'], 606: ['vrs'], 607: ['lee'], 608: ['lowfuel'], 609: ['worn'], 610: ['whiteout'], 611: ['downpour'], 612: ['engine'],
+  601: ['byhand'], 602: ['signals'], 603: ['hover'], 604: ['slingview'], 605: ['fin'], 606: ['vrs'], 607: ['lee'], 608: ['lowfuel'], 609: ['worn'], 610: ['whiteout'], 611: ['downpour'], 612: ['engine'], 613: ['longbeam'], 614: ['floodlight'], 615: ['nightload'],
   701: ['free'], 702: ['freeCity'], 703: ['freeArctic'], 704: ['freeJungle'],
+  // Things to find (findlist.js), all maps in one row.
+  801: ['bear', 'Did you spot it by yourself? Do the shining eyes help enough, or too much?'],
+  802: ['handprints', 'Can you hold the light on a wall while you hover in the canyon?'],
+  803: ['needle', 'Is the top the right size: exciting, but fair in the wind?'],
+  804: ['prospector', 'Is the hint enough to find it on foot, without a marker?'],
+  805: ['whale', 'Is it a nice moment when the picture lights up?'],
+  806: ['rowboat', 'Try it in the Mule and in the Wren. Does the wide light really help over water?'],
+  807: ['bees', 'Is landing on a roof and walking to it fun?'],
+  808: ['stack', 'Does landing on a rock in the open sea feel daring enough?'],
+  809: ['owl', 'Do you understand why it flies off? Is lighting it from far away in the Wren satisfying?'],
+  810: ['mammoth', 'Is the glow of the ice a good surprise?'],
+  811: ['cairn', 'Does a landing on the very top of a mountain feel like a reward?'],
+  812: ['sledge', 'Can you find it in the snow, or is it too well hidden?'],
+  813: ['idol', 'Is it clear that you have to be right above the hole in the leaves?'],
+  814: ['face', 'Is flying down into the dark gorge tense in a good way?'],
+  815: ['mailplane', 'Is the clearing tight in a good way in the Wren? Did you try the Mule?'],
+  816: ['tabletop', 'Is it worth it that a lookout can show you the other finds?'],
 };
 const NUMBERS = Object.fromEntries(Object.entries(LIST).map(([n, [id]]) => [id, Number(n)]));
 

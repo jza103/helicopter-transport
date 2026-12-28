@@ -130,6 +130,8 @@ export const TUNE = {
   // Night jobs and the orchard
   lampWidth: 12, // degrees across
   lampRange: 230, // m
+  lampDiffer: 1, // how much the lights of the helicopters differ; 0 makes them all alike
+  findHold: 2, // s of light on something hidden until it counts as found
   teamTime: 45, // s of steady light for the ground team to arrive
   carSpeed: 68 / 3.6, // m/s
   shipSpeed: 5, // m/s, the freighter that needs a harbor pilot

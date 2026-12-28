@@ -78,14 +78,20 @@ const site = [at(CHUTE, 0, -8, 5, 5, 9.5, 'mixer', 0, 'the concrete mixer'), hut
 const stubs = [-1, 1].map(s => ({ x: CROSSING.x + s * (CROSSING.gap / 2 + 14), z: CROSSING.z, w: 28, d: 5, top: CROSSING.y, kind: 'stub', name: 'the broken bridge' }));
 const piers = FORMS.map(f => ({ x: f.x, z: f.z, w: f.w, d: f.w, top: f.top, kind: 'pier', name: 'the formwork' }));
 
+// Places that belong to no job (findlist.js): a hole in the leaves, a carved wall in the gorge, a tight clearing and a bare hilltop.
+export const IDOL_HOLE = { x: -350, z: -240 };
+export const FACE = { x: creekX(-470), z: -470, y: 18 };
+export const MAIL_PLANE = { x: 560, z: -10 };
+export const TABLETOP = { x: 33, z: -563, w: 14, d: 14, top: raw(33, -563) + 3, kind: 'table', name: 'the stone table' };
+
 /** The gorge funnels the wind a little. */
 const breeze = (x, z) => { const slot = z < 60 && z > FALLS.z ? 1 - smooth(25, 60, Math.abs(x - creekX(z))) : 0; return { faster: 1 + 0.15 * slot, rough: 0.1 * slot - 0.05 }; };
-export const JUNGLE = makeWorld({ cols: 215, rows: 170, shape, solids: [...post, ...huts, ...temple, ...site, ...piers, ...stubs], breeze });
+export const JUNGLE = makeWorld({ cols: 215, rows: 170, shape, solids: [...post, ...huts, ...temple, ...site, ...piers, ...stubs, TABLETOP], breeze });
 
 // Trees here are [x, z, height, ground, crown]: bare trunks under wide crowns (see treeReach).
 useWorld(JUNGLE);
 const near = (p, x, z) => Math.hypot(p.x - x, p.z - z);
-const clearings = [[CLEARING, CLEARING.clear], [CROSSING, 40], [NEWTOWN, 42], [POST, 58], [{ x: POST.x + 10, z: POST.z + 70 }, 50], [YARD, 48], [{ x: CHUTE.x + 14, z: CHUTE.z }, 30], ...Object.values(VILLAGES).map(v => [v, v.clear])];
+const clearings = [[IDOL_HOLE, 4.5], [MAIL_PLANE, 9.5], [TABLETOP, 34], [CLEARING, CLEARING.clear], [CROSSING, 40], [NEWTOWN, 42], [POST, 58], [{ x: POST.x + 10, z: POST.z + 70 }, 50], [YARD, 48], [{ x: CHUTE.x + 14, z: CHUTE.z }, 30], ...Object.values(VILLAGES).map(v => [v, v.clear])];
 const grow = (x, z, h, crown) => JUNGLE.trees.push([x, z, h, landHeight(x, z), crown]);
 const slope = (x, z) => Math.hypot(landHeight(x + 5, z) - landHeight(x - 5, z), landHeight(x, z + 5) - landHeight(x, z - 5)) / 10;
 // A ring of tall trees leaves just enough room over the dig.

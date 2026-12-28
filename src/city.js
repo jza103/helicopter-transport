@@ -72,6 +72,9 @@ export const LIGHTHOUSE = { x: 330, z: -560, y: 6, top: 40 };
 export const WRECK = { x: LIGHTHOUSE.x + 2, z: LIGHTHOUSE.z + 15, yaw: Math.PI / 2 }; // on the rocks below it
 const light = [{ x: LIGHTHOUSE.x, z: LIGHTHOUSE.z, w: 7, d: 7, top: LIGHTHOUSE.top, kind: 'light', name: 'the lighthouse' }];
 
+// A bare rock in the open sea with a flat top.
+export const STACK = { x: 640, z: -560, w: 13, d: 13, top: 24, kind: 'stack', name: 'the rock' };
+
 function shape(x, z) {
   // Hills rise behind the town; everything the player works on is level.
   let h = STREET + smooth(620, 850, -x) * 150 + smooth(560, 850, Math.abs(z)) * 90 * (1 - smooth(-100, 150, x));
@@ -96,7 +99,7 @@ function breeze(x, z, y) {
   }
   return { faster: (1 + 0.3 * sea) * (1 - 0.35 * streets) * (1 + 0.15 * edge), rough: 0.45 * streets + 0.25 * edge - 0.1 * sea };
 }
-export const CITY = makeWorld({ cols: 215, rows: 170, shape, solids: [...towers, ...dock, ...rig, ...light], breeze });
+export const CITY = makeWorld({ cols: 215, rows: 170, shape, solids: [...towers, ...dock, ...rig, ...light, STACK], breeze });
 
 const plant = (x, z, tall, y) => CITY.trees.push([x, z, tall, y]);
 for (const [n, p] of parks.entries()) for (let k = 0; k < 14; k++) plant(p.x + (hash(k, n) - 0.5) * 56, p.z + (hash(n, k + 20) - 0.5) * 56, 6 + hash(k, k) * 4, STREET);

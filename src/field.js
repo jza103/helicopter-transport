@@ -1,7 +1,7 @@
 // Jobs done from the air with nothing on the hook: night search, police chase and
 // orchard frost watch. Each works on a Game through `g.field`; there is no rendering here.
 import { TUNE as T } from './tuning.js';
-import { downwash } from './aircraft.js';
+import { downwash, lightOf } from './aircraft.js';
 import { SEARCH, ORCHARD } from './terrain.js';
 import { groundHeight, groundSlope, clearTo, WATER } from './world.js';
 import { GRID, streetX, streetZ } from './city.js';
@@ -19,6 +19,7 @@ import { homes, ramp, recover, wildfire } from './heavyjobs.js';
 import { mopup, haul, housecall } from './followups.js';
 import { evacuate, firetank, seeding, inspect } from './valleyjobs.js';
 import { gullies, bends, satellite } from './joinedjobs.js';
+import { stowed } from './missions.js';
 import { rigging } from './rigging.js';
 import { lesson } from './school.js';
 
@@ -32,14 +33,16 @@ const towards = (a, b) => COMPASS[(Math.round(Math.atan2(b.x - a.x, a.z - b.z) /
 /**
  * Where the searchlight falls. It shines from the helicopter at the middle of the view
  * (g.sight). Close in it is small and bright, far away wide and weak.
+ * Outside a job that needs it for more, it follows whatever hangs below, so it lights the winch and the load.
  */
 export function lamp(g) {
-  const h = g.heli, look = g.field?.look, s = g.field?.hold ?? look ?? g.sight ?? at(h.x - Math.sin(h.yaw) * 40, h.z - Math.cos(h.yaw) * 40);
-  let { x, z } = s;
+  const h = g.heli, look = g.field?.look, low = ownLight(g) ? hanging(g) : null, s = g.field?.hold ?? look ?? low ?? g.sight ?? at(h.x - Math.sin(h.yaw) * 40, h.z - Math.cos(h.yaw) * 40);
+  let { x, z } = s, { y } = look ?? low ?? (g.field?.hold ? {} : s);
   // With no way to steer the light by thumb, a crew member at the lamp helps out.
-  if (g.crewLight && !g.ir) { const near = (g.field?.hold ? [] : g.field?.hot ?? []).filter(o => far(o, s) < 45).sort((a, b) => far(a, s) - far(b, s))[0]; if (near) ({ x, z } = near); }
-  const y = look?.y ?? Math.max(WATER, groundHeight(x, z)), d = Math.hypot(x - h.x, y - h.y, z - h.z);
-  return { x, y, z, d, r: 2 + d * Math.tan(T.lampWidth * Math.PI / 360), power: clamp(1.25 - d / T.lampRange, 0, 1) };
+  if (g.crewLight && !g.ir) { const near = (g.field?.hold ? [] : g.field?.hot ?? []).filter(o => far(o, s) < 45).sort((a, b) => far(a, s) - far(b, s))[0]; if (near) { ({ x, z } = near); y = undefined; } else if (g.glint && !low) ({ x, y, z } = g.glint); }
+  y ??= Math.max(WATER, groundHeight(x, z));
+  const { wide, far: reach } = lightOf(g.craft), d = Math.hypot(x - h.x, y - h.y, z - h.z);
+  return { x, y, z, d, r: 2 + d * Math.tan(wide * Math.PI / 360), power: clamp(1.25 - d / reach, 0, 1) };
 }
 // A building in between keeps the light off, even when the beam is wide.
 const lights = (g, o, l) => !g.ir && l.power > 0 && far(o, l) < l.r + 0.8 && clearTo(g.heli, { x: o.x, y: groundHeight(o.x, o.z) + 1, z: o.z }) >= 1;
@@ -254,9 +257,16 @@ const frost = {
 export const FIELD = { search, chase, frost, saw, lineman, ship, ski, blast, beacon, medicine, pour, courier, news, overboard, herd, ice, scan, tapir, flood, homes, ramp, recover, wildfire, mopup, haul, housecall, evacuate, firetank, seeding, inspect, gullies, bends, satellite, rigging, lesson };
 /** The rules of the current job, when it is one of these. */
 export const fieldOf = g => FIELD[g.current?.kind] ?? null;
-/** 0 in daylight, 1 at night. */
 /** True while the player aims the searchlight with the view. Once someone is found, the crew can hold it. */
 export const aimsLamp = g => { const o = fieldOf(g); return !!o?.lamp && (o.searching?.(g.field) ?? true); };
 /** The searchlight is lit: aimed by the player, or held on someone. */
-export const lampLit = g => (aimsLamp(g) && !fieldOf(g).noLight) || !!g.field?.hold;
-export const darkness = g => fieldOf(g)?.dark(g, g.field) ?? 0;
+export const lampLit = g => (aimsLamp(g) && !fieldOf(g).noLight) || !!g.field?.hold || ownLight(g);
+/** 0 in daylight, 1 at night. A job with a time of day of its own keeps it, the others go by the player's choice. */
+export const darkness = g => { const f = fieldOf(g); return f && (f.lamp || g.inLesson || g.current.kind === 'frost') ? f.dark(g, g.field) : g.options.night ? 1 : 0; };
+/** The player can switch the helicopter's own light on: it is dark, and the job in hand does not work the lamp itself. */
+export const canLight = g => !g.inLesson && !fieldOf(g)?.lamp && !fieldOf(g)?.camera && darkness(g) > 0.3;
+const ownLight = g => g.light && !g.heli.grounded && canLight(g);
+/** What the own light shines on by itself: a load, or a basket that is out. */
+const hanging = g => { const b = g.carry ?? (['hoist', 'rope'].includes(g.rig) && !stowed(g) ? g.hook : null); return b && { x: b.x, y: b.y, z: b.z }; };
+/** The view aims the helicopter's own light. */
+export const aimsLight = g => ownLight(g) && !hanging(g);

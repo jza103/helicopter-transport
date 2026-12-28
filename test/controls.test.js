@@ -103,6 +103,12 @@ test('tapping Change view changes the view and holding it works the sling view, 
   assert.deepEqual(press(0, 0.1), ['hook']); assert.deepEqual(press(0, 1), ['out']); i.canStepOut = false;
   rebind(i.settings, 'sling', 'b16');
   assert.deepEqual(press(16, 0.1), ['sling']); assert.deepEqual(press(3, 1), ['view']);
+  // In the dark, holding the camera button switches the light, until that has its own button.
+  assert.deepEqual(press(11, 1), ['recentre']); i.canLight = true;
+  assert.deepEqual(press(11, 0.1), ['recentre']); assert.deepEqual(press(11, 1), ['light']);
+  rebind(i.settings, 'light', 'b16'); assert.deepEqual(press(16, 0.1), ['light']); assert.deepEqual(press(11, 1), ['recentre']);
+  // The testing buttons have none at first, and work once they are set.
+  for (const id of ['dev', 'jump', 'again', 'nextTest']) { rebind(i.settings, id, 'b16'); assert.deepEqual(press(16, 0.1), [id]); }
 });
 test('settings saved while the tail rotor stayed put go back to springing', () => {
   const s = load({ ...defaults(), pedalsStay: true });

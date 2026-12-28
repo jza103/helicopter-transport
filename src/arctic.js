@@ -101,7 +101,10 @@ export const THIN = [{ x: 460, z: 300, bears: 440 }, { x: 685, z: 50, bears: 350
 
 /** The open ice has nothing to slow the wind down. */
 const breeze = (x, z) => { const sea = smooth(0, 160, x - shoreX(z)); return { faster: 1 + 0.2 * sea, rough: -0.08 * sea }; };
-export const ARCTIC = makeWorld({ cols: 215, rows: 170, shape, solids: [...houses, ...church, ...farms, ...stops, ...station, ...ship, ...refuge], breeze });
+// Flat rock on the very top of the mountain, and a block of old, clear ice frozen into the pack.
+export const CAIRN = { x: -390, z: -120, w: 12, d: 12, top: raw(-390, -120) + 1.6, kind: 'cairn', name: 'the summit' };
+export const BERG = { x: 830, z: 320, w: 14, d: 9, top: ICE + 10, kind: 'berg', name: 'the ice block' };
+export const ARCTIC = makeWorld({ cols: 215, rows: 170, shape, solids: [...houses, ...church, ...farms, ...stops, ...station, ...ship, ...refuge, CAIRN, BERG], breeze });
 const near = (p, q, r) => Math.hypot(p.x - q.x, p.z - q.z) < r;
 
 const packed = [VILLAGE, SNOW_SHOP, STATION, CLINIC];

@@ -3,6 +3,8 @@
 import { AIRCRAFT } from './aircraft.js';
 import { suited } from './craftmedals.js';
 import { Game } from './game.js';
+import { FINDS, findOf } from './findlist.js';
+import { findTarget, quarry } from './finds.js';
 import { JOBS, flying, jobOf } from './jobs.js';
 import { floorAt } from './maps.js';
 import { fit, needsNoLine, resetRig, rigFor, rigLine, rigsFor } from './missions.js';
@@ -35,7 +37,7 @@ export function before(id) {
 }
 /** The real game at the moment this mission opens: what comes before it is done, and it is ready to fly. Medals won on those stay. */
 export function gameAt(id, old = new Game()) {
-  const g = new Game();
+  const g = new Game(); g.finds = [...old.finds];
   for (const d of before(id)) { setMedal(g, d, old.medals[d] ?? 1); if (old.wings[d]) g.wings[d] = { ...old.wings[d] }; if (old.best[d]) g.best[d] = old.best[d]; }
   g.pick(id);
   const j = jobOf(id), best = j.relay ? 'small' : [...suited(j), j.craft, 'medium'].find(c => c && g.owns(c) && g.isHere(c)) ?? 'small';
@@ -75,7 +77,7 @@ export function service(g) {
 const NEAR = 40; // m from the target, far enough to see it and fly the last part
 /** Puts the helicopter in a hover near the next target, load and passengers included. It waits there for a control. */
 export function jump(g) {
-  const t = !g.walk && !g.crashed && !g.inLesson && g.target(), h = g.heli;
+  const t = !g.walk && !g.crashed && !g.inLesson && (g.target() ?? findTarget(g, quarry(g))), h = g.heli;
   if (!t) return false;
   const top = (x, z) => Math.max(WATER, floorAt(g, x, z, 999)), under = 14 + rigLine(g) + (g.carry?.tall ?? 0);
   // From the side it is on now if there is room, else from wherever the ground is lowest.
@@ -94,21 +96,25 @@ export function jump(g) {
 
 // Test results, by mission number: { ok: true, false or null, note, code, v, craft }.
 export const RESULT = r => (r?.ok === true ? 'Works' : r?.ok === false ? 'Needs work' : r?.note ? 'Has a note' : '');
-const FIRST = [...JOBS].sort(byNumber).map(j => SCENARIOS.find(s => s.job === j.id && s.id !== 'byhand'));
+/** Everything that gets a verdict: the missions, then the things to find. */
+export const TESTED = [...[...JOBS].sort(byNumber), ...FINDS.map(f => ({ id: f.id, title: f.name, map: f.map, find: true }))];
+export const testedOf = id => TESTED.find(o => o.id === id);
+const FIRST = TESTED.map(o => ({ of: o.id, ...SCENARIOS.find(s => (o.find ? s.id === o.id : s.job === o.id && s.id !== 'byhand')) }));
 /** The next mission without a verdict, after the one just flown and then from the top, as a test flight. */
 export function nextUntested(results, job) {
-  const at = FIRST.findIndex(s => s.job === job), left = s => results[numberOf(s.job)]?.ok == null && s.job !== job;
+  const at = FIRST.findIndex(s => s.of === job), left = s => results[numberOf(s.of)]?.ok == null && s.of !== job;
   return FIRST.slice(at + 1).find(left) ?? FIRST.find(left) ?? null;
 }
 /** The test flight after this one in the same mission. */
 export function nextFlight(id, job) {
+  if (findOf(job)) return null;
   const all = SCENARIOS.filter(s => s.job === job && codeOf(s).startsWith(numberOf(job)));
   return all[all.findIndex(s => s.id === id) + 1] ?? null;
 }
 /** Everything noted so far, as text to send to Claude. */
 export function report(results, version) {
-  const rows = [...JOBS].sort(byNumber).filter(j => RESULT(results[numberOf(j.id)]));
-  return [`Helicopter Transport test results, v${version}, ${rows.length} of ${JOBS.length} missions`, ...rows.map(j => {
+  const rows = TESTED.filter(j => RESULT(results[numberOf(j.id)]));
+  return [`Helicopter Transport test results, v${version}, ${rows.length} of ${TESTED.length} missions and finds`, ...rows.map(j => {
     const n = numberOf(j.id), r = results[n];
     return `${n} ${j.title}: ${RESULT(r)}. (${[r.code, AIRCRAFT[r.craft]?.name, `v${r.v}`].filter(Boolean).join(', ')})${r.note ? ` ${r.note.trim().replace(/\s+/g, ' ')}` : ''}`;
   })].join('\n');

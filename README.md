@@ -14,6 +14,8 @@ Pause, then Developer tools, speeds up testing: rate a mission and note what you
 
 Every mission has a fixed number, listed in `src/numbers.js` and used on screen, in the test plan and in test results. Numbers never change and are never used again. A new mission takes the next free number of its map.
 
+Pause, then Time of day, turns day into night. At night every helicopter can switch on its light (H, the Light button, or hold the right stick button): the Wren has a narrow, long beam, the Mule a wide floodlight. Sixteen hidden things are scattered over the maps, some found with the light, some on foot, some by landing on top. The world map keeps count.
+
 Pause, then Tune the feel, has presets and a slider for almost everything, plus an export. Flight numbers live in `src/tuning.js`; the sliders, control defaults and presets are in `src/feel.js`. To make an export the new default, copy its `tune.flight` values into `tuning.js`, `tune.feel` into `FEEL_DEFAULTS`, and the rest into `defaults()` in `controls.js`.
 
 | File | What it holds |
@@ -47,6 +49,8 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | `src/messages.js` | Pop-up messages: how long they stay, and the log |
 | `src/slingview.js` | Where the sling view looks from: game camera or mirror |
 | `src/crew.js` | People on the ground around a job |
+| `src/findlist.js` | The hidden things on every map: where they are, how they are found, clues and stories |
+| `src/finds.js` | Rules for finding them with a light, on foot or by landing, and the light switch; drawn by `src/findsview.js` |
 | `src/scenarios.js` | Test flights |
 | `src/numbers.js` | The fixed number of every mission and test flight, and what to look for when testing it |
 | `src/devtools.js`, `src/devpanel.js` | Developer tools: rules for setting progress, jumping, finishing and test results; their screens |
