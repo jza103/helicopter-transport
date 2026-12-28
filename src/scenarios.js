@@ -317,6 +317,17 @@ const JOB_FLIGHTS = {
   power: [
     { id: 'heavy', name: 'From the pad, in the Atlas', craft: 'heavy' },
   ],
+  student: [
+    { id: 'student', name: 'The whole lesson, from the pad', craft: 'small' },
+    { id: 'studentDrift', name: 'The student has the cyclic, and drifts', craft: 'small', set: { n: 3 }, turn: 0, at: { x: BASE.x + 20, z: BASE.z - 45, up: 10 } },
+    { id: 'studentPedals', name: 'Show the pedals', craft: 'small', set: { n: 4 }, turn: 0, at: { x: BASE.x + 20, z: BASE.z - 45, up: 10 } },
+    { id: 'studentLand', name: 'All controls are yours, fly back and land', craft: 'small', set: { n: 6 }, face: BASE, at: { x: BASE.x + 20, z: BASE.z - 45, up: 10 } },
+  ],
+  circuit: [
+    { id: 'circuit', name: 'Both circuits, from the pad', craft: 'small' },
+    { id: 'circuitFast', name: 'Approach that is too fast', craft: 'small', speed: 16, face: BASE, set: { phase: 'fly', lap: 1, leg: 4, left: [null, null, null, null, 'fast', 'hard'] }, at: { x: BASE.x + 175, z: BASE.z + 70, up: 55, over: BASE.y } },
+    { id: 'circuitSlow', name: 'Approach that ends in a vortex ring', craft: 'small', speed: 16, face: BASE, set: { phase: 'fly', lap: 1, leg: 4, left: [null, null, null, null, 'slow', 'hard'] }, at: { x: BASE.x + 175, z: BASE.z + 70, up: 55, over: BASE.y } },
+  ],
   // A lesson sets up its own start, on the pad or in the air.
   ...Object.fromEntries(JOBS.filter(j => j.kind === 'lesson').map(j => [j.id, [{ id: 'school-' + j.id, name: 'The whole lesson', carry: j.rig === 'hook' }]])),
 };

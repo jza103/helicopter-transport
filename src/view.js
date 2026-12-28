@@ -498,7 +498,7 @@ export class View {
     this.blowMotes(game, dt);
     this.blowDust(h, dt); this.spray.update(game, dt, groundHeight(h.x, h.z));
     if (this.vr) this.vr.place(game, h, dt, this.heli); else this.moveCamera(game, h, dt);
-    this.cabin.update(game, dt, this.hands, !!this.vr);
+    this.cabin.update(game, dt, game.given ?? this.hands, !!this.vr);
     this.rigging.update(game, dt, this.cam, this.foot.inside || !!this.vr); this.marshals.update(game, dt);
     this.sun.target.position.set(h.x, lg, h.z);
     this.sun.position.copy(this.sun.target.position).add(new THREE.Vector3(-62, 95, -40));

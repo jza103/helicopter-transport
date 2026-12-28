@@ -202,7 +202,7 @@ test('the sling jobs can be flown from start to finish and unlock in order', () 
     trips++;
   }
   assert.equal(trips, 5);
-  assert.deepEqual(openJobs(g).map(j => j.id), ['rescue', 'fire']); assert.ok(g.choosing);
+  assert.deepEqual(openJobs(g).map(j => j.id), ['student', 'rescue', 'fire']); assert.ok(g.choosing);
   assert.equal(g.heli.health, 100);
 });
 
@@ -1090,7 +1090,7 @@ test('maps: free to pick when everything is open for testing; medals, progress a
   assert.ok(n.travel('valley')); assert.equal(n.craft, 'heavy', 'it comes along');
   assert.ok(n.pick('ship')); assert.equal(n.map, 'city'); assert.ok(n.pick('liftoff')); assert.equal(n.map, 'valley');
   n = new Game(JSON.parse(JSON.stringify(n.save()))); assert.deepEqual([n.map, n.current.id], ['city', 'ship']);
-  n.openAll = false; assert.equal(n.travel('arctic'), false); assert.ok(n.travel('valley')); assert.deepEqual([n.current.id, n.craft, n.medals.chase], ['survey', 'small', 2], 'back to the real progress');
+  n.openAll = false; assert.equal(n.travel('arctic'), false); assert.ok(n.travel('valley')); assert.deepEqual([n.current, n.choosing, n.craft, n.medals.chase], [null, true, 'small', 2], 'back to the real progress'); assert.deepEqual(openJobs(n).map(j => j.id).sort(), ['student', 'survey']);
   const old = new Game({ v: 3, craft: 'medium', fleet: {}, done: ['survey', 'lumber', 'fuel', 'rescue', 'search'], medals: { search: 3 }, best: {}, run: {}, job: 'chase', crashes: 0, flown: 9, lastPad: 'ridge', rig: 'none', cargo: [] });
   assert.deepEqual([old.map, old.current.id, old.medals.search], ['city', 'chase', 3]); assert.ok(Math.abs(old.heli.x - HELIPORT.x) < 1); assert.ok(old.travel('valley') && old.did('search'));
 });
@@ -1401,7 +1401,7 @@ for (const id in SCHOOL) test('lesson flown with care: ' + id, () => {
 test('every lesson is covered, open from the start, and left out of the job count', () => {
   const g = new Game(), lessons = JOBS.filter(j => j.kind === 'lesson');
   assert.deepEqual(lessons.map(j => j.id), Object.keys(SCHOOL)); assert.deepEqual(Object.keys(LESSONS), Object.keys(SCHOOL)); assert.ok(lessons.every(j => isOpen(g, j)));
-  g.done = lessons.map(j => j.id); assert.deepEqual(openJobs(g).map(j => j.id), ['survey']); assert.ok(!g.owns('heavy'));
+  g.done = lessons.map(j => j.id); assert.deepEqual(openJobs(g).map(j => j.id).sort(), ['student', 'survey']); assert.ok(!g.owns('heavy'));
 });
 test('careless flying costs points: a drifting lift-off, no hover before landing, a load left to swing, a late escape', () => {
   const run = (id, input, secs = 90) => { const g = lessonFrom(id, 'off'); for (let t = 0; t < secs && !g.did(id) && !g.crashes; t += STEP) g.step(input(g, t)); return g; };
@@ -1996,7 +1996,7 @@ test('the satellite: the Wren rests on the ice for the straps, the Atlas lifts i
 
 // Jason's test plan and notes use these numbers. Add new ones at the end of a line, and never change one.
 const FIXED = {
-  1: 'survey scenic rescue search lumber fuel fire frost harvest inspect canyon transport peaks evacuate saw lineman logging power firetank wildfire hotspots seeding',
+  1: 'survey scenic rescue search lumber fuel fire frost harvest inspect canyon transport peaks evacuate saw lineman logging power firetank wildfire hotspots seeding student circuit',
   2: 'courier news chase rooftop shuttle ship overboard pump bends recover capsized liferaft saltspray roughsea',
   3: 'herd ice icebase heliski beacon blast gullies towers haulrope satellite refuge',
   4: 'scan tapir canopy jaguar medicine relief bridge flood homes doctor',
@@ -2061,7 +2061,7 @@ test('jumping to the target leaves a calm hover near it, with the load still on 
 test('test results lead to the next untested mission and read well as text', () => {
   const r = { 101: { ok: true, note: '', v: '0.41', code: '101a', craft: 'small' }, 102: { ok: false, note: 'Too\n bumpy ', v: '0.41', code: '102b', craft: 'medium' }, 103: { ok: null, note: 'Later', v: '0.41', code: '103', craft: 'small' } };
   assert.equal(nextUntested(r, 'survey').job, 'rescue'); assert.equal(nextUntested(r, 'glide').id, 'bear'); assert.equal(nextUntested(r, 'dryroom').job, 'rescue'); assert.equal(codeOf(nextFlight('lumber', 'lumber') ?? 'job1'), '105a'); assert.equal(codeOf(nextFlight('job1', 'lumber')), '105b');
-  assert.equal(report(r, '0.41'), 'Helicopter Transport test results, v0.41, 3 of 91 missions and finds\n101 Get the sawmill running: Works. (101a, Wren, v0.41)\n102 Fly a scenic tour: Needs work. (102b, Mule, v0.41) Too bumpy\n103 Rescue the injured hiker: Has a note. (103, Wren, v0.41) Later');
+  assert.equal(report(r, '0.41'), 'Helicopter Transport test results, v0.41, 3 of 93 missions and finds\n101 Get the sawmill running: Works. (101a, Wren, v0.41)\n102 Fly a scenic tour: Needs work. (102b, Mule, v0.41) Too bumpy\n103 Rescue the injured hiker: Has a note. (103, Wren, v0.41) Later');
 });
 
 // Things to find, and the helicopters' own light.

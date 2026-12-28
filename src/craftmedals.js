@@ -19,7 +19,7 @@ export function tally(g, craft) {
 }
 
 // Until one of these is over, nothing has been done yet, so changing helicopter is free.
-const WAITING = ['board', 'load', 'wait', 'up', 'search', 'clear'];
+const WAITING = ['board', 'load', 'wait', 'up', 'search', 'clear', 'ready'];
 const CLOCKS = ['overboard', 'beacon', 'flood', 'evacuate', 'firetank', 'gullies', 'capsized', 'liferaft', 'roughsea', 'saltspray']; // here `begun` only means that time is running
 /** Part of the job is done, or being done right now. */
 export function underway(g) {

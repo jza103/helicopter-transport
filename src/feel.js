@@ -146,6 +146,11 @@ export const GROUPS = [
   { id: 'school', set: 'flight', name: 'Flight school', items: [
     p('schoolStrict', 'Strictness', 0.3, 3, 0.1, '×', 'How quickly a lesson takes points away once you miss full marks. Lower forgives more.'),
   ] },
+  { id: 'student', set: 'flight', name: 'Flying as an instructor', items: [
+    p('studentPace', 'Mistakes grow', 0.3, 3, 0.1, '×', 'How fast a small mistake of your student turns into a dangerous one. Lower gives you more time.'),
+    p('studentRest', 'Rest between mistakes', 1, 15, 0.5, 's', 'First lesson: how long your student flies well before the next mistake.'),
+    p('studentListens', 'Time to react', 0, 4, 0.1, 's', 'How long your student needs to do what you said.'),
+  ] },
   { id: 'night', set: 'flight', name: 'Searchlight, ship and orchard', items: [
     p('lampWidth', 'Searchlight width', 5, 30, 1, '°', 'How wide the beam is. Wider is easier to keep on a target.'),
     p('lampRange', 'Searchlight reach', 80, 500, 10, 'm', 'The light is bright up close and too weak to use a little past this distance.'),

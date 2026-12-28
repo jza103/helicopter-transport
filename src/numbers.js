@@ -27,6 +27,8 @@ const LIST = {
   120: ['wildfire', 'Is about four trips the right length? Can you pour a line along the flames on purpose?'],
   121: ['hotspots', 'Is it clear that your own downwash fans the embers? Is hunting with the infrared view fun or slow?'],
   122: ['seeding', 'Are the even passes calm in a good way, or dull?'],
+  123: ['student', 'If you had never flown, would this teach you? Is it clear who has which control, and when to step in?'],
+  124: ['circuit', 'Do you see the mistakes before the screen tells you? Do you rather speak or take the controls?'],
   201: ['courier', 'Is it clear that every box starts fresh? Are five roofs the right length? Is sliding straight ahead forgiven enough?'],
   202: ['news', 'Can you keep the story in the middle while you circle? Is the speedboat exciting or too much?'],
   203: ['chase', 'Is losing the car behind a building exciting or annoying?'],

@@ -85,11 +85,13 @@ export class Game {
   get choosing() { return !this.current && !this.free && !this.tour && (this.schooled || allOpen(this).length > 0); }
   /** Nothing is left to do on this map for now, but there is on another one. */
   get awayNext() { return this.choosing && !this.schooled && !openJobs(this).length; }
+  /** What the controls of both seats show while a student flies too, or null when the player's own hands are all there is. */
+  get given() { return this.field?.hands ?? null; }
   get inLesson() { return this.current?.kind === 'lesson'; }
   get canPick() { return !this.walk && (!(this.carry || this.heli?.cabin) || this.inLesson) && !this.aboard && !this.tour && !this.crashed; }
   // With one job left to do, it starts by itself.
   moveOn(open = allOpen(this)) {
-    if (!this.free && open.length === 1 && open[0].map === this.map) this.begin(open[0].id); else { this.job = JOBS.length; this.loadCargo(); }
+    if (!this.free && open.length === 1 && open[0].map === this.map) { this.begin(open[0].id); this.dress(); } else { this.job = JOBS.length; this.loadCargo(); }
   }
   /** Leaves the job in hand to fly about, on this map or another. Only here do hidden things give hints. */
   startFree(id = this.map) {
@@ -133,11 +135,13 @@ export class Game {
   pick(id) {
     const j = jobOf(id);
     if (!j || !this.canPick || !isOpen(this, j)) return false;
-    this.seek = null; this.begin(id);
-    if (needsNoLine(this) && this.rig !== 'none') fit(this, 'none');
-    // The line that came off for a job like that goes back on by itself.
-    else if (!needsNoLine(this) && this.rig === 'none' && rigFor(this) === 'hook' && rigsFor(this).includes('hook')) fit(this, 'hook');
+    this.seek = null; this.begin(id); this.dress();
     return true;
+  }
+  /** The line comes off for a job that has no use for it, and goes back on by itself for the next one. */
+  dress() {
+    if (needsNoLine(this) && this.rig !== 'none') fit(this, 'none');
+    else if (!needsNoLine(this) && this.rig === 'none' && rigFor(this) === 'hook' && rigsFor(this).includes('hook')) fit(this, 'hook');
   }
   /** For test flights: as if everything before this job had been flown. */
   skipTo(id) {
@@ -475,7 +479,7 @@ export class Game {
     h.air = this.place.air ?? 1; h.floats = onFloats(this) && !this.loan;
     this.wind = windAt(h.x, h.y, h.z, t, this.options.wind);
 
-    if (this.walk) input = stepWalk(this, input, dt);
+    if (this.walk) input = stepWalk(this, input, dt); else if (fieldOf(this)?.hands) input = fieldOf(this).hands(this, this.field, input, dt); // a student flies too
     stepRain(this, dt);
     if (!h.grounded) { this.flown += dt; this.run.time += dt; }
     if (this.options.wind === 'off') this.run.calm = true;

@@ -209,6 +209,11 @@ export const TUNE = {
   logLine: 30, // m, about 100 feet, as real crews use
   logFuel: 0.2, // share of a full tank the crew leaves in when it pumps fuel out
 
+  // Flying as an instructor
+  studentPace: 1, // how fast a student's mistakes grow
+  studentRest: 4, // s between two mistakes in the first lesson
+  studentListens: 1, // s until words have an effect
+
   schoolStrict: 1, // flight school: higher loses points faster
 
   // Mistakes
