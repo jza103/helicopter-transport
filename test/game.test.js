@@ -14,6 +14,7 @@ import { LOG, nextLogs, liftAtCut } from '../src/logging.js';
 import { LESSONS } from '../src/school.js';
 import { TOURS, stepTour } from '../src/tours.js';
 import { better, suitText, verdict } from '../src/suits.js';
+import { noteCraft, suited, tally, underway, wingText } from '../src/craftmedals.js';
 import { Game, STEP } from '../src/game.js';
 import { JOBS, judge, newRun, isOpen, openJobs, allOpen, mapOpen, mapLockedBy, lockedBy, leadsText, jobOf, standing } from '../src/jobs.js';
 import { SCENARIOS, SCENARIO_GROUPS, startScenario } from '../src/scenarios.js';
@@ -1690,4 +1691,37 @@ test('the ground crew waves the helicopter in, signals the way, hooks the load u
   flyTo(g, c, () => MILL.y + 30, () => c.y > MILL.y + 8); for (let t = 0; t < 5; t += STEP) g.step(pilot(g, c, MILL.y + 35)); assert.equal(g.marshals[0].sign, 'idle');
   // Everyone but the stone jaguar, which the pilot rigs alone, has someone there.
   for (const j of JOBS.filter(j => j.cargo)) { const o = startScenario(SCENARIOS.find(s => s.job === j.id).id, all); settle(o, 0.1); assert.equal(o.marshals.length > 0, j.kind !== 'rigging', j.id); for (const m of o.marshals) assert.ok(m.loads.every(l => gapTo(l, m) > 0.5) && m.y > WATER, j.id); }
+});
+
+// Each helicopter that suits a job has its own medal there.
+test('helicopter medals: only a suited helicopter wins one, a replay only improves it, and it opens nothing', () => {
+  const g = new Game(); g.openAll = true; const fly = (id, craft, care) => { assert.ok(g.pick(id), id); g.craft = craft; g.finishJob('', care); return g.events.at(-1).text; };
+  assert.match(fly('search', 'small', 70), /First medal here for the Wren: silver/); assert.deepEqual(g.wings.search, { small: 2 });
+  assert.match(fly('search', 'medium', 90), /First medal here for the Mule: gold/); assert.match(fly('search', 'small', 10), /Wren keeps its silver/);
+  assert.match(fly('search', 'heavy', 90), /No medal for the Atlas.*Wren and the Mule/); assert.deepEqual(g.wings.search, { small: 2, medium: 3 }); assert.equal(g.medals.search, 3);
+  assert.deepEqual([tally(g, 'small').won, tally(g, 'medium').gold, tally(g, 'heavy').won], [1, 1, 0]);
+  assert.deepEqual(new Game(JSON.parse(JSON.stringify(g.save()))).wings, g.wings);
+  assert.ok(JOBS.every(j => j.kind === 'lesson' ? !suited(j).length : suited(j).length)); assert.equal(g.flownJobs, 1);
+});
+test('helicopter medals: changing before the work starts is fine, sharing the work wins none', () => {
+  const g = new Game(); g.openAll = true; g.pick('fuel'); g.craft = 'heavy'; g.placeAtPad('base');
+  const air = o => { Object.assign(g.heli, { grounded: false }, o); noteCraft(g); };
+  air(); assert.deepEqual(g.run.by, []); g.carry = g.cargo[0]; air(); assert.deepEqual(g.run.by, ['heavy']);
+  g.carry = null; air(); assert.deepEqual(g.run.by, [], 'put back where it was'); g.cargo[0].x += 200; air(); g.craft = 'medium'; air(); assert.match(wingText(g), /Another helicopter/);
+  g.finishJob(''); assert.match(g.events.at(-1).text, /another helicopter did part/); assert.deepEqual(g.wings, {}); assert.equal(g.medals.fuel, 2 + (g.options.wind !== 'off'));
+  g.pick('fuel'); assert.deepEqual(g.run.by, []); g.finishJob(''); assert.ok(g.wings.fuel.medium);
+  // Nothing done yet at the start of any job, so the player can still fly to a pad and change.
+  for (const j of JOBS.filter(j => j.kind !== 'lesson')) { g.pick(j.id); g.craft = suited(j)[0]; g.placeAtPad('base'); assert.equal(underway(g), false, j.id); }
+});
+test('helicopter medals: an older save keeps every medal and unlock, and only sure winners are credited', () => {
+  const s = new Game().save(); delete s.wings; Object.assign(s, { done: ['survey', 'scenic', 'fuel', 'homes'], medals: { survey: 3, scenic: 2, fuel: 1, homes: 2 }, kept: { jobs: ['power'], craft: ['heavy'] } });
+  const g = new Game(JSON.parse(JSON.stringify(s))); assert.deepEqual(g.medals, s.medals); assert.deepEqual([...g.done].sort(), [...s.done].sort());
+  assert.deepEqual(g.wings, { homes: { tandem: 2 } }); assert.ok(g.owns('heavy') && isOpen(g, jobOf('power')));
+  g.pick('scenic'); g.finishJob('', 90); assert.deepEqual(new Game(g.save()).wings, { homes: { tandem: 2 }, scenic: { small: 3 } });
+});
+test('test flight: the Mule wins its own medal on a job the Atlas already has gold on', () => {
+  const g = startScenario('second', { ...all, wind: 'off' }); assert.deepEqual(g.wings.fuel, { heavy: 3 }); assert.equal(g.craft, 'medium');
+  g.step({ ...centred, lever: 0.6 }); assert.deepEqual(g.run.by, ['medium']);
+  const c = g.carry, d = g.spot; g.carry = null; Object.assign(c, { x: d.x, z: d.z, y: groundHeight(d.x, d.z), vx: 0, vy: 0, vz: 0 }); for (let t = 0; t < 2 && !g.wings.fuel.medium; t += STEP) g.step({ ...centred, lever: 0.6 });
+  assert.ok(g.wings.fuel.medium >= 1 && g.wings.fuel.heavy === 3, JSON.stringify(g.wings));
 });

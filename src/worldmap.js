@@ -1,6 +1,7 @@
 // The world map screen: every map in one picture, the medals won there, and what opens the rest.
 import { AIRCRAFT } from './aircraft.js';
 import { MAPS, MAP_IDS } from './maps.js';
+import { suited, wing } from './craftmedals.js';
 import { MEDALS, craftWait, isOpen, jobsOn, leadsText, lockedBy, mapLockedBy, mapOpen } from './jobs.js';
 
 const W = 600, H = 470;
@@ -36,6 +37,9 @@ const el = (tag, name, ...inside) => { const e = document.createElement(tag); if
 const count = (game, id) => { const jobs = jobsOn(id); return { all: jobs.length, done: jobs.filter(j => game.did(j.id)).length, won: n => jobs.filter(j => game.medals[j.id] === n).length }; };
 const medals = c => [3, 2, 1].filter(n => c.won(n)).flatMap(n => [el('i', 'm' + n), String(c.won(n))]);
 
+/** Each helicopter with a medal of its own on this job, and what it has won. */
+export const wingMarks = (game, j) => suited(j).map(c => { const m = wing(game, j, c); return el('span', m ? 'won' : '', el('i', 'm' + m), `${AIRCRAFT[c].name}: ${m ? MEDALS[m].toLowerCase() : 'none yet'}`); });
+
 /** Draws the screen. `act` says what the buttons do: pick a place, fly there, open a job on the board. */
 export function drawWorld({ picture, detail, game, at, can, act }) {
   const here = game.map, reached = id => mapOpen(game, id) || game.openAll;
@@ -58,6 +62,7 @@ export function drawWorld({ picture, detail, game, at, can, act }) {
     b.append(medal ? el('i', 'm' + medal) : ready ? el('i', 'todo') : '', el('strong', '', j.title), el('b', '', game.current === j && !game.test ? 'Flying now' : medal ? MEDALS[medal] : ready ? 'Open' : ''));
     if (!ready) b.insertAdjacentHTML('afterbegin', lock);
     if (more) b.append(el('span', '', more));
+    if (game.did(j.id)) b.append(el('span', 'wings', ...wingMarks(game, j)));
     b.disabled = !ready; b.onclick = () => act.job(j.id);
     return b;
   });
