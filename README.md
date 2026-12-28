@@ -10,6 +10,10 @@ Raise the number in `src/version.js` and `package.json` with every update, then 
 
 Pause, then Test flights, jumps straight to a job stage or a practice situation without touching saved progress. The list is in `src/scenarios.js`, grouped by job.
 
+Pause, then Developer tools, speeds up testing: rate a mission and note what you think, go to the next untested one, jump to the target, finish with any medal, change the game speed, set what is passed, or play from any mission. The key left of 1 opens it. J, L and N jump, start over and go to the next test flight, and a controller button can be set for each under Controls.
+
+Every mission has a fixed number, listed in `src/numbers.js` and used on screen, in the test plan and in test results. Numbers never change and are never used again. A new mission takes the next free number of its map.
+
 Pause, then Tune the feel, has presets and a slider for almost everything, plus an export. Flight numbers live in `src/tuning.js`; the sliders, control defaults and presets are in `src/feel.js`. To make an export the new default, copy its `tune.flight` values into `tuning.js`, `tune.feel` into `FEEL_DEFAULTS`, and the rest into `defaults()` in `controls.js`.
 
 | File | What it holds |
@@ -44,6 +48,8 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | `src/slingview.js` | Where the sling view looks from: game camera or mirror |
 | `src/crew.js` | People on the ground around a job |
 | `src/scenarios.js` | Test flights |
+| `src/numbers.js` | The fixed number of every mission and test flight, and what to look for when testing it |
+| `src/devtools.js`, `src/devpanel.js` | Developer tools: rules for setting progress, jumping, finishing and test results; their screens |
 | `src/tuning.js`, `src/feel.js`, `src/tune.js` | Flight numbers; sliders and presets; the Tune screen |
 | `src/version.js` | The version on screen |
 | `src/maps.js` | The list of maps: pads, edges, and what the player stands on or runs into |

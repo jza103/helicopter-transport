@@ -17,7 +17,9 @@ import { better, suitText, verdict } from '../src/suits.js';
 import { noteCraft, suited, tally, underway, wingText } from '../src/craftmedals.js';
 import { Game, STEP } from '../src/game.js';
 import { JOBS, judge, newRun, isOpen, openJobs, allOpen, mapOpen, mapLockedBy, lockedBy, leadsText, jobOf, standing } from '../src/jobs.js';
-import { SCENARIOS, SCENARIO_GROUPS, startScenario } from '../src/scenarios.js';
+import { finishNow, gameAt, jump, nextFlight, nextUntested, report, service, setMedal, setWing } from '../src/devtools.js';
+import { NUMBERED, checkOf, numberOf } from '../src/numbers.js';
+import { SCENARIOS, SCENARIO_GROUPS, codeOf, startScenario } from '../src/scenarios.js';
 import { RAMP, SOAKED, halfTurn, rampAt } from '../src/heavyjobs.js';
 import { FIELD } from '../src/field.js';
 import { GARDEN, WALK, fansWithin } from '../src/followups.js';
@@ -1916,4 +1918,61 @@ test('the satellite: the Wren rests on the ice for the straps, the Atlas lifts i
   assert.ok(g.medals.satellite >= 2, `medal ${g.medals.satellite}, ${g.result?.text}`); assert.equal(suited(jobOf('satellite')).length, 0);
   // Low over the ice, the Atlas breaks it.
   const b = startScenario('satlift', { ...all, wind: 'off' }), k = b.field; Object.assign(b.heli, { x: k.site.x, z: k.site.z, y: k.site.y + 10 }); b.heli.agl = 10; for (let t = 0; t < 3; t += STEP) FIELD.satellite.step(b, k, STEP); assert.ok(k.press && k.crack > 10);
+});
+
+// Jason's test plan and notes use these numbers. Add new ones at the end of a line, and never change one.
+const FIXED = {
+  1: 'survey scenic rescue search lumber fuel fire frost harvest inspect canyon transport peaks evacuate saw lineman logging power firetank wildfire hotspots seeding',
+  2: 'courier news chase rooftop shuttle ship overboard pump bends recover',
+  3: 'herd ice icebase heliski beacon blast gullies towers haulrope satellite refuge',
+  4: 'scan tapir canopy jaguar medicine relief bridge flood homes doctor',
+  5: 'liftoff spots takeoff level landing quick tactical calm ring glide',
+  6: 'byhand signals hover slingview fin vrs lee lowfuel worn whiteout downpour engine',
+  7: 'free freeCity freeArctic freeJungle',
+};
+test('every mission and test flight has a number, and numbers never change', () => {
+  const fixed = Object.entries(FIXED).flatMap(([map, ids]) => ids.split(' ').map((id, i) => [Number(map) * 100 + i + 1, id]));
+  assert.deepEqual(NUMBERED.map(m => [m.n, m.id]), fixed);
+  for (const j of JOBS) assert.ok(numberOf(j.id) && checkOf(j.id), j.id);
+  for (const s of SCENARIOS) assert.match(codeOf(s), /^[1-5]\d\d[a-z]$|^[67]\d\d$/, s.id);
+  assert.equal(new Set(SCENARIOS.map(codeOf)).size, SCENARIOS.length);
+  // A sample of the letters: a flight put in the middle of a list would shift them.
+  assert.deepEqual(['place1', 'pad', 'roofdrop', 'ledgeHome', 'handover'].map(codeOf), ['105f', '106e', '204b', '311d', '103f']);
+});
+test('the developer tools set medals, and lock again what they take away', () => {
+  const g = new Game(); setMedal(g, 'survey', 2);
+  assert.ok(isOpen(g, jobOf('scenic')) && g.medals.survey === 2);
+  setWing(g, 'survey', 'small', 3); assert.equal(g.medals.survey, 3);
+  const n = new Game(JSON.parse(JSON.stringify(g.save()))); assert.ok(n.did('survey') && n.wings.survey.small === 3);
+  setMedal(n, 'survey', 0); assert.ok(!isOpen(n, jobOf('scenic')) && !n.did('survey') && !('survey' in n.medals) && !n.wings.survey);
+});
+test('the real game can be opened at every mission, which is open, not yet flown, and survives saving', () => {
+  for (const j of JOBS) {
+    const g = gameAt(j.id); assert.equal(g.current?.id, j.id); assert.ok(!g.did(j.id) && !g.openAll && isOpen(g, j), j.id);
+    if (j.kind === 'lesson') continue;
+    assert.ok(g.owns(g.craft), j.id); assert.equal(new Game(JSON.parse(JSON.stringify(g.save()))).current.id, j.id);
+  }
+  assert.deepEqual([gameAt('lumber').craft, gameAt('towers').craft, gameAt('homes').craft, gameAt('satellite').craft], ['small', 'heavy', 'tandem', 'small']);
+  const old = new Game(); setMedal(old, 'survey', 3); assert.equal(gameAt('scenic', old).medals.survey, 3, 'medals already won stay');
+});
+test('any test flight can be finished on the spot with the medal asked for', () => {
+  for (const s of SCENARIOS.filter(s => s.job !== 'end' && !s.wings)) {
+    const g = startScenario(s.id, all), id = g.current.id; assert.ok(finishNow(g, 2), s.id);
+    assert.equal(g.medals[id], 2, s.id); assert.ok(g.canPick && g.did(id), s.id); g.step({ ...centred, lever: g.heli.lever });
+  }
+});
+test('jumping to the target leaves a calm hover near it, with the load still on the hook', () => {
+  for (const s of SCENARIOS) {
+    const g = startScenario(s.id, { ...all, wind: 'light' }), t = !g.inLesson && g.target(), had = g.carry;
+    assert.equal(jump(g), !!t, s.id); if (!t) continue;
+    const h = g.heli, y = h.y, off = Math.hypot(h.x - t.x, h.z - t.z); assert.ok(off < 45 && g.held, `${s.id} ${off}`);
+    for (let i = 0; i < 2; i += STEP) g.step({ ...centred, lever: h.lever });
+    assert.ok(!g.crashed && g.carry === had && Math.abs(h.y - y) < 9, `${s.id} moved ${h.y - y} m`);
+  }
+  const g = startScenario('place1', all); g.heli.fuel = 5; g.heli.health = 40; service(g); assert.deepEqual([g.heli.fuel, g.heli.health], [g.spec.fuelMax, 100]);
+});
+test('test results lead to the next untested mission and read well as text', () => {
+  const r = { 101: { ok: true, note: '', v: '0.41', code: '101a', craft: 'small' }, 102: { ok: false, note: 'Too\n bumpy ', v: '0.41', code: '102b', craft: 'medium' }, 103: { ok: null, note: 'Later', v: '0.41', code: '103', craft: 'small' } };
+  assert.equal(nextUntested(r, 'survey').job, 'rescue'); assert.equal(nextUntested(r, 'glide').job, 'rescue'); assert.equal(codeOf(nextFlight('lumber', 'lumber') ?? 'job1'), '105a'); assert.equal(codeOf(nextFlight('job1', 'lumber')), '105b');
+  assert.equal(report(r, '0.41'), 'Helicopter Transport test results, v0.41, 3 of 63 missions\n101 Get the sawmill running: Works. (101a, Wren, v0.41)\n102 Fly a scenic tour: Needs work. (102b, Mule, v0.41) Too bumpy\n103 Rescue the injured hiker: Has a note. (103, Wren, v0.41) Later');
 });

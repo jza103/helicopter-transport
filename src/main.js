@@ -17,12 +17,16 @@ import { crewSays } from './marshal.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { View } from './view.js';
-import { SCENARIO_GROUPS, startScenario } from './scenarios.js';
+import { SCENARIOS, SCENARIO_GROUPS, codeOf, startScenario } from './scenarios.js';
 import { LivePanel, TuneMenu, switchesFor } from './tune.js';
 import { Messages, ago } from './messages.js';
 import { VERSION } from './version.js';
 import { load, save as packControls, slingNext, slingNow, tokenName, turnSling } from './controls.js';
 import { ControlsMenu, moveFocus, nudge } from './menu.js';
+import { DevPanel, drawTabs, tabOf } from './devpanel.js';
+import { finishNow, gameAt, jump, nextFlight, nextUntested, service, startOver } from './devtools.js';
+import { byNumber } from './numbers.js';
+import { useWorld } from './world.js';
 
 const $ = id => document.getElementById(id);
 const KEY = 'helicopter-transport';
@@ -30,7 +34,7 @@ const slot = key => ({
   get() { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } },
   set(v) { try { v ? localStorage.setItem(key, JSON.stringify(v)) : localStorage.removeItem(key); } catch {} },
 });
-const store = slot(KEY), controls = slot(KEY + '-controls'), weather = slot(KEY + '-wind'), lastView = slot(KEY + '-view');
+const store = slot(KEY), controls = slot(KEY + '-controls'), weather = slot(KEY + '-wind'), lastView = slot(KEY + '-view'), backup = slot(KEY + '-before');
 
 let game = new Game(store.get());
 const saveGame = () => { if (!game.test) store.set(game.save()); };
@@ -43,6 +47,7 @@ try { view = new View($('scene')); } catch (e) {
   throw e;
 }
 
+let told = ''; // the last thing that broke, shown next to the version number
 let running = false, last = 0, bank = 0, saveIn = 5, toastFor = 0; // toastFor is for the middle of the screen
 const flying = () => running && !document.hidden;
 // Whenever the rules hand over another helicopter, or put it somewhere else, the controls start from its settings.
@@ -84,7 +89,7 @@ function showResult(r) {
   messages.note(`${MEDALS[r.medal]} medal. ${[r.title, ...r.lines].map(l => l.replace(/\.?$/, '.')).join(' ')}`, { about: about() });
   const line = t => Object.assign(document.createElement('span'), { textContent: t }), head = document.createElement('strong');
   head.append(dot(r.medal), `${MEDALS[r.medal]} medal`);
-  $('result').replaceChildren(head, line(r.title), ...r.lines.map(line));
+  $('result').replaceChildren(head, line(r.id ? dev.named(jobOf(r.id)) : r.title), ...r.lines.map(line));
 }
 $('result').onclick = () => { $('result').blur(); showResult(null); };
 
@@ -158,6 +163,8 @@ $('messagesBtn').onclick = () => openMessages('pause');
 $('messagesDone').onclick = () => closeMessages(false);
 // Test flights
 const options = { fuel: true, damage: true, wind: 'light' };
+/** The same switches for test flights and the saved game. A test flight may bring its own wind. */
+const useOptions = () => { if (!game.test) Object.assign(game.options, options); else Object.assign(game.options, { fuel: options.fuel, damage: options.damage }); };
 const OPTION_NAMES = { fuel: 'Fuel burn', damage: 'Damage and wear' };
 const windName = () => WEATHER.find(w => w.id === options.wind).name;
 function setWind(id) {
@@ -203,7 +210,7 @@ function openJobs(from, school = game.schooled || game.inLesson, map = school ? 
   if (jobsMap !== game.map && can) $('jobsNote').textContent = game.openAll || mapOpen(game, jobsMap) ? `Picking a job here takes you to ${placeName(jobsMap)}. Your helicopters and medals come along.` : `${upper(placeName(jobsMap))} is still locked. ${mapLockedBy(game, jobsMap)}`;
   // What can be flown next stands first, then what is locked, then what is done.
   // Flight school leads when that is where the player came from.
-  const rank = j => (j.kind === 'lesson' ? 0 : game.did(j.id) ? 2 : isOpen(game, j) ? 0 : 1), sorted = b => JOBS.filter(j => j.branch === b && j.map === jobsMap).sort((x, y) => rank(x) - rank(y)), first = b => (b === 'school' ? (schoolFirst ? -1 : 3) : rank(sorted(b)[0]));
+  const rank = j => (j.kind === 'lesson' ? 0 : game.did(j.id) ? 2 : isOpen(game, j) ? 0 : 1), sorted = b => JOBS.filter(j => j.branch === b && j.map === jobsMap).sort((x, y) => rank(x) - rank(y) || byNumber(x, y)), first = b => (b === 'school' ? (schoolFirst ? -1 : 3) : rank(sorted(b)[0]));
   for (const [branch, name] of Object.entries(BRANCHES).filter(([b]) => sorted(b).length).sort(([x], [y]) => first(x) - first(y))) {
     const h = document.createElement('h3'); h.textContent = name; list.append(h);
     for (const j of sorted(branch)) {
@@ -214,11 +221,11 @@ function openJobs(from, school = game.schooled || game.inLesson, map = school ? 
       if (open && suited(j).length) lines.push({ wings: j });
       if (open && !game.did(j.id) && leadsText(game, j)) lines.splice(1, 0, leadsText(game, j));
       if (open && suitText(game, j)) lines.splice(1, 0, suitText(game, j));
-      card(j.title, lines, !open ? 'Locked' : here ? 'Start over' : medal ? 'Fly again' : 'Start', open && can ? () => { if (game.pick(j.id)) { showResult(null); saveGame(); closeJobs(true); clearToasts(); if (!game.inLesson) toast(better(game, j) ? `${j.title}. The ${better(game, j)} suits this job better. Switch in the Hangar.` : j.title); } } : null, medal);
+      card(dev.named(j), lines, !open ? 'Locked' : here ? 'Start over' : medal ? 'Fly again' : 'Start', open && can ? () => { if (game.pick(j.id)) { showResult(null); saveGame(); closeJobs(true); clearToasts(); if (!game.inLesson) toast(better(game, j) ? `${j.title}. The ${better(game, j)} suits this job better. Switch in the Hangar.` : j.title); } } : null, medal);
     }
   }
   // Coming from the world map with a job in mind, that one stands first.
-  const wanted = show && [...list.querySelectorAll('.card')].find(c => c.querySelector('strong').textContent === jobOf(show).title);
+  const wanted = show && [...list.querySelectorAll('.card')].find(c => c.querySelector('strong').textContent === dev.named(jobOf(show)));
   list.scrollTop = wanted ? wanted.offsetTop - list.offsetTop : 0; wanted?.focus({ preventScroll: true });
 }
 
@@ -231,7 +238,7 @@ function openMaps(from, at = game.map) {
   $('mapsNote').textContent = game.test ? 'This is a test flight. Flying to a map returns you to your saved game.' : !can && game.walk ? 'Get back into the helicopter before you leave.' : !can ? 'Put down your load or passengers before you leave.' : game.openAll ? 'Everything is open for testing. Medals still count.' : nextCraft(game) || 'Every helicopter is yours.';
   $('openAllMaps').lastChild.textContent = game.openAll ? 'On' : 'Off'; $('openAllMaps').hidden = !!game.test;
   // A test flight has everything it needs open, so the map shows the saved game instead.
-  drawWorld({ picture: $('worldPicture'), detail: $('worldPlace'), game: game.test ? Object.assign(new Game(store.get()), { test: game.test }) : game, at, can, act: {
+  drawWorld({ picture: $('worldPicture'), detail: $('worldPlace'), game: game.test ? Object.assign(new Game(store.get()), { test: game.test }) : game, at, can, named: j => dev.named(j), act: {
     look,
     job: id => { if (game.test) fly(new Game(store.get())); openJobs('mapsPanel', false, mapsAt, id); },
     fly: id => {
@@ -260,7 +267,7 @@ function openHangar(from) {
   $('hangar').hidden = false;
   const list = $('hangarList'), ready = game.canSwitch, now = verdict(game.current, 'small') && game.current;
   list.textContent = '';
-  $('hangarNote').textContent = game.loan ? 'You are flying the school’s Mule. Your own helicopter is waiting. Pick another job to go back to it.' : ready ? (now ? `Your job: ${now.title}.` : 'Switch to the right helicopter for the job.') : 'Land on a pad with a fuel crew and lower the collective to switch. Put down any load first.';
+  $('hangarNote').textContent = game.loan ? 'You are flying the school’s Mule. Your own helicopter is waiting. Pick another job to go back to it.' : ready ? (now ? `Your job: ${dev.named(now)}.` : 'Switch to the right helicopter for the job.') : 'Land on a pad with a fuel crew and lower the collective to switch. Put down any load first.';
   const card = cardsIn(list);
   game.stable();
   for (const [id, a] of Object.entries(AIRCRAFT)) {
@@ -276,10 +283,12 @@ $('hangarBtn').onclick = () => openHangar('pause');
 $('switch').onclick = () => openHangar(null);
 $('hangarDone').onclick = () => closeHangar(false);
 function fly(next) {
-  showResult(null); clearToasts(); game = next; if (game.options !== options && !game.test) game.options.wind = options.wind; view.grow = null; view.eye = null; view.recentre(game.heli.yaw);
+  showResult(null); clearToasts(); game = next; useOptions(); view.grow = null; view.eye = null; view.recentre(game.heli.yaw);
   input.clearTrim(); input.setLever(game.heli.lever);
 }
-function showTests() {
+let testsTab = null;
+function showTests(tab = testsTab ?? (dev.mission ? tabOf(dev.mission) : 'valley')) {
+  testsTab = tab;
   const list = $('testList');
   list.textContent = '';
   const row = (label, value, click) => {
@@ -288,22 +297,64 @@ function showTests() {
     return b;
   };
   const head = t => { const h = document.createElement('h3'); h.textContent = t; list.append(h); };
-  if (game.test) row('Back to my saved game', '', () => { fly(new Game(store.get())); $('testPanel').hidden = true; pause(false); });
-  for (const group of SCENARIO_GROUPS) {
-    head(group.name);
+  if (game.test) row('Back to my saved game', '', () => { fly(new Game(store.get())); only(null); pause(false); });
+  const groupTab = g => (g.job ? tabOf(jobOf(g.job)) : 'other');
+  drawTabs($('testMaps'), [...MAP_IDS.map(id => [id, MAPS[id].name]), ['school', 'Flight school'], ['other', 'Other']], tab, id => { showTests(id); list.scrollTop = 0; });
+  for (const group of SCENARIO_GROUPS.filter(g => groupTab(g) === tab).sort((a, b) => (a.job ? byNumber(a.job, b.job) : 0))) {
+    head(group.job ? dev.named(jobOf(group.job)) : group.name);
+    if (group.job) list.lastChild.append(Object.assign(document.createElement('b'), { textContent: dev.verdictOn(group.job) }));
     for (const s of group.items) {
-      const b = row(s.name, game.test === s.id ? 'Restart' : '', () => { fly(startScenario(s.id, options)); $('testPanel').hidden = true; pause(false); });
+      const b = row(`${codeOf(s)} · ${s.name}`, game.test === s.id ? 'Restart' : '', () => test(s.id));
       b.classList.toggle('part', !!group.job && !!s.at);
     }
   }
   head('In test flights');
   const air = row('Wind', windName(), () => { nextWind(); air.lastChild.textContent = windName(); });
   for (const k in OPTION_NAMES) {
-    const b = row(OPTION_NAMES[k], options[k] ? 'On' : 'Off', () => { options[k] = !options[k]; b.lastChild.textContent = options[k] ? 'On' : 'Off'; });
+    const b = row(OPTION_NAMES[k], options[k] ? 'On' : 'Off', () => { options[k] = !options[k]; useOptions(); b.lastChild.textContent = options[k] ? 'On' : 'Off'; });
   }
 }
-$('tests').onclick = () => { $('pause').hidden = true; $('testPanel').hidden = false; showTests(); $('testList').scrollTop = 0; };
-$('testDone').onclick = () => { $('testPanel').hidden = true; $('pause').hidden = false; };
+let testsFrom = 'pause';
+function openTests(from) { testsFrom = from; $(from).hidden = true; $('testPanel').hidden = false; testsTab = null; showTests(); $('testList').scrollTop = 0; }
+$('tests').onclick = () => openTests('pause');
+$('testDone').onclick = () => { $('testPanel').hidden = true; $(testsFrom).hidden = false; };
+
+// Developer tools: everything that makes testing quicker (devtools.js, devpanel.js).
+const only = id => { for (const p of document.querySelectorAll('.sheet')) p.hidden = p.id !== id; };
+const test = id => { saveGame(); fly(startScenario(id, options)); only(null); pause(false); };
+/** Keeps the progress as it was before the tools first changed it. */
+function backUp() {
+  saveGame();
+  if (!backup.get()) backup.set(store.get() ?? new Game().save());
+  useWorld(game.place.world);
+}
+/** Changes the saved progress, whether or not a test flight is on. */
+function edit(change) {
+  backUp();
+  const g = game.test ? new Game(store.get()) : game;
+  change(g); g.kept = { jobs: [], craft: [] };
+  store.set(g.save()); useWorld(game.place.world); view.grow = null;
+}
+/** Flies on after the tools have moved the helicopter or changed its job. */
+function resume(message) { flown = game.heli; input.setLever(game.heli.lever); input.clearTrim(); view.eye = null; only(null); pause(false); if (message) reply(message); }
+const dev = new DevPanel({ list: $('devList'), states: $('statesList'), maps: $('statesMaps'), note: $('statesNote') }, {
+  get game() { return game; }, options, backup, prefs: slot(KEY + '-dev'), tests: { ...slot(KEY + '-tests'), open: () => openTests('devPanel') }, edit, test,
+  flip: k => { options[k] = !options[k]; useOptions(); },
+  saved: () => { const g = game.test ? new Game(store.get()) : game; useWorld(game.place.world); return g; },
+  states: () => { only('statesPanel'); dev.showStates(dev.mission ? tabOf(dev.mission) : 'valley'); },
+  restore: () => { store.set(backup.get()); backup.set(null); if (!game.test) fly(new Game(store.get())); },
+  from: id => { backUp(); fly(gameAt(id, game.test ? new Game(store.get()) : game)); saveGame(); resume(`Everything before ${dev.named(jobOf(id))} is done.`); },
+  jump: () => { if (jump(game)) { view.recentre(game.heli.yaw); resume('Jumped to the target'); } else resume('There is nothing to jump to right now.'); },
+  again: () => { const g = startOver(game, options); if (!g) return resume(); if (g !== game) fly(g); showResult(null); view.recentre(g.heli.yaw); resume('From the start'); },
+  service: () => { service(game); resume('Full tank, and everything is whole'); },
+  finish: m => { if (!game.test) backUp(); finishNow(game, m); saveGame(); resume(); },
+});
+function openDev() { if (running) pause(true); only('devPanel'); dev.show(); $('devDone').focus({ preventScroll: true }); $('devList').scrollTop = 0; }
+$('devBtn').onclick = openDev;
+$('devDone').onclick = () => only('pause');
+$('statesDone').onclick = () => { only('devPanel'); dev.show(); };
+/** The next part of this mission, then the next mission without a verdict. */
+function nextTest() { const j = dev.mission, s = (j && game.test && nextFlight(game.test, j.id)) || nextUntested(dev.results, j?.id); if (s) test(s.id); }
 for (const id of ['trim', 'trimPedal']) {
   $(id).onpointerdown = e => { e.preventDefault(); input.trimDown(id); };
   for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $(id).addEventListener(n, () => input.trimUp());
@@ -321,7 +372,7 @@ $('restart').onclick = () => { game.placeAtPad(); takeOver(); pause(false); };
 $('cargoBack').onclick = () => { game.returnCargo(); pause(false); toast('Cargo is back where it started'); };
 $('mute').onclick = () => { sound.mute(!sound.muted); $('mute').textContent = sound.muted ? 'Turn sound on' : 'Turn sound off'; };
 $('wipe').onclick = () => {
-  if ($('wipe').dataset.sure) { store.set(null); game = new Game(); game.options.wind = options.wind; view.grow = null; input.setLever(0); input.clearTrim(); pause(false); delete $('wipe').dataset.sure; $('wipe').textContent = 'Start over'; } else { $('wipe').dataset.sure = 1; $('wipe').textContent = 'Erase all progress?'; }
+  if ($('wipe').dataset.sure) { store.set(null); game = new Game(); useOptions(); view.grow = null; input.setLever(0); input.clearTrim(); pause(false); delete $('wipe').dataset.sure; $('wipe').textContent = 'Start over'; } else { $('wipe').dataset.sure = 1; $('wipe').textContent = 'Erase all progress?'; }
 };
 addEventListener('resize', () => view.resize());
 addEventListener('pagehide', () => input.dual.release());
@@ -380,10 +431,10 @@ function handleEvents() {
 const num = (id, v) => { if ($(id).textContent !== v) $(id).textContent = v; };
 function hud(dt) {
   const h = game.heli, j = game.current;
-  num('job', j ? j.title : game.awayNext ? 'You are needed elsewhere' : game.choosing ? 'Pick your next job' : 'All jobs done');
+  num('job', j ? dev.named(j) : game.awayNext ? 'You are needed elsewhere' : game.choosing ? 'Pick your next job' : 'All jobs done');
   const left = game.cargo.filter(c => !c.delivered).length;
   let line = j || game.tour ? game.brief : game.awayNext ? 'Open the world map to see which places have a job for you.' : game.choosing ? 'Press the button on the right to see what is open.' : 'Fly free, or pause and pick a job to fly again.';
-  if (game.held) line = game.inLesson ? game.brief + (game.heli.grounded ? '' : ' Move any control to start.') : 'Test flight. Move any control to start.';
+  if (game.held) line = game.inLesson ? game.brief + (game.heli.grounded ? '' : ' Move any control to start.') : `${game.test ? 'Test flight. ' : ''}Move any control to start.`;
   else if (game.walk) line = game.brief;
   else if (game.servicing) line = game.servicing + '…';
   else if (h.grounded && h.lever < 0.3 && game.flown < 5) line = hint(0);
@@ -400,6 +451,8 @@ function hud(dt) {
   num('brief', line);
   messages.step(dt); drawNotes();
 
+  dev.notice(game); if (!told) num('version', `v${VERSION}${dev.marks}`);
+
   num('height', Math.round(h.agl) + ' m');
   num('speed', Math.round(Math.hypot(h.vx, h.vz) * 3.6) + ' km/h');
   // Green speed: the rotor is in clean air and lifting more for the same collective.
@@ -414,7 +467,7 @@ function hud(dt) {
   $('health').parentNode.hidden = h.health >= 99.5;
   num('gearbox', Math.round(100 - h.wear) + '%');
   $('gearbox').parentNode.hidden = h.wear < 1;
-  const load = options.damage || !game.test ? game.carry : null;
+  const load = options.damage ? game.carry : null;
   $('load').parentNode.hidden = !load;
   if (load) { num('loadName', load.grade ? `Cargo, ${load.grade}` : 'Cargo'); num('load', Math.ceil(load.health) + '%'); $('load').parentNode.classList.toggle('bad', load.health < 50); }
   // Wind over the ground, with an arrow for rising or sinking air.
@@ -537,7 +590,13 @@ function hud(dt) {
 }
 
 function menus(actions, moves) {
-  const panel = ['start', 'pause', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel', 'mapsPanel', 'messagesPanel'].map($).find(p => !p.hidden);
+  const panel = ['start', 'pause', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel', 'mapsPanel', 'messagesPanel', 'devPanel', 'statesPanel'].map($).find(p => !p.hidden);
+  if (panel?.id === 'statesPanel' && (actions.includes('dev') || actions.includes('pause') || moves.includes('back'))) return $('statesDone').click();
+  if (panel?.id === 'devPanel') {
+    if (actions.includes('dev') || actions.includes('pause')) { only(null); return pause(false); }
+    if (moves.includes('back')) return $('devDone').click();
+  }
+  if (panel?.id === 'pause' && actions.includes('dev')) return openDev();
   if (panel?.id === 'tunePanel') {
     tuner.tick();
     if (actions.includes('pause')) return $('tuneFly').click();
@@ -577,6 +636,10 @@ function frame(now) {
       if (a === 'hook') game.toggleHook();
       if (a === 'out') door(game);
       if (a === 'messages') { openMessages(null); break; }
+      if (a === 'dev') { openDev(); break; }
+      if (a === 'jump') dev.app.jump();
+      if (a === 'again') dev.app.again();
+      if (a === 'nextTest') nextTest();
       if (a === 'live') live.show();
       if (a === 'view') changeView();
       if (a === 'shorter' || a === 'longer') pullStrap(game, a === 'longer' ? 1 : -1);
@@ -592,7 +655,7 @@ function frame(now) {
     // Test flights that begin in the air wait for the first touch of a control.
     takeOver();
     if (game.held && (Math.hypot(input.fwd, input.right, input.yaw) > 0.05 || Math.abs(input.lever - game.heli.lever) > 0.01)) game.held = false;
-    bank = game.held ? 0 : bank + dt;
+    bank = game.held ? 0 : bank + dt * dev.speed;
     // A mistake in the rules must never stop the picture: skip the rest of this frame and say so.
     if (game.field) { game.sight = view.sight(game.heli); game.crewLight = input.device === 'touch'; }
     try { while (bank >= STEP && !game.held) { game.step(input, STEP); bank -= STEP; } } catch (e) { bank = 0; report(e); }
@@ -616,9 +679,7 @@ function frame(now) {
   hud(flying() ? dt : 0);
 }
 
-$('version').textContent = 'v' + VERSION;
 // Anything that breaks shows next to the version number, so it can be read out.
-let told = '';
 function report(e) { const text = e?.message ?? String(e); if (text === told) return; told = text; console.error(e); $('version').textContent = `v${VERSION} error: ${text}`; }
 addEventListener('error', e => report(e.error ?? e.message));
 document.body.dataset.device = input.device;
@@ -627,5 +688,5 @@ $('go').textContent = store.get()?.flown > 5 ? 'Continue flying' : 'Start flying
 $('go').disabled = false;
 self.claude?.hot?.snapshot?.(() => { saveGame(); return {}; });
 // For the browser console and the automated checks.
-self.heliGame = { get game() { return game; }, input, view, JOBS };
+self.heliGame = { get game() { return game; }, input, view, JOBS, dev };
 requestAnimationFrame(frame);
