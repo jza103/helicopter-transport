@@ -1,57 +1,95 @@
 // The controls panel, and moving through any panel with a controller.
 import { ACTIONS, defaults, tokenName, triggersHold, setTriggers } from './controls.js';
+import { drawTabs } from './devpanel.js';
 
-export const TOGGLES = [
-  ['dpadPedals', 'D-pad left and right nudge the tail rotor, not the cyclic'],
-  ['medalList', 'Show every medal target while flying'],
-  ['slingView', 'Sling view, or a zoomed spotlight at night'],
-  ['slingMirror', 'Sling view style. The sling view button also switches it', 'Mirror (realistic)', 'Game camera'],
-  ['callout', 'Height, comfort and temperature beside the helicopter'],
-  ['noseCue', 'Arrows show the nose when the camera looks another way'],
-  ['invertX', 'Invert camera left and right'],
-  ['invertY', 'Invert camera up and down'],
-  ['cameraFollows', 'Controller: camera follows the nose by itself'],
-  ['cockpitLevel', 'First person: keep the horizon level'],
-  ['assistPad', 'Tail rotor assist on a controller'],
-  ['assistOther', 'Tail rotor assist on touch and keyboard'],
-  ['assistVR', 'VR: tail rotor assist'],
-  ['vrLatch', 'VR: how you hold a control', 'Squeeze once to hold, again to let go', 'Keep squeezing'],
-  ['vrLabels', 'VR: names of the buttons beside each control'],
-  ['vrMirror', 'VR: mirror outside, to see under the helicopter', 'Turned to you', 'Folded away'],
-  ['swapThumbs', 'Touch: cyclic on the left thumb'],
+/** The tabs of the Controls screen, which are also the first pages of the settings while flying: switches, and slider groups of feel.js. */
+export const SECTIONS = [
+  { id: 'general', name: 'General', groups: ['messages', 'slingview'], toggles: [
+    ['medalList', 'Show every medal target while flying'],
+    ['slingView', 'Sling view, or a zoomed spotlight at night'],
+    ['slingMirror', 'Sling view style. The sling view button also switches it', 'Mirror (realistic)', 'Game camera'],
+    ['callout', 'Height, comfort and temperature beside the helicopter'],
+    ['noseCue', 'Arrows show the nose when the camera looks another way'],
+    ['cockpitLevel', 'First person: keep the horizon level'],
+    ['invertX', 'Invert camera left and right'],
+    ['invertY', 'Invert camera up and down'],
+  ] },
+  { id: 'controller', name: 'Controller', groups: ['pad', 'triggers'], toggles: [
+    ['assistPad', 'Tail rotor assist'],
+    ['dpadPedals', 'D-pad left and right nudge the tail rotor, not the cyclic'],
+    ['cameraFollows', 'Camera follows the nose by itself'],
+  ] },
+  { id: 'touch', name: 'Touch, keys', groups: ['touch', 'keys'], toggles: [
+    ['assistOther', 'Tail rotor assist'],
+    ['swapThumbs', 'Touch: cyclic on the left thumb'],
+  ] },
+  { id: 'vr', name: 'VR', groups: ['vr', 'vrlever', 'vrmore'], toggles: [
+    ['vrWrist', 'Cyclic follows', 'Turning your wrist', 'Moving your hand'],
+    ['vrLatch', 'How you hold a control', 'Squeeze once to hold, again to let go', 'Keep squeezing'],
+    ['assistVR', 'Tail rotor assist'],
+    ['vrSnap', 'On foot: turning', 'In steps', 'Smooth'],
+    ['vrLabels', 'Names of the buttons beside each control'],
+    ['vrMirror', 'Mirror outside, to see under the helicopter', 'Turned to you', 'Folded away'],
+  ] },
 ];
+/** The section for what the player holds. */
+export const sectionFor = device => ({ gamepad: 'controller', vr: 'vr' })[device] ?? 'touch';
 
 export class ControlsMenu {
-  constructor(list, input, changed) {
-    Object.assign(this, { list, input, changed });
+  /** note: the line that says whether a controller is connected. */
+  constructor(list, tabs, note, input, changed) {
+    Object.assign(this, { list, tabs, input, changed });
+    let box;
     const row = (id, label) => {
       const b = document.createElement('button'), n = document.createElement('span'), v = document.createElement('b');
-      b.id = 'set-' + id; n.textContent = label; b.append(n, v); list.append(b);
+      b.id = 'set-' + id; n.textContent = label; b.append(n, v); box.append(b);
       return b;
     };
-    const head = t => { const h = document.createElement('h3'); h.textContent = t; list.append(h); };
-    head('Options');
-    this.toggles = TOGGLES.map(([key, label, on = 'On', off = 'Off']) => { const b = row(key, label); b.onclick = () => { const s = input.settings; s[key] = !s[key]; this.save(); }; return [b, key, on, off]; });
-    head('Controller buttons');
-    this.swap = row('triggers', 'Triggers control');
-    this.swap.onclick = () => { setTriggers(input.settings, triggersHold(input.settings) === 'pedals' ? 'collective' : 'pedals'); this.save(); };
-    this.duals = [];
-    this.dualButton(row('dualSense', 'DualSense trigger resistance'));
-    this.pressure = row('pressure', 'DualSense trigger pressure'); this.pressure.lastChild.textContent = 'Adjust';
+    const head = t => { const h = document.createElement('h3'); h.textContent = t; box.append(h); };
+    this.toggles = []; this.boxes = {}; this.duals = [];
+    for (const s of SECTIONS) {
+      box = this.boxes[s.id] = Object.assign(document.createElement('div'), { className: 'rows' }); list.append(box);
+      if (s.id === 'controller') box.append(note);
+      for (const [key, label, on = 'On', off = 'Off'] of s.toggles) { const b = row(key, label); b.onclick = () => { const s = input.settings; s[key] = !s[key]; this.save(); }; this.toggles.push([b, key, on, off]); }
+      if (s.id !== 'controller') continue;
+      this.swap = row('triggers', 'Triggers control');
+      this.swap.onclick = () => { setTriggers(input.settings, triggersHold(input.settings) === 'pedals' ? 'collective' : 'pedals'); this.save(); };
+      this.dualButton(row('dualSense', 'DualSense trigger resistance'));
+      head('Buttons');
+      this.binds = ACTIONS.map(a => {
+        const b = row('bind-' + a.id, a.name);
+        b.onclick = () => {
+          if (input.capture?.action === a) return this.cancel();
+          this.cancel();
+          input.listen(a, () => { this.save(); });
+          this.show();
+        };
+        return [b, a];
+      });
+    }
     input.dual.changed = () => this.show();
-    this.binds = ACTIONS.map(a => {
-      const b = row('bind-' + a.id, a.name);
-      b.onclick = () => {
-        if (input.capture?.action === a) return this.cancel();
-        this.cancel();
-        input.listen(a, () => { this.save(); });
-        this.show();
-      };
-      return [b, a];
-    });
-    this.reset = row('reset', 'Reset buttons and options');
-    this.reset.onclick = () => { this.cancel(); Object.assign(input.settings, defaults(), { tune: input.settings.tune }); this.save(); };
+    this.pick('general');
+  }
+  /** Puts each device's sliders under its switches, and a way back to the defaults under those. */
+  adopt(tuner) {
+    this.tuner = tuner;
+    for (const s of SECTIONS) {
+      for (const id of s.groups) { tuner.groups[id].open = true; this.boxes[s.id].append(tuner.groups[id]); }
+      this.boxes[s.id].append(Object.assign(document.createElement('button'), { id: 'reset-' + s.id, textContent: `Reset everything under ${s.name}`, onclick: () => this.reset(s) }));
+    }
     this.show();
+  }
+  reset(section) {
+    this.cancel(); const s = this.input.settings, fresh = defaults();
+    for (const [key] of section.toggles) s[key] = fresh[key];
+    if (section.id === 'controller') s.bind = fresh.bind;
+    this.tuner.putBack(section.groups); this.save();
+  }
+  open() { this.pick(sectionFor(this.input.device)); this.tuner.refresh(); }
+  pick(id) {
+    this.input.capture = null; this.at = id; for (const k in this.boxes) this.boxes[k].hidden = k !== id;
+    drawTabs(this.tabs, SECTIONS.map(s => [s.id, s.name]), id, to => { this.pick(to); this.tabs.querySelector('[aria-pressed=true]').focus({ preventScroll: true }); });
+    this.list.scrollTop = 0; this.show();
   }
   /** Makes a button connect and disconnect the DualSense. There is one on every settings screen. */
   dualButton(b = Object.assign(document.createElement('button'), { innerHTML: '<span>DualSense trigger resistance</span><b></b>' })) {

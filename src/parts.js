@@ -73,18 +73,58 @@ export function gables(list, color) {
   return cast(new THREE.Mesh(g, mat(color)));
 }
 
-/** Joins the plain painted meshes under a group into one, which is much quicker to draw. Whatever is in `keep` moves by itself and stays. */
-export function fuse(root, keep = []) {
-  const found = [], look = o => { if (keep.includes(o)) return; const m = o.material; if (o.isMesh && m.isMeshLambertMaterial && !m.map && !m.transparent) found.push(o); o.children.forEach(look); };
-  look(root); if (found.length < 2) return;
-  root.updateMatrixWorld(true);
-  const home = root.matrixWorld.clone().invert(), to = new THREE.Matrix4(), turn = new THREE.Matrix3(), v = new THREE.Vector3(), pos = [], nor = [], col = [];
+/** One mesh out of many, with each one's color baked in, in the directions of `home`. */
+function join(found, home, material) {
+  const to = new THREE.Matrix4(), turn = new THREE.Matrix3(), v = new THREE.Vector3(), pos = [], nor = [], col = [];
   for (const o of found) {
-    const g = o.geometry.toNonIndexed(), p = g.attributes.position, n = g.attributes.normal, c = o.material.color; to.multiplyMatrices(home, o.matrixWorld); turn.getNormalMatrix(to);
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, p = g.attributes.position, n = g.attributes.normal, c = o.material.color; to.multiplyMatrices(home, o.matrixWorld); turn.getNormalMatrix(to);
     for (let i = 0; i < p.count; i++) { pos.push(...v.fromBufferAttribute(p, i).applyMatrix4(to)); nor.push(...v.fromBufferAttribute(n, i).applyMatrix3(turn).normalize()); col.push(c.r, c.g, c.b); }
     o.removeFromParent();
   }
   const g = new THREE.BufferGeometry();
   for (const [k, a] of [['position', pos], ['normal', nor], ['color', col]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3));
-  root.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
+  return new THREE.Mesh(g, material);
+}
+const plain = o => { const m = o.material; return o.isMesh && !o.isInstancedMesh && m.isMeshLambertMaterial && !m.map && !m.transparent && !m.vertexColors; };
+
+/** Joins the plain painted meshes under a group into one, which is much quicker to draw. Whatever is in `keep` moves by itself and stays. */
+export function fuse(root, keep = []) {
+  const found = [], look = o => { if (keep.includes(o)) return; if (plain(o)) found.push(o); o.children.forEach(look); };
+  look(root); if (found.length < 2) return;
+  root.updateMatrixWorld(true);
+  root.add(join(found, root.matrixWorld.clone().invert(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
+}
+
+const PIECE = 260; // m
+/**
+ * Joins the scenery of a map into a few meshes for each piece of it, without changing how it looks. `views` are the objects
+ * that drew it: anything they hold on to, a model or a paint, may move or change later. A model stays by itself, joined only
+ * within, and what wears such a paint is left alone.
+ */
+export function settle(land, ...views) {
+  const keep = new Set(), seen = new Set(), hold = (v, deep) => {
+    if (!v || typeof v !== 'object' || seen.has(v) || deep > 6) return; seen.add(v);
+    if (v.isObject3D || v.isMaterial) { if (v !== land) keep.add(v); return; }
+    if (v.isBufferGeometry || v.isTexture || ArrayBuffer.isView(v)) return;
+    for (const o of v instanceof Map || v instanceof Set ? v.values() : Object.values(v)) hold(o, deep + 1);
+  };
+  for (const v of views) { seen.add(v); Object.values(v).forEach(o => hold(o, 0)); }
+  land.updateMatrixWorld(true);
+  const piles = new Map(), at = new THREE.Vector3(), look = (o, root) => {
+    if (keep.has(o) && o !== land) root = o; else if (!o.visible) return;
+    if (o !== root && plain(o) && !keep.has(o.material) && !o.children.length && !Object.keys(o.userData).length && o.matrixWorld.determinant() > 0) {
+      const m = o.material; o.geometry.computeBoundingSphere(); at.copy(o.geometry.boundingSphere.center).applyMatrix4(o.matrixWorld);
+      if (o.geometry.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis() < PIECE / 2) {
+        const key = [root.id, ...(root === land ? [Math.floor(at.x / PIECE), Math.floor(at.z / PIECE)] : []), m.flatShading, m.side, m.emissive.getHex(), m.emissiveIntensity, m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits, m.fog, o.castShadow, o.receiveShadow, o.renderOrder].join();
+        piles.has(key) ? piles.get(key).list.push(o) : piles.set(key, { root, list: [o] });
+      }
+    }
+    o.children.forEach(c => look(c, root));
+  };
+  look(land, land);
+  for (const { root, list: pile } of piles.values()) {
+    if (pile.length < 2) continue;
+    const o = pile[0], m = o.material.clone(); m.color.set(0xffffff); m.vertexColors = true;
+    const one = join(pile, root.matrixWorld.clone().invert(), m); one.castShadow = o.castShadow; one.receiveShadow = o.receiveShadow; one.renderOrder = o.renderOrder; root.add(one);
+  }
 }

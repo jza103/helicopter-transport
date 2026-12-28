@@ -26,18 +26,23 @@ The Mule can wear floats, fitted in the Hangar, and land on water with them. Coa
 
 Open the page in the browser of a Quest 3, or in Chrome or Edge on a computer with a headset connected, and press Fly in VR. The button is there only when the browser has a headset. VR needs an https page, so the one-file build cannot start it.
 
-- Squeeze a grip to take hold of a control. The right hand holds the cyclic: lean it to tilt, twist it for the pedals. The left hand pulls the collective up and pushes it down.
+- Squeeze a grip to take hold of a control. The right hand holds the cyclic: move your hand forward, back or sideways to tilt, twist it for the pedals. Under Controls, VR, it can follow your wrist instead. The left hand pulls the collective up and pushes it down.
 - Cyclic: A trims the lean where you hold it, hold A to take the trim off. B works the hook. The thumbstick nudges the trim.
 - Collective: X freezes the helicopter in a steady hover, and flies on from it. Hold X to take the pedal trim off. Y turns the sling screen on and off. The thumbstick trims the pedals.
 - Hold B or Y and move that thumbstick to change settings in flight, such as sensitivity or vibration: up and down pick one, left and right change it, the lower button puts it back. The value shows above the panel.
-- A card beside each control names its buttons. Options has a switch for the cards.
+- Settings on the tablet, or the light blue button beside the collective, opens every VR setting while you fly. Point at the tablet and use that hand's thumbstick to scroll; pull the trigger on a slider and drag it.
+- With an empty hand, tap B or Y for the menu, or hold it and use the thumbstick to change settings, on foot too.
+- On foot the left thumbstick walks and the right one turns, smoothly or in steps. The speed is a setting.
+- A card beside each control names its buttons. Controls, VR, has a switch for the cards.
 - The gauges under the pedal gauge show the collective from bottom to top and the cyclic from above, forward up. White is what you give, blue is the trim.
 - To press a cockpit button, put a fingertip on it and pull the trigger. The orange and blue ones beside the collective set its height and the seat's.
 - The tablet shows the job, and every menu while the game is paused. Touch it or point at it, and pull a trigger.
-- The yellow lamp on top of the panel is a handle: hold it and turn your hand to aim the searchlight or the camera. The trigger switches the light, or infrared on the jobs that have it, which shows on the screen at your right.
+- The yellow lamp on top of the panel is a handle: hold it and point your hand to aim the searchlight or the camera. The trigger switches the light, or infrared on the jobs that have it, which shows on the screen at your right.
 - A mirror ahead of the nose shows what is under you. The blue knob aims it, and its trigger folds the mirror away.
 
-Pause, then Tune the feel, has presets and a slider for almost everything, plus an export. Flight numbers live in `src/tuning.js`; the sliders, control defaults and presets are in `src/feel.js`. To make an export the new default, copy its `tune.flight` values into `tuning.js`, `tune.feel` into `FEEL_DEFAULTS`, and the rest into `defaults()` in `controls.js`.
+Pause, then Controls, has a tab each for general settings, controller, touch and keyboard, and VR, with the switches, buttons and sliders of each.
+
+Pause, then Tune the feel, has presets and a slider for almost everything about the helicopter and the missions, plus an export. Flight numbers live in `src/tuning.js`; the sliders, control defaults and presets are in `src/feel.js`. To make an export the new default, copy its `tune.flight` values into `tuning.js`, `tune.feel` into `FEEL_DEFAULTS`, and the rest into `defaults()` in `controls.js`.
 
 | File | What it holds |
 | --- | --- |

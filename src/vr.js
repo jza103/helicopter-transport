@@ -4,6 +4,7 @@ import * as THREE from '../vendor/three.min.js';
 import { AIRCRAFT } from './aircraft.js';
 import { Cockpit, buzz } from './cockpit.js';
 import { CockpitView, MIRROR } from './cockpitview.js';
+import { show as valueOf } from './feel.js';
 import { TABLET, Tablet } from './tablet.js';
 import { canLight, lampLit, seesHeat } from './field.js';
 
@@ -25,7 +26,7 @@ export class VR {
     this.cam = new THREE.PerspectiveCamera(60, 1, 0.08, 3000); this.seat.add(this.cam);
     this.cockpit = new CockpitView(); this.rig.add(this.cockpit.g);
     for (const h of Object.values(this.cockpit.hands)) this.rig.add(h.g, h.finger, h.tip);
-    this.tablet = new Tablet({ menu: this.app.menu, use: this.app.use, resume: this.app.resume, label: () => this.app.game.buttonLabel }); this.rig.add(this.tablet.g);
+    this.tablet = new Tablet({ menu: this.app.menu, use: this.app.use, resume: this.app.resume, settings: this.app.settings, label: () => this.app.game.buttonLabel }); this.rig.add(this.tablet.g);
     // Fades to black while the helicopter is moved to somewhere else.
     this.veil = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8), new THREE.MeshBasicMaterial({ color: 0x0b0f12, side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); this.veil.renderOrder = 99; this.cam.add(this.veil);
     // The next target, always the same size, seen through everything.
@@ -100,7 +101,10 @@ export class VR {
       const pull = h.trigger > (this.pulled[side] ? 0.35 : 0.6);
       if (hit && on(hit)) {
         pit.busy[side] = close || pit.mode === 'foot'; this.tablet.dot.visible = true; this.tablet.dot.position.set(hit.x, hit.y, 0.003);
-        if (pull && !this.pulled[side] && this.tablet.press(hit.x / TABLET.wide + 0.5, 0.5 - hit.y / TABLET.tall)) pit.pulse(side, 0.6, 28);
+        const u = hit.x / TABLET.wide + 0.5;
+        if (pull && !this.pulled[side] && this.tablet.press(u, 0.5 - hit.y / TABLET.tall)) pit.pulse(side, 0.6, 28); else if (pull) this.tablet.drag(u);
+        // The thumbstick of a hand that points at the glass scrolls it, and does nothing else.
+        if (Math.abs(h.y) > 0.15) this.tablet.roll(h.y * pit.dt); h.x = h.y = 0;
       }
       this.pulled[side] = pull;
     }
@@ -121,7 +125,7 @@ export class VR {
     const level = game.crashed ? 0 : 1;
     if (inside) { this.rig.quaternion.setFromEuler(this.e.set(h.pitch * level, h.yaw, h.roll * level, 'YXZ')); this.rig.position.set(Math.min(1.25, Math.max(0.85, look.scale)) - 0.5, eye[1] * look.scale, eye[2] * look.scale).applyQuaternion(this.rig.quaternion).add(this.v.set(h.x, h.y, h.z)); } else { this.rig.rotation.set(0, pit.turn, 0); this.rig.position.set(w.x, w.y + 1.65, w.z); }
     if (h.shake > 0.05 && inside) this.rig.position.y += Math.sin(game.time * 43) * 0.012 * h.shake;
-    this.cockpit.g.visible = inside; this.rig.updateMatrixWorld(true);
+    this.cockpit.g.visible = inside; this.rig.updateMatrixWorld(true); if (inside) this.cockpit.bits.update();
     // The page's camera goes where the head is, for everything that asks it.
     this.m.multiplyMatrices(this.seat.matrixWorld, this.headAt).decompose(view.cam.position, view.cam.quaternion, this.v); view.cam.updateMatrixWorld();
     this.e.setFromQuaternion(view.cam.quaternion, 'YXZ'); this.heading = this.e.y;
@@ -138,7 +142,8 @@ export class VR {
       const { input } = this.app; this.cockpit.update(game, this.pit, input, say);
       this.reflects = this.cockpit.aimMirror(input.settings.vrMirror, input.feel, this.v.setFromMatrixPosition(this.m.multiplyMatrices(this.seat.matrix, this.headAt)).clone(), dt);
     }
-    this.tablet.update(this.app.panel(), dt, [say.foot]);
+    const i = game.walk && this.pit.adjusting; // the card with the setting in hand is in the cockpit
+    this.tablet.update(this.app.panel(), dt, [say.foot], i && { kind: 'slider', text: i.name, value: valueOf(i, this.app.input.feel[i.key]), at: (this.app.input.feel[i.key] * i.scale - i.min) / (i.max - i.min) });
     const t = say.target, eye = this.app.view.cam.position; this.mark.visible = !!t && !game.crashed;
     if (t) { this.mark.position.set(t.x, t.y + 3, t.z); const d = this.mark.position.distanceTo(eye); this.mark.scale.setScalar(d * 0.028); this.mark.rotation.y = Math.atan2(eye.x - t.x, eye.z - t.z); }
     this.shake();

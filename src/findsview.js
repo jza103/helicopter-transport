@@ -1,6 +1,6 @@
 // Draws the things to find on the maps (findlist.js). What needs a light stays dull by day and answers a light in the dark.
 import * as THREE from '../vendor/three.min.js';
-import { C, mat, box, cyl, put, cast, pile } from './parts.js';
+import { C, mat, box, cyl, put, cast, pile, settle } from './parts.js';
 import { findsOn } from './findlist.js';
 import { isFound, onWall, siteOf } from './finds.js';
 import { darkness, lamp, lampLit } from './field.js';
@@ -262,7 +262,7 @@ export class FindsView {
 
   build(map) {
     const g = new THREE.Group(); this.s.add(g);
-    return { g, all: findsOn(map).map(f => { const m = MODELS[f.id](f); g.add(m); return { f, m, k: 0 }; }) };
+    return { g, all: findsOn(map).map(f => { const m = MODELS[f.id](f); settle(m, m.userData); g.add(m); return { f, m, k: 0 }; }) };
   }
 
   update(game, dt) {
