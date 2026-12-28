@@ -19,6 +19,7 @@ import { RAMP } from './heavyjobs.js';
 import { LOG } from './logging.js';
 import { tie } from './rigging.js';
 import { GARDEN } from './followups.js';
+import { numberOf } from './numbers.js';
 
 const facingRidge = Math.atan2(BASE.x - RIDGE.x, BASE.z - RIDGE.z);
 // Towards the ridge from the valley, the last stretch of the usual route.
@@ -311,6 +312,28 @@ export const SCENARIO_GROUPS = [
   { name: 'Free flight', items: [{ id: 'free', name: 'Autumn valley, everything unlocked', job: 'end' }, { id: 'freeCity', name: 'Harbor city, everything unlocked', job: 'end', map: 'city' }, { id: 'freeArctic', name: 'Frozen north, everything unlocked', job: 'end', map: 'arctic' }, { id: 'freeJungle', name: 'Deep jungle, everything unlocked', job: 'end', map: 'jungle' }] },
 ];
 export const SCENARIOS = SCENARIO_GROUPS.flatMap(g => g.items);
+const CODES = Object.fromEntries(SCENARIO_GROUPS.flatMap(g => g.items.map((s, i) => [s.id, g.job ? numberOf(g.job) + 'abcdefghijklmnopqrstuvwxyz'[i] : String(numberOf(s.id))])));
+/** The number of a test flight: its mission's number and a letter, or a number of its own. */
+export const codeOf = s => CODES[s.id ?? s];
+
+/** Sets the collective for level flight at this speed, and freezes everything until the player moves a control. */
+function ready(g, v = 0, { sinking, dead } = {}) {
+  const h = g.heli, T = specOf(g.craft), mass = massOf(h) + g.slungMass;
+  h.lever = mass * T.gravity / T.fullThrust / (g.place.air ?? 1) / (v ? 1 + T.translationalLift : 1);
+  h.blade = h.lever;
+  if (sinking) { h.vy = -9; h.vrs = 0.7; h.blade = h.lever *= 0.7; }
+  // Readouts for the frozen moment before the first step.
+  h.agl = h.y - Math.max(WATER, floorAt(g, h.x, h.z, h.y)); h.torque = dead ? 0 : 0.6; h.power = dead ? 0 : powerNeeded(mass * T.gravity, v, h.vy, h.agl, T);
+  g.held = true;
+}
+/** Hovers where the helicopter is now, with the hook or the load hanging still below it. */
+export function hangStill(g) {
+  const h = g.heli, c = g.carry, below = { x: h.x, z: h.z, vx: 0, vy: 0, vz: 0 };
+  Object.assign(h, { pitch: 0, roll: 0, yawV: 0, vrs: 0, rpm: 1, hot: 0, engineOut: false });
+  if (c) { if (c.long) c.yaw = h.yaw; Object.assign(c, below, { onGround: false, y: h.y + 0.3 - rigLine(g) - (c.tall ?? 1.2) - 0.08 }); }
+  Object.assign(g.hook, below, { y: c ? c.y + (c.tall ?? 1.2) : h.y - 0.6 - rigLine(g) });
+  ready(g);
+}
 
 export function startScenario(id, options) {
   const s = SCENARIOS.find(s => s.id === id), g = new Game();
@@ -360,13 +383,7 @@ export function startScenario(id, options) {
   h.wear = s.wear ?? 0;
   if (s.dead) h.engineOut = true;
   if (s.sway) g.carry.vx += s.sway;
-  const mass = massOf(h) + g.slungMass;
-  h.lever = mass * T.gravity / T.fullThrust / (g.place.air ?? 1) / (v ? 1 + T.translationalLift : 1);
-  h.blade = h.lever;
-  if (s.sinking) { h.vy = -9; h.vrs = 0.7; h.blade = h.lever *= 0.7; }
-  // Readouts for the frozen moment before the first step.
-  h.agl = h.y - Math.max(WATER, floorAt(g, h.x, h.z, h.y)); h.torque = s.dead ? 0 : 0.6; h.power = s.dead ? 0 : powerNeeded(mass * T.gravity, v, h.vy, h.agl, T);
+  ready(g, v, s);
   stepRain(g, 0); // rain shows from the start
-  g.held = true; // frozen in the air until the player moves a control
   return g;
 }

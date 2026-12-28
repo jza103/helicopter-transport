@@ -41,7 +41,7 @@ const medals = c => [3, 2, 1].filter(n => c.won(n)).flatMap(n => [el('i', 'm' + 
 export const wingMarks = (game, j) => suited(j).map(c => { const m = wing(game, j, c); return el('span', m ? 'won' : '', el('i', 'm' + m), `${AIRCRAFT[c].name}: ${m ? MEDALS[m].toLowerCase() : 'none yet'}`); });
 
 /** Draws the screen. `act` says what the buttons do: pick a place, fly there, open a job on the board. */
-export function drawWorld({ picture, detail, game, at, can, act }) {
+export function drawWorld({ picture, detail, game, at, can, act, named }) {
   const here = game.map, reached = id => mapOpen(game, id) || game.openAll;
   const svg = `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d="M20 150q10 -7 20 0t20 0M530 140q10 -7 20 0t20 0M40 400q10 -7 20 0t20 0M500 400q10 -7 20 0t20 0M96 440q10 -7 20 0t20 0M296 246q8 -6 16 0t16 0" stroke="#5d93a0" stroke-width="2.5" fill="none"/>${
     MAP_IDS.map(id => `<g class="land${reached(id) ? '' : ' closed'}">${LANDS[id]()}</g>`).join('')}${
@@ -59,7 +59,7 @@ export function drawWorld({ picture, detail, game, at, can, act }) {
   const rank = j => (game.did(j.id) ? 2 : isOpen(game, j) ? 0 : 1);
   const jobs = jobsOn(at).sort((a, b) => rank(a) - rank(b)).map(j => {
     const medal = game.medals[j.id] ?? 0, ready = isOpen(game, j), b = el('button', 'job'), more = !ready ? lockedBy(game, j) : game.did(j.id) ? '' : leadsText(game, j);
-    b.append(medal ? el('i', 'm' + medal) : ready ? el('i', 'todo') : '', el('strong', '', j.title), el('b', '', game.current === j && !game.test ? 'Flying now' : medal ? MEDALS[medal] : ready ? 'Open' : ''));
+    b.append(medal ? el('i', 'm' + medal) : ready ? el('i', 'todo') : '', el('strong', '', named(j)), el('b', '', game.current === j && !game.test ? 'Flying now' : medal ? MEDALS[medal] : ready ? 'Open' : ''));
     if (!ready) b.insertAdjacentHTML('afterbegin', lock);
     if (more) b.append(el('span', '', more));
     if (game.did(j.id)) b.append(el('span', 'wings', ...wingMarks(game, j)));

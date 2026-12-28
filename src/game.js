@@ -599,8 +599,8 @@ export class Game {
     }
   }
 
-  finishJob(text, care) {
-    const j = this.current, first = !this.did(j.id), medal = judge(j, this.run, care), before = new Set(allOpen(this)), waiting = Object.keys(AIRCRAFT).filter(id => !this.owns(id)), maps = Object.keys(MAPS).filter(id => !mapOpen(this, id)), old = this.medals[j.id] ?? 0;
+  finishJob(text, care, forced) {
+    const j = this.current, first = !this.did(j.id), medal = forced ?? judge(j, this.run, care), before = new Set(allOpen(this)), waiting = Object.keys(AIRCRAFT).filter(id => !this.owns(id)), maps = Object.keys(MAPS).filter(id => !mapOpen(this, id)), old = this.medals[j.id] ?? 0;
     if (j.kind === 'rescue') resetRig(this);
     if (first) this.done.push(j.id);
     const won = award(this, j, medal);
@@ -609,7 +609,7 @@ export class Game {
     else if (medal >= old) this.best[j.id] = Math.min(medal > old ? Infinity : this.best[j.id] ?? Infinity, Math.round(this.run.time));
     const fresh = allOpen(this).filter(o => !before.has(o)).map(o => o.title + (o.map === this.map ? '' : ` (${MAPS[o.map].name})`)), reached = maps.filter(id => mapOpen(this, id));
     const news = [won, first ? j.done : medal > old ? 'Your best so far.' : '', ...waiting.filter(id => this.owns(id)).map(id => AIRCRAFT[id].arrives), ...reached.map(id => `You can now fly to ${placeName(id)}.`), fresh.length ? `New: ${fresh.join(', ')}.` : ''];
-    this.emit('job', [`${MEDALS[medal]} medal.`, text, ...news].filter(Boolean).join(' '), { result: { title: j.title, medal, lines: [text, ...news].filter(Boolean) } });
+    this.emit('job', [`${MEDALS[medal]} medal.`, text, ...news].filter(Boolean).join(' '), { result: { title: j.title, id: j.id, medal, lines: [text, ...news].filter(Boolean) } });
     if (!this.inLesson) return this.moveOn();
     // After a lesson the player picks what comes next, even if only one job is open.
     this.job = JOBS.length; giveBack(this); this.loadCargo(); this.schooled = true;

@@ -36,6 +36,7 @@ The README above has the commands and the file map. Use the map to open only the
 
 ## When you add something
 
+- A new job needs the next free number of its map in `src/numbers.js`, with a question for the play-test. Numbers never change and are never used again, because Jason's test plan and notes refer to them. A new test flight goes at the end of its job's list in `scenarios.js`, because its letter comes from its place there. Add new missions to the test plan document too (its link is in project memory).
 - A job or mechanic needs a test in `test/game.test.js` and a test flight in `src/scenarios.js`.
 - A job with a medal or timer must show the criteria for each medal on screen.
 - A tunable number needs a slider in `src/feel.js` with a plain description.
