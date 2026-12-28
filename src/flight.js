@@ -18,6 +18,8 @@ export function newHeli(x, y, z, yaw = 0, craft = 'medium') {
   };
 }
 export const massOf = h => specOf(h.craft).emptyMass + h.fuel + h.cabin;
+/** Kilograms the helicopter rests on whatever it stands on. The rotor holds up the rest. */
+export const weightOn = h => (h.grounded ? Math.max(0, massOf(h) - h.thrust / TUNE.gravity) : 0);
 
 // Downwash speed through the disc, from momentum theory.
 // air is its density next to a mild day: cold air is thicker.

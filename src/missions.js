@@ -1,7 +1,7 @@
 // Fire and rescue: what hangs under the helicopter, and what it does.
 // Each function works on a Game; there is no rendering in here.
 import { TUNE as T } from './tuning.js';
-import { AIRCRAFT } from './aircraft.js';
+import { AIRCRAFT, downwash } from './aircraft.js';
 import { massOf } from './flight.js';
 import { fieldOf } from './field.js';
 import { groundHeight, riverX, WATER, FIRE, HIKER, AMBULANCE } from './terrain.js';
@@ -118,6 +118,8 @@ function report(g) {
   g.emit('doused', `${heat > kg * T.waterPower * 0.45 ? 'Direct hit' : 'Partial hit'}. Fire down to ${Math.ceil(fireLeft(g))}%.`);
 }
 
+/** Meters above the flames where the rotor wash of this helicopter starts to fan them. */
+export const fansBelow = g => 24 * downwash(g.craft);
 function burn(g, dt) {
   const h = g.heli;
   if (g.fanning) g.run.fanned += dt;
@@ -126,7 +128,7 @@ function burn(g, dt) {
     f.steam = Math.max(0, (f.steam ?? 0) - dt);
     if (f.heat <= 0) continue;
     // Rotor wash fans the flames when you come in low.
-    const fanned = h.y - f.y < 24 && Math.hypot(h.x - f.x, h.z - f.z) < 14 ? 2 : 0;
+    const fanned = h.y - f.y < fansBelow(g) && Math.hypot(h.x - f.x, h.z - f.z) < 14 * downwash(g.craft) ? 2 : 0;
     if (fanned) g.fanning = true;
     f.heat = Math.min(100, f.heat + (T.fireGrowth + fanned) * dt);
   }
@@ -156,7 +158,7 @@ function stepHoist(g, dt) {
   // Rotor wash turns the basket: strongest close under the rotor, gone in forward flight.
   const close = clamp((17 - g.winch) / 13, 0, 1), moving = smooth(4, 10, h.airspeed);
   if (hanging) {
-    g.spin += (T.basketSpin * close * (1 - moving) - g.spin * (0.1 + 0.9 * moving + 0.35 * (1 - close))) * dt;
+    g.spin += (T.basketSpin * downwash(g.craft) * close * (1 - moving) - g.spin * (0.1 + 0.9 * moving + 0.35 * (1 - close))) * dt;
     g.spin = clamp(g.spin, 0, 11);
   } else g.spin *= Math.exp(-5 * dt);
   g.angle += g.spin * dt;
@@ -213,7 +215,7 @@ export function rigBrief(g) {
   if (!suits(g)) { const want = RIGS[rigFor(g)].name; return g.canRefit ? `Press the button on the right to fit the ${want}.` : `Land on a pad to swap to the ${want}.`; }
   if (j.kind === 'fire') {
     if (g.dipped) return g.water < g.spec.bucketSize ? 'Filling. Lift out early for a lighter load.' : 'Full. Add collective slowly, it is heavy.';
-    if (g.fanning && !g.open) return 'Too low. Your rotor wash is fanning the flames, so climb.';
+    if (g.fanning && !g.open) return 'Too low. Your rotor wash is fanning the flames, so climb.' + ` The ${AIRCRAFT[g.craft].name} has to stay ${Math.round(fansBelow(g))} m above them.`;
     if (g.open) return 'Be ready to lower the collective as the weight goes.';
     return g.water < 60 ? 'Lower the bucket into the river to fill it.' : onTarget(g) ? 'On target. Drop now.' : 'Put the blue ring over the flames. It turns green when the water will hit.';
   }

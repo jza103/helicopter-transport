@@ -3,6 +3,7 @@ import { Game, JOBS, STEP } from './game.js';
 import { BRANCHES, MEDALS, craftWait, isOpen, jobOf, leadsText, lockedBy, mapLockedBy, mapOpen, medalRows, placeName, standing } from './jobs.js';
 import { drawWorld, nextCraft } from './worldmap.js';
 import { AIRCRAFT, specOf } from './aircraft.js';
+import { better, suitText, verdict } from './suits.js';
 import { hoverMass } from './flight.js';
 import { BASE, RIDGE } from './terrain.js';
 import { WEATHER } from './wind.js';
@@ -169,7 +170,8 @@ function openJobs(from, school = game.schooled || game.inLesson, map = school ? 
       if (j.cargo && open) { const kinds = j.cargo.filter((c, i) => j.cargo.findIndex(o => o.name === c.name) === i), count = c => j.cargo.filter(o => o.name === c.name).length; lines.push(`Load: ${kinds.map(c => `${count(c) > 1 ? `${count(c)} × ` : ''}${c.name}, ${c.mass} kg${c.grade ? `, ${c.grade}` : ''}`).join('; ')}.${j.crew ? ' People on the ground.' : ''}`); }
       lines.push(...medalRows(j).map(([m, text]) => ({ medal: m, text: upper(text) })));
       if (open && !game.did(j.id) && leadsText(game, j)) lines.splice(1, 0, leadsText(game, j));
-      card(j.title, lines, !open ? 'Locked' : here ? 'Start over' : medal ? 'Fly again' : 'Start', open && can ? () => { if (game.pick(j.id)) { showResult(null); saveGame(); closeJobs(true); toastFor = 0; if (!game.inLesson) toast(j.title); } } : null, medal);
+      if (open && suitText(game, j)) lines.splice(1, 0, suitText(game, j));
+      card(j.title, lines, !open ? 'Locked' : here ? 'Start over' : medal ? 'Fly again' : 'Start', open && can ? () => { if (game.pick(j.id)) { showResult(null); saveGame(); closeJobs(true); toastFor = 0; if (!game.inLesson) toast(better(game, j) ? `${j.title}. The ${better(game, j)} suits this job better. Switch in the Hangar.` : j.title); } } : null, medal);
     }
   }
   // Coming from the world map with a job in mind, that one stands first.
@@ -212,14 +214,15 @@ let hangarFrom = null;
 function openHangar(from) {
   hangarFrom = from; if (from) $(from).hidden = true; else { pause(true); $('pause').hidden = true; }
   $('hangar').hidden = false;
-  const list = $('hangarList'), ready = game.canSwitch;
+  const list = $('hangarList'), ready = game.canSwitch, now = verdict(game.current, 'small') && game.current;
   list.textContent = '';
-  $('hangarNote').textContent = game.loan ? 'You are flying the school’s Mule. Your own helicopter is waiting. Pick another job to go back to it.' : ready ? 'Switch to the right helicopter for the job.' : 'Land on a pad with a fuel crew and lower the collective to switch. Put down any load first.';
+  $('hangarNote').textContent = game.loan ? 'You are flying the school’s Mule. Your own helicopter is waiting. Pick another job to go back to it.' : ready ? (now ? `Your job: ${now.title}.` : 'Switch to the right helicopter for the job.') : 'Land on a pad with a fuel crew and lower the collective to switch. Put down any load first.';
   const card = cardsIn(list);
   game.stable();
   for (const [id, a] of Object.entries(AIRCRAFT)) {
     const own = game.owns(id), near = game.isHere(id), here = game.craft === id, s = game.fleet[id], worn = s && [s.health < 99.5 && `condition ${Math.ceil(s.health)}%`, s.wear >= 1 && `gearbox ${Math.round(100 - s.wear)}%`].filter(Boolean).join(', ');
-    card(`${a.name}, ${a.kind.toLowerCase()}`, [a.about, `Lifts ${rated(id, BASE.y)} kg near base with a full tank, ${rated(id, RIDGE.y)} kg up at the ridge, and more as fuel burns off. ${a.seats} seats.${a.hoist ? '' : ' No winch, so a rescued patient flies on a rope below.'}`, ...(worn ? [`Needs the workshop: ${worn}.`] : [])],
+    const suits = now && verdict(now, id), says = suits && (suits.level === 'best' ? `Suits this job. ${suits.why}` : suits.level === 'no' ? suits.why : `For this job: ${suits.why}`);
+    card(`${a.name}, ${a.kind.toLowerCase()}`, [...(says ? [says] : []), a.about, `Lifts ${rated(id, BASE.y)} kg near base with a full tank, ${rated(id, RIDGE.y)} kg up at the ridge, and more as fuel burns off. ${a.seats} seats.${a.hoist ? '' : ' No winch, so a rescued patient flies on a rope below.'}`, ...(worn ? [`Needs the workshop: ${worn}.`] : [])],
       here ? 'Flying now' : own ? (!near ? 'At the sawmill' : ready ? 'Switch' : 'Parked') : `Arrives ${craftWait(game, id)}`,
       own && near && !here && ready ? () => { if (game.switchTo(id)) { input.setLever(0); input.clearTrim(); saveGame(); closeHangar(true); } } : null);
   }

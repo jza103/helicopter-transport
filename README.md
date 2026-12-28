@@ -16,6 +16,7 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | --- | --- |
 | `src/flight.js` | Power, tilt, ground effect, vortex ring state |
 | `src/aircraft.js` | The three helicopters, as multipliers on `tuning.js` |
+| `src/suits.js` | Which helicopter suits each job and why, for the job board and the Hangar |
 | `src/wind.js` | Mountain wind: shelter, rising and sinking air, the canyon |
 | `src/tours.js` | Passenger and hospital flights, and comfort |
 | `src/game.js` | Contact, sling line, pads, saving |

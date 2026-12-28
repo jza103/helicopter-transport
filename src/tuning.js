@@ -75,6 +75,8 @@ export const TUNE = {
   loadTilt: 0.5, // how hard the line's sideways pull under the belly tips the body
 
   // Missions
+  sizeMatters: 1, // how much louder and windier the bigger helicopters are; 0 makes them all alike
+  roofHolds: 2400, // kg a hospital roof in the city can carry
   bucketSize: 700, // kg of water
   fillRate: 140, // kg per second
   waterPower: 0.5, // fire heat put out per kg that lands on it

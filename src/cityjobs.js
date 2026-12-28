@@ -4,11 +4,17 @@ import { TUNE as T } from './tuning.js';
 import { ROOFS, BLAZE } from './city.js';
 import { clearTo, groundHeight, WATER } from './world.js';
 import { discomfort } from './missions.js';
+import { massOf, weightOn } from './flight.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /* ---- Organ courier ---- */
+/** Standing on a hospital roof so that people can come close. One that is too heavy for the roof keeps its rotor pulling. */
+export const tooHeavy = g => massOf(g.heli) > T.roofHolds;
+export const roofCreaks = g => weightOn(g.heli) > T.roofHolds;
+export const settled = g => g.heli.grounded && (tooHeavy(g) ? !roofCreaks(g) && weightOn(g.heli) > 45 : g.heli.lever < 0.25);
+export const roofAdvice = g => (roofCreaks(g) ? 'The roof is creaking' : 'Hold it like that') + `. It carries ${T.roofHolds} kg, and ${Math.round(weightOn(g.heli) / 10) * 10} kg rests on it.${roofCreaks(g) ? ' Raise the collective to take weight off.' : ''}`;
 const HANDOVER = 2.5; // s with the collective down
 const [bank, city, heart, children] = ROOFS;
 // `box` is what is on board on the way to this roof.
@@ -26,7 +32,7 @@ export const courier = {
     g.touchdown = 0;
     if (f.box) f.left -= (T.organDrain + 0.5 * discomfort(g)) * dt + bump;
     if (f.left <= 0) { g.emit('job-failed', 'It was too late for this one, so another crew brings a replacement. Go again.'); return g.placeAtPad('base'); }
-    f.held = h.grounded && h.lever < 0.25 && far(h, s.at) < s.at.r && h.y > s.at.y - 1 ? f.held + dt : 0;
+    f.held = settled(g) && far(h, s.at) < s.at.r && h.y > s.at.y - 1 ? f.held + dt : 0;
     if (f.held < HANDOVER) return;
     f.held = 0; f.stop++; f.box = STOPS[f.stop]?.box ?? '';
     if (s.then) g.emit('attach', s.then);
@@ -39,8 +45,10 @@ export const courier = {
   brief(g, f) {
     const s = STOPS[f.stop], h = g.heli;
     if (!s) return '';
+    if (tooHeavy(g) && h.grounded && far(h, s.at) < s.at.r) return roofAdvice(g);
     if (f.held > 0) return 'Collective down. The nurses are at the door.';
     if (far(h, s.at) < s.at.r && h.grounded) return 'Lower the collective, so the nurses can come close.';
+    if (far(h, s.at) < 90 && tooHeavy(g)) return `This roof carries ${T.roofHolds} kg, less than you weigh. Settle softly, and keep the power on.`;
     if (far(h, s.at) < 90) return 'Come in slowly over the edge of the roof, then settle softly on the cross.';
     return f.box ? `The ${f.box} loses freshness by the minute. Fly fast, but smoothly.` : 'The blood bank has a cold box ready. Land on its roof to pick it up.';
   },

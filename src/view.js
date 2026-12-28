@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.min.js';
 import { TUNE as T } from './tuning.js';
-import { AIRCRAFT, specOf } from './aircraft.js';
+import { AIRCRAFT, downwash, specOf } from './aircraft.js';
 import { windAt } from './wind.js';
 import { TOURS } from './tours.js';
 import { FieldView } from './fieldview.js';
@@ -567,7 +567,7 @@ export class View {
 
   blowDust(h, dt) {
     const p = this.dustPts.geometry.attributes.position, g = groundHeight(h.x, h.z), agl = h.y - g;
-    const strength = agl < 16 && g > WATER ? h.lever * (1 - agl / 16) : 0;
+    const high = 16 * downwash(h.craft), strength = agl < high && g > WATER ? h.lever * (1 - agl / high) : 0;
     this.dust.forEach((d, i) => {
       d.life -= dt;
       if (d.life <= 0 && strength > 0.12 && Math.random() < strength * 0.25) {
