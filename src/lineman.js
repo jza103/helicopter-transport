@@ -6,7 +6,7 @@ import { turned } from './slingview.js';
 import { POWER, powerAt, alongPower, wireY } from './terrain.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const STRAP_IN = 3, WAND = 1.5, SHOCK = 2; // s to climb on, to hold the wand to the wire, and to recover after the bond broke
+const STRAP_IN = 3, SHOCK = 2; // s to climb on, and to recover after the bond broke
 export const LINEMAN = 170; // kg with platform and tools
 /** Where the hands are, seen from the helicopter in its own size: to the right, up, and towards the tail. */
 export const HANDS = [2.4, 1, -0.3];
@@ -77,21 +77,28 @@ const sideOf = p => (p.off < 0 ? -1 : 1);
 const away = g => { const p = alongPower(g.heli.x, g.heli.z); return Math.hypot(Math.abs(p.off), Math.max(0, -p.s, p.s - POWER.length)); };
 const CLEAR = 13; // m from the line
 
+/** Close enough for the lineman to talk about starting. */
+const inReach = (g, f) => !!f.reach && f.reach.d < T.bondLength * arms(g);
+
 export const lineman = {
   dark: () => 0,
-  start: (g, spots = newFaults(g.fault)) => ({ phase: 'board', held: 0, spots, at: spots[0], clipped: false, off: false, near: false, steady: 0, total: 0 }),
-  // Letting go before a gust costs nothing. Being torn off does.
-  tool: (g, f) => f.phase === 'fly' && (f.clipped || f.off),
-  label: (g, f) => (f.clipped ? 'Unclip' : 'Clip on'),
-  ready: () => true,
+  start: (g, spots = newFaults(g.fault)) => ({ phase: 'board', held: 0, spots, at: spots[0], clipped: false, near: false, steady: 0, total: 0 }),
+  // The lineman waits for the pilot's word, so there is time to settle down first. Letting go before a gust costs
+  // nothing. Being torn off does.
+  tool: (g, f) => f.phase === 'fly' && (f.clipped || inReach(g, f)),
+  label: (g, f) => (f.clipped ? 'Unclip' : 'Ready'),
+  ready: (g, f) => !f.clipped && f.near && f.held >= 0,
   button(g, f = g.field) {
-    if (f.clipped) { Object.assign(f, { clipped: false, off: true, held: 0 }); return g.emit('unclip', 'Unclipped. You are free to move.'); }
-    f.off = false;
+    if (f.clipped) { Object.assign(f, { clipped: false, held: 0 }); return g.emit('unclip', 'Unclipped. You are free to move.'); }
+    if (f.held < 0) return g.emit('miss', 'Lineman: “Give me a second.”');
+    if (!f.near) return g.emit('miss', `Lineman: “I cannot reach it yet. ${call(f.reach)}.”`);
+    f.clipped = true; f.held = 0;
+    g.emit('bond', f.told ? '' : (f.told = 'Clipped on. You and the wire now carry the same voltage. Hold still while the lineman works.'));
   },
   step(g, f, dt) {
     const h = g.heli;
     // After a crash the lineman climbs on again. What is mended stays mended.
-    if (f.phase === 'fly' && !h.cabin) Object.assign(f, { phase: 'board', held: 0, clipped: false, off: false, near: false, reach: null });
+    if (f.phase === 'fly' && !h.cabin) Object.assign(f, { phase: 'board', held: 0, clipped: false, near: false, reach: null });
     if (f.phase === 'board') {
       f.held = g.pad?.fuel(g) && h.lever < 0.25 && g.rig === 'none' && !AIRCRAFT[g.craft].wheels ? f.held + dt : 0;
       if (f.held < STRAP_IN) return;
@@ -107,12 +114,8 @@ export const lineman = {
     const o = f.at, e = (f.reach = reachFor(g, o)), long = T.bondLength * arms(g);
     f.near = e.d < Math.min(T.lineReach * arms(g), long);
     if (!f.clipped) {
-      if (e.d > long) f.off = false;
-      // The wand first, so helicopter and wire come to the same voltage, then the clamp.
-      f.held = f.off ? 0 : f.held < 0 ? Math.min(0, f.held + dt) : f.near ? f.held + dt : Math.max(0, f.held - 2 * dt);
-      if (f.held < WAND) return;
-      f.clipped = true; f.held = 0;
-      return g.emit('bond', f.told ? '' : (f.told = 'Clipped on. You and the wire now carry the same voltage. Hold still while the lineman works.'));
+      f.held = Math.min(0, f.held + dt);
+      return;
     }
     f.total += dt;
     if (e.d > long) {
@@ -155,9 +158,8 @@ export const lineman = {
       return e.d > T.lineReach * arms(g) * 0.65 ? `Lineman: “Working. Drifting, ${call(e)}.”` : 'Lineman: “Working. Hold it right there.”';
     }
     if (f.held < 0) return 'The clamp is off. Settle down, then come back in.';
-    if (f.off) return 'Unclipped. Press Clip on when it is calm again, or move away.';
     if (turnedWrong(g, o)) return 'Turn until the nose points along the line and the wires are on your right.';
-    if (f.near) return 'Lineman: “Wand is on the wire. Hold it.”';
+    if (f.near) return 'Lineman: “I can reach it. Settle down, and press Ready when you are steady.”';
     return `Lineman: “${call(e)}.”${e.d < 8 ? '' : ' Keep the wire level with the cabin floor, below your rotor.'}`;
   },
   gauge(g, f) {

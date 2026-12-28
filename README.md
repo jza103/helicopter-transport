@@ -40,6 +40,8 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | `src/craftmedals.js` | The separate medal each suited helicopter can win on a job |
 | `src/wind.js` | Mountain wind: shelter, rising and sinking air, the canyon |
 | `src/tours.js` | Passenger and hospital flights, and comfort |
+| `src/comfort.js` | What people on board notice, the warning before it costs comfort, and medals lost to it |
+| `src/callout.js` | The readouts beside the helicopter: height above the ground, thermometer, comfort |
 | `src/game.js` | Contact, sling line, pads, saving |
 | `src/jobs.js` | The jobs, their branches, medals and old saves |
 | `src/cityjobs.js` | Organ courier between roofs, and the news camera; drawn by `src/cityjobsview.js` |

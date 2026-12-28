@@ -6,6 +6,7 @@ export const TOGGLES = [
   ['medalList', 'Show every medal target while flying'],
   ['slingView', 'Sling view, or a zoomed spotlight at night'],
   ['slingMirror', 'Sling view style. The sling view button also switches it', 'Mirror (realistic)', 'Game camera'],
+  ['callout', 'Height, comfort and temperature beside the helicopter'],
   ['noseCue', 'Arrows show the nose when the camera looks another way'],
   ['invertX', 'Invert camera left and right'],
   ['invertY', 'Invert camera up and down'],

@@ -7,6 +7,7 @@ import { BERG, CAIRN } from './arctic.js';
 import { FACE, IDOL_HOLE, MAIL_PLANE, TABLETOP } from './jungle.js';
 
 // `size` is how far from the middle the light still counts. `body` is what a rotor can hit: radius and height.
+// `quiet` ones give no hint in the air or on foot, only a riddle on the world map.
 // `wall` finds sit on a steep face: `out` points away from it, and the height is `y`. `day` is said when you pass one in daylight.
 export const FINDS = [
   { id: 'bear', map: 'valley', how: 'light', name: 'The stone bear', x: -210, z: -125, up: 3, size: 1.5, body: [1.5, 6],
@@ -20,8 +21,8 @@ export const FINDS = [
   { id: 'needle', map: 'valley', how: 'land', name: 'The needle', x: NEEDLE.x, z: NEEDLE.z, r: NEEDLE.w / 2, up: NEEDLE.up,
     clue: 'A tall stone needle stands on the high ground north of the canyon. The top is just big enough.',
     story: 'No path leads up here. You may be the first person ever to stand on it.' },
-  { id: 'prospector', map: 'valley', how: 'foot', name: 'The prospector’s camp', x: 232, z: -548, up: 0,
-    clue: 'A prospector camped in the far north of the valley, east of the river, under the trees. Land close by and walk.',
+  { id: 'prospector', map: 'valley', how: 'foot', name: 'The prospector’s camp', x: 232, z: -548, up: 0, quiet: true,
+    clue: 'The diary of a prospector ends in the far north of the valley, east of the river. The tent was never found.',
     story: 'A tent, a cold stove and a pan with a few grains of gold still in it. The last page of the diary says: back by Friday.' },
 
   { id: 'whale', map: 'city', how: 'light', name: 'The whale on the wall', x: -136, z: 200, y: 21, wall: [0, 1], size: 7,
@@ -49,8 +50,8 @@ export const FINDS = [
   { id: 'cairn', map: 'arctic', how: 'land', name: 'The top of the mountain', x: CAIRN.x, z: CAIRN.z, r: CAIRN.w / 2,
     clue: 'The lift will never go to the very top of the mountain west of the village. You can.',
     story: 'A pile of stones and a tin box with a visitors’ book. The last entry is forty years old.' },
-  { id: 'sledge', map: 'arctic', how: 'foot', name: 'The lost sledge', x: -618, z: -404, up: 0,
-    clue: 'An expedition left a sledge behind in the trees northwest of the big mountain. Land close by and walk.',
+  { id: 'sledge', map: 'arctic', how: 'foot', name: 'The lost sledge', x: -618, z: -404, up: 0, quiet: true,
+    clue: 'An expedition went around the big mountain on its northwest side, and came home without its sledge.',
     story: 'Ropes, a brass compass and three tins of peas, all frozen solid. The compass still works.' },
 
   { id: 'idol', map: 'jungle', how: 'light', name: 'The jade heron', x: IDOL_HOLE.x, z: IDOL_HOLE.z, up: 3, size: 1, body: [1.3, 4], under: true,
@@ -66,7 +67,7 @@ export const FINDS = [
     story: 'The pilot walked out safely and told the story for years. The letters are still dry. Some of them are love letters.' },
   { id: 'tabletop', map: 'jungle', how: 'land', name: 'The stone table', x: TABLETOP.x, z: TABLETOP.z, r: TABLETOP.w / 2,
     clue: 'A steep hill rises above the forest northeast of the temple, with a flat table of bare rock on top.',
-    story: 'From here the forest has no end. Somebody else liked the view too: there is a stone seat.' },
+    story: 'From here the forest has no end. Somebody else liked the view too: there is a stone seat, and it is still free.' },
 ];
 export const findOf = id => FINDS.find(f => f.id === id);
 export const findsOn = map => FINDS.filter(f => f.map === map);

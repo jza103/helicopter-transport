@@ -3,6 +3,7 @@
 import { TUNE as T } from './tuning.js';
 import { AIRCRAFT, downwash } from './aircraft.js';
 import { massOf } from './flight.js';
+import { mind } from './comfort.js';
 import { fieldOf } from './field.js';
 import { groundHeight, riverX, WATER, FIRE, HIKER, AMBULANCE } from './terrain.js';
 
@@ -10,7 +11,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 export const RIGS = {
-  saw: { name: 'tree saw', after: 'harvest', mass: 380, top: 0, area: 1 },
+  saw: { name: 'tree saw', after: 'rooftop', mass: 380, top: 0, area: 1 },
   none: { name: 'nothing', after: 'survey', mass: 0, top: 0, area: 0 },
   hook: { name: 'cargo hook' },
   bucket: { name: 'water bucket', after: 'fuel', mass: 60, top: 0.9, area: 1.4 },
@@ -21,6 +22,7 @@ export const RIGS = {
 export const PATIENT = 160; // kg, the hiker and a paramedic
 const WINCH = { stowed: 1.4, door: 3, longest: 26, loading: 4 };
 const HANDOVER = 4; // s
+const BUCKET = 1.3; // m, how deep a full bucket sits in the water
 
 /** The fires of the current job, and whether it is about fire at all. */
 export const fires = g => g.field?.fires ?? g.fires;
@@ -54,14 +56,16 @@ export function fit(g, rig) {
 export const rigLoad = g => ({ ...RIGS[g.rig], mass: RIGS[g.rig].mass + (g.rig === 'bucket' ? g.water : g.aboard ? PATIENT : 0) });
 export const rigLine = g => (g.rig === 'none' ? 0 : g.rig === 'hoist' ? g.winch : g.rig === 'rope' ? T.rescueRope : g.rig === 'saw' ? T.sawPole : g.current?.logs ? T.logLine : g.current?.line ?? T.lineLength);
 // The bucket floats just under the surface, and the basket on it, instead of sinking to the bed.
-export const rigFloor = (g, ground) => (ground < WATER && g.rig !== 'saw' ? Math.max(ground, WATER - (g.rig === 'bucket' ? 1.3 : 0.25)) : ground);
+export const rigFloor = (g, ground) => (ground < WATER && g.rig !== 'saw' ? Math.max(ground, WATER - (g.rig === 'bucket' ? BUCKET : 0.25)) : ground);
 
 export function rigButton(g) {
   if (g.rig === 'bucket') { if (g.water < 5) return g.emit('miss', 'The bucket is empty. Dip it in the river.'); g.open = !g.open; if (g.open) g.emit('release', ''); return; }
-  if (g.rig === 'rope' || g.rig === 'none' || g.rig === 'saw') return;
+  if (!rigLabel(g)) return;
   g.winchDir = stowed(g) ? 1 : g.winchDir === 0 ? -1 : -g.winchDir;
 }
-export const rigLabel = g => (g.rig === 'rope' || g.rig === 'none' || g.rig === 'saw' ? '' : g.rig === 'bucket' ? (g.open ? 'Close bucket' : 'Drop water') : stowed(g) || g.winchDir < 0 ? 'Lower basket' : 'Raise basket');
+/** Someone is safe in the cabin, so the basket stays in. The harbor pilot is the one who starts there and goes down. */
+const safeInside = g => g.aboard && stowed(g) && g.current?.kind !== 'ship';
+export const rigLabel = g => (g.rig === 'rope' || g.rig === 'none' || g.rig === 'saw' || safeInside(g) ? '' : g.rig === 'bucket' ? (g.open ? 'Close bucket' : 'Drop water') : stowed(g) || g.winchDir < 0 ? 'Lower basket' : 'Raise basket');
 
 export function stepRig(g, dt) {
   if (g.rig === 'bucket') stepBucket(g, dt);
@@ -74,10 +78,12 @@ function stepBucket(g, dt) {
   const b = g.hook;
   // Some jobs have a tank to dip into as well.
   const tank = fieldOf(g)?.source?.(g, g.field, b);
-  g.dipped = !!tank || b.y < WATER - 0.15 && groundHeight(b.x, b.z) < WATER;
+  // It fills as far as it is under: half under, and it never gets more than half full.
+  const deep = tank ? 1 : groundHeight(b.x, b.z) < WATER ? clamp((WATER - b.y) / BUCKET, 0, 1) : 0;
+  g.dipped = deep > 0.1; g.under = deep;
   if (g.dipped) {
-    if (!g.open) { const kg = Math.min(g.spec.bucketSize - g.water, g.spec.fillRate * dt, tank ? tank.water : Infinity); g.water += kg; if (tank) tank.water -= kg; }
-    const f = Math.exp(-1.2 * dt); b.vx *= f; b.vz *= f;
+    if (!g.open) { const kg = clamp(g.spec.bucketSize * deep - g.water, 0, Math.min(g.spec.fillRate * deep * dt, tank ? tank.water : Infinity)); g.water += kg; if (tank) tank.water -= kg; }
+    const f = Math.exp(-T.bucketDrag * deep * dt); b.vx *= f; b.vz *= f;
   }
   // Water that is still falling lands a moment later, where the drop was aimed.
   while (g.splash.length && g.splash[0].at <= g.time) land(g, g.splash.shift());
@@ -179,8 +185,13 @@ const lean = g => Math.hypot(g.hook.x - g.heli.x, g.hook.z - g.heli.z) / Math.ma
 /** What someone in the basket or the cabin puts up with, in points a second. */
 export function discomfort(g) {
   const h = g.heli, swing = !stowed(g) && !g.hook.onGround ? lean(g) : 0;
-  const rough = Math.max(0, Math.abs(h.thrust / (T.gravity * (massOf(h) + g.slungMass)) - 1.03) - 0.25) * 20 + Math.max(0, Math.max(Math.abs(h.pitch), Math.abs(h.roll)) - 0.42) * 20;
-  return T.discomfort * (Math.max(0, g.spin - 0.8) * 2 + Math.max(0, swing - 0.4) * 25 + (h.grounded ? 0 : rough));
+  const bounce = h.grounded ? 0 : Math.abs(h.thrust / (T.gravity * (massOf(h) + g.slungMass)) - 1.03), tilt = h.grounded ? 0 : Math.max(Math.abs(h.pitch), Math.abs(h.roll));
+  return T.discomfort * mind(g, [
+    { name: 'Spinning', tip: 'Fly forward at 30 km/h', now: g.spin, limit: 0.8, cost: Math.max(0, g.spin - 0.8) * 2 },
+    { name: 'Swinging', tip: 'Slow down and stay above it', now: swing, limit: 0.4, cost: Math.max(0, swing - 0.4) * 25 },
+    { name: 'Bouncing', tip: 'Move the collective gently', now: bounce, limit: 0.25, cost: Math.max(0, bounce - 0.25) * 20 },
+    { name: 'Lean', tip: 'Lean less', now: tilt, limit: 0.42, cost: Math.max(0, tilt - 0.42) * 20 },
+  ]);
 }
 
 function stepPatient(g, dt) {
@@ -195,11 +206,8 @@ function stepPatient(g, dt) {
   // Comfort: spinning is worst, then swinging about, then rough flying.
   // A hanging patient can also be set down, and the ambulance crew takes over.
   g.handed = clamp(g.handed + (b.onGround && !inside && Math.hypot(b.x - AMBULANCE.x, b.z - AMBULANCE.z) < AMBULANCE.r && Math.hypot(b.vx, b.vz) < 1 ? dt : -dt), 0, HANDOVER);
-  g.comfort -= discomfort(g) * dt;
-  if (g.comfort <= 0) {
-    resetRig(g);
-    g.emit('job-failed', 'The patient could not take any more, so the ground team has them back at the pickup spot. Go again, gently.');
-  }
+  // At nothing left it is bronze at best, but the patient still needs that hospital.
+  g.comfort = Math.max(0, g.comfort - discomfort(g) * dt);
 }
 
 /** The jobs for the Bison name the helicopter before the attachment. */
@@ -213,7 +221,7 @@ export function rigTarget(g) {
   if (j.kind === 'fire') {
     if (g.water < 60) return { x: riverX(FIRE.z), z: FIRE.z, y: WATER, label: 'Fill the bucket' };
     const f = g.fires.reduce((a, b) => (b.heat > a.heat ? b : a));
-    return { x: f.x, z: f.z, y: f.y + 6, label: `Drop water, ${Math.ceil(f.heat)}% burning` };
+    return { x: f.x, z: f.z, y: f.y + 6, label: 'Drop water here' };
   }
   if (g.aboard) return { x: AMBULANCE.x, z: AMBULANCE.z, y: AMBULANCE.y, label: stowed(g) ? 'Land by the ambulance' : g.rig === 'rope' ? 'Set the patient down here' : 'Ambulance' };
   return { x: HIKER.x, z: HIKER.z, y: groundHeight(HIKER.x, HIKER.z) + 2, label: 'Hiker' };
@@ -225,10 +233,10 @@ export function rigBrief(g) {
   if (!rigsFor(g).includes(rigFor(g))) return 'Land on a pad with a fuel crew, open the Hangar and take the Mule.';
   if (!suits(g)) { const want = RIGS[rigFor(g)].name; return g.canRefit ? `Press the button on the right to fit the ${want}.` : `Land on a pad to swap to the ${want}.`; }
   if (j.kind === 'fire') {
-    if (g.dipped) return g.water < g.spec.bucketSize ? 'Filling. Lift out early for a lighter load.' : 'Full. Add collective slowly, it is heavy.';
+    if (g.dipped) return g.water >= g.spec.bucketSize * 0.98 ? 'Full. Add collective slowly, it is heavy.' : g.under > 0.95 ? 'Filling fast. Lift out early for a lighter load.' : `The bucket is ${Math.round(g.under * 100)}% under, so it fills to ${Math.round(g.under * 100)}%. Lower it for more.`;
     if (g.fanning && !g.open) return 'Too low. Your rotor wash is fanning the flames, so climb.' + ` The ${AIRCRAFT[g.craft].name} has to stay ${Math.round(fansBelow(g))} m above them.`;
     if (g.open) return 'Be ready to lower the collective as the weight goes.';
-    return g.water < 60 ? 'Lower the bucket into the river to fill it.' : onTarget(g) ? 'On target. Drop now.' : 'Put the blue ring over the flames. It turns green when the water will hit.';
+    return g.water < 60 ? 'Lower the bucket into the river. The deeper it is, the more it takes, and you can keep moving.' : onTarget(g) ? 'On target. Drop now.' : 'Put the blue ring over the flames. It turns green when the water will hit.';
   }
   const rope = g.rig === 'rope';
   if (!g.aboard) return g.boarding > 0 ? 'Hold it there while the medic straps the patient in.' : rope ? 'Hover high above the hiker and set the stretcher down beside them.' : 'Hover above the hiker and lower the basket beside them.';

@@ -59,8 +59,9 @@ const SUITS = {
   gullies: { best: ['medium'], small: 'Quick to leave a burning fuse behind, but it has a rope and no winch.', medium: 'Quick enough to get clear of a blast, and it has a winch.', heavy: 'Has a winch, but it is slow to get clear, and its downwash spins the basket.', tandem: 'Slow to get clear of a blast, and its downwash spins the basket like a top.' },
   bends: { best: ['small', 'medium'], small: 'Slips between the buildings, so it can stay lowest.', medium: 'Fits the streets, and rides smoothly over the waves.', heavy: 'Wide for the streets, and too heavy to rest on the roof with all of its weight.', tandem: 'Its rotors barely fit the streets, so it has to fly over the buildings.' },
   satellite: { best: ['small', 'heavy'], small: 'Does the first half: light enough to rest on the ice while the engineer works. It cannot lift the satellite.', medium: 'Cannot lift the satellite, and it is heavy for the ice.', heavy: 'Does the second half: lifts the satellite with ease. Too heavy for the ice.', tandem: 'Could lift it, but its downwash breaks the ice from higher up.' },
-  capsized: { best: ['medium'], medium: 'Wears floats, so it can land on the water beside them. It has a winch too.', heavy: 'No floats, so it has to winch them up one at a time, and its downwash pushes swimmers away.', tandem: 'No floats, and its downwash is a storm for anyone in the water.' },
-  liferaft: { best: ['medium'], medium: 'A wide floodlight for the search, floats for the swell, and a winch for when it is too rough.', heavy: 'Its light is narrower, and it can only winch, one person at a time.', tandem: 'It can only winch, and its downwash blows the raft across the sea.' },
+  capsized: { best: ['medium'], medium: 'The only one with floats, so it can land on the water beside them.' },
+  roughsea: { best: ['medium'], medium: 'Has a winch, and its downwash is mild enough for people in the water below.', heavy: 'Has a winch, but its downwash pushes swimmers away and spins the basket.', tandem: 'Has a winch, but its downwash is a storm for anyone in the water.' },
+  liferaft: { best: ['medium'], medium: 'A wide floodlight for the search, and floats to land in the swell.' },
   saltspray: { best: ['medium'], medium: 'The only one with floats.' },
   refuge: { best: ['tandem'], tandem: 'The only one with a ramp at the back.' },
 };

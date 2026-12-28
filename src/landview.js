@@ -42,6 +42,23 @@ export function landMesh(w, paint) {
   return m;
 }
 
+/** Boulders over the solid boxes that stand for them, so what you see is what you run into. */
+export function boulders(solids, colors = [0x8c7a70, 0x7d6d64, 0x9a887b]) {
+  const group = new THREE.Group();
+  solids.forEach((s, i) => {
+    const g = new THREE.CylinderGeometry(0.62, 1.04, 1, 7, 2), p = g.attributes.position, seen = new Map();
+    for (let k = 0; k < p.count; k++) {
+      const key = [p.getX(k), p.getY(k), p.getZ(k)].map(v => v.toFixed(2)).join(), n = seen.get(key) ?? seen.set(key, Math.abs(Math.sin(k * 12.9 + i * 78.2) * 43758) % 1).get(key), wide = 0.9 + n * 0.22;
+      p.setXYZ(k, p.getX(k) * wide, p.getY(k) + (p.getY(k) > 0.4 ? -n * 0.16 : p.getY(k) > -0.4 ? n * 0.1 : 0), p.getZ(k) * wide);
+    }
+    g.computeVertexNormals();
+    // It goes a meter into the ground, which is not level.
+    const m = new THREE.Mesh(g, mat(colors[i % colors.length])), tall = s.up + 1.4; m.scale.set(s.w / 2 * 1.08, tall, s.d / 2 * 1.08);
+    put(group, m, s.x, s.top + 0.25 - tall / 2, s.z);
+  });
+  return cast(group);
+}
+
 export function forest(trees, shades = [0x3f5b45, 0x4c6a48, 0x35503f, 0xc27a30, 0xd39a3a]) {
   const group = new THREE.Group(), n = trees.length;
   const cone = new THREE.ConeGeometry(1, 1, 6); cone.translate(0, 0.5, 0);

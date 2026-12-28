@@ -3,7 +3,7 @@
 import * as THREE from '../vendor/three.min.js';
 import { C, mat, box, cyl, put, cast, person, pile, beam, Puffs, softBlob } from './parts.js';
 import { downwash } from './aircraft.js';
-import { SAILBOAT } from './coastguard.js';
+import { ROUGH, SAILBOAT } from './coastguard.js';
 import { HELIPORT, PONTOON, SHORE } from './city.js';
 import { surfaceAt, swellOf } from './floats.js';
 import { smooth, WATER } from './world.js';
@@ -124,9 +124,9 @@ export class CoastView {
     this.hands = [[-1.5, -5, 0xd9412b], [-0.6, 2, 0xf2c230], [-1.8, 6, 0xd9412b]].map(([x, z, c]) => { const m = put(this.group, cast(person(c)), p.x + x, p.top, p.z + z); m.rotation.y = -Math.PI / 2; return m; });
   }
   update(game, dt, dark) {
-    const t = game.time, kind = game.current?.kind, f = ['capsized', 'liferaft', 'saltspray'].includes(kind) ? game.field : null;
+    const t = game.time, kind = game.current?.kind, f = ['capsized', 'roughsea', 'liferaft', 'saltspray'].includes(kind) ? game.field : null;
     const float = (o, p, dir, up = 0) => { const s = surfaceAt(game, p.x, p.z); o.position.set(p.x, s.y + up, p.z); o.rotation.set(Math.atan(-s.z), dir, Math.atan(s.x)); };
-    this.boat.visible = kind === 'capsized'; if (this.boat.visible) float(this.boat, SAILBOAT, 0.7, -0.05 + 0.05 * Math.sin(t));
+    this.boat.visible = kind === 'capsized' || kind === 'roughsea'; if (this.boat.visible) float(this.boat, kind === 'capsized' ? SAILBOAT : ROUGH, 0.7, -0.05 + 0.05 * Math.sin(t));
     const people = f ? f.groups.filter(o => o.kind === 'swimmer' && o.n) : [], group = f?.groups.find(o => o.kind === 'raft');
     this.swimmers.forEach((o, i) => { const p = people[i]; o.visible = !!p; if (p) { float(o, p, Math.atan2(p.x - game.heli.x, p.z - game.heli.z) + Math.PI, 0.1 + 0.08 * Math.sin(t * 1.7 + i)); o.userData.arm.rotation.z = -0.5 + 0.6 * Math.sin(t * 5 + i * 2); } });
     this.raft.visible = !!group;

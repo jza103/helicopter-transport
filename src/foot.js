@@ -3,7 +3,10 @@
 import { TUNE as T } from './tuning.js';
 import { AIRCRAFT } from './aircraft.js';
 import { deckUnder, floorAt, walls } from './maps.js';
+import { THRONE } from './jungle.js';
 import { BODY, besideRig, strapWork, strapsOn } from './rigging.js';
+import { findOf } from './findlist.js';
+import { found, isFound } from './finds.js';
 import { groundSlope, treesNear, WATER } from './world.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -11,6 +14,9 @@ const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const GRIP = 2, ARM = 1.3; // m from the hook, and from the side of a load
 const LEASH = 45, STEP = 0.7, HEAD = 1.8; // m from the helicopter, up or down in one step, and how tall
 const IDLE = { fwd: 0, right: 0, yaw: 0, lever: 0 };
+const SIT = 2; // m from a seat
+/** Seats on this map that the pilot can sit down on. */
+const seatsOn = g => (g.map === 'jungle' ? [THRONE] : []);
 const size = g => AIRCRAFT[g.craft].look.scale;
 const deckSpeed = (g, p) => (g.movers.length && deckUnder(g, p.x, p.z, p.y)) || { vx: 0, vz: 0 };
 
@@ -71,6 +77,7 @@ const what = c => (c.long ? 'Clip both hooks on' : 'Clip the hook on');
 /** What the button does for a pilot on foot: whatever is closest at hand. */
 function atHand(g) {
   const w = g.walk, strap = strapWork(g);
+  if (w.sit) return { label: 'Stand up', act: standUp };
   if (w.hook) {
     if (strap) return strap;
     const c = g.cargo.filter(c => inArm(g, c)).sort((a, b) => gapTo(a, w) - gapTo(b, w))[0];
@@ -79,12 +86,23 @@ function atHand(g) {
   const all = strap ? [strap] : [], c = g.carry, rigged = g.cargo.find(c => c.straps);
   if (!c && g.rig === 'hook' && far(g.hook, w) < GRIP && Math.abs(g.hook.y - w.y) < 2.5) all.push({ d: far(g.hook, w) / GRIP, label: 'Take the hook', ready: rigged && besideRig(g) ? strapsOn(rigged) > 2 : !!nearLoad(g, g.line), act: g => { w.hook = true; g.emit('attach', ''); } });
   if (c && inArm(g, c)) all.push({ d: gapTo(c, w) / ARM, label: 'Unhook the line', act: g => { g.letGo(); g.emit('release', 'Released'); } });
+  const seat = seatsOn(g).find(s => far(s, w) < SIT && Math.abs(s.y - w.y) < 2);
+  if (seat) all.push({ d: far(seat, w) / SIT, label: 'Sit down', ready: true, act: g => sitDown(g, seat) });
   if (atDoor(g) < 1) all.push({ d: atDoor(g), label: 'Get in', ready: !!c, act: getIn });
   return all.sort((a, b) => a.d - b.d)[0] ?? null;
 }
 export const footLabel = g => atHand(g)?.label ?? '';
 export const footReady = g => !!atHand(g)?.ready;
 export const footButton = g => atHand(g)?.act(g);
+
+function sitDown(g, s) {
+  const w = g.walk;
+  Object.assign(w, { sit: s, x: s.x, z: s.z, y: s.y, face: 0, look: 0, turned: true, pace: 0 });
+  g.emit('sit', g.sat ? '' : 'You sit down on the stone throne. Whoever carved it picked the best seat in the forest: the whole green sea lies at your feet, and for a moment it is all yours.'); g.sat = true;
+  const f = s.find && findOf(s.find); if (f && !isFound(g, f.id)) found(g, f);
+}
+/** Up again, one step in front of the seat. */
+function standUp(g) { const w = g.walk; w.z = w.sit.z - w.sit.r - 0.2; w.sit = null; }
 
 function clipOn(g, c) {
   if (c.long && !AIRCRAFT[g.craft].hooks) return g.emit('miss', 'This load is too long for one hook. It takes the Bison, which has two.');
@@ -108,6 +126,7 @@ export function stepWalk(g, input, dt) {
   const w = g.walk, h = g.heli, look = input.heading ?? w.face, m = Math.hypot(input.fwd, input.right), k = m > 1 ? 1 / m : 1, s = Math.sin(look), c = Math.cos(look);
   const vx = (-s * input.fwd + c * input.right) * k * T.walkPace, vz = (-c * input.fwd - s * input.right) * k * T.walkPace, v = Math.hypot(vx, vz), deck = deckSpeed(g, w);
   w.pace = v / T.walkPace;
+  if (w.sit) { w.pace = 0; if (Math.hypot(input.fwd, input.right) > 0.5) standUp(g); return IDLE; }
   if (v > 0.2) { const want = Math.atan2(-vx, -vz); w.face += Math.atan2(Math.sin(want - w.face), Math.cos(want - w.face)) * Math.min(1, 12 * dt); }
   // A moving deck takes the pilot along.
   w.x += (deck.vx ?? 0) * dt; w.z += (deck.vz ?? 0) * dt;
@@ -117,6 +136,7 @@ export function stepWalk(g, input, dt) {
   const out = (x, z, r) => { const d = Math.hypot(w.x - x, w.z - z) || 0.01; if (d < r) { w.x = x + (w.x - x) / d * r; w.z = z + (w.z - z) / d * r; } };
   for (const t of treesNear(w.x, w.z)) out(t[0], t[1], 1);
   for (const o of g.place.obstacles) out(o.x, o.z, o.r + 0.4);
+  for (const s of seatsOn(g)) if (Math.abs(s.y - w.y) < 2) out(s.x, s.z, s.r);
   const twin = AIRCRAFT[g.craft].rotors;
   if (twin) for (const at of [-5, -2.5, 0, 2.5, 5]) out(h.x + Math.sin(h.yaw) * at, h.z + Math.cos(h.yaw) * at, 2); else out(h.x, h.z, 1.5 * size(g));
   for (const o of g.cargo) if (!o.lost && Math.abs(o.y - w.y) < 2) aroundLoad(o, w);
@@ -146,6 +166,7 @@ const placed = (g, c) => { const to = g.zone; return !!to && far(c, to) < (to.r 
 /** The load that the line reaches from where the helicopter stands. */
 const inLine = g => { const c = !g.carry && g.rig === 'hook' && nearLoad(g, LEASH); return c && !c.straps && far(c, g.heli) < g.line + ARM ? c : null; };
 export function footBrief(g) {
+  if (g.walk.sit) return 'Look around. Walk, or press the button, to stand up.';
   const w = g.walk, c = g.carry, near = nearLoad(g, LEASH);
   if (w.hook) return near && !near.straps ? (inArm(g, near) ? `Clip the hook to the ${near.name}.` : `Bring the hook to the ${near.name}. The line is ${Math.round(g.line)} m long.`) : 'There is no load near here. Put the hook down.';
   if (c) return placed(g, c) && c.onGround ? `The ${c.name} is where it belongs. Unhook the line by hand, or get in and release it.` : `The ${c.name} is on the line. ${back}`;

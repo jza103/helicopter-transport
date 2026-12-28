@@ -18,15 +18,18 @@ export const roofAdvice = g => (roofCreaks(g) ? 'The roof is creaking' : 'Hold i
 const HANDOVER = 2.5; // s with the collective down
 const [bank, city, heart, children] = ROOFS;
 // `box` is what is on board on the way to this roof.
-const STOPS = [
+export const STOPS = [
   { at: bank, box: '', then: 'The blood is on board. The city hospital is waiting for it.' },
   { at: city, box: 'blood', then: 'They have the blood. In return you carry a donor heart, for the heart clinic.' },
   { at: heart, box: 'donor heart', then: 'The heart is in good hands. One more: a kidney for the children’s hospital.' },
-  { at: children, box: 'kidney' },
+  { at: children, box: 'kidney', then: 'The kidney is in time. Last one: a blood sample for the laboratory of the city hospital, right across town.' },
+  { at: city, box: 'blood sample' },
 ];
+/** Each box starts fresh. What counts for the medal is how they arrived, on average, with the one on board as it is now. */
+const fresh = f => { const all = f.box ? [...f.kept, clamp(f.left, 0, 100)] : f.kept; return all.length ? all.reduce((n, v) => n + v, 0) / all.length : 100; };
 export const courier = {
   restart: true, dark: () => 0,
-  start: () => ({ stop: 0, held: 0, left: 100, box: '' }),
+  start: () => ({ stop: 0, held: 0, left: 100, box: '', kept: [] }),
   step(g, f, dt) {
     const h = g.heli, s = STOPS[f.stop], bump = Math.max(0, (g.touchdown ?? 0) - 1) * 9;
     g.touchdown = 0;
@@ -34,13 +37,14 @@ export const courier = {
     if (f.left <= 0) { g.emit('job-failed', 'It was too late for this one, so another crew brings a replacement. Go again.'); return g.placeAtPad('base'); }
     f.held = settled(g) && far(h, s.at) < s.at.r && h.y > s.at.y - 1 ? f.held + dt : 0;
     if (f.held < HANDOVER) return;
-    f.held = 0; f.stop++; f.box = STOPS[f.stop]?.box ?? '';
-    if (s.then) g.emit('attach', s.then);
+    f.held = 0; if (f.box) f.kept.push(clamp(f.left, 0, 100));
+    f.stop++; f.left = 100; f.box = STOPS[f.stop]?.box ?? '';
+    if (s.then) g.emit('attach', `${f.kept.length ? `Delivered at ${Math.round(f.kept.at(-1))}%. ` : ''}${s.then}`);
   },
   zone: (g, f) => STOPS[f.stop]?.at ?? null,
   done: (g, f) => f.stop >= STOPS.length,
-  care: (g, f) => clamp(f.left, 0, 100),
-  result: (g, f) => `Freshness at ${Math.round(clamp(f.left, 0, 100))}%.`,
+  care: (g, f) => fresh(f),
+  result: (g, f) => `The ${f.kept.length} boxes arrived at ${f.kept.map(v => Math.round(v) + '%').join(', ')}. On average ${Math.round(fresh(f))}% fresh.`,
   target(g, f) { const s = STOPS[f.stop]; return s && { x: s.at.x, y: s.at.y, z: s.at.z, label: `Land on ${s.at.name}` }; },
   brief(g, f) {
     const s = STOPS[f.stop], h = g.heli;
@@ -50,9 +54,9 @@ export const courier = {
     if (far(h, s.at) < s.at.r && h.grounded) return 'Lower the collective, so the nurses can come close.';
     if (far(h, s.at) < 90 && tooHeavy(g)) return `This roof carries ${T.roofHolds} kg, less than you weigh. Settle softly, and keep the power on.`;
     if (far(h, s.at) < 90) return 'Come in slowly over the edge of the roof, then settle softly on the cross.';
-    return f.box ? `The ${f.box} loses freshness by the minute. Fly fast, but smoothly.` : 'The blood bank has a cold box ready. Land on its roof to pick it up.';
+    return f.box ? `The ${f.box} loses freshness by the minute, and with every bump. Each new box starts at 100%.` : 'The blood bank has a cold box ready. Land on its roof to pick it up.';
   },
-  gauge: (g, f) => (f.stop ? { name: 'Freshness', whole: true, text: `${Math.round(clamp(f.left, 0, 100))}%`, bad: f.left < 45, extra: ['Roofs left', `${STOPS.length - f.stop}`] } : null),
+  gauge: (g, f) => (f.stop ? { name: f.box ? `This ${f.box}` : 'Boxes', whole: true, text: `${Math.round(clamp(f.left, 0, 100))}%`, bad: f.left < 60, extra: [`Average of ${f.kept.length + !!f.box}`, `${Math.round(fresh(f))}%`] } : null),
 };
 
 /* ---- Breaking news ---- */

@@ -6,13 +6,13 @@ import { board } from './tours.js';
 import { Game } from './game.js';
 import { BRANCHES, JOBS } from './jobs.js';
 import { fit, needsNoLine, rigLine } from './missions.js';
-import { BUS, CAMP, SEEDS, TANK_SPOT, HIGHFIRE, FRONT, BURNT, BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, CUT, LOG_YARD, POWER, powerAt, wireY, riverX, canyonZ, groundHeight } from './terrain.js';
+import { LUMBER, BUS, CAMP, SEEDS, TANK_SPOT, HIGHFIRE, FRONT, BURNT, BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, CUT, LOG_YARD, POWER, powerAt, wireY, riverX, canyonZ, groundHeight } from './terrain.js';
 import { DITCHED, STANDS, WRECK, LIGHTHOUSE, HIGHRISE, ROOFS, BLAZE, RIG, RIG_DROP, LANE, SLIP, streetX, streetZ } from './city.js';
 import { VILLAGE, STATION_DROP, FOOTINGS, LIFT, ROPE_START, WHEELS, SKI_TOP, SKI_END, CORNICES, DEBRIS, HERD, PEN, THIN, REFUGE, RIB, FALLEN, STATION } from './arctic.js';
 import { DIG, VILLAGES, FORMS, SCAN, YARD, CROSSING, PLOTS, CLEARING, IDOL, PLINTH } from './jungle.js';
 import { lineZ } from './junglejobs.js';
 import { DRIFT } from './overboard.js';
-import { MAYDAY, SAILBOAT, SUNK } from './coastguard.js';
+import { MAYDAY, ROUGH, SAILBOAT, SUNK } from './coastguard.js';
 import { SKIP, stepRain } from './rain.js';
 import { floorAt } from './maps.js';
 import { LINEMAN, facing } from './lineman.js';
@@ -36,7 +36,7 @@ const JOB_FLIGHTS = {
   lumber: [
     { id: 'job1', name: 'From the sawmill pad', pad: 'mill' },
     { id: 'takeMule', name: 'Land at the sawmill in the Wren and take the Mule', craft: 'small', face: MILL, at: { x: MILL.x + 60, z: MILL.z + 80, up: 30, over: MILL.y } },
-    { id: 'pickup', name: 'Hook up the lumber', at: { x: MILL.x + 26, z: MILL.z + 6, up: 22 } },
+    { id: 'pickup', name: 'Hook up the lumber', at: { x: LUMBER.x, z: LUMBER.z + 12, up: 22 } },
     { id: 'cruise', name: 'Fast flight with lumber', face: RIDGE, at: { x: MILL.x - 30, z: MILL.z - 70, up: 60 }, carry: true, speed: 22 },
     { id: 'trees', name: 'Carry lumber low over the forest without hitting it', at: { ...back(230), up: 38 }, carry: true, fuel: 0.7 },
     { id: 'place1', name: 'Set lumber down on the ridge', at: { ...back(75), up: 45, over: RIDGE.y }, carry: true, fuel: 0.6 },
@@ -216,13 +216,17 @@ const JOB_FLIGHTS = {
   ],
   capsized: [
     { id: 'capsized', name: 'From the heliport' },
-    { id: 'capsizeland', name: 'Land on the water beside them', rig: 'hoist', set: { begun: true }, face: SAILBOAT, at: { x: SAILBOAT.x - 75, z: SAILBOAT.z + 20, up: 22, over: WATER } },
-    { id: 'capsizewinch', name: 'The same with the winch', rig: 'hoist', set: { begun: true }, face: SAILBOAT, at: { x: SAILBOAT.x - 17, z: SAILBOAT.z + 9, up: 20, over: WATER } },
+    { id: 'capsizeland', name: 'Land on the water beside them', set: { begun: true }, face: SAILBOAT, at: { x: SAILBOAT.x - 75, z: SAILBOAT.z + 20, up: 22, over: WATER } },
+    { retired: true }, // 211c was this rescue with the winch, now 214b
+  ],
+  roughsea: [
+    { id: 'roughsea', name: 'From the heliport' },
+    { id: 'capsizewinch', name: 'Winch the first one up', rig: 'hoist', set: { begun: true }, face: ROUGH, at: { x: ROUGH.x - 13, z: ROUGH.z + 8, up: 20, over: WATER } },
   ],
   liferaft: [
     { id: 'liferaft', name: 'From the heliport' },
-    { id: 'raftsearch', name: 'Search the dark sea', rig: 'hoist', set: { begun: true }, face: MAYDAY, at: { x: MAYDAY.x - 170, z: MAYDAY.z + 30, up: 50, over: WATER } },
-    { id: 'raftswell', name: 'Land in the swell beside the raft', rig: 'hoist', raft: true, turn: -Math.PI / 2 + 0.1, at: { x: MAYDAY.x - 40, z: MAYDAY.z, up: 16, over: WATER } },
+    { id: 'raftsearch', name: 'Search the dark sea', set: { begun: true }, face: MAYDAY, at: { x: MAYDAY.x - 170, z: MAYDAY.z + 30, up: 50, over: WATER } },
+    { id: 'raftswell', name: 'Land in the swell beside the raft', raft: true, turn: -Math.PI / 2 + 0.1, at: { x: MAYDAY.x - 40, z: MAYDAY.z, up: 16, over: WATER } },
   ],
   saltspray: [
     { id: 'saltspray', name: 'From the heliport' },
@@ -308,8 +312,8 @@ const JOB_FLIGHTS = {
   ...Object.fromEntries(JOBS.filter(j => j.kind === 'lesson').map(j => [j.id, [{ id: 'school-' + j.id, name: 'The whole lesson', carry: j.rig === 'hook' }]])),
 };
 const SKILLS = [
-  { id: 'byhand', name: 'Hook a load up by hand', job: 'lumber', landed: true, at: { x: MILL.x + 18, z: MILL.z - 1, up: 0 }, face: { x: MILL.x + 26, z: MILL.z - 6 } },
-  { id: 'signals', name: 'Follow the ground crew’s signals', job: 'lumber', face: { x: MILL.x + 26, z: MILL.z - 6 }, at: { x: MILL.x + 70, z: MILL.z + 20, up: 26, over: MILL.y } },
+  { id: 'byhand', name: 'Hook a load up by hand', job: 'lumber', landed: true, at: { x: MILL.x + 1, z: MILL.z, up: 0 }, face: { x: LUMBER.x, z: LUMBER.z } },
+  { id: 'signals', name: 'Follow the ground crew’s signals', job: 'lumber', face: { x: LUMBER.x, z: LUMBER.z }, at: { x: MILL.x + 70, z: MILL.z + 20, up: 26, over: MILL.y } },
   { id: 'hover', name: 'Hover with no load', job: 'lumber', at: { x: BASE.x, z: BASE.z, up: 18 } },
   { id: 'slingview', name: 'Watch a load in the sling view', job: 'lumber', carry: true, sway: 3, at: { x: MILL.x + 40, z: MILL.z + 10, up: 26 } },
   { id: 'fin', name: 'Fast flight: let the tail fin straighten the nose', job: 'lumber', speed: 33, skid: 0.4, wind: 'off', at: { x: BASE.x, z: BASE.z, up: 150 } },
@@ -341,8 +345,10 @@ export const SCENARIO_GROUPS = [
   { name: 'Things to find', items: FIND_FLIGHTS },
   { name: 'Free flight', items: [{ id: 'free', name: 'Autumn valley, everything unlocked', job: 'end' }, { id: 'freeCity', name: 'Harbor city, everything unlocked', job: 'end', map: 'city' }, { id: 'freeArctic', name: 'Frozen north, everything unlocked', job: 'end', map: 'arctic' }, { id: 'freeJungle', name: 'Deep jungle, everything unlocked', job: 'end', map: 'jungle' }] },
 ];
-export const SCENARIOS = SCENARIO_GROUPS.flatMap(g => g.items);
+// A flight that is gone leaves `retired` behind, so that the letters after it stay as they were.
 const CODES = Object.fromEntries(SCENARIO_GROUPS.flatMap(g => g.items.map((s, i) => [s.id, g.job ? numberOf(g.job) + 'abcdefghijklmnopqrstuvwxyz'[i] : String(numberOf(s.id))])));
+for (const g of SCENARIO_GROUPS) g.items = g.items.filter(s => !s.retired);
+export const SCENARIOS = SCENARIO_GROUPS.flatMap(g => g.items);
 /** The number of a test flight: its mission's number and a letter, or a number of its own. */
 export const codeOf = s => CODES[s.id ?? s];
 

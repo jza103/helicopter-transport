@@ -1,5 +1,5 @@
-// Coast guard rescues at sea: a capsized sailboat, a life raft at night in a swell, and a flight home that is too weak
-// to hover. People come aboard over the floats or, on the first two, up the winch. Works on a Game through `g.field`;
+// Coast guard rescues at sea: a capsized sailboat, a yacht turned over in seas too rough to land on, a life raft at night
+// in a swell, and a flight home that is too weak to hover. People come aboard over the floats, or up the winch where `winch` is set. Works on a Game through `g.field`;
 // there is no rendering here.
 import { TUNE as T } from './tuning.js';
 import { downwash } from './aircraft.js';
@@ -16,6 +16,8 @@ const PERSON = 85, BASKET = 5, STRAPPED = 4, SEEN = 2, HANDOVER = 3; // kg, m to
 /** m from the middle of the helicopter where someone can still reach the floats. A raft is wide, so it can lie further off. */
 export const REACH = { swimmer: 5.5, raft: 7 };
 export const SAILBOAT = { x: 470, z: 330 };
+/** A yacht that turned over further out, in waves that nobody can land in. */
+export const ROUGH = { x: 600, z: 40 };
 /** Where the raft was when it called for help, and how far it can have drifted. */
 export const MAYDAY = { x: 780, z: 340, r: 190 };
 export const SUNK = { x: 900, z: 380 };
@@ -88,7 +90,7 @@ const rescue = o => ({
     if (f.phase !== 'home') drift(g, f, dt);
     if (o.search) o.search(g, f, dt);
     if (f.phase === 'board' || f.phase === 'lift') {
-      overFloats(g, f, dt); upWinch(g, f, dt);
+      if (o.winch) upWinch(g, f, dt); else overFloats(g, f, dt);
       if (!inSea(f) && !g.aboard) { f.phase = 'home'; f.hold = null; f.at = null; if (o.salted) h.salt = T.saltLoss; g.emit('attach', o.aboard); }
     } else if (f.phase === 'home') {
       const down = (g.pad?.id === 'base' && h.lever < 0.25) || (berthed(g) && pace(h) < 0.8 && h.lever < 0.4);
@@ -120,9 +122,10 @@ const rescue = o => ({
     }
     if (g.rig === 'hoist' && !stowed(g)) return `Down to the water, within ${BASKET} m of ${them}.`;
     if (d > 150) return o.go;
-    if (f.blown) return `Your downwash blows ${them} away. ${onFloats(g) ? 'Land 15 to 30 m off, then taxi over.' : 'Stay higher and use a long cable.'}`;
-    if (!onFloats(g)) return 'Without floats you have to use the winch. Hover above them and lower the basket.';
-    if (h.agl > 25 || pace(h) > 8) return `Land on the water 15 to 30 m from ${them}${o.salted ? '' : ', or hover above and use the winch'}.`;
+    if (f.blown) return `Your downwash blows ${them} away. ${o.winch ? 'Stay 15 to 20 m up and use a long cable.' : 'Land 15 to 30 m off, then taxi over.'}`;
+    if (o.winch) return d > 12 ? 'Stop in a hover 15 to 20 m above them. Do not go near the water.' : 'Lower the basket beside them.';
+    if (!onFloats(g)) return 'You need floats for this. The Mule can wear them.';
+    if (h.agl > 25 || pace(h) > 8) return `Land on the water 15 to 30 m from ${them}.`;
     if (swellOf(g)?.high > 0.9 && offSwell(g) > 55) return `The swell comes from the ${swellFrom(g)}. Turn the nose 30 to 45° off that, never broadside.`;
     return pace(h) > 2.5 ? 'Slow down before the floats touch.' : 'Settle straight down, softly.';
   },
@@ -135,6 +138,14 @@ export const capsized = rescue({
   groups: () => [[-17, 9], [15, 18], [9, -21]].map(([x, z]) => ({ kind: 'swimmer', n: 1, x: SAILBOAT.x + x, z: SAILBOAT.z + z })),
   go: 'A sailboat has turned over east of the harbor, and three people are in the water.',
   aboard: 'All three are aboard, wet and cold. Take them to the heliport.',
+  failed: 'They were too cold to wait any longer, so a lifeboat took them in. Go again.', homeBrief: padBrief,
+});
+
+export const roughsea = rescue({
+  name: 'Warmth', winch: true,
+  groups: () => [[-13, 8], [12, 15], [8, -17]].map(([x, z]) => ({ kind: 'swimmer', n: 1, x: ROUGH.x + x, z: ROUGH.z + z })),
+  go: 'A yacht has turned over far out, and the waves are over two meters high. No floats can land in that, so you bring the winch.',
+  aboard: 'All three are out of the waves. Take them to the heliport.',
   failed: 'They were too cold to wait any longer, so a lifeboat took them in. Go again.', homeBrief: padBrief,
 });
 

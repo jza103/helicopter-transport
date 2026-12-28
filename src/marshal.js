@@ -10,7 +10,7 @@ import { callOut } from './snow.js';
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const SHARE = 30, ROAM = 40, ASIDE = 3.2; // m between loads that share a person, how far they go, and how far beside a load they stand
 const LIFT = 4; // s they signal that the load may go up
-const PACE = 2.4;
+const PACE = 2.4, FETCH = 16, GRAB = 1.1; // m/s, m from a load that they walk to pick a hook up, and m from which they take it
 
 /** Nobody is there for a load that the pilot has to rig (`straps`) or hook up (`byHand`), or for one in the water or out on thin ice (`alone`). */
 const served = c => !c.straps && !c.byHand && !c.floats && !c.alone;
@@ -45,6 +45,7 @@ function signFor(g, m, c) {
   const h = g.heli, b = g.hook;
   if (m.lift > 0 && !g.walk) return 'lift';
   if (!c || g.carry || g.walk || g.crashed || g.rig !== 'hook') return 'idle';
+  if (m.hook) return 'fetch';
   if (g.hookable() === c) return 'ready';
   if (h.grounded || far(h, m) > T.crewSees) return 'idle';
   if (g.loadInReach() === c) return 'hold';
@@ -52,6 +53,27 @@ function signFor(g, m, c) {
   if (hooksMiss(g, c)) return 'turn';
   if (g.marshals.some(o => o !== m && o.load && far(o.load, b) < far(c, b))) return 'wave'; // someone else has the nearer one
   return far(b, c) > T.hookReach * 0.8 ? 'come' : b.y > c.y + (c.tall ?? 1.2) ? 'down' : 'up';
+}
+
+/** The hook was laid on the ground from the air, with line to spare and near enough to a load for someone to bring it over. A pilot who has landed can do it by hand. */
+function layingAbout(g, c) {
+  const h = g.heli, b = g.hook;
+  return !!c && g.rig === 'hook' && !g.carry && !h.grounded && !g.crashed && !hooksMiss(g, c) && far(b, c) < FETCH && slackOf(g, b) > 0.6;
+}
+const slackOf = (g, p) => g.line - Math.hypot(g.heli.x - p.x, g.heli.y + 0.3 - p.y, g.heli.z - p.z);
+/** They walk to a hook that lies on the ground, carry it to the load and clip it on. Pulling the line tight takes it out of their hand. */
+function fetch(g, m, c, dt) {
+  const b = g.hook, top = c && { x: c.x, y: c.y + (c.tall ?? 1.2), z: c.z };
+  if (!layingAbout(g, c) || (!m.hook && (!b.onGround || Math.hypot(b.vx, b.vz) > 0.4 || g.hookable() === c || g.marshals.some(o => o !== m && o.hook)))) { m.hook = null; return false; }
+  if (!m.hook) { m.hook = 'go'; g.emit('hint', 'Ground crew: “We see your hook. Keep the line slack, we will bring it to the load.”'); }
+  const to = m.hook === 'go' ? b : c, d = far(m, to), go = Math.min(d, PACE * 1.3 * dt);
+  m.x += (to.x - m.x) / (d || 1) * go; m.z += (to.z - m.z) / (d || 1) * go; m.pace = PACE; m.y = floorAt(g, m.x, m.z, m.y + 0.5); m.face = Math.atan2(m.x - to.x, m.z - to.z);
+  if (m.hook === 'go') { if (d < GRAB) m.hook = 'carry'; return true; }
+  // Not even with the line stretched out would it reach.
+  if (Math.hypot(g.heli.x - top.x, g.heli.y + 0.3 - top.y, g.heli.z - top.z) > g.line + 1.5 && gapTo(c, m) < 1.5) { m.hook = null; g.emit('miss', 'Ground crew: “Your line is too short from there. Come a little closer.”'); return false; }
+  Object.assign(b, { x: m.x, y: m.y + 0.9, z: m.z, vx: 0, vy: 0, vz: 0 });
+  if (gapTo(c, m) < 0.9) { m.hook = null; g.attach(c); }
+  return true;
 }
 
 export function stepMarshals(g, dt) {
@@ -62,6 +84,7 @@ export function stepMarshals(g, dt) {
     const c = (m.load = waiting(g, m)), h = g.heli, b = g.carry ?? g.hook;
     m.sign = signFor(g, m, c);
     if (!m.told && !['idle', 'lift'].includes(m.sign)) { m.told = true; g.emit('hint', `Ground crew: “Bring your hook to us. We will hook up the ${c.name} for you.”`); }
+    m.pace = 0; if (fetch(g, m, c, dt)) continue;
     // To the load that is next, but out of the way of the hook, the skids and a load that moves.
     if (c && (m.for !== c || far(m.at, c) > 1)) { m.for = c; m.at = { x: c.x, z: c.z }; m.post = besideOf(g, c) ?? m.post ?? m.home; }
     const to = m.post ?? m.home, d = far(m, to), was = { x: m.x, z: m.z };
@@ -83,5 +106,5 @@ export function crewSays(g) {
   const c = m.load, h = g.heli, b = g.hook, off = c && Math.max(1, Math.round(far(b, c)));
   if (m.sign === 'come') return `Crew: “${off} m ${callOut({ x: b.x, z: b.z, yaw: h.yaw }, c)}. We will hook it up.”`;
   const down = c && Math.max(1, Math.round(Math.abs(b.y - c.y - (c.tall ?? 1.2))));
-  return { down: `Crew: “Right above us. Down ${down} m.”`, up: `Crew: “Too low. Up ${down} m.”`, hold: 'Crew: “Too fast to hook up. Hold it still.”', turn: `Crew: “${c ? hooksMiss(g, c) : ''}.”`, ready: 'Crew: “We have your hook.” Press Hook up.', lift: 'Crew: “It is on. Lift it straight up.”' }[m.sign];
+  return { down: `Crew: “Right above us. Down ${down} m.”`, up: `Crew: “Too low. Up ${down} m.”`, hold: 'Crew: “Too fast to hook up. Hold it still.”', turn: `Crew: “${c ? hooksMiss(g, c) : ''}.”`, fetch: 'Crew: “Keep the line slack. We are bringing your hook to the load.”', ready: 'Crew: “We have your hook.” Press Hook up.', lift: 'Crew: “It is on. Lift it straight up.”' }[m.sign];
 }

@@ -51,8 +51,8 @@ export class RiggingView {
     this.pilot.visible = !!w && !inside;
     if (w) {
       this.step = (this.step ?? 0) + dt * 9 * w.pace; const swing = Math.sin(this.step) * 0.6 * Math.min(1, w.pace);
-      this.pilot.position.set(w.x, w.y, w.z); this.pilot.rotation.y = w.face;
-      this.legs.forEach((l, i) => { l.rotation.x = i ? swing : -swing; }); this.arms.forEach((l, i) => { l.rotation.x = w.hook ? 1.2 : i ? -swing : swing; });
+      this.pilot.position.set(w.x, w.y, w.z); this.pilot.rotation.y = w.face; if (w.sit) this.pilot.position.y -= 0.05;
+      this.legs.forEach((l, i) => { l.rotation.x = w.sit ? Math.PI / 2 : i ? swing : -swing; }); this.arms.forEach((l, i) => { l.rotation.x = w.hook ? 1.2 : i ? -swing : swing; });
     }
     const ring = this.ringAt(c), now = atPoint(game); this.ring.visible = !!ring; this.chalk.visible = !!c?.chalk;
     if (ring) { this.ring.position.set(ring.x, ring.y, ring.z); this.ring.rotation.y = c.yaw; }

@@ -41,6 +41,7 @@ export const GROUPS = [
     p('torqueGrace', 'Free over-torque time', 0, 20, 0.5, 's', 'How long you can sit above 100% torque before the gearbox starts to wear.'),
     p('torqueWear', 'Wear speed', 0, 4, 0.1, '×', 'How fast over-torque wears the gearbox. A fully worn one gives up a quarter of the engine power. Zero switches it off.'),
     p('scrape', 'Skid damage', 0, 3, 0.1, '×', 'Damage when a skid drags or digs in as you lift off.'),
+    p('skidSlide', 'Skids may slide ahead', 4, 40, 1, 'km/h', 'How fast the skids may slide straight ahead over the ground without harm. Sideways they always scrape.', 3.6),
     p('repairRate', 'Repair speed', 1, 40, 1, '%/s', 'How fast the workshop works.'),
   ] },
   { id: 'air', set: 'flight', name: 'Air and vortex ring state', items: [
@@ -85,7 +86,8 @@ export const GROUPS = [
   ] },
   { id: 'missions', set: 'flight', name: 'Fire, rescue and tours', items: [
     p('bucketSize', 'Bucket size', 200, 1000, 20, 'kg', 'Water in a full bucket. More puts out more fire but is harder to lift.'),
-    p('fillRate', 'Fill speed', 40, 500, 10, 'kg/s', 'How quickly the bucket fills. Slower means a longer low hover.'),
+    p('fillRate', 'Fill speed', 40, 1000, 10, 'kg/s', 'How quickly the bucket fills when all of it is under water. Half under, it fills half as fast and only half full.'),
+    p('bucketDrag', 'Water drags on the bucket', 0, 3, 0.1, '/s', 'How hard the river slows the bucket down while it is under water. Lower lets you fill it on the move.'),
     p('waterPower', 'Water strength', 0.1, 1, 0.05, '', 'How much fire each kilogram puts out. Higher means fewer trips.'),
     p('fireGrowth', 'Fire growth', 0, 2, 0.05, '%/s', 'How fast spot fires recover between drops.'),
     p('basketSpin', 'Basket spin', 0, 5, 0.1, '', 'How hard your rotor wash spins the rescue basket in a hover.'),
@@ -95,6 +97,7 @@ export const GROUPS = [
     p('discomfort', 'Patient sensitivity', 0, 3, 0.1, '×', 'How quickly spinning, swinging and rough flying wear the patient down.'),
     p('patientDrain', 'Patient worsens', 0, 2, 0.05, '%/s', 'On hospital flights: how fast the patient gets worse on their own. Rough flying adds to it.'),
     p('passengerNerves', 'Tourist sensitivity', 0, 3, 0.1, '×', 'How quickly steep leans, bumps and fast drops upset passengers on tours.'),
+    p('comfortGrace', 'Patience for rough flying', 0, 3, 0.1, 's', 'How long a steep lean, a bump or a spin is forgiven before passengers and patients lose comfort. The meter beside the helicopter warns before that.'),
   ] },
   { id: 'heavy', set: 'flight', name: 'The Bison: two hooks, a ramp and a giant bucket', items: [
     p('loadTurn', 'Long loads follow you', 0.4, 5, 0.1, '', 'How quickly a load on two hooks turns with the helicopter. Low makes it lag behind and swing past.'),
@@ -147,6 +150,7 @@ export const GROUPS = [
     p('lampWidth', 'Searchlight width', 5, 30, 1, '°', 'How wide the beam is. Wider is easier to keep on a target.'),
     p('lampRange', 'Searchlight reach', 80, 500, 10, 'm', 'The light is bright up close and too weak to use a little past this distance.'),
     p('lampDiffer', 'Each helicopter has its own light', 0, 1.5, 0.1, '×', 'The Wren has a narrow beam that reaches far, the Mule a wide floodlight that does not. Zero gives them all the same light.'),
+    p('spotHold', 'Light on a warm shape', 0.5, 8, 0.5, 's', 'Night search: how long the light has to rest on something before you can tell what it is.'),
     p('findHold', 'Light on a hidden thing', 0.5, 8, 0.5, 's', 'How long you hold the light on something hidden until you have found it.'),
     p('teamTime', 'Ground team walk', 15, 120, 5, 's', 'Night search: how long you hold the light before the team reaches the hiker.'),
     p('carSpeed', 'Getaway car speed', 30, 130, 1, 'km/h', 'How fast the car flees through the city streets.', 3.6),
@@ -275,7 +279,7 @@ export const GROUPS = [
 const FEEL_DEFAULTS = {
   padCyclicSens: 1, padCyclicCurve: 1.5, padCyclicDead: 0.12, padPedalSens: 1, padPedalCurve: 2.2, padPedalDead: 0.02, padPedalRamp: 2.4, triggerForce: 0.7, triggerLink: 0.7,
   padLeverSens: 0.42, padLeverCurve: 1.5, padLeverDead: 0.05, padLeverStart: 0.1, padLeverRamp: 0.9, padSmooth: 0, padTrimStep: 0.3, padPedalStep: 0.16, lookSpeed: 2.4, lookCurve: 1.5,
-  touchCyclicSens: 1, touchCyclicCurve: 1.5, touchCyclicDead: 0, touchReach: 74, touchLeverFine: 430, touchLeverFast: 190, touchPedalSens: 1, touchPedalCurve: 1.5, touchPedalDead: 0.3,
+  touchCyclicSens: 1, touchCyclicCurve: 1.8, touchCyclicDead: 0, touchReach: 96, touchLeverFine: 520, touchLeverFast: 190, touchPedalSens: 1, touchPedalCurve: 1.5, touchPedalDead: 0.3,
   vrTilt: 28, vrSlide: 0.4, vrCyclicCurve: 1.3, vrCyclicDead: 0.02, vrSmooth: 0.04, vrTwist: 35, vrTwistDead: 4, vrTwistCurve: 1.4, vrPedalTrim: 0.2, vrTravel: 0.28, vrLeverHigh: 0, vrStickHigh: 0, vrSeatUp: 0, vrSeatBack: 0, vrHaptic: 0.8,
   messageTime: 1, slingSize: 1, slingWidth: 6.5, slingAngle: 0, mirrorWide: 60, mirrorTilt: 22,
   keyCyclicSens: 1, keyCyclicRamp: 1.8, keyCyclicBack: 5, keyLeverSens: 0.26,

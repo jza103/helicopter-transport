@@ -18,6 +18,9 @@ export const HOSPITAL = { x: 215, z: 440, y: 6 };
 // A hillside clearing halfway to the ridge. The Mule lives here until the ridge is built.
 export const MILL = { x: -150, z: 90, y: 60 };
 
+/** The first load of the Mule, near enough to the pad there to hook up by hand. */
+export const LUMBER = { x: MILL.x + 11.5, z: MILL.z - 4.5 };
+
 // The workshop has its own pad beside the hangar.
 export const WORKSHOP = { x: BASE.x, z: BASE.z + 31, y: BASE.y };
 
@@ -33,7 +36,9 @@ export function inCanyon(x, z) {
 }
 
 // Where the night search happens, and the fields that jobs work on.
-export const SEARCH = { x: 300, z: -210, r: 100 };
+export const SEARCH = { x: 305, z: -205, r: 125 };
+// Small groups of rocks on those hills. Someone who is cold sits on the far side of one, out of the wind from the valley.
+export const ROCKS = [[290, -268], [345, -242], [372, -190], [262, -128], [312, -148]].map(([x, z]) => ({ x, z, lee: { x: x + 0.5, z: z - 4.6 } }));
 export const FARM = { x: -95, z: -190, y: 18 };
 export const LOADING = { x: FARM.x + 34, z: FARM.z + 8, r: 9 }; // beside the truck
 // A wildfire burns along the hillside east of the river, in a long line.
@@ -105,7 +110,8 @@ function shape(x, z) {
 // A needle of rock on the rim north of the canyon, with a flat top just big enough for a small helicopter.
 export const NEEDLE = { x: 900, z: -60, w: 10, d: 10, up: 34, kind: 'needle', name: 'the needle' };
 NEEDLE.top = shape(NEEDLE.x, NEEDLE.z) + NEEDLE.up;
-export const VALLEY = makeWorld({ cols: 215, rows: 170, shape, solids: [NEEDLE] });
+export const BOULDERS = ROCKS.flatMap(({ x, z }) => [[0, 0, 8, 4.4, 5.5], [5.4, -1.2, 4.2, 5, 3.6], [-5.2, -0.9, 3.4, 4, 2.6]].map(([dx, dz, w, d, up]) => ({ x: x + dx, z: z + dz, w, d, up, top: shape(x + dx, z + dz) + up, kind: 'rock', name: 'the rocks' })));
+export const VALLEY = makeWorld({ cols: 215, rows: 170, shape, solids: [NEEDLE, ...BOULDERS] });
 useWorld(VALLEY); // what follows measures the ground
 
 const SPANS = 6;
@@ -121,6 +127,7 @@ for (let n = 0; n < 5200 && trees.length < 1300; n++) {
   const x = (hash(n, 1) - 0.5) * 1500, z = (hash(n, 2) - 0.5) * 1500;
   if (Math.abs(x - riverX(z)) < 42 || noise(x / 90 + 40, z / 90) < 0.47 || inCanyon(x, z) > 0) continue;
   if (Object.values(LANDMARKS).some(l => Math.hypot(x - l.x, z - l.z) < l.r + 16)) continue;
+  if (ROCKS.some(r => Math.hypot(x - r.x, z - r.z) < 15)) continue;
   const line = alongPower(x, z); if (Math.abs(line.off) < 34 && line.s > -30 && line.s < POWER.length + 30) continue;
   if (flats.some(f => Math.hypot(x - f.x, z - f.z) < f.inner + 14)) continue;
   const y = groundHeight(x, z), s = groundSlope(x, z);

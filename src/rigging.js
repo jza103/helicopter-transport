@@ -76,6 +76,23 @@ function advice(c) {
   if (Math.abs(up.x) > Math.abs(up.z)) return 'Make the straps on both sides equally long.';
   return up.z > 0 ? 'The ring has to be nearer the head: shorten the straps there, or lengthen the ones behind.' : 'The ring is too close to the head: lengthen the straps there, or shorten the ones behind.';
 }
+const PARTS = ['neck', 'belly', 'hips'], LENGTHS = Array.from({ length: Math.round((LONGEST - SHORTEST) / NOTCH) + 1 }, (_, i) => Math.round((SHORTEST + i * NOTCH) * 10) / 10);
+const tiltOf = straps => { const c = { straps, lean: UP }; tie(c); return c.sling?.tilt ?? 90; };
+/** The one change to a pair of straps that levels it best, in words. Worked out once for each way it is rigged. */
+export function nextStep(c) {
+  const key = c.straps.join(); if (c.step?.key === key) return c.step.text;
+  const on = [0, 1, 2].filter(k => c.straps[2 * k] || c.straps[2 * k + 1]), odd = on.find(k => c.straps[2 * k] !== c.straps[2 * k + 1]);
+  let text = '';
+  if (odd !== undefined) text = c.straps[2 * odd] && c.straps[2 * odd + 1] ? `Make both straps on the ${PARTS[odd]} equally long.` : `Use a strap on each side of the ${PARTS[odd]}.`;
+  else if (on.length < 2) text = 'Put two straps on the neck and two on the hips.';
+  else if (!on.includes(0)) text = 'The cross is close behind the head, so two straps have to go on the neck.';
+  else {
+    let best = { tilt: Infinity };
+    for (const k of on) for (const long of LENGTHS) { const s = [...c.straps]; s[2 * k] = s[2 * k + 1] = long; const tilt = tiltOf(s); if (tilt < best.tilt - 0.01) best = { tilt, k, long }; }
+    text = `Try ${best.long.toFixed(1)} m on both sides of the ${PARTS[best.k]}.`;
+  }
+  c.step = { key, text }; return text;
+}
 /** Takes every strap off, for a load that fell out of them or starts over. */
 export function strip(c) { c.straps = POINTS.map(() => 0); c.lean = { ...UP }; c.slip = 0; tie(c); }
 
@@ -120,13 +137,16 @@ export function pullStrap(g, way) {
 function hookOn(g) { const c = load(g); lineOn(g, c, onLoad(c, c.sling.ring)); }
 
 /* ---- The job ---- */
+const PATIENCE = 40; // s of trying on the ground before the hint names a strap and a length
 export const LEVEL = { silver: 12, gold: 5 }; // degrees it may hang off level for a medal
 const lift = (g, c) => g.carry === c && !c.onGround;
 export const rigging = {
   dark: () => 0,
-  start(g) { for (const c of g.cargo) strip(c); return {}; },
+  start(g) { for (const c of g.cargo) { strip(c); c.chalk = true; } return { stuck: 0, lifts: 0 }; },
   step(g, f, dt) {
     const c = load(g); if (c.delivered) return;
+    // Someone who keeps trying gets told more and more.
+    if (g.walk && strapsOn(c) >= 3 && c.sling.tilt > LEVEL.gold) f.stuck += dt;
     // One end leaves the ground before the other, so the lean starts while the line is still taking the weight.
     const share = g.carry === c ? clamp((g.tension ?? 0) / (c.mass * T.gravity), 0, 1) : 0, how = !c.sling || g.carry !== c ? 0 : c.onGround ? clamp((share - 0.5) * 2, 0, 1) * 0.35 : 1;
     const want = c.sling?.up ?? UP, k = Math.min(1, (how ? 2 : 5) * dt), l = c.lean;
@@ -156,16 +176,16 @@ export const rigging = {
     const n = strapsOn(c), goal = w.hook ? { ...at, label: 'Clip the line to the ring' } : g.carry === c ? { x: h.x, y: h.y + 1, z: h.z, label: 'Get back in' } : n < STRAPS ? { ...at, label: `Clip straps on, ${n} of ${STRAPS}` } : { x: g.hook.x, y: g.hook.y, z: g.hook.z, label: 'Take the hook' };
     return far(goal, w) > 3.5 ? goal : null;
   },
-  brief(g) {
-    const c = load(g), w = g.walk, n = strapsOn(c), bad = c.sling && c.chalk && c.sling.tilt > LEVEL.gold;
+  brief(g, f) {
+    const c = load(g), w = g.walk, n = strapsOn(c), bad = c.sling && n >= 3 && c.sling.tilt > LEVEL.gold, help = f => `${advice(c)}${f.stuck > PATIENCE ? ' ' + nextStep(c) : ''}`;
     if (c.lost) return 'The researchers are gluing it back together.';
     if (w) {
       if (w.hook) return reachable(g) ? (n ? 'Clip the line to the ring.' : 'No straps are on yet. Put the hook down and clip them on first.') : `Bring the hook to the ${c.name}. The line is ${Math.round(g.line)} m long.`;
-      if (g.carry === c) return bad ? `It hung ${hangs(c)}. ${advice(c)}` : 'The line is on. Walk back to the helicopter and get in.';
-      if (bad) return `Now it would hang ${hangs(c)}. ${advice(c)}`;
-      if (!n) return 'The head is solid stone, the body is hollow. Walk up to it and clip a strap on. You have four.';
-      if (n < STRAPS) return `${n} of ${STRAPS} straps on. The ring where they meet has to be right above the point where the ${c.name} balances.`;
-      return `All four are on. Make them longer or shorter if you like, then fetch the hook at the end of the line.`;
+      if (g.carry === c) return bad ? `It would hang ${hangs(c)}. ${help(f)}` : 'The line is on. Walk back to the helicopter and get in.';
+      if (bad) return `Now it would hang ${hangs(c)}. ${help(f)}`;
+      if (!n) return 'The chalk cross on its side marks the point where it balances, close behind the solid head. Clip two straps on in front of the cross and two behind it.';
+      if (n < STRAPS) return `${n} of ${STRAPS} straps on. The ring where they meet has to end up right above the chalk cross.`;
+      return `It would hang ${hangs(c)}. Good. Now fetch the hook at the end of the line.`;
     }
     if (g.carry === c && !c.onGround) {
       if (c.slip > 0) return `${strapsOn(c) < 3 ? 'With so few straps it spins and slips.' : `It hangs ${hangs(c)} and is sliding out of its straps!`} Set it down gently and rig it again.`;
@@ -178,9 +198,9 @@ export const rigging = {
     return far(g.heli, c) < 60 ? `Land beside the ${c.name}, within ${Math.round(g.line) - 2} m, so that the line reaches.` : g.current.brief;
   },
   gauge(g) {
-    const c = load(g), i = atPoint(g);
-    if (i >= 0) return { name: `Strap, ${pointName(i)}`, text: c.straps[i] ? `${c.straps[i].toFixed(1)} m` : 'None', extra: ['Straps on', `${strapsOn(c)} of ${STRAPS}`] };
-    if (g.walk) return { name: 'Straps on', text: `${strapsOn(c)} of ${STRAPS}` };
+    const c = load(g), i = atPoint(g), would = strapsOn(c) > 2 && c.sling ? ['Would hang', hangs(c)] : null;
+    if (i >= 0) return { name: `Strap, ${pointName(i)}`, text: c.straps[i] ? `${c.straps[i].toFixed(1)} m` : 'None', extra: would ?? ['Straps on', `${strapsOn(c)} of ${STRAPS}`] };
+    if (g.walk) return { name: 'Straps on', text: `${strapsOn(c)} of ${STRAPS}`, ...(would && { extra: would }) };
     if (!lift(g, c)) return null;
     return { name: 'Hangs', text: c.sling.tilt < 1 ? 'Level' : `${Math.round(c.sling.tilt)}° off`, bad: c.sling.tilt > LEVEL.silver, extra: ['Straps hold', `${Math.round(100 * (1 - c.slip))}%`] };
   },
