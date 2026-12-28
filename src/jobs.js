@@ -113,6 +113,7 @@ export const JOBS = [
     done: 'The rig is pumping again.', cargo: [{ kind: 'pump', name: 'pump', mass: 1900, grade: 'fragile', x: DOCK.x, z: DOCK.z + 4 }, { kind: 'pump', name: 'pump motor', mass: 1650, grade: 'fragile', x: DOCK.x, z: DOCK.z - 10 }], drop: RIG_DROP, guided: true, crew: around(RIG_DROP, [9, 4], [10, -5]),
   },
   { id: 'ship', map: 'city', branch: 'city', needs: ['rescue', 'shuttle'], kind: 'ship', rig: 'hoist', title: 'Put a harbor pilot on a moving ship', about: 'Match speed with a freighter that will not stop, and lower the pilot onto a deck that rises and falls.', done: 'The pilot has the ship.', medal: comfort(60, 85, 'pilot’s comfort') },
+  { id: 'overboard', map: 'city', branch: 'city', needs: ['search', 'ship'], kind: 'overboard', rig: 'hoist', title: 'Find a sailor in the dark sea', about: 'A sailor went overboard at night. Find them with infrared and the searchlight, lift them out of the water, and land on the hospital roof. The water is cold, so time counts.', done: 'Warm blankets and hot tea. The sailor will be fine.', medal: comfort(45, 65, 'body warmth') },
   {
     id: 'icebase', map: 'arctic', branch: 'arctic', needs: ['rooftop', 'ice'], title: 'Stock the ice station', brief: 'Sling food and fuel from the village to the station, far out on the sea ice. Anything dropped in open water is gone.', about: 'Two loads across the pack ice, where nothing slows the wind. Needs the Mule or larger.', medal: SLING,
     done: 'The station can sit out the winter.', drop: STATION_DROP, guided: true, crew: around(STATION_DROP, [10, 3], [9, -5]),
@@ -130,6 +131,10 @@ export const JOBS = [
   },
   { id: 'beacon', map: 'arctic', branch: 'arctic', needs: ['ship'], kind: 'beacon', rig: 'hoist', title: 'Find a skier under the snow', about: 'Follow a beacon over an avalanche, flag the spot for the diggers, then lift the skier out. Time counts.', done: 'The skier will be fine.', medal: comfort(45, 65, 'skier’s condition') },
   {
+    id: 'tapir', map: 'jungle', branch: 'jungle', needs: ['scan'], kind: 'tapir', rig: 'hook', title: 'Fly a sleeping tapir home', about: 'A tapir keeps raiding the school’s garden. Carry it to the hills in a net before it wakes up. It is light enough for the Wren, but swinging and bumps wake it.', done: 'It yawns, stands up and walks off into the trees.', medal: comfort(45, 70, 'tapir asleep'),
+    cargo: [{ kind: 'tapir', name: 'tapir', mass: 190, x: VILLAGES.school.x, z: VILLAGES.school.z }], crew: around(VILLAGES.hills, [11, 2], [-10, 6]),
+  },
+  {
     id: 'canopy', map: 'jungle', branch: 'jungle', needs: ['scan', 'harvest'], title: 'Supplies through the canopy', brief: 'Researchers are digging at a temple under the trees. Sling their supplies over on a 45 m line.', about: 'Three loads on a 45 m line, down through a hole in the treetops. The line swings slowly, so every correction takes time.', medal: SLING,
     line: 45, guided: true, crew: around(DIG, [5, 3], [-4, 4.5]), drop: DIG, done: 'The dig can go on until the rains end.',
     cargo: [{ kind: 'crate', name: 'food crate', mass: 260, ...inYard(22, 2) }, { kind: 'tent', name: 'tent bundle', mass: 200, grade: 'sturdy', ...inYard(30, 2) }, { kind: 'crate', name: 'instrument crate', mass: 230, grade: 'fragile', ...inYard(26, 10) }],
@@ -140,6 +145,7 @@ export const JOBS = [
     guided: true, spots: Object.values(VILLAGES), crew: Object.values(VILLAGES).flatMap(v => around(v, [11, 2], [-10, 6])), done: 'Nobody goes hungry tonight.',
     cargo: [[22, 2], [30, 2], [26, 10]].map(([x, z]) => ({ kind: 'net', name: 'food net', mass: 380, grade: 'sturdy', ...inYard(x, z) })),
   },
+  { id: 'flood', map: 'jungle', branch: 'jungle', needs: ['relief', 'medicine'], craft: 'heavy', storm: true, kind: 'flood', title: 'Bring a village out of the flood', about: 'The river takes the fishing village, and 33 people wait on ground that shrinks by the minute. Three trips up to the hill farm, heavy, in hot air and rain. Only the Atlas has enough seats.', done: 'Everyone is up on the hill, down to the last chicken.', medal: comfort(20, 45, 'dry ground left') },
   {
     id: 'bridge', map: 'jungle', branch: 'jungle', needs: ['canopy', 'towers'], kind: 'pour', rig: 'hook', title: 'Pour a bridge', about: 'Carry concrete to three piers across a gorge, and pour while you hover. The skip gets lighter as it empties, so you want to climb.',
     medal: { silver: 'under 200 kg spilled', gold: 'under 50 kg spilled, and the skip never damaged' }, done: 'The bridge can carry its first truck.', cargo: [{ kind: 'skip', name: 'concrete skip', mass: 510, tall: 1.7, grade: 'sturdy', x: CHUTE.x, z: CHUTE.z }],
@@ -212,7 +218,7 @@ function targets(j, run, care) {
   let silver, gold;
   if (j.medal.par) { silver = run.work <= j.medal.par[0]; gold = run.work <= j.medal.par[1]; }
   else if (j.kind === 'pour') { silver = run.spilt < 200; gold = run.spilt < 50 && run.worst >= 99.5; }
-  else if (j.cargo) { silver = run.worst >= 90; gold = run.worst >= 99.5 && run.inside; }
+  else if (j.cargo && !j.medal.care) { silver = run.worst >= 90; gold = run.worst >= 99.5 && run.inside; }
   else if (j.kind === 'saw') { silver = !run.wires && !run.lost && run.snags <= 1; gold = !run.snags && !run.healthy && !run.risk; }
   else if (j.kind === 'lineman') { silver = !run.wires && run.bonds <= 1; gold = !run.bonds && care >= 80; }
   else if (j.kind === 'fire') { silver = run.missed <= 1; gold = !run.missed && run.fanned < 1; }
@@ -231,7 +237,7 @@ export function standing(g) {
   const j = g.current, run = g.run;
   if (!j) return null;
   const care = g.care ?? 100, t = targets(j, run, care), medal = t.gold ? 3 : t.silver ? 2 : 1;
-  const now = j.medal.par ? (run.work ? clock(run.work) : '') : j.kind === 'pour' ? `${Math.round(run.spilt)} kg spilled` : j.cargo ? `load ${Math.floor(run.worst)}%` : j.kind === 'fire' ? `${run.missed} missed` : j.kind === 'blast' ? `${run.missed} wasted${run.close ? `, ${run.close} too close` : ''}` : j.kind === 'saw' ? (run.snags ? `${run.snags} ${run.snags > 1 ? 'snags' : 'snag'}` : '') : j.kind === 'lineman' && (run.bonds || run.wires) ? (run.wires ? 'wire touched' : `bond broken ${run.bonds > 1 ? `${run.bonds} times` : 'once'}`) : g.care === null ? '' : j.kind === 'lesson' ? `score ${Math.floor(care)}` : `${Math.floor(care)}%`;
+  const now = j.medal.par ? (run.work ? clock(run.work) : '') : j.kind === 'pour' ? `${Math.round(run.spilt)} kg spilled` : j.cargo && !j.medal.care ? `load ${Math.floor(run.worst)}%` : j.kind === 'fire' ? `${run.missed} missed` : j.kind === 'blast' ? `${run.missed} wasted${run.close ? `, ${run.close} too close` : ''}` : j.kind === 'saw' ? (run.snags ? `${run.snags} ${run.snags > 1 ? 'snags' : 'snag'}` : '') : j.kind === 'lineman' && (run.bonds || run.wires) ? (run.wires ? 'wire touched' : `bond broken ${run.bonds > 1 ? `${run.bonds} times` : 'once'}`) : g.care === null ? '' : j.kind === 'lesson' ? `score ${Math.floor(care)}` : `${Math.floor(care)}%`;
   const out = j.kind === 'lesson' ? '' : run.hurt ? 'bronze at best after someone was hurt' : run.crashes ? 'no gold after a crash' : run.calm ? 'no gold with the wind off' : '';
   return { medal, now, out, rows: medalRows(j).map(([m, text]) => ({ medal: m, text, met: m <= medal })) };
 }

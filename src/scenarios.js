@@ -11,6 +11,7 @@ import { HIGHRISE, ROOFS, BLAZE, RIG, RIG_DROP, LANE, streetX, streetZ } from '.
 import { STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, HERD, PEN, THIN } from './arctic.js';
 import { DIG, VILLAGES, FORMS, SCAN } from './jungle.js';
 import { lineZ } from './junglejobs.js';
+import { DRIFT } from './overboard.js';
 import { SKIP, stepRain } from './rain.js';
 import { floorAt } from './maps.js';
 import { LINEMAN, facing } from './lineman.js';
@@ -95,6 +96,12 @@ const JOB_FLIGHTS = {
     { id: 'ship', name: 'From the heliport' },
     { id: 'shipdeck', name: 'Lower the pilot onto the moving ship', rig: 'hoist', aboard: 'pilot', speed: 5, turn: 0, at: { x: LANE.x, z: LANE.from - 90, up: 22, over: 5 } },
   ],
+  overboard: [
+    { id: 'overboard', name: 'From the heliport' },
+    { id: 'infrared2', name: 'Search the sea with infrared', rig: 'hoist', ir: true, face: DRIFT, at: { x: DRIFT.x - 90, z: DRIFT.z + 60, up: 60, over: WATER } },
+    { id: 'seapickup', name: 'Lift the sailor out of the water', rig: 'hoist', found: true, at: { x: DRIFT.x, z: DRIFT.z, up: 18, over: WATER } },
+    { id: 'searope', name: 'The same with a rope in the Wren', craft: 'small', rig: 'rope', found: true, at: { x: DRIFT.x, z: DRIFT.z, up: 38, over: WATER } },
+  ],
   icebase: [
     { id: 'icebase', name: 'From the village' },
     { id: 'icedrop', name: 'Set a load down at the station', carry: true, fuel: 0.7, face: STATION_DROP, at: { x: STATION_DROP.x - 120, z: STATION_DROP.z + 60, up: 45 } },
@@ -125,6 +132,14 @@ const JOB_FLIGHTS = {
   medicine: [
     { id: 'medicine', name: 'From the trading post' },
     { id: 'clearing', name: 'Land in the clearing at the hill farm', ice: 60, face: VILLAGES.hills, at: { x: VILLAGES.hills.x - 110, z: VILLAGES.hills.z + 60, up: 70, over: VILLAGES.hills.y } },
+  ],
+  tapir: [
+    { id: 'tapir', name: 'From the trading post, in the Wren', craft: 'small' },
+    { id: 'tapirfly', name: 'With the tapir asleep in the net', craft: 'small', carry: true, set: { begun: true }, face: VILLAGES.hills, at: { x: VILLAGES.hills.x - 220, z: VILLAGES.hills.z + 150, up: 80, over: VILLAGES.hills.y } },
+  ],
+  flood: [
+    { id: 'flood', name: 'From the trading post, in the Atlas', craft: 'heavy' },
+    { id: 'floodland', name: 'The last trip, with little ground left', craft: 'heavy', fuel: 0.7, set: { begun: true, dry: 22, waiting: 11, safe: 22 }, face: VILLAGES.fishers, at: { x: VILLAGES.fishers.x - 100, z: VILLAGES.fishers.z - 70, up: 60 } },
   ],
   relief: [
     { id: 'relief', name: 'From the trading post' },
@@ -229,6 +244,7 @@ export function startScenario(id, options) {
   if (s.tour) { board(g, s.tour); g.mood = s.mood ?? 100; g.stop = s.stop ?? 0; g.events = []; }
   if (s.ski) { g.field.phase = s.ski; if (s.ski === 'up') h.cabin = 475; else g.field.run = 0.7; }
   if (s.ice) { Object.assign(g.field, { phase: 'fly', stop: 1, ice: s.ice }); h.cabin = 35; }
+  if (s.found) { const f = g.field; Object.assign(f, { phase: 'lift', begun: true, hold: f.sailor }); Object.assign(f.sailor, { x: h.x + 5, z: h.z - 7 }); }
   if (s.set) Object.assign(g.field, s.set);
   if (s.cabin) h.cabin = s.cabin;
   if (s.lineman) { g.field.phase = 'fly'; h.cabin = LINEMAN; }

@@ -104,6 +104,7 @@ export const TUNE = {
 
   // City
   organDrain: 0.18, // % per second a donor organ loses
+  coldWater: 0.24, // % of body warmth someone in the sea loses per second
   steadyShot: 0.4, // rad of lean, or twice that in rad/s of turning, before the picture shakes
 
   // Snow
@@ -121,6 +122,9 @@ export const TUNE = {
   scanLow: 60, // m above the ground, and
   scanHigh: 95, // m where the laser scanner works
   scanFast: 20, // m/s it can keep up with
+  tapirWakes: 0.08, // % per second, even in still air
+  tapirRock: 0.8, // how much swinging and bumps wake it
+  floodTime: 1200, // s until the last dry ground is gone
   rainThick: 1, // how much a downpour hides
   rainSink: 2.2, // m/s the falling rain pushes the air down
   iceMelt: 0.3, // % per second at the river, where it is hottest
