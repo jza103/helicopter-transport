@@ -34,7 +34,13 @@ dl .lift { position: relative; min-width: 104px; max-width: 150px; overflow: hid
 #warn { position: fixed; left: 50%; translate: -50% 0; width: max-content; max-width: calc(100% - 32px); text-align: center; border-radius: 8px; padding: 8px 16px; opacity: 0; pointer-events: none; }
 #warn { top: 27%; background: var(--red); font-size: 22px; font-weight: 700; }
 #toast { position: fixed; top: 35%; left: 50%; translate: -50% 0; width: max-content; max-width: calc(100% - 32px); background: #fff6e6f2; color: #23313a; border-radius: 8px; padding: 8px 16px; font-size: 19px; text-align: center; opacity: 0; transition: opacity .2s; pointer-events: none; }
-#task.notice { background: #fff6e6f2; color: #23313a; }
+/* Notices: top right on a computer, bottom right on a sideways phone, and in the medal line's place on an upright one. */
+#notes { position: fixed; top: 84px; right: 20px; width: 310px; display: grid; gap: 6px; pointer-events: none; }
+#notes > div { background: #fff6e6f2; color: #23313a; border-radius: 8px; padding: 7px 12px 8px; font-size: 18px; line-height: 1.2; animation: note .25s ease-out; } #notes > div + div { opacity: .8; }
+@keyframes note { from { opacity: 0; translate: 0 -8px; } }
+@media (prefers-reduced-motion: reduce) { #notes > div { animation: none; } }
+body:has(#live:not([hidden])) #notes { right: 366px; }
+#messagesList { align-content: start; } .said { background: #fff6e614; border-radius: 8px; padding: 7px 12px 8px; line-height: 1.25; } .said small { display: block; font-size: 15px; opacity: .8; } .said span { font-weight: 500; } .said.warning { box-shadow: inset 4px 0 0 var(--red); }
 #warn.on, #toast.on { opacity: 1; }
 
 #marker { position: fixed; top: 0; left: 0; pointer-events: none; white-space: nowrap; }
@@ -71,7 +77,7 @@ dl .lift { position: relative; min-width: 104px; max-width: 150px; overflow: hid
 #inset { position: fixed; left: 20px; bottom: 244px; width: min(clamp(130px, 100vh - 480px, 260px) * var(--size, 1), max(130px, 100vh - 460px)); aspect-ratio: 1; border: 2px solid #fff6e6cc; border-radius: 4px; pointer-events: none; }
 #inset span { position: absolute; left: 6px; top: 3px; font-size: 15px; line-height: 1.1; text-shadow: 0 1px 4px #000, 0 0 3px #000; }
 #inset.mirror { border-radius: 50%; border: 4px solid #1d272d; box-shadow: 0 0 0 1px #fff6e699; } #inset.mirror span { left: 50%; top: calc(100% + 6px); translate: -50% 0; }
-#sling[aria-pressed=true] { background: #fff6e6; color: #23313a; }
+#insetHint { position: absolute; right: 6px; bottom: 3px; font-size: 15px; line-height: 1.1; font-style: normal; text-shadow: 0 1px 4px #000, 0 0 3px #000; white-space: nowrap; } #inset.mirror #insetHint { right: auto; left: 50%; bottom: auto; top: calc(100% + 23px); translate: -50% 0; }
 #sight { position: fixed; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px; border: 2px solid #fff9; border-radius: 50%; pointer-events: none; } #sight.on { border-color: #8dff7a; box-shadow: 0 0 0 2px #8dff7a66; }
 #flash { position: fixed; inset: 0; background: radial-gradient(circle at 50% 45%, #fff9 0, #fff0 45%); opacity: 0; pointer-events: none; }
 #flash.on { animation: flash .35s ease-out; }
@@ -106,7 +112,7 @@ button.focus { outline: 3px solid var(--gold); outline-offset: 2px; }
 .rows .card b { text-align: right; max-width: 170px; }
 .card span { grid-column: 1 / -1; font-weight: 500; }
 .card:disabled { opacity: .75; cursor: default; }
-#controlsPanel, #testPanel, #hangar, #jobsPanel { grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }
+#controlsPanel, #testPanel, #hangar, #jobsPanel, #messagesPanel { grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }
 #jobsPanel { grid-template-rows: auto auto auto auto minmax(0, 1fr) auto; }
 #jobsMaps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; } #jobsMaps [aria-pressed=true] { background: var(--gold); color: #23313a; }
 #jobsMaps button { padding: 0 6px; line-height: 1.15; } #jobsMaps .closed { opacity: .6; }
@@ -185,7 +191,7 @@ body:not(.playing) :is(#trims, #top, #actions, #sight, #inset, #live, #marker, #
   #gauge { bottom: auto; top: 96px; } #bar { height: 92px; }
   #brief { font-size: 16px; line-height: 1.15; display: block; }
   h1, h2 { font-size: 32px; } .sheet { padding: 16px; font-size: 17px; gap: 8px; width: min(600px, calc(100% - 32px)); }
-  #tunePanel, #controlsPanel, #testPanel, #hangar, #mapsPanel, #jobsPanel { height: calc(100% - 16px); max-height: none; }
+  #tunePanel, #controlsPanel, #testPanel, #hangar, #mapsPanel, #jobsPanel, #messagesPanel { height: calc(100% - 16px); max-height: none; }
   #pause { grid-template-columns: 1fr 1fr; } #pause :is(h2, .main, p) { grid-column: 1 / -1; }
 }
 @media (pointer: fine) and (min-height: 560px) and (min-width: 700px) { #gauge, #actions { bottom: 20px; } #gauge { left: 20px; } #trims { left: 88px; bottom: 20px; } #actions { right: 20px; } }
@@ -201,6 +207,14 @@ body:not(.playing) :is(#trims, #top, #actions, #sight, #inset, #live, #marker, #
   #result { position: fixed; left: 12px; bottom: 26px; width: 312px; font-size: 14px; line-height: 1.15; padding: 5px 10px; } #result strong { font-size: 17px; }
 }
 @media (max-width: 699px) and (min-height: 560px) { #inset { left: auto; right: 12px; bottom: 366px; width: min(124px * var(--size, 1), max(110px, 100vh - 630px)); pointer-events: auto; }
-  /* No room for the button and the view, so the view takes its place and a tap closes it. */
-  #sling[aria-pressed=true] { display: none; } #inset span::after { content: " ✕"; } #inset.mirror { bottom: 390px; }  }
+  /* No room for the button and the view, so the view takes its place and a tap works it. */
+  #sling.open { display: none; } #inset.mirror { bottom: 408px; }  }
 @media (max-height: 559px) { #inset { left: auto; right: 160px; bottom: auto; top: 118px; width: min(126px * var(--size, 1), 100vh - 210px); } }
+@media (max-width: 699px) and (min-height: 560px) {
+  #notes { position: static; width: auto; } #notes > div { font-size: 17px; padding: 6px 12px 7px; } #notes > div + div { display: none; } #left:has(#notes > div) #medals { display: none; }
+}
+@media (max-height: 559px) {
+  #notes { top: auto; bottom: 14px; right: 12px; width: 310px; } #notes > div { font-size: 16px; padding: 5px 10px 6px; } #notes > div:nth-child(n+3) { display: none; }
+  body:has(#live:not([hidden])) #notes { right: 12px; }
+  body[data-device=touch] #insetHint { display: none; }
+}

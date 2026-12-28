@@ -4,7 +4,9 @@ import { Input } from '../src/input.js';
 import { DEFAULTS, GROUPS, PRESETS, respond, usePreset, presetOf } from '../src/feel.js';
 import { DualSense, buildReport, crc32, pedalZones, triggerBlock } from '../src/dualsense.js';
 import { TUNE } from '../src/tuning.js';
-import { defaults, exportText, importText, load, save, rebind, setTriggers, triggersHold } from '../src/controls.js';
+import { defaults, exportText, importText, load, save, rebind, setTriggers, slingNow, triggersHold, turnSling } from '../src/controls.js';
+import { Messages } from '../src/messages.js';
+import { Sound } from '../src/audio.js';
 
 test('binding a button that is in use swaps the two actions', () => {
   const s = defaults();
@@ -125,4 +127,34 @@ test('the controller is only written to when something changed, and rumble goes 
   await tick(0.6, 0); assert.equal(sent.length, 2); assert.equal(sent[1][0], 4, 'only the right trigger changed');
   assert.equal(d.rumble(1, 20), true); await tick(0.6, 0); assert.deepEqual(sent.slice(2).map(b => b[0]), [2, 3]);
   await new Promise(f => setTimeout(f, 30)); await tick(0.6, 0); assert.equal(sent.at(-1)[0], 0); await tick(0.6, 0); assert.equal(sent.length, 5);
+});
+test('the sling view button goes round: game camera, mirror, off', () => {
+  const s = defaults(), seen = [slingNow(s)];
+  for (let i = 0; i < 3; i++) { turnSling(s); seen.push(slingNow(s)); }
+  assert.deepEqual(seen, ['camera', 'mirror', 'off', 'camera']);
+  // The spotlight and the news camera have no mirror, so they go on and off and leave the choice alone.
+  s.slingMirror = true;
+  assert.equal(turnSling(s, false), 'off'); assert.equal(turnSling(s, false), 'camera'); assert.equal(s.slingMirror, true);
+});
+test('messages stay long enough to read, stack up, and all end up in the log', () => {
+  let now = 0;
+  const m = new Messages(() => now), run = s => { now += s * 1000; m.step(s); };
+  m.add('Rain ahead'); run(2); m.add('Translational lift: extra lift from speed, until you slow down', { long: true });
+  assert.equal(m.now.length, 2); assert.match(m.now[0].text, /^Trans/);
+  run(5.5); assert.equal(m.now.length, 2, 'a short one stays over seven seconds'); run(1); assert.equal(m.now.length, 1); run(4); assert.equal(m.now.length, 1); run(1); assert.equal(m.now.length, 0);
+  m.add('Trim set', { quiet: true }); m.add('Trim cleared', { quiet: true }); assert.deepEqual(m.now.map(n => n.text), ['Trim cleared']);
+  m.note('Engine out. Rotor 98%', { warning: true }); run(3); m.note('Engine out. Rotor 71%', { warning: true });
+  assert.deepEqual(m.log.map(l => [l.text.split(/[ .:]/)[0], l.times]), [['Engine', 2], ['Translational', 1], ['Rain', 1]]);
+  m.add('2 more loads'); m.add('1 more load'); m.clear(); assert.equal(m.now.length, 0); assert.equal(m.log.length, 5);
+});
+test('steady flight makes no steady tone, only blades and wind, and low rotor speed still beeps', () => {
+  const made = [], param = () => ({ value: 0, setTargetAtTime() {}, setValueAtTime() {}, exponentialRampToValueAtTime() {} });
+  const node = () => ({ gain: param(), frequency: param(), connect: o => o, start() {}, stop() {} });
+  class C { currentTime = 1; sampleRate = 10; createGain = node; createBiquadFilter = node; createBufferSource = node; createBuffer = () => ({ getChannelData: () => [] }); createOscillator = () => { const o = node(); made.push(o); return o; }; }
+  globalThis.window = { AudioContext: C };
+  const s = new Sound(), h = { lever: 0.5, rpm: 1, vrs: 0, airspeed: 20, craft: 'small' };
+  s.start(); for (let i = 0; i < 50; i++) { s.ctx.currentTime += 0.1; s.update(h, true, ''); }
+  assert.ok(made.every(o => o.frequency.value < 30), 'nothing you could hear as a note'); const before = made.length;
+  s.update(h, true, 'rpm'); assert.equal(made.length, before + 1);
+  delete globalThis.window;
 });

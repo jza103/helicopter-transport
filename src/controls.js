@@ -15,7 +15,7 @@ export const ACTIONS = [
   { id: 'trimCyclic', name: 'Trim cyclic only' },
   { id: 'hook', name: 'Hook or release' },
   { id: 'view', name: 'Change view' },
-  { id: 'sling', name: 'Sling view (or hold Change view)' },
+  { id: 'sling', name: 'Sling view, mirror, off (or hold Change view)' },
   { id: 'recentre', name: 'Centre the camera' },
   { id: 'live', name: 'Settings while flying' },
   { id: 'pause', name: 'Pause' },
@@ -31,6 +31,16 @@ export const defaults = () => ({
   assistPad: false, assistOther: true, swapThumbs: false,
   tune: freshTune(),
 });
+
+/** The sling view goes round: game camera, mirror, off. Views with no mirror only go on and off. */
+export const slingNow = s => (!s.slingView ? 'off' : s.slingMirror ? 'mirror' : 'camera');
+export const slingNext = (s, mirrored = true) => (!s.slingView ? 'camera' : mirrored && !s.slingMirror ? 'mirror' : 'off');
+export function turnSling(s, mirrored = true) {
+  const to = slingNext(s, mirrored);
+  s.slingView = to !== 'off';
+  if (mirrored) s.slingMirror = to === 'mirror';
+  return to;
+}
 
 export function load(saved) {
   const d = defaults();
