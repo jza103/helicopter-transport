@@ -117,6 +117,16 @@ export const GROUPS = [
     p('yardNoise', 'Baby wakes up', 0, 4, 0.1, '%/s', 'How fast the baby loses calm while a Wren is low over the yard. Louder helicopters are much worse.'),
     p('visitTime', 'Doctor’s visit', 2, 60, 1, 's', 'How long the doctor needs in the yard.'),
   ] },
+  { id: 'valleyjobs', set: 'flight', name: 'Camp fire, water tank, seeding and line inspection', items: [
+    p('campFire', 'Fire crawls to the camp', 0, 1.5, 0.02, 'm/s', 'How fast the fire in the canyon comes closer while all of it burns. Water slows it down.'),
+    p('campGrow', 'Canyon fire recovers', 0, 2, 0.05, '%/s', 'How fast it flares up again after your water.'),
+    p('highGrow', 'Mountain fire recovers', 0, 2, 0.05, '%/s', 'The same for the fire below the summit, where you bring your own water tank.'),
+    p('highBurn', 'Mountain fire eats the forest', 0, 1, 0.01, '%/s', 'How fast forest is lost while all of it burns.'),
+    p('tankFill', 'Hose into the tank', 0, 80, 1, 'kg/s', 'How fast the ridge crew refills the water tank.'),
+    p('seedFlow', 'Seed spreader flow', 4, 40, 1, 'kg/s', 'More seed a second means you have to fly faster to avoid heaps.'),
+    p('seedNeed', 'Seed needed', 2, 14, 0.5, 'kg', 'How much each 12 m square of hillside takes. The truck always holds 960 kg.'),
+    p('lineScan', 'Line inspection speed', 15, 120, 5, 'km/h', 'Any faster than this and the infrared picture smears.', 3.6),
+  ] },
   { id: 'foot', set: 'flight', name: 'On foot, ground crew and rigging', items: [
     p('walkPace', 'Walking speed', 1, 10, 0.5, 'm/s', 'How fast you walk when you are out of the helicopter.'),
     p('crewSees', 'Ground crew waves from', 40, 400, 10, 'm', 'How close you have to be before the ground crew at a load starts to signal.'),

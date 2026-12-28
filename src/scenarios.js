@@ -6,7 +6,7 @@ import { board } from './tours.js';
 import { Game } from './game.js';
 import { BRANCHES, JOBS } from './jobs.js';
 import { fit, needsNoLine, rigLine } from './missions.js';
-import { FRONT, BURNT, BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, CUT, LOG_YARD, POWER, powerAt, wireY, riverX, canyonZ, groundHeight } from './terrain.js';
+import { BUS, CAMP, SEEDS, TANK_SPOT, HIGHFIRE, FRONT, BURNT, BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, CUT, LOG_YARD, POWER, powerAt, wireY, riverX, canyonZ, groundHeight } from './terrain.js';
 import { DITCHED, STANDS, WRECK, LIGHTHOUSE, HIGHRISE, ROOFS, BLAZE, RIG, RIG_DROP, LANE, streetX, streetZ } from './city.js';
 import { VILLAGE, STATION_DROP, FOOTINGS, LIFT, ROPE_START, WHEELS, SKI_TOP, SKI_END, CORNICES, DEBRIS, HERD, PEN, THIN, REFUGE } from './arctic.js';
 import { DIG, VILLAGES, FORMS, SCAN, YARD, CROSSING, PLOTS, CLEARING, IDOL, PLINTH } from './jungle.js';
@@ -185,6 +185,27 @@ const JOB_FLIGHTS = {
     { id: 'embers', name: 'Search the burnt hillside with infrared', craft: 'small', ir: true, cabin: 190, set: { phase: 'search' }, face: BURNT[2], at: { x: 180, z: -215, up: 55, over: 25 } },
     { id: 'embersHeavy', name: 'The same in the Atlas, which fans the embers', craft: 'heavy', ir: true, cabin: 190, set: { phase: 'search' }, face: BURNT[2], at: { x: 180, z: -215, up: 70, over: 25 } },
   ],
+  inspect: [
+    { id: 'inspect', name: 'From the pad, in the Wren', craft: 'small' },
+    { id: 'wires', name: 'Fly along the wires with infrared', craft: 'small', ir: true, turn: Math.atan2(-POWER.ux, -POWER.uz) - 0.6, at: { ...powerAt(-6, -27), up: 22 } },
+  ],
+  evacuate: [
+    { id: 'evacuate', name: 'From the pad' },
+    { id: 'campwater', name: 'Drop water in front of the camp', rig: 'bucket', water: 1, set: { begun: true, gap: 70 }, face: CAMP, at: { x: CAMP.x - 230, z: canyonZ(CAMP.x - 230), up: 65 } },
+    { id: 'campout', name: 'Land behind the fire and load campers', rig: 'bucket', set: { begun: true, gap: 45 }, face: CAMP, at: { x: CAMP.x - 110, z: canyonZ(CAMP.x - 110), up: 70 } },
+    { id: 'campbus', name: 'Bring campers to the bus', rig: 'bucket', cabin: 510, set: { begun: true, gap: 60, waiting: 8, aboard: 6 }, face: BUS, at: { x: BUS.x + 90, z: BUS.z + 10, up: 45, over: 4 } },
+  ],
+  firetank: [
+    { id: 'firetank', name: 'From the pad' },
+    { id: 'tankdown', name: 'Set the tank down on the ridge', carry: true, face: TANK_SPOT, at: { ...back(70), up: 45, over: RIDGE.y } },
+    { id: 'tankdip', name: 'Dip the bucket into the tank', placed: TANK_SPOT, set: { begun: true, water: 2400, filled: true }, rig: 'bucket', face: HIGHFIRE, at: { x: TANK_SPOT.x + 14, z: TANK_SPOT.z + 8, up: 30, over: RIDGE.y } },
+    { id: 'tankdrop', name: 'Drop water on the mountain fire', placed: TANK_SPOT, set: { begun: true, water: 1600, filled: true }, rig: 'bucket', water: 1, face: HIGHFIRE, at: { x: HIGHFIRE.x + 75, z: HIGHFIRE.z, up: 65, over: 150 } },
+  ],
+  seeding: [
+    { id: 'seeding', name: 'From the pad' },
+    { id: 'seedline', name: 'Spread the first line', carry: true, set: { mix: 320, stock: 640 }, face: FRONT[5], at: { x: 185, z: -290, up: 42, over: 18 } },
+    { id: 'seedfill', name: 'Set the spreader down by the truck', carry: true, set: { begun: true, stock: 640 }, face: SEEDS, at: { x: SEEDS.x + 45, z: SEEDS.z + 15, up: 30 } },
+  ],
   haulrope: [
     { id: 'haulrope', name: 'From the village, in the Wren', craft: 'small' },
     { id: 'wheel', name: 'Lay the rope into the first wheel', craft: 'small', carry: true, face: LIFT.to, at: { x: ROPE_START.x - 14, z: ROPE_START.z - 20, up: 46 } },
@@ -290,6 +311,7 @@ export function startScenario(id, options) {
   const v = s.speed ?? 0;
   h.vx = -Math.sin(h.yaw) * v; h.vz = -Math.cos(h.yaw) * v;
   h.yaw += s.skid ?? 0; // nose off to the left of the flight path
+  if (s.placed) Object.assign(g.cargo[0], { ...s.placed, y: groundHeight(s.placed.x, s.placed.z), r: undefined, delivered: true, onGround: true });
   if (s.rig) { fit(g, s.rig); g.events = []; }
   if (s.water) g.water = g.spec.bucketSize * s.water;
   if (s.aboard === 'pilot') { g.aboard = true; Object.assign(g.field, { phase: 'fly', z: LANE.from - 100, speed: T.shipSpeed }); }
@@ -310,6 +332,7 @@ export function startScenario(id, options) {
   if (s.set?.water === 0) g.carry.mass = g.carry.dry;
   if (s.cabin) h.cabin = s.cabin;
   if (s.lineman) { g.field.phase = 'fly'; h.cabin = LINEMAN; }
+  if (s.set?.mix) g.carry.mass = 90 + s.set.mix;
   if (s.mix) { g.field.mix = s.mix; g.field.age = 10; }
   if (s.squall) g.time = s.squall; // a downpour is right ahead
   if (s.dug) Object.assign(g.field, { phase: 'lift', left: 75, begun: true });

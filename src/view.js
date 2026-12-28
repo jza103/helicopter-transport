@@ -25,6 +25,7 @@ import { JungleView } from './jungleview.js';
 import { RiggingView, jaguar } from './riggingview.js';
 import { CrewView } from './crewview.js';
 import { EmbersView } from './followupsview.js';
+import { ValleyJobsView } from './valleyjobsview.js';
 import { TwinHooks, bison, longLoad } from './heavyview.js';
 
 /** A helicopter's name, to put on its side. */
@@ -121,6 +122,17 @@ function cargoModel(kind) {
     for (const s of [-1, 1]) for (const z of [-1.3, 0, 1.3]) { const l = cyl(0.03, 0.03, 1.55, cord, 4); l.position.set(s * 0.4, 0.75, z / 2); l.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-s * 0.8, 1.25, -z).normalize()); g.add(l); }
   } else if (kind === 'ropeend') {
     put(g, box(0.5, 0.25, 0.5, mat(C.dark)), 0, 0.13, 0); put(g, cyl(0.16, 0.22, 0.45, mat(0xe0a526), 8), 0, 0.45, 0);
+  } else if (kind === 'dip') {
+    // An open tank with a steel frame, wide enough for a bucket.
+    const wall = mat(0xe8782a, { side: THREE.DoubleSide }), steel = mat(0xb9c1c2);
+    put(g, new THREE.Mesh(new THREE.CylinderGeometry(2.7, 2.7, 1.4, 20, 1, true), wall), 0, 0.75, 0); put(g, cyl(2.7, 2.7, 0.1, mat(0x2f7e94), 20), 0, 0.08, 0);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(2.72, 0.11, 6, 24), steel); rim.rotation.x = Math.PI / 2; put(g, rim, 0, 1.46, 0);
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; put(g, box(0.14, 1.45, 0.14, steel), Math.cos(a) * 2.78, 0.73, Math.sin(a) * 2.78); }
+  } else if (kind === 'spreader') {
+    const drum = mat(0x6b8f5a), dark = mat(C.dark);
+    put(g, cyl(0.8, 0.8, 0.8, drum, 12), 0, 1.3, 0); put(g, cyl(0.8, 0.25, 0.6, drum, 12), 0, 0.6, 0); put(g, cyl(0.7, 0.7, 0.08, mat(0xe0a526), 10), 0, 0.22, 0);
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.785; put(g, box(0.1, 1.1, 0.1, dark), Math.cos(a) * 0.85, 0.55, Math.sin(a) * 0.85); }
+    const mix = cyl(0.72, 0.72, 0.06, mat(0xe9d9a0), 10); put(g, mix, 0, 1.6, 0); g.userData.mix = mix;
   } else if (kind === 'idol') return jaguar();
   else if (kind === 'skip') {
     const steel = mat(0xe0a526), dark = mat(C.dark);
@@ -174,7 +186,7 @@ export class View {
     this.sky(); this.socks = [];
     // Everything that belongs to one map hangs under its own group, shown only on that map.
     useWorld(VALLEY); this.land = new THREE.Group(); this.s.add(this.land); this.maps = { valley: { group: this.land, socks: this.socks } };
-    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.field = new FieldView(this.s, this.land); this.embers = new EmbersView(this.land); this.sawView = new SawView(this.land); this.linemanView = new LinemanView(this.land); new LogView(this.land);
+    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.field = new FieldView(this.s, this.land); this.embers = new EmbersView(this.land); this.valleyJobs = new ValleyJobsView(this.land); this.sawView = new SawView(this.land); this.linemanView = new LinemanView(this.land); new LogView(this.land);
 
     this.hook = new THREE.Group();
     put(this.hook, cyl(0.28, 0.28, 0.4, mat(C.red), 8), 0, 0.45, 0);
@@ -460,7 +472,7 @@ export class View {
     this.daylight(game, dt);
     this.maps[this.map].update?.(game, dt, this.dark);
     this.field.update(game, dt, this.dark, this.ir);
-    if (this.map === 'valley') { this.sawView.update(game, dt, this.chips); this.linemanView.update(game, dt); this.embers.update(game, dt); } this.chips.update(dt, 9.8);
+    if (this.map === 'valley') { this.sawView.update(game, dt, this.chips); this.linemanView.update(game, dt); this.embers.update(game, dt); this.valleyJobs.update(game, dt); } this.chips.update(dt, 9.8);
     this.blowMotes(game, dt);
     this.blowDust(h, dt);
     this.moveCamera(game, h, dt); this.rigging.update(game, dt, this.cam, this.foot.inside); this.marshals.update(game, dt);
@@ -628,7 +640,7 @@ export class View {
     const d = this.cam.getWorldDirection(new THREE.Vector3()), p = this.cam.position, from = Math.hypot(h.x - p.x, h.y - p.y, h.z - p.z);
     let t = from;
     for (; t < from + 420; t += 3) if (p.y + d.y * t < Math.max(WATER, groundHeight(p.x + d.x * t, p.z + d.z * t))) break;
-    return { x: p.x + d.x * t, z: p.z + d.z * t };
+    return { x: p.x + d.x * t, z: p.z + d.z * t, from: { x: p.x, y: p.y, z: p.z } };
   }
 
   /** Mouse drag, in pixels. */

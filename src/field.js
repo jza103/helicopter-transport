@@ -17,6 +17,7 @@ import { scan, tapir, flood } from './junglejobs.js';
 import { overboard } from './overboard.js';
 import { homes, ramp, recover, wildfire } from './heavyjobs.js';
 import { mopup, haul, housecall } from './followups.js';
+import { evacuate, firetank, seeding, inspect } from './valleyjobs.js';
 import { rigging } from './rigging.js';
 import { lesson } from './school.js';
 
@@ -32,11 +33,11 @@ const towards = (a, b) => COMPASS[(Math.round(Math.atan2(b.x - a.x, a.z - b.z) /
  * (g.sight). Close in it is small and bright, far away wide and weak.
  */
 export function lamp(g) {
-  const h = g.heli, s = g.field?.hold ?? g.sight ?? at(h.x - Math.sin(h.yaw) * 40, h.z - Math.cos(h.yaw) * 40);
+  const h = g.heli, look = g.field?.look, s = g.field?.hold ?? look ?? g.sight ?? at(h.x - Math.sin(h.yaw) * 40, h.z - Math.cos(h.yaw) * 40);
   let { x, z } = s;
   // With no way to steer the light by thumb, a crew member at the lamp helps out.
   if (g.crewLight && !g.ir) { const near = (g.field?.hold ? [] : g.field?.hot ?? []).filter(o => far(o, s) < 45).sort((a, b) => far(a, s) - far(b, s))[0]; if (near) ({ x, z } = near); }
-  const y = Math.max(WATER, groundHeight(x, z)), d = Math.hypot(x - h.x, y - h.y, z - h.z);
+  const y = look?.y ?? Math.max(WATER, groundHeight(x, z)), d = Math.hypot(x - h.x, y - h.y, z - h.z);
   return { x, y, z, d, r: 2 + d * Math.tan(T.lampWidth * Math.PI / 360), power: clamp(1.25 - d / T.lampRange, 0, 1) };
 }
 // A building in between keeps the light off, even when the beam is wide.
@@ -249,7 +250,7 @@ const frost = {
   gauge: (g, f) => (f.begun ? { name: 'Blossom', text: Math.round(saved(f)) + '%', bad: f.blocks.some(b => b.temp < FROST), extra: ['Sunrise', Math.max(0, Math.ceil(T.frostTime - f.time)) + ' s'], air: airNow(g, f) } : null),
 };
 
-export const FIELD = { search, chase, frost, saw, lineman, ship, ski, blast, beacon, medicine, pour, courier, news, overboard, herd, ice, scan, tapir, flood, homes, ramp, recover, wildfire, mopup, haul, housecall, rigging, lesson };
+export const FIELD = { search, chase, frost, saw, lineman, ship, ski, blast, beacon, medicine, pour, courier, news, overboard, herd, ice, scan, tapir, flood, homes, ramp, recover, wildfire, mopup, haul, housecall, evacuate, firetank, seeding, inspect, rigging, lesson };
 /** The rules of the current job, when it is one of these. */
 export const fieldOf = g => FIELD[g.current?.kind] ?? null;
 /** 0 in daylight, 1 at night. */
