@@ -7,7 +7,7 @@ The README above has the commands and the file map. Use the map to open only the
 ## How the code fits together
 
 - Plain JavaScript modules, no framework. three.js is the only library.
-- Rules never draw and drawing never decides rules. `flight.js`, `game.js`, `field.js`, `saw.js`, `lineman.js`, `logging.js`, `school.js`, `crew.js`, `ship.js`, `snow.js`, `rain.js`, `missions.js`, `cityjobs.js`, `overboard.js`, `floats.js`, `coastguard.js`, `northjobs.js`, `junglejobs.js`, `suits.js`, `heavyjobs.js`, `rigging.js`, `foot.js`, `marshal.js`, `finds.js` and `tours.js` run without a browser, which is how the tests fly whole jobs.
+- Rules never draw and drawing never decides rules. `flight.js`, `game.js`, `field.js`, `saw.js`, `lineman.js`, `logging.js`, `school.js`, `crew.js`, `ship.js`, `snow.js`, `rain.js`, `missions.js`, `cityjobs.js`, `overboard.js`, `floats.js`, `coastguard.js`, `northjobs.js`, `junglejobs.js`, `suits.js`, `heavyjobs.js`, `rigging.js`, `foot.js`, `marshal.js`, `finds.js`, `codex.js` and `tours.js` run without a browser, which is how the tests fly whole jobs.
 - `Game` in `game.js` holds all state. The other rule files are functions that take a `Game`.
 - Jobs flown with nothing on the hook, or with their own state, are entries in `FIELD` in `field.js`.
 - Units are SI. Every flight number belongs in `tuning.js`.
@@ -42,6 +42,7 @@ The README above has the commands and the file map. Use the map to open only the
 
 - A new job needs the next free number of its map in `src/numbers.js`, with a question for the play-test. Numbers never change and are never used again, because Jason's test plan and notes refer to them. A new test flight goes at the end of its job's list in `scenarios.js`, because its letter comes from its place there. Add new missions to the test plan document too (its link is in project memory).
 - A job or mechanic needs a test in `test/game.test.js` and a test flight in `src/scenarios.js`.
+- A new kind of mission needs an entry in `src/codex.js`, and a mission of a known kind goes in that entry's `jobs`. State only facts you have read in a source, and list the source. A test checks that no mission is missing.
 - A job with a medal or timer must show the criteria for each medal on screen.
 - A tunable number needs a slider in `src/feel.js` with a plain description.
 - A new source file needs a row in the README's file map.

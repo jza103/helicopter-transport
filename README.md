@@ -14,6 +14,8 @@ Pause, then Developer tools, speeds up testing: rate a mission and note what you
 
 Every mission has a fixed number, listed in `src/numbers.js` and used on screen, in the test plan and in test results. Numbers never change and are never used again. A new mission takes the next free number of its map.
 
+Pause, then Codex, explains every kind of mission: how the work is done in the real world, a true example, what the game changes, and the sources.
+
 Pause, then Time of day, turns day into night. At night every helicopter can switch on its light (H, the Light button, or hold the right stick button): the Wren has a narrow, long beam, the Mule a wide floodlight. Sixteen hidden things are scattered over the maps, some found with the light, some on foot, some by landing on top. The world map keeps count.
 
 The Mule can wear floats, fitted in the Hangar, and land on water with them. Coast guard jobs lend them.
@@ -50,6 +52,8 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | `src/saw.js` | Tree saw and power line; drawn by `src/sawview.js` |
 | `src/lineman.js` | Live power line: the lineman, the bond to the wire, exact contact with the wires; drawn by `src/linemanview.js` |
 | `src/logging.js` | Heli-logging: logs that tip up, fuel pumped out for lift; drawn by `src/logview.js` |
+| `src/codex.js` | The codex: every kind of work in the real world, with its sources |
+| `src/codexview.js` | The codex screen: chapters, entries and links to the missions |
 | `src/messages.js` | Pop-up messages: how long they stay, and the log |
 | `src/slingview.js` | Where the sling view looks from: game camera or mirror |
 | `src/crew.js` | People on the ground around a job |

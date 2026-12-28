@@ -27,6 +27,7 @@ import { Messages, ago } from './messages.js';
 import { VERSION } from './version.js';
 import { load, save as packControls, slingNext, slingNow, tokenName, turnSling } from './controls.js';
 import { ControlsMenu, moveFocus, nudge } from './menu.js';
+import { Codex } from './codexview.js';
 import { DevPanel, drawTabs, tabOf } from './devpanel.js';
 import { finishNow, gameAt, jump, nextFlight, nextUntested, service, startOver } from './devtools.js';
 import { byNumber } from './numbers.js';
@@ -211,6 +212,15 @@ const cardsIn = list => (title, lines, tag, click, medal) => {
 };
 
 // The job board: start a job, or fly one again for a better medal.
+// The codex: what each kind of work is in the real world. A mission there opens it on the job board.
+const codex = new Codex({ title: $('codexTitle'), note: $('codexNote'), tabs: $('codexTabs'), list: $('codexList') }, {
+  get game() { return game.test ? new Game(store.get()) : game; }, named: j => dev.named(j),
+  job: id => openJobs('codexPanel', jobOf(id).kind === 'lesson', jobOf(id).map, id),
+});
+function closeCodex(flyNow) { $('codexPanel').hidden = true; if (flyNow) pause(false); else $('pause').hidden = false; }
+$('codexBtn').onclick = () => { $('pause').hidden = true; $('codexPanel').hidden = false; codex.show(); };
+$('codexDone').onclick = () => { if (!codex.back()) closeCodex(false); };
+
 let jobsFrom = null, schoolFirst = false, jobsMap = null;
 const clock = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 function openJobs(from, school = game.schooled || game.inLesson, map = school ? 'valley' : game.map, show = null) {
@@ -615,7 +625,7 @@ function hud(dt) {
 }
 
 function menus(actions, moves) {
-  const panel = ['start', 'pause', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel', 'mapsPanel', 'messagesPanel', 'devPanel', 'statesPanel'].map($).find(p => !p.hidden);
+  const panel = ['start', 'pause', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel', 'mapsPanel', 'messagesPanel', 'codexPanel', 'devPanel', 'statesPanel'].map($).find(p => !p.hidden);
   if (panel?.id === 'statesPanel' && (actions.includes('dev') || actions.includes('pause') || moves.includes('back'))) return $('statesDone').click();
   if (panel?.id === 'devPanel') {
     if (actions.includes('dev') || actions.includes('pause')) { only(null); return pause(false); }
@@ -634,17 +644,20 @@ function menus(actions, moves) {
   else if (panel?.id === 'jobsPanel' && actions.includes('pause')) return closeJobs(true);
   else if (panel?.id === 'mapsPanel' && actions.includes('pause')) return closeMaps(true);
   else if (panel?.id === 'messagesPanel' && (actions.includes('pause') || actions.includes('messages'))) return closeMessages(true);
+  else if (panel?.id === 'codexPanel' && actions.includes('pause')) return closeCodex(true);
   else if (panel?.id === 'testPanel' && actions.includes('pause')) return $('testDone').click();
   else if (panel && actions.includes('pause')) return (panel.id === 'pause' ? $('resume') : $('go')).click();
   if (panel?.id === 'start' && actions.includes('hook') && !moves.includes('ok')) return $('go').click();
   for (const m of moves) {
     // Nothing to pick in the log, so up and down scroll it.
     if (panel?.id === 'messagesPanel' && (m === 'up' || m === 'down')) { $('messagesList').scrollTop += m === 'up' ? -120 : 120; continue; }
+    // While reading, up and down scroll, and left and right pick a button.
+    if (panel?.id === 'codexPanel' && codex.reading && 'up down left right'.includes(m)) { if (m === 'up' || m === 'down') $('codexList').scrollTop += m === 'up' ? -120 : 120; else moveFocus(panel, m === 'left' ? -1 : 1); continue; }
     if (m === 'up') moveFocus(panel, -1);
     if (m === 'down') moveFocus(panel, 1);
     if (m === 'left' || m === 'right') nudge(panel, m === 'right' ? 1 : -1);
     if (m === 'ok') { const b = document.activeElement; (panel.contains(b) && /BUTTON|SUMMARY/.test(b.tagName) ? b : panel.querySelector('.main')).click(); return; }
-    if (m === 'back') { if (panel.id === 'controlsPanel') $('controlsDone').click(); else if (panel.id === 'tunePanel') $('tuneBack').click(); else if (panel.id === 'testPanel') $('testDone').click(); else if (panel.id === 'hangar') $('hangarDone').click(); else if (panel.id === 'jobsPanel') $('jobsDone').click(); else if (panel.id === 'mapsPanel') $('mapsDone').click(); else if (panel.id === 'messagesPanel') $('messagesDone').click(); else if (panel.id === 'pause') $('resume').click(); return; }
+    if (m === 'back') { if (panel.id === 'controlsPanel') $('controlsDone').click(); else if (panel.id === 'tunePanel') $('tuneBack').click(); else if (panel.id === 'testPanel') $('testDone').click(); else if (panel.id === 'hangar') $('hangarDone').click(); else if (panel.id === 'jobsPanel') $('jobsDone').click(); else if (panel.id === 'mapsPanel') $('mapsDone').click(); else if (panel.id === 'messagesPanel') $('messagesDone').click(); else if (panel.id === 'codexPanel') $('codexDone').click(); else if (panel.id === 'pause') $('resume').click(); return; }
   }
 }
 

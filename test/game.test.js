@@ -22,6 +22,7 @@ import { NUMBERED, checkOf, numberOf } from '../src/numbers.js';
 import { SCENARIOS, SCENARIO_GROUPS, codeOf, startScenario } from '../src/scenarios.js';
 import { RAMP, SOAKED, halfTurn, rampAt } from '../src/heavyjobs.js';
 import { FIELD } from '../src/field.js';
+import { CHAPTERS, CODEX, entryOf } from '../src/codex.js';
 import { FINDS, findOf, findsOn } from '../src/findlist.js';
 import { canShow, findBrief, findTarget, isFound, quarry, siteOf, toggleLight } from '../src/finds.js';
 import { canLight, darkness, lamp } from '../src/field.js';
@@ -1945,6 +1946,18 @@ test('every mission and test flight has a number, and numbers never change', () 
   assert.equal(new Set(SCENARIOS.map(codeOf)).size, SCENARIOS.length);
   // A sample of the letters: a flight put in the middle of a list would shift them.
   assert.deepEqual(['place1', 'pad', 'roofdrop', 'ledgeHome', 'handover'].map(codeOf), ['105f', '106e', '204b', '311d', '103f']);
+});
+test('the codex explains every mission once, with sources', () => {
+  const known = CODEX.flatMap(e => e.jobs);
+  assert.equal(new Set(known).size, known.length, 'a mission in two entries');
+  for (const id of known) assert.ok(jobOf(id), id);
+  for (const j of JOBS) if (j.kind !== 'lesson') assert.ok(entryOf(j.id), `${j.id} has no entry`);
+  assert.equal(new Set(CODEX.map(e => e.id)).size, CODEX.length);
+  for (const c of Object.keys(CHAPTERS)) assert.ok(CODEX.some(e => e.chapter === c), c);
+  for (const e of CODEX) {
+    assert.ok(CHAPTERS[e.chapter] && e.title && e.short && e.real.length && e.story && e.game, e.id);
+    assert.ok(e.links.length && e.links.every(([name, url]) => name && URL.canParse(url)), e.id);
+  }
 });
 test('the developer tools set medals, and lock again what they take away', () => {
   const g = new Game(); setMedal(g, 'survey', 2);
