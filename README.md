@@ -31,6 +31,7 @@ Open the page in the browser of a Quest 3, or in Chrome or Edge on a computer wi
 - Collective: X freezes the helicopter in a steady hover, and flies on from it. Hold X to take the pedal trim off. Y turns the sling screen on and off. The thumbstick trims the pedals.
 - Hold B or Y and move that thumbstick to change settings in flight, such as sensitivity or vibration: up and down pick one, left and right change it, the lower button puts it back. The value shows above the panel.
 - A card beside each control names its buttons. Options has a switch for the cards.
+- The gauges under the pedal gauge show the collective from bottom to top and the cyclic from above, forward up. White is what you give, blue is the trim.
 - To press a cockpit button, put a fingertip on it and pull the trigger. The orange and blue ones beside the collective set its height and the seat's.
 - The tablet shows the job, and every menu while the game is paused. Touch it or point at it, and pull a trigger.
 - The yellow lamp on top of the panel is a handle: hold it and turn your hand to aim the searchlight or the camera. The trigger switches the light, or infrared on the jobs that have it, which shows on the screen at your right.
