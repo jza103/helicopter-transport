@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three.min.js';
 import { AIRCRAFT } from './aircraft.js';
 import { C, mat, box, cyl, put, cast, person, pile, beam, gables } from './parts.js';
 import { REFUGE } from './arctic.js';
+import { STANDS } from './city.js';
 import { CROSSING, PLOTS, JUNGLE } from './jungle.js';
 import { HIKERS } from './heavyjobs.js';
 import { landHeight } from './world.js';
@@ -53,12 +54,46 @@ export function longLoad(c) {
     for (const s of [-1, 1]) { put(g, box(0.22, 0.3, L, steel), s * 2, 0.3, 0); put(g, box(0.18, 0.22, L - 2, steel), s * 2, 1.9, 0); const n = 8; for (let i = 0; i < n; i++) { const a = -L / 2 + 1 + i * (L - 2) / n, b = a + (L - 2) / n; beam(g, i % 2 ? [s * 2, 1.9, a] : [s * 2, 0.35, a], i % 2 ? [s * 2, 0.35, b] : [s * 2, 1.9, b], 0.14, steel); } }
     return cast(g);
   }
+  if (c.kind === 'plane') return plane();
+  if (c.kind === 'wreck') return wreck();
   const wall = mat(COATS[c.name]), white = mat(C.cream), glass = mat(0x24404d);
   put(g, box(7, 0.4, L, dark), 0, 0.2, 0); put(g, box(6.4, 2.9, L - 1, wall), 0, 1.8, 0); g.add(gables([[0, 3.2, 0, 7.4, 2.1, L]], 0x7a4d3a));
   for (const s of [-1, 1]) for (const z of [-2.4, 2.4]) { put(g, box(0.1, 1.3, 1.5, white), s * 3.22, 2, z); put(g, box(0.12, 1, 1.2, glass), s * 3.24, 2, z); }
   put(g, box(1.2, 2.1, 0.12, white), 0.9, 1.45, L / 2 - 0.46); put(g, box(1.6, 1.1, 0.12, glass), -1.4, 2, L / 2 - 0.46);
   for (const z of [-L * 0.36, L * 0.36]) put(g, box(6.5, 0.1, 0.16, mat(0xe8782a)), 0, 3.3, z); // straps
   return cast(g);
+}
+
+/** A flying boat for the mail, 13 m long with wings of 19 m. */
+function plane() {
+  const g = new THREE.Group(), white = mat(0xf1ece2), red = mat(C.red), dark = mat(C.dark), glass = mat(0x24404d);
+  put(g, box(1.9, 1.7, 8, white), 0, 1.3, -0.8); const nose = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), white); nose.scale.set(0.95, 0.85, 1.7); put(g, nose, 0, 1.3, -4.8);
+  put(g, box(1.7, 0.5, 6.5, red), 0, 0.35, -1.4); put(g, box(1.5, 0.7, 1.4, glass), 0, 2.2, -3.7);
+  const tail = put(g, box(1.1, 1.1, 4.4, white), 0, 1.75, 4.8); tail.rotation.x = 0.1; put(g, box(0.2, 2.6, 1.5, red), 0, 3.2, 6.3); put(g, box(6, 0.16, 1.2, white), 0, 2.4, 6.3);
+  put(g, box(19, 0.24, 2, white), 0, 2.95, -1.4); put(g, box(19.1, 0.26, 0.4, red), 0, 2.95, -0.5);
+  for (const s of [-1, 1]) { const e = cyl(0.5, 0.42, 2, dark, 10); e.rotation.x = Math.PI / 2; put(g, e, s * 2.9, 3, -2.2); put(g, box(0.16, 2.3, 0.12, dark), s * 2.9, 3, -3.3).rotation.z = 0.6 * s; put(g, box(0.5, 0.5, 2, red), s * 7.6, 1.5, -1.4); put(g, box(0.12, 1.4, 0.4, dark), s * 7.6, 2.2, -1.4); beam(g, [s * 0.9, 1.4, -1.4], [s * 4.6, 2.9, -1.4], 0.12, dark); }
+  return cast(g);
+}
+/** A small helicopter that will not fly by itself for a while: bent blades, half a tail. */
+function wreck() {
+  const g = new THREE.Group(), skin = mat(0xe8782a), glass = mat(0x24404d), dark = mat(C.dark);
+  const hull = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), skin); hull.scale.set(1.05, 1, 1.9); put(g, hull, 0, 1.35, -0.8); const eye = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), glass); eye.scale.set(0.95, 0.85, 1.1); put(g, eye, 0, 1.5, -1.8);
+  const boom = cyl(0.16, 0.36, 3.6, skin, 8); boom.rotation.x = Math.PI / 2 + 0.22; put(g, boom, 0, 1.4, 2.6); put(g, box(0.8, 0.5, 1.4, dark), 0, 2.3, -0.3); put(g, cyl(0.1, 0.1, 0.5, dark, 6), 0, 2.6, -0.3);
+  for (const [a, tip, l] of [[0.5, 0.35, 3], [2.7, 0.6, 1.8], [4.5, 0.2, 3.4]]) { const arm = put(g, new THREE.Group(), 0, 2.75, -0.3); arm.rotation.set(tip, a, 0, 'YXZ'); put(arm, box(0.24, 0.05, l, dark), 0, 0, l / 2); }
+  const skid = cyl(0.06, 0.06, 3.4, dark, 6); skid.rotation.x = Math.PI / 2; put(g, skid, 0.95, 0.1, -0.7); const bent = skid.clone(); bent.rotation.z = 0.25; put(g, bent, -0.95, 0.2, -0.7);
+  for (const s of [-1, 1]) for (const z of [-1.7, 0.2]) { const leg = cyl(0.05, 0.05, 0.9, dark, 6); leg.rotation.z = s * 0.4; put(g, leg, s * 0.78, 0.5, z); }
+  return cast(g);
+}
+
+/** The stands on the apron, and the two aircraft once they are home. */
+export class LostView {
+  constructor(g) {
+    const list = [];
+    for (const p of STANDS) { list.push([p.x, p.y, p.z, 13, 0.1, 13, 0x8f918e]); const m = put(g, box(1, 0.05, 10, mat(0xf2c230)), p.x, p.y + 0.13, p.z); m.rotation.y = p.yaw; }
+    g.add(pile(list)); this.built = put(g, new THREE.Group());
+    [plane, wreck].forEach((make, i) => { const p = STANDS[i]; put(this.built, make(), p.x, p.y, p.z).rotation.y = p.yaw; });
+  }
+  update(game) { this.built.visible = game.did('recover') && game.current?.kind !== 'recover'; }
 }
 
 /** The two hooks under the belly and a line to each. Hidden for everyone but the Bison. */
@@ -68,7 +103,7 @@ export class TwinHooks {
     const h = game.heli, c = game.carry, job = game.current?.spots && game.cargo.some(o => o.long), show = game.rig === 'hook' && !!AIRCRAFT[h.craft].hooks && (!c || !!c.long) && !!job;
     [-1, 1].forEach((s, i) => {
       const hook = this.hooks[i], rope = this.ropes[i]; hook.visible = show; rope.visible = show; if (!show) return;
-      const yaw = c ? c.yaw + (Math.cos(c.yaw - h.yaw) < 0 ? Math.PI : 0) : h.yaw, out = s * (c ? c.long * 0.36 : 3.2), low = c ? c.y + c.tall - (c.kind === 'span' ? 0 : 1.9) : game.hook.y;
+      const yaw = c ? c.yaw + (Math.cos(c.yaw - h.yaw) < 0 ? Math.PI : 0) : h.yaw, out = s * (c ? c.long * 0.36 : 3.2), low = c ? c.y + c.tall - (c.kind === 'house' ? 1.9 : 0.2) : game.hook.y;
       hook.position.set((c ?? game.hook).x + Math.sin(yaw) * out, low, (c ?? game.hook).z + Math.cos(yaw) * out);
       const top = s * 3.2 * Math.cos(h.pitch); draw(rope, { x: h.x + Math.sin(h.yaw) * top, y: h.y + 0.6 - s * 3.2 * Math.sin(h.pitch), z: h.z + Math.cos(h.yaw) * top }, hook.position, game.line + 0.5);
     });

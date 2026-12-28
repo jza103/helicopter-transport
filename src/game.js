@@ -351,7 +351,7 @@ export class Game {
   moveBody(b, dt, floats = false) {
     b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
     // Water this deep swallows a load.
-    if (this.place.deep && b.kind && !b.lost && !b.delivered && b.y < WATER - 1) return this.sink(b);
+    if (this.place.deep && b.kind && !b.floats && !b.lost && !b.delivered && b.y < WATER - 1) return this.sink(b);
     const parts = partsOf(b), bed = Math.max(...parts.map(p => floorAt(this, p.x, p.z, b.y))), g = floats ? rigFloor(this, bed) : bed;
     b.onGround = b.y <= g + 0.02;
     // Only loads and patients can be hurt. An empty hook or bucket shrugs it off.
@@ -609,7 +609,7 @@ export class Game {
     return this.aboard ? AMBULANCE : this.spot;
   }
   /** Where the next load goes. Some jobs have a place for each one. */
-  get spot() { const j = this.current; return j?.spots ? j.spots[j.kind === 'homes' ? this.cargo.indexOf(this.carry ?? this.cargo.find(c => !c.delivered)) : this.cargo.filter(c => c.delivered).length] ?? null : j?.drop ?? null; }
+  get spot() { const j = this.current; return j?.spots ? j.spots[this.cargo[0]?.long ? this.cargo.indexOf(this.carry ?? this.cargo.find(c => !c.delivered)) : this.cargo.filter(c => c.delivered).length] ?? null : j?.drop ?? null; }
 
   // Where the player should go next.
   /** One extra reading for the top of the screen, for jobs that have a running score. */

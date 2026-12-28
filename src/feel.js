@@ -96,9 +96,16 @@ export const GROUPS = [
     p('patientDrain', 'Patient worsens', 0, 2, 0.05, '%/s', 'On hospital flights: how fast the patient gets worse on their own. Rough flying adds to it.'),
     p('passengerNerves', 'Tourist sensitivity', 0, 3, 0.1, '×', 'How quickly steep leans, bumps and fast drops upset passengers on tours.'),
   ] },
-  { id: 'heavy', set: 'flight', name: 'The Bison: two hooks and a ramp', items: [
+  { id: 'heavy', set: 'flight', name: 'The Bison: two hooks, a ramp and a giant bucket', items: [
     p('loadTurn', 'Long loads follow you', 0.4, 5, 0.1, '', 'How quickly a load on two hooks turns with the helicopter. Low makes it lag behind and swing past.'),
     p('rampTip', 'Nose drops on the ledge', 0, 8, 0.2, '', 'With only the back wheels on a ledge, the weight on them pulls the nose down. Higher needs a more careful collective.'),
+    p('planeDrain', 'Plane drains', 50, 1000, 10, 'kg/s', 'How fast the sea runs out of the sunken plane once you hold it up.'),
+    p('planeFast', 'Speed where the plane swings', 40, 160, 5, 'km/h', 'Any faster, and the wings of the plane below you start to lift.', 3.6),
+    p('wildDeep', 'Wildfire takes more water', 1, 10, 0.5, '×', 'How much more water each place needs than in the ordinary fire job.'),
+    p('wildBurn', 'Wildfire eats the forest', 0, 1, 0.02, '%/s', 'How fast forest is lost while the whole front burns.'),
+    p('wildGrow', 'Wildfire recovers', 0, 2, 0.05, '%/s', 'How fast flames come back between drops.'),
+    p('wildSpread', 'Wildfire spreads in', 5, 120, 1, 's', 'How long a fire takes to reach the next place along the hillside.'),
+    p('wildWet', 'Wet ground lasts', 10, 300, 5, 's', 'How long a place you have put out cannot catch fire again.'),
   ] },
   { id: 'school', set: 'flight', name: 'Flight school', items: [
     p('schoolStrict', 'Strictness', 0.3, 3, 0.1, '×', 'How quickly a lesson takes points away once you miss full marks. Lower forgives more.'),

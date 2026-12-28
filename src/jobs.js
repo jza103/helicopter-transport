@@ -1,6 +1,6 @@
 // The jobs: what each needs first, which branch it belongs to, and how it earns medals.
 import { BASE, RIDGE, HIKER, CAMP, FARM, LOADING, MILL, LOGS, LOG_YARD, onCut, powerAt } from './terrain.js';
-import { DOCK, HIGHRISE, RIG_DROP } from './city.js';
+import { DOCK, HIGHRISE, RIG_DROP, STANDS, DITCHED, WRECK } from './city.js';
 import { VILLAGE, STATION_DROP, FOOTINGS } from './arctic.js';
 import { POST, DIG, VILLAGES, CHUTE, YARD, CROSSING, PLOTS } from './jungle.js';
 import { MAPS } from './maps.js';
@@ -152,7 +152,7 @@ export const JOBS = [
   },
   // Only the Bison can do these (heavyjobs.js).
   {
-    id: 'homes', map: 'jungle', branch: 'jungle', needs: ['flood', 'bridge'], craft: 'tandem', kind: 'homes', rig: 'hook', title: 'Rebuild after the flood', about: 'A 19 m bridge section over the creek, and two whole houses for higher ground. They are too long for one hook, so they hang on two and point where your nose points. Turn them to fit. Only the Bison can carry them.',
+    id: 'homes', map: 'jungle', branch: 'jungle', needs: ['flood', 'bridge'], craft: 'tandem', kind: 'homes', rig: 'hook', title: 'Rebuild after the flood', brief: 'The flood took the bridge and the houses. New ones are ready at the bridge site: one bridge section and two houses, in any order.', about: 'A 19 m bridge section over the creek, and two whole houses for higher ground. They are too long for one hook, so they hang on two and point where your nose points. Turn them to fit. Only the Bison can carry them.',
     medal: { silver: 'loads at 90% or better', gold: 'not a scratch, each within 1.5 m of its mark' }, done: 'The village has a bridge and dry homes again.', spots: [CROSSING, ...PLOTS],
     crew: [...around(CROSSING, [-13, 1], [-14, -1], [13, 1]), ...PLOTS.flatMap(p => around(p, [9, 5], [-8, 7]))],
     cargo: [
@@ -162,6 +162,15 @@ export const JOBS = [
     ],
   },
   { id: 'refuge', map: 'arctic', branch: 'arctic', needs: ['towers', 'transport'], craft: 'tandem', kind: 'ramp', title: 'Empty the mountain refuge', about: 'Twelve hikers and their snowcat wait on a ledge too narrow to land on. Rest only the back wheels on it, nose out over the drop, and hold still while they come up the ramp. Only the Bison has one.', done: 'Hot soup in the village for everyone.', medal: comfort(60, 85, 'calm') },
+  {
+    id: 'recover', map: 'city', branch: 'city', needs: ['pump', 'overboard'], craft: 'tandem', kind: 'recover', rig: 'hook', title: 'Bring home two lost aircraft', brief: 'A mail plane floats off the coast, half sunk, and a helicopter lies broken on the lighthouse rock. Bring both to the stands south of the heliport.', about: 'A mail plane full of seawater, and a wrecked helicopter close beside the lighthouse. Pull the plane up slowly so the water runs out, then fly slowly, because its wings still want to fly. Needs the two hooks of the Bison.',
+    medal: { silver: 'both at 90% or better', gold: 'not a scratch, each within 1.5 m of its mark' }, done: 'Both will fly again.', spots: STANDS, crew: STANDS.flatMap(p => around(p, [9, 6], [-9, 5])),
+    cargo: [
+      { kind: 'plane', name: 'mail plane', mass: 2900, grade: 'normal', long: 11, tall: 3.3, area: 5, floats: true, ...DITCHED },
+      { kind: 'wreck', name: 'broken helicopter', mass: 1700, grade: 'normal', long: 7, tall: 2.6, area: 4, ...WRECK },
+    ],
+  },
+  { id: 'wildfire', branch: 'fire', needs: ['fire', 'refuge'], craft: 'tandem', kind: 'wildfire', rig: 'bucket', title: 'Stop the wildfire', about: 'A fire 180 m long, spreading at both ends. A small load turns to steam before it reaches the ground. Fill three tons in the river, then pour it in a line while you fly along the flames. Only the Bison can carry that much.', done: 'The valley is safe.', medal: comfort(60, 75, 'forest left') },
   // Flight school (school.js): always open, flown in a borrowed Mule, in this order.
   lesson('liftoff', 'Lift off to a hover', 'Rise gently to 5 m and hold it for 5 seconds.', 'within 2 m of the start, nose within 8°, climbing under 1.5 m/s', 'Small, early corrections beat big, late ones.'),
   lesson('spots', 'Hover over three spots', 'Slide sideways between three rings and hold 6 seconds over each, with the nose still.', 'under 1.5 m off center, height within 1 m, nose within 6°', 'Look far ahead, not straight down, and drift shows sooner.'),

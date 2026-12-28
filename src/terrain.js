@@ -36,6 +36,8 @@ export function inCanyon(x, z) {
 export const SEARCH = { x: 300, z: -210, r: 100 };
 export const FARM = { x: -95, z: -190, y: 18 };
 export const LOADING = { x: FARM.x + 34, z: FARM.z + 8, r: 9 }; // beside the truck
+// A wildfire burns along the hillside east of the river, in a long line.
+export const FRONT = Array.from({ length: 14 }, (_, i) => ({ x: 215 + i * 11 + 8 * Math.sin(i * 0.7), z: -275 + i * 10 }));
 export const ORCHARD = { x: 5, z: 250, y: 9 };
 
 // A power line on the slopes southwest of base, on ground cleared for it.

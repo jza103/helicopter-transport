@@ -17,14 +17,15 @@ import { better, suitText, verdict } from '../src/suits.js';
 import { Game, STEP } from '../src/game.js';
 import { JOBS, judge, newRun, isOpen, openJobs, allOpen, mapOpen, mapLockedBy, lockedBy, leadsText, jobOf, standing } from '../src/jobs.js';
 import { SCENARIOS, SCENARIO_GROUPS, startScenario } from '../src/scenarios.js';
-import { RAMP, halfTurn, rampAt } from '../src/heavyjobs.js';
+import { RAMP, SOAKED, halfTurn, rampAt } from '../src/heavyjobs.js';
+import { FIELD } from '../src/field.js';
 import { shot } from '../src/cityjobs.js';
 import { blind, drySpot, lineZ } from '../src/junglejobs.js';
-import { HIGHRISE, ROOFS, BLAZE, towers, HELIPORT, RIG, RIG_DROP, LANE } from '../src/city.js';
+import { HIGHRISE, ROOFS, BLAZE, towers, HELIPORT, RIG, RIG_DROP, LANE, DITCHED, STANDS } from '../src/city.js';
 import { VILLAGE, STATION, STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, CLINIC, HERD, PEN, THIN, REFUGE } from '../src/arctic.js';
 import { JUNGLE, POST, DIG, VILLAGES, FORMS, CHUTE, YARD, SCAN, CROSSING } from '../src/jungle.js';
 import { treeReach } from '../src/world.js';
-import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, MILL, POWER, LOG_YARD, powerAt, alongPower, wireY, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
+import { BASE, RIDGE, FIRE, FRONT, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, MILL, POWER, LOG_YARD, powerAt, alongPower, wireY, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
 
 const still = { x: 0, y: 0, z: 0 };
 const centred = { fwd: 0, right: 0, yaw: 0 };
@@ -1033,7 +1034,7 @@ test('maps: free to pick when everything is open for testing; medals, progress a
   const g = new Game(); assert.equal(g.map, 'valley'); assert.equal(g.current.id, 'survey'); assert.equal(g.travel('city'), false);
   g.openAll = true; g.medals.chase = 2; g.done.push('chase'); g.heli.fuel = 50;
   assert.ok(g.travel('city')); assert.ok(g.choosing && !g.current); assert.ok(Math.abs(g.heli.x - HELIPORT.x) < 1 && Math.round(g.heli.fuel) === 50);
-  assert.deepEqual(openJobs(g).map(j => j.id), ['courier', 'news', 'rooftop', 'shuttle', 'pump', 'ship', 'overboard']); settle(g, 0.5); assert.ok(g.switchTo('heavy'));
+  assert.deepEqual(openJobs(g).map(j => j.id), ['courier', 'news', 'rooftop', 'shuttle', 'pump', 'ship', 'overboard', 'recover']); settle(g, 0.5); assert.ok(g.switchTo('heavy'));
   let n = new Game(JSON.parse(JSON.stringify(g.save()))); assert.deepEqual([n.map, n.medals.chase, n.craft], ['city', 2, 'heavy']);
   assert.ok(n.travel('valley')); assert.equal(n.craft, 'heavy', 'it comes along');
   assert.ok(n.pick('ship')); assert.equal(n.map, 'city'); assert.ok(n.pick('liftoff')); assert.equal(n.map, 'valley');
@@ -1502,4 +1503,61 @@ test('the refuge: letting the weight down drops the nose off the ledge, and othe
   const g = startScenario('ledge', { ...all, wind: 'off' }); g.held = false; backOn(g, 0.25, 12);
   assert.ok(g.crashed || g.field.aboard < 4 || g.field.slips > 0, `${g.field.aboard} aboard`);
   const b = startScenario('ledge', { ...all, wind: 'off' }); b.craft = b.heli.craft = 'heavy'; assert.match(b.brief, /Bison/); assert.match(b.target().label, /Bison/); assert.ok(rampAt(b.heli).z < b.heli.z);
+});
+/** Lines up with a long load, hooks it and leaves it on the ground or in the water. */
+function takeLong(g, c, cruise) {
+  const h = g.heli; g.face = h.yaw + halfTurn(h.yaw, c.yaw);
+  flyTo(g, h, () => cruise, () => h.y > cruise - 10);
+  flyTo(g, c, () => (far2(h, c) > 30 ? cruise : c.y + 30), () => far2(g.hook, c) < 1.5 && Math.hypot(h.vx, h.vz) < 1 && Math.abs(halfTurn(h.yaw, c.yaw)) < 0.1, 300);
+  flyTo(g, c, () => c.y + c.tall + 14.4, () => g.hookable()); g.toggleHook(); assert.equal(g.carry, c);
+}
+test('two lost aircraft: the plane drains as it comes up, both get home slowly and turned to fit', () => {
+  const g = inCity('recover'), h = g.heli, f = g.field, still = () => Math.hypot(h.vx, h.vz) < 1; assert.equal(g.craft, 'tandem');
+  settle(g, 3); assert.ok(g.cargo[0].y > WATER - 2 && g.cargo[0].y < WATER && !g.cargo[0].lost, `afloat at ${g.cargo[0].y}`); let limp = 0;
+  for (const c of [...g.cargo]) {
+    const to = g.current.spots[g.cargo.indexOf(c)]; takeLong(g, c, 90); const from = { x: c.x, z: c.z };
+    if (c.floats) { assert.ok(c.mass > g.spec.liftMass || c.mass > 6000); flyTo(g, from, () => c.y + 17, () => f.water === 0, 120); assert.equal(c.mass, c.dry); }
+    flyTo(g, from, () => 90, () => h.y > 80); g.face = h.yaw + halfTurn(h.yaw, to.yaw);
+    flyTo(g, to, () => 90, () => { limp = Math.max(limp, f.flutter); return far2(g.hook, to) < 2 && still() && Math.abs(halfTurn(c.yaw, to.yaw)) < 0.12; }, 400, 17);
+    flyTo(g, to, () => Math.max(to.y + c.tall + 13, h.y - 2.5), () => c.delivered, 120); h.fuel = g.spec.fuelMax;
+  }
+  assert.ok(limp < 0.2, `flutter ${limp}`);
+  assert.ok(g.medals.recover >= 2, `medal ${g.medals.recover}: ${g.events.filter(e => /hit|hurt|lost/.test(e.type)).map(e => e.text)}`);
+});
+test('the plane: too fast and its wings swing it and hurt it, slowing down calms it; a reload ashore keeps it dry', () => {
+  const g = startScenario('planefly', { ...all, wind: 'off' }), h = g.heli, c = g.carry, f = g.field; g.held = false; assert.equal(f.water, 0);
+  const x = h.x, z = h.z; for (let t = 0; t < 25; t += STEP) g.step(pilot(g, { x, z: z - 900 }, 100, 34));
+  assert.ok(f.flutter > 0.5 && c.health < 100, `flutter ${f.flutter}, ${c.health}%`); const hurt = c.health;
+  for (let t = 0; t < 30; t += STEP) g.step(pilot(g, { x: h.x, z: h.z }, 100)); assert.ok(f.flutter === 0 && c.health > hurt - 20, `flutter ${f.flutter}`);
+  const n = startScenario('recover', all); Object.assign(n.cargo[0], { x: STANDS[0].x, z: STANDS[0].z, y: STANDS[0].y, delivered: true });
+  const r = new Game(JSON.parse(JSON.stringify(n.save()))); assert.equal(r.current.id, 'recover'); settle(r, 0.1); assert.ok(r.field.water === 0 && r.cargo[0].mass === r.cargo[0].dry && r.cargo[0].y > 3);
+  assert.equal(startScenario('recover', all).field.water, SOAKED);
+});
+/** Fills the bucket, pours it along the fire, and again, until it is out or the time is up. */
+function fightFire(g, limit) {
+  const h = g.heli, f = g.field, river = { x: riverX(FRONT[0].z), z: FRONT[0].z }, t0 = g.time, on = () => g.current?.kind === 'wildfire' && g.time - t0 < limit && !g.events.some(e => e.type === 'job-failed'); let trips = 0;
+  if (g.rig !== 'bucket') { settle(g, 0.5); g.toggleHook(); } assert.equal(g.rig, 'bucket');
+  flyTo(g, h, () => 90, () => h.y > 60);
+  while (on()) {
+    flyTo(g, river, () => (far2(h, river) > 40 ? 120 : 60), () => !on() || (far2(g.hook, river) < 5 && Math.hypot(h.vx, h.vz) < 2), 200, 30);
+    flyTo(g, river, () => WATER + 14, () => g.water >= g.spec.bucketSize || !on()); trips++;
+    flyTo(g, river, () => 130, () => h.y > 100 || !on());
+    const hot = f.fires.filter(o => o.heat > 0); if (!hot.length || !on()) break; const [a, b] = far2(hot[0], h) < far2(hot.at(-1), h) ? [hot[0], hot.at(-1)] : [hot.at(-1), hot[0]];
+    const high = () => groundHeight(h.x, h.z) + 58;
+    flyTo(g, a, () => Math.max(high(), a.y + 58), () => far2(g.hook, a) < 8 || !on(), 200, 24); if (!on()) break; g.toggleHook();
+    flyTo(g, b, high, () => !g.open || !on(), 60, 8); if (g.open) g.toggleHook(); flyTo(g, h, high, () => !g.drop || !on(), 20); h.fuel = g.spec.fuelMax;
+  }
+  return trips;
+}
+test('the wildfire: the Bison puts it out in a few trips, the Atlas loses the forest', () => {
+  const g = inCity('wildfire'), trips = fightFire(g, 900);
+  assert.ok(g.did('wildfire') && g.medals.wildfire >= 2 && trips >= 2 && trips <= 8, `medal ${g.medals.wildfire}, ${trips} trips, ${g.field?.left} left, ${g.field?.fires.map(o => o.heat | 0)}`);
+  const s = startScenario('wildfire', all); s.held = false; s.craft = s.heli.craft = 'heavy'; assert.match(s.brief, /Bison/); fightFire(s, 1500); assert.ok(!s.did('wildfire') && s.events.some(e => e.type === 'job-failed'), `${s.field?.left}`);
+});
+test('the wildfire spreads along the hillside, wet ground holds it back, and losing the forest starts it over', () => {
+  const g = startScenario('wildfire', all), f = g.field, lit = () => f.fires.filter(o => o.heat > 0).length, run = secs => { for (let t = 0; t < secs; t += 0.1) FIELD.wildfire.step(g, f, 0.1); }, from = lit();
+  run(60); assert.equal(lit(), from); assert.equal(f.left, 100); // waits for the first lift-off
+  g.heli.grounded = false; run(70); assert.ok(lit() > from, `${from} to ${lit()}`); assert.ok(f.left < 100);
+  const o = f.fires[7]; o.heat = 0; run(60); assert.equal(o.heat, 0); run(90); assert.ok(o.heat > 0);
+  f.left = 0.01; g.heli.grounded = false; run(0.2); assert.ok(f.left === 100 && lit() === from && g.events.some(e => e.type === 'job-failed'));
 });
