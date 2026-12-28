@@ -68,8 +68,8 @@ export class CockpitView {
     const at = (d, x, y) => { put(panel, d.g, x, y, 0); return d; };
     this.speed = at(dial('SPEED', 'km/h', km, [[0, 25, '#5b6a72'], [200, 240, '#d9412b']]), -0.235, -0.415);
     this.torque = at(dial('TORQUE', '%', [[0, '0'], [25, ''], [50, '50'], [75, ''], [100, '100'], [125, '']], [[88, 100, '#ffc861'], [100, 125, '#d9412b']]), -0.115, -0.415);
-    this.height = at(dial('HEIGHT', 'm', [[0, '0'], [5, '5'], [10, '10'], [20, '20'], [50, '50'], [100, '100'], [200, '200'], [400, '']], [[0, 3, '#ffc861']]), 0.005, -0.415);
-    this.climb = at(dial('CLIMB', 'm/s', [[-10, '-10'], [-5, '-5'], [-2, '-2'], [0, '0'], [2, '2'], [5, '5'], [10, '10']], [[-10, -5, '#d9412b']]), 0.125, -0.415);
+    this.height = at(dial('HEIGHT', 'm', [[0, '0'], [5, '5'], [10, '10'], [20, '20'], [50, '50'], [100, '100'], [200, '200'], [400, '']], [[0, 3, '#ffc861']]), 0.125, -0.415);
+    this.climb = at(dial('CLIMB', 'm/s', [[-10, '-10'], [-5, '-5'], [-2, '-2'], [0, '0'], [2, '2'], [5, '5'], [10, '10']], [[-10, -5, '#d9412b']]), 0.258, -0.54);
     this.rotor = at(dial('ROTOR', '%', [[50, '50'], [70, '70'], [85, ''], [100, '100'], [115, '']], [[50, 92, '#d9412b'], [96, 104, '#4f9d6a']]), -0.235, -0.54);
     this.fuel = at(dial('FUEL', '%', [[0, 'E'], [25, ''], [50, '½'], [75, ''], [100, 'F']], [[0, 20, '#d9412b']]), -0.115, -0.54);
 
@@ -90,6 +90,17 @@ export class CockpitView {
     // The pedal gauge: gold is where the pedals must be to hold the nose, white is where they are.
     const slip = put(panel, new THREE.Group(), 0.005, -0.335, 0.002); put(slip, box(0.34, 0.022, 0.002, glow(0x10161a))); put(slip, box(0.002, 0.022, 0.001, glow(0x5b6a72)), 0, 0, 0.002);
     this.need = put(slip, box(0.03, 0.018, 0.002, glow(0xffc861)), 0, 0, 0.003); this.set = put(slip, box(0.008, 0.022, 0.002, glow(0xffffff)), 0, 0, 0.005); this.trimmed = put(slip, box(0.004, 0.007, 0.002, glow(0x7fd0e8)), 0, -0.0145, 0.005);
+
+    // Under it, where the other two controls are: the collective from bottom to top, and the cyclic from above, forward up.
+    const hands = put(panel, new THREE.Group(), 0.005, -0.412, 0.002), face2 = new Sign(0.112, 0.112, 336, 336); hands.add(face2.m); face2.m.material.transparent = true;
+    face2.show('face', c => {
+      c.fillStyle = '#10161a'; c.fillRect(0, 0, 336, 336); c.strokeStyle = '#5b6a72'; c.lineWidth = 4; c.strokeRect(18, 18, 48, 264); c.strokeRect(84, 18, 234, 264);
+      c.lineWidth = 3; for (const k of [0.25, 0.5, 0.75]) { c.beginPath(); c.moveTo(18, 18 + 264 * k); c.lineTo(66, 18 + 264 * k); c.stroke(); }
+      c.beginPath(); c.moveTo(201, 18); c.lineTo(201, 282); c.moveTo(84, 150); c.lineTo(318, 150); c.stroke(); c.beginPath(); c.ellipse(201, 150, 58, 66, 0, 0, 7); c.stroke();
+      write(c, 'COLL', 42, 310, 32, '#ffc861'); write(c, 'CYCLIC', 201, 310, 32, '#ffc861');
+    });
+    this.pulled = put(hands, box(0.014, 1, 0.001, glow(0x5b6a72)), -0.042, 0, 0.002); this.lifted = put(hands, box(0.02, 0.006, 0.002, glow(0xffffff)), -0.042, 0, 0.004);
+    this.leaned = put(hands, new THREE.Mesh(new THREE.CircleGeometry(0.0052, 16), glow(0xffffff)), 0, 0, 0.005); this.leanTrim = put(hands, new THREE.Mesh(new THREE.RingGeometry(0.0062, 0.0088, 20), glow(0x7fd0e8)), 0, 0, 0.004);
 
     // The sling screen, by the right-hand door.
     const frame = put(g, new THREE.Group(), 0.44, -0.44, -0.53); frame.rotation.set(-0.25, -0.62, 0, 'YXZ'); put(frame, box(0.25, 0.28, 0.014, dark), 0, -0.012, -0.009);
@@ -173,7 +184,11 @@ export class CockpitView {
     const w = ahead(game.wind.x, game.wind.z), round = (o, v) => { o.rotation.z = -Math.atan2(v.right, v.fwd); };
     this.windArrow.visible = Math.hypot(w.right, w.fwd) > 0.5; round(this.windArrow, { right: -w.right, fwd: -w.fwd });
     this.goal.visible = !!say.target; if (say.target) round(this.goal, ahead(say.target.x - h.x, say.target.z - h.z));
-    const slip = v => clamp(v, -1, 1) * 0.16; this.set.position.x = slip(h.pedal ?? 0); this.need.position.x = slip(h.pedalNeed ?? 0); this.need.visible = (h.loose ?? 0) > 0.05; this.trimmed.position.x = slip(input.trim.yaw); this.trimmed.visible = input.pedalTrimmed;
+    const slip = v => clamp(v, -1, 1) * 0.16; this.set.position.x = slip(input.yaw); this.need.position.x = slip(h.pedalNeed ?? 0); this.need.visible = (h.loose ?? 0) > 0.05; this.trimmed.position.x = slip(input.trim.yaw); this.trimmed.visible = input.pedalTrimmed;
+    const low = -0.037, tall = 0.086, up = clamp(input.lever, 0, 1) * tall; this.lifted.position.y = low + up; this.pulled.scale.y = Math.max(0.0005, up); this.pulled.position.y = low + up / 2;
+    // The square is 0.078 wide and 0.088 high, and the marks stay inside its edges.
+    const spot = (o, right, fwd) => { o.position.x = 0.011 + clamp(right, -1, 1) * 0.032; o.position.y = 0.006 + clamp(fwd, -1, 1) * 0.037; };
+    spot(this.leaned, input.right, input.fwd); spot(this.leanTrim, input.trim.right, input.trim.fwd); this.leanTrim.visible = input.cyclicTrimmed;
 
     this.warn.show(say.warn + (say.calm ? '~' : ''), (x, W, H) => { x.fillStyle = !say.warn ? '#141b20' : say.calm ? '#2f7e94' : '#d9412b'; x.fillRect(0, 0, W, H); if (say.warn) write(x, say.warn, W / 2, H / 2 + 3, 58, '#fff6e6', 'center', W - 30); });
     this.airBox.visible = !!say.air; if (say.air) this.air.show(say.air.text + say.air.good, (x, W, H) => { x.fillStyle = say.air.good ? '#2f7e6d' : '#23313a'; x.fillRect(0, 0, W, H); write(x, 'AIR TEMP', W / 2, 30, 34, '#ffc861'); write(x, say.air.text, W / 2, 106, 108, '#fff6e6', 'center', W - 16); });
