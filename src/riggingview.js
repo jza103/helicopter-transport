@@ -61,7 +61,7 @@ export class RiggingView {
     if (w) {
       this.step = (this.step ?? 0) + dt * 9 * w.pace; const swing = Math.sin(this.step) * 0.6 * Math.min(1, w.pace);
       this.pilot.position.set(w.x, w.y, w.z); this.pilot.rotation.y = w.face; if (w.sit) this.pilot.position.y -= 0.05;
-      this.legs.forEach((l, i) => { l.rotation.x = w.sit ? Math.PI / 2 : i ? swing : -swing; }); this.arms.forEach((l, i) => { l.rotation.x = w.hook ? 1.2 : i ? -swing : swing; });
+      this.legs.forEach((l, i) => { l.rotation.x = w.sit ? Math.PI / 2 : i ? swing : -swing; }); this.arms.forEach((l, i) => { l.rotation.x = w.hook || game.field?.box?.at === 'hand' ? 1.2 : i ? -swing : swing; });
     }
     if (this.of !== game.cargo) { this.of = game.cargo; for (const o of this.sets) if (o) this.g.remove(o.g); this.sets = []; }
     game.cargo.forEach((c, i) => { if (c.straps) this.rig(this.set(i, c.straps.length), c, game, cam); });

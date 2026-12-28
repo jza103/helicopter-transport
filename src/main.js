@@ -14,6 +14,7 @@ import { fireLeft } from './missions.js';
 import { pullStrap, strapAtHand } from './rigging.js';
 import { door } from './foot.js';
 import { canLight, fieldOf, seesHeat } from './field.js';
+import { accept, callBrief, isWaiting, listening } from './calls.js';
 import { findBrief, freeBrief, quarry, toggleLight } from './finds.js';
 import { canFloat, fitFloats, floatWarning } from './floats.js';
 import { FINDS, findOf } from './findlist.js';
@@ -36,7 +37,7 @@ import { byNumber } from './numbers.js';
 import { useWorld } from './world.js';
 import { freeze } from './steady.js';
 import { sync } from './student.js';
-import { PEOPLE } from './story.js';
+import { PEOPLE, STUDENT } from './story.js';
 import { VR, canVR } from './vr.js';
 
 const $ = id => document.getElementById(id);
@@ -288,7 +289,7 @@ function openJobs(from, school = game.schooled || game.inLesson, map = school ? 
       if (open && suited(j).length) lines.push({ wings: j });
       if (open && !game.did(j.id) && leadsText(game, j)) lines.splice(1, 0, leadsText(game, j));
       if (open && suitText(game, j)) lines.splice(1, 0, suitText(game, j));
-      card(dev.named(j), lines, !open ? 'Locked' : here ? 'Start over' : medal ? 'Fly again' : 'Start', open && can ? () => { if (game.pick(j.id)) { showResult(null); saveGame(); closeJobs(true); clearToasts(); if (!game.inLesson) toast(better(game, j) ? `${j.title}. The ${better(game, j)} suits this job better. Switch in the Hangar.` : j.title); } } : null, medal);
+      card(dev.named(j), lines, !open ? (j.found ? 'Not found yet' : 'Locked') : here ? 'Start over' : medal ? 'Fly again' : isWaiting(game, j.id) ? 'Waiting for you' : 'Start', open && can ? () => { if (game.pick(j.id)) { showResult(null); saveGame(); closeJobs(true); clearToasts(); if (!game.inLesson) toast(better(game, j) ? `${j.title}. The ${better(game, j)} suits this job better. Switch in the Hangar.` : j.title); } } : null, medal);
     }
   }
   // Coming from the world map with a job in mind, that one stands first.
@@ -317,8 +318,8 @@ function openMaps(from, at = game.map) {
   $('mapsNote').textContent = game.test ? 'This is a test flight. Flying to a map returns you to your saved game.' : !can && game.walk ? 'Get back into the helicopter before you leave.' : !can ? 'Put down your load or passengers before you leave.' : game.openAll ? 'Everything is open for testing. Medals still count.' : nextCraft(game) || 'Every helicopter is yours.';
   $('openAllMaps').lastChild.textContent = game.openAll ? 'On' : 'Off'; $('openAllMaps').hidden = !!game.test;
   // A test flight has everything it needs open, so the map shows the saved game instead.
-  drawWorld({ picture: $('worldPicture'), detail: $('worldPlace'), game: game.test ? withSaved() : game, at, can, finds: mapsFinds, named: j => dev.named(j), act: {
-look, finds: () => { mapsFinds = !mapsFinds; openMaps(mapsFrom, at); }, seek: id => { game.seek = game.seek === id ? null : id; openMaps(mapsFrom, at); },
+  drawWorld({ picture: $('worldPicture'), detail: $('worldPlace'), game: game.test && !game.radio ? withSaved() : game, at, can, finds: mapsFinds, named: j => dev.named(j), act: {
+    look, take: id => { if (game.test && !game.radio) return; if (accept(game, id)) closeMaps(true); else openMaps(mapsFrom, at); }, finds: () => { mapsFinds = !mapsFinds; openMaps(mapsFrom, at); }, seek: id => { game.seek = game.seek === id ? null : id; openMaps(mapsFrom, at); },
     job: id => { if (game.test) fly(saved()); openJobs('mapsPanel', false, mapsAt, id); },
     free: id => { if (flyFree(id)) closeMaps(true); },
     fly: id => {
@@ -496,7 +497,7 @@ function handleEvents() {
   for (const e of game.events.splice(0)) {
     if (e.result) showResult(e.result);
     else if (e.type === 'light') reply(e.text);
-    else if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'job-failed', 'respawn', 'missed', 'cargo-lost', 'hurt', 'snag', 'saw-lost', 'bond-broke'].includes(e.type), e.type === 'crash');
+    else if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'job-failed', 'respawn', 'missed', 'cargo-lost', 'hurt', 'snag', 'saw-lost', 'bond-broke', 'said'].includes(e.type), e.type === 'crash');
     if (e.type === 'out') { sound.tone(220, 0.12, 0.2, 'triangle', 140); if (footHint.told !== input.device) { footHint.told = input.device; toast(footHint() + (game.cargo.some(c => c.straps) ? STRAP_HINTS[input.device] ?? ' D-pad left and right shorten and lengthen a strap.' : ''), true); } }
     if (e.type === 'crane') { sound.tone(70, 1.1, 0.2, 'sawtooth', 120); input.rumble(0.2, 200); }
     if (e.type === 'creak') { sound.tone(260, 0.5, 0.16, 'sawtooth', 180); setTimeout(() => sound.tone(310, 0.4, 0.14, 'sawtooth', 210), 350); }
@@ -507,6 +508,11 @@ function handleEvents() {
     if (e.type === 'notebook') { openNotebook(null); return; }
     if (e.type === 'good') sound.tone(660, 0.18, 0.1, 'triangle', 880);
     if (e.type === 'said') { const [from, to] = PEOPLE[e.who].tone; sound.tone(from, 0.05, 0.05, 'triangle', to); }
+    if (e.type === 'accept') { showResult(null); saveGame(); }
+    if (e.type === 'lift') { sound.tone(120, 0.12, 0.2, 'triangle', 170); input.rumble(0.3, 80); }
+    if (e.type === 'putdown') { sound.tone(95, 0.12, 0.3, 'triangle', 60); input.rumble(0.4, 90); }
+    if (e.type === 'ratchet') { [0, 70, 140].forEach(t => setTimeout(() => sound.tone(900, 0.03, 0.12, 'square', 700), t)); input.rumble(0.4, 120); }
+    if (e.type === 'wave') sound.tone(700, 0.12, 0.1, 'triangle', 980);
     if (e.type === 'settle') { sound.tone(70, 0.5, 0.5, 'sine', 38); input.rumble(0.7, 220); saveGame(); }
     if (e.type === 'pick') { if (game.awayNext) openMaps(null); else openJobs(null); return; }
     if (e.type === 'hit') { toast(`${e.text}. Helicopter at ${Math.max(0, Math.round(game.heli.health))}%`); input.rumble(0.8, 250); sound.tone(90, 0.25, 0.4, 'sawtooth', 40); }
@@ -536,14 +542,16 @@ function handleEvents() {
 const num = (id, v) => { if ($(id).textContent !== v) $(id).textContent = v; };
 function hud(dt) {
   const h = game.heli, j = game.current, sought = quarry(game), hunt = findOf(game.hunt), flight = game.test && !j && SCENARIOS.find(s => s.id === game.test), spied = !game.inLesson && findBrief(game);
-  num('job', j ? dev.named(j) : flight ? dev.named({ id: flight.id, title: flight.name }) : game.free ? 'Free flight' : game.awayNext ? 'You are needed elsewhere' : game.choosing ? 'Pick your next job' : 'All jobs done');
+  num('job', j ? dev.named(j) : flight ? dev.named({ id: flight.id, title: flight.name }) : game.free ? (game.calls.ring ? `${STUDENT} is calling` : 'Free flight') : game.awayNext ? 'You are needed elsewhere' : game.choosing ? 'Pick your next job' : 'All jobs done');
   const left = game.cargo.filter(c => !c.delivered).length;
   let line = j || game.tour ? game.brief : game.awayNext ? 'Open the world map to see which places have a job for you.' : hunt ? 'Found. Fly on, or pause and pick another test flight.' : game.choosing ? 'Press the button on the right to see what is open.' : 'Fly free, or pause and pick a job to fly again.';
-  if (game.free && (!hunt || !quarry(game))) line = freeBrief(game);
+  const calls = callBrief(game);
+  if (game.free && (!hunt || !quarry(game))) line = calls && (game.near || Math.floor(game.time / 14) % 2 || /Land close|calling/.test(calls)) ? calls : freeBrief(game);
   if (game.held) line = game.inLesson ? game.brief + (game.heli.grounded ? '' : ' Move any control to start.') : `${game.test ? 'Test flight. ' : ''}Move any control to start.`;
   else if (game.frozen) line = input.device === 'vr' ? 'Frozen in a steady hover. Hold the upper button on a control and move its thumbstick to change settings, or press Settings on the tablet.' : `Frozen in a steady hover. ${input.device === 'gamepad' && input.settings.bind.freeze ? tokenName(input.settings.bind.freeze) : 'K'} flies on.`;
+  else if (game.calls.ring && calls) line = calls;
   else if (spied && (game.near || sought || !j)) line = spied;
-  else if (game.walk) line = game.brief;
+  else if (game.walk) line = calls || game.brief;
   else if (game.servicing) line = game.servicing + '…';
   else if (j?.kind === 'teach') { const what = fieldOf(game).asks(game, game.field); line = `${game.brief} ${what ? handHint(what) : ''}`.trim(); }
   else if (h.grounded && h.lever < 0.3 && game.flown < 5) line = hint(0);
@@ -753,7 +761,7 @@ function frame(now) {
   input.live = live.open && flying(); input.walk(!!game.walk); input.canStepOut = game.canStepOut; input.canLight = !game.walk && canLight(game); input.heading = vr.on ? vr.heading : view.foot.yaw;
   if (flying()) sync(game, input);
   input.update(flying() ? dt : 0);
-  if (game.walk) game.walk.at = vr.on ? vr.pit.strap : -1; // in VR the hands say which strap
+  if (game.walk) { game.walk.at = vr.on ? vr.pit.strap : -1; game.walk.hands = vr.on && flying() ? vr.hands() : null; } // in VR the hands say which strap, and carry things
   const actions = input.take().filter(a => !(a === 'keep' ? (saveControls(), tuner.refresh(), 1) : a === 'centre' && (vr.fresh = true))), moves = input.takeMenu();
   if (flying()) {
     for (const a of actions) {

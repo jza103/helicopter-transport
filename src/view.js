@@ -30,6 +30,8 @@ import { RiggingView, jaguar } from './riggingview.js';
 import { YardView, yardLoad } from './yardview.js';
 import { CrewView } from './crewview.js';
 import { EmbersView } from './followupsview.js';
+import { CallsView } from './callsview.js';
+import { fetching } from './guests.js';
 import { ValleyJobsView } from './valleyjobsview.js';
 import { DRAFT, floatsModel, Spray } from './coastview.js';
 import { TwinHooks, bison, longLoad } from './heavyview.js';
@@ -206,7 +208,7 @@ export class View {
     this.sky(); this.socks = []; this.finds = new FindsView(this.s); this.tip = 0;
     // Everything that belongs to one map hangs under its own group, shown only on that map.
     useWorld(VALLEY); this.land = new THREE.Group(); this.s.add(this.land); this.maps = { valley: { group: this.land, socks: this.socks } };
-    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees), boulders(BOULDERS)); this.lake = new LakeView(this.land, (x, z, at) => this.sock(x, z, at)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.yard = new YardView(this.land, this.s); settle(this.land, this, this.lake, this.yard); this.distant = farParts(this.land, [this.before, this.built, this.depot, this.sick]); this.field = new FieldView(this.s, this.land); this.embers = new EmbersView(this.land); this.valleyJobs = new ValleyJobsView(this.land); this.sawView = new SawView(this.land); this.linemanView = new LinemanView(this.land); new LogView(this.land);
+    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees), boulders(BOULDERS)); this.lake = new LakeView(this.land, (x, z, at) => this.sock(x, z, at)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.yard = new YardView(this.land, this.s); settle(this.land, this, this.lake, this.yard); this.distant = farParts(this.land, [this.before, this.built, this.depot, this.sick]); this.field = new FieldView(this.s, this.land); this.embers = new EmbersView(this.land); this.valleyJobs = new ValleyJobsView(this.land); this.calls = new CallsView(this.land); this.sawView = new SawView(this.land); this.linemanView = new LinemanView(this.land); new LogView(this.land);
 
     this.hook = new THREE.Group();
     put(this.hook, cyl(0.28, 0.28, 0.4, mat(C.red), 8), 0, 0.45, 0);
@@ -483,7 +485,7 @@ export class View {
     this.zone.visible = !!zone;
     if (zone) { this.zone.position.set(zone.x, (zone.y !== undefined && game.movers.length ? floorAt(game, zone.x, zone.z, zone.y + 1) : Math.max(WATER, groundHeight(zone.x, zone.z))) + 0.3, zone.z); this.zoneRing.scale.setScalar(zone.r); this.beam.scale.set(zone.r, 1, zone.r); }
     this.before.visible = !game.did('lumber'); this.built.visible = game.did('lumber'); this.depot.visible = game.did('fuel') && game.current?.id !== 'fuel'; this.sick.visible = game.current?.tour === 'patient' && !game.tour; this.lights.visible = game.did('power') && game.current?.id !== 'power';
-    const party = game.tour || TOURS[game.current?.tour]?.from ? 0 : TOURS[game.current?.tour]?.people ?? 0;
+    const party = game.tour || fetching(game) || TOURS[game.current?.tour]?.from ? 0 : TOURS[game.current?.tour]?.people ?? 0;
     this.waiting.children.forEach((p, i) => { p.visible = i < party; });
     // New buildings rise out of the ground.
     this.grow ??= { built: this.built.visible ? 1 : 0, depot: this.depot.visible ? 1 : 0 };
@@ -497,7 +499,7 @@ export class View {
     this.maps[this.map].update?.(game, dt, this.dark);
     this.field.update(game, dt, this.dark, this.ir, this.foot); this.finds.update(game, dt);
     this.yard.g.visible = this.map === 'valley' && Math.hypot(h.x - RIG_YARD.x, h.z - RIG_YARD.z) < 700;
-    if (this.map === 'valley') { this.sawView.update(game, dt, this.chips); this.linemanView.update(game, dt); this.embers.update(game, dt); this.valleyJobs.update(game, dt); this.yard.update(game, dt); } this.chips.update(dt, 9.8);
+    if (this.map === 'valley') { this.sawView.update(game, dt, this.chips); this.linemanView.update(game, dt); this.embers.update(game, dt); this.valleyJobs.update(game, dt); this.calls.update(game, dt); this.yard.update(game, dt); } this.chips.update(dt, 9.8);
     this.blowMotes(game, dt);
     this.blowDust(h, dt); this.spray.update(game, dt, groundHeight(h.x, h.z));
     if (this.vr) this.vr.place(game, h, dt, this.heli); else this.moveCamera(game, h, dt);

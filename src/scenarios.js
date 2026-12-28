@@ -22,6 +22,8 @@ import { tie } from './rigging.js';
 import { visit } from './yard.js';
 import { GARDEN } from './followups.js';
 import { FIELD } from './field.js';
+import { PLACES } from './calls.js';
+import { ERRANDS } from './errands.js';
 import { FINDS, stepsOf } from './findlist.js';
 import { numberOf } from './numbers.js';
 
@@ -29,12 +31,24 @@ const facingRidge = Math.atan2(BASE.x - RIDGE.x, BASE.z - RIDGE.z);
 // Towards the ridge from the valley, the last stretch of the usual route.
 const back = d => ({ x: RIDGE.x + Math.sin(facingRidge) * d, z: RIDGE.z + Math.cos(facingRidge) * d });
 
-const crestY = 212; // m, the top of the snowy ridge
+const crestY = 212; const TRUCK_AT = PLACES.stranded, TOWER_AT = PLACES.watch, STORE = ERRANDS.stranded.from;
+const LOADED = (kg, tight = 1) => ({ box: { name: kg > 20 ? 'battery' : 'fuel pump', kg, x: 0, y: 0, z: 0, yaw: 0, at: 'cabin', health: 100, tight, slide: 0, arms: 1, told: true } }); // m, the top of the snowy ridge
 // Situations inside a job have `at` and start in the air; the rest start on the pad.
 const JOB_FLIGHTS = {
   survey: [
     { id: 'survey', name: 'From the pad, in the Wren', craft: 'small' },
     { id: 'motor', name: 'Fetch the motor from the farm', craft: 'small', sent: 1, face: FARM, at: { x: MILL.x, z: MILL.z - 90, up: 50, over: MILL.y } },
+  ],
+  stranded: [
+    { id: 'stranded', name: 'From the pad, with the box still at the sawmill', craft: 'small' },
+    { id: 'pumpLoad', name: 'At the sawmill: carry, load and strap the box', craft: 'small', landed: true, at: { x: MILL.x, z: MILL.z, up: 0 } },
+    { id: 'pumpLoose', name: 'In the air with a loose box', craft: 'small', set: LOADED(18, 0), face: TRUCK_AT, at: { x: 40, z: 190, up: 70 }, speed: 15, cabin: 18 },
+    { id: 'pumpGive', name: 'Land beside the truck and hand it over', craft: 'small', set: LOADED(18), face: TRUCK_AT, at: { x: TRUCK_AT.x + 60, z: TRUCK_AT.z + 30, up: 25 }, cabin: 18 },
+    { id: 'pumpAgain', name: 'Again for a medal, with people who help', craft: 'small', again: true, landed: true, at: { x: MILL.x, z: MILL.z, up: 0 } },
+  ],
+  watch: [
+    { id: 'watch', name: 'From the pad: the battery is by the hangar', craft: 'small' },
+    { id: 'watchLand', name: 'Choose where to land at the tower', craft: 'small', set: LOADED(30), face: TOWER_AT, at: { x: TOWER_AT.x - 70, z: TOWER_AT.z + 60, up: 30 }, cabin: 30 },
   ],
   lumber: [
     { id: 'job1', name: 'From the sawmill pad', pad: 'mill' },
@@ -374,7 +388,7 @@ export const SCENARIO_GROUPS = [
   ...JOBS.map(j => ({ job: j.id, name: j.branch === 'start' ? `First job: ${j.title}` : `${BRANCHES[j.branch]}: ${j.title}`, items: JOB_FLIGHTS[j.id].map(s => ({ ...s, job: j.id })) })),
   { name: 'Flying skills', items: SKILLS },
   { name: 'Things to find', items: FIND_FLIGHTS },
-  { name: 'Free flight', items: [{ id: 'free', name: 'Autumn valley, everything unlocked', free: true, job: 'end' }, { id: 'freeCity', name: 'Harbor city, everything unlocked', free: true, job: 'end', map: 'city' }, { id: 'freeArctic', name: 'Frozen north, everything unlocked', free: true, job: 'end', map: 'arctic' }, { id: 'freeJungle', name: 'Deep jungle, everything unlocked', free: true, job: 'end', map: 'jungle' }] },
+  { name: 'Free flight', items: [{ id: 'free', name: 'Autumn valley, everything unlocked', free: true, job: 'end' }, { id: 'freeCity', name: 'Harbor city, everything unlocked', free: true, job: 'end', map: 'city' }, { id: 'freeArctic', name: 'Frozen north, everything unlocked', free: true, job: 'end', map: 'arctic' }, { id: 'freeJungle', name: 'Deep jungle, everything unlocked', free: true, job: 'end', map: 'jungle' }, { id: 'calls', name: 'The valley after the first job, with calls on the radio', free: true, radio: true, craft: 'small', job: 'end', only: ['survey', 'student'] }] },
 ];
 // A flight that is gone leaves `retired` behind, so that the letters after it stay as they were.
 const CODES = Object.fromEntries(SCENARIO_GROUPS.flatMap(g => g.items.map((s, i) => [s.id, g.job ? numberOf(g.job) + 'abcdefghijklmnopqrstuvwxyz'[i] : String(numberOf(s.id))])));
@@ -406,7 +420,10 @@ export function startScenario(id, options) {
   const s = SCENARIOS.find(s => s.id === id), g = new Game();
   g.test = id; g.options = { ...options, night: !!s.night, ...(s.wind && { wind: s.wind }) }; g.light = !!s.night; g.hunt = s.hunt ? id : null;
   if (s.finds) g.finds = [...s.finds];
-  g.skipTo(s.job); if (s.map) g.travel(s.map); if (s.free) g.startFree(); if (needsNoLine(g)) g.rig = 'none';
+  if (s.again) g.done.push(s.job);
+  if (s.radio) g.radio = true;
+  g.skipTo(s.job); if (s.again && !g.did(s.job)) { g.done.push(s.job); g.begin(s.job); } if (s.only) { g.done = [...s.only]; g.kept = { jobs: [], craft: [] }; }
+  if (s.map) g.travel(s.map); if (s.free) g.startFree(); if (needsNoLine(g)) g.rig = 'none';
   g.craft = s.craft ?? 'medium'; g.flown = 30; if (s.floats) g.floats = true; g.placeAtPad(s.pad ?? 'base');
   if (s.wings) { g.medals[s.job] = Math.max(...Object.values(s.wings)); g.wings[s.job] = { ...s.wings }; if (!g.did(s.job)) g.done.push(s.job); }
   const h = g.heli, K = specOf(g.craft);
@@ -415,7 +432,7 @@ export function startScenario(id, options) {
   h.fuel = K.fuelMax * (s.fuel ?? 1);
   if (s.raft) { const f = g.field, raft = f.groups[0]; Object.assign(raft, { x: h.x + 32, z: h.z - 6 }); Object.assign(f, { phase: 'lift', begun: true, hold: raft, left: 85 }); }
   if (s.salted) { const f = g.field; f.groups[0].n = 0; Object.assign(f, { phase: 'home', safe: 6, begun: true, left: 90 }); h.cabin = 510; h.salt = T.saltLoss; h.fuel *= 0.8; }
-  if (s.landed) { Object.assign(g.hook, { x: h.x + 3, z: h.z - 1, y: groundHeight(h.x + 3, h.z - 1) }); if (s.set) Object.assign(g.field, s.set); if (s.yard !== undefined) visit(g, s.yard); if (s.cabin) h.cabin = s.cabin; return g; }
+  if (s.landed) { Object.assign(g.hook, { x: h.x + 3, z: h.z - 1, y: groundHeight(h.x + 3, h.z - 1) }); if (s.set) Object.assign(g.field, structuredClone(s.set)); if (s.yard !== undefined) visit(g, s.yard); if (s.cabin) h.cabin = s.cabin; return g; }
   h.grounded = false;
   const v = s.speed ?? 0;
   h.vx = -Math.sin(h.yaw) * v; h.vz = -Math.cos(h.yaw) * v;
@@ -439,7 +456,7 @@ export function startScenario(id, options) {
   if (s.ski) { g.field.phase = s.ski; if (s.ski === 'up') h.cabin = 475; else g.field.run = 0.7; }
   if (s.ice) { Object.assign(g.field, { phase: 'fly', stop: 1, ice: s.ice }); h.cabin = 35; }
   if (s.found) { const f = g.field; Object.assign(f, { phase: 'lift', begun: true, hold: f.sailor }); Object.assign(f.sailor, { x: h.x + 5, z: h.z - 7 }); }
-  if (s.set) Object.assign(g.field, s.set);
+  if (s.set) Object.assign(g.field, structuredClone(s.set));
   if (s.set?.water === 0) g.carry.mass = g.carry.dry;
   if (s.cabin) h.cabin = s.cabin;
   if (s.cleared) { g.field.phase = 'lift'; for (const o of g.field.slabs) Object.assign(o, { gone: true, t: 99 }); }

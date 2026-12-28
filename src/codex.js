@@ -285,6 +285,13 @@ export const CODEX = [
 
   // People
   {
+    id: 'errands', chapter: 'people', title: 'Errands on foot', short: 'What happens beside the helicopter', jobs: ['stranded', 'watch'],
+    real: ['Everybody who walks to a helicopter comes from the front, where the pilot can see them, and never goes near the rear. They wait for a sign from the pilot before they step under the rotor, and carry things low and level, never upright or on the shoulder.', 'Pilots brief their passengers before anyone boards: how the belts and the doors work, and which way to walk so that they stay away from the tail rotor.', 'Fire lookouts still live in their towers, sometimes for many days on end. Cameras help today, but the US Forest Service says people in towers still play an essential role.'],
+    story: 'In an article by the US Forest Service, one lookout in California was spending her 42nd summer at the same work. Many towers now have a refrigerator, a stove and running water.',
+    game: 'The orange sheet, the truck and the people are ours. So are the tired arms, although a 30 kg battery would see to that.',
+    links: [['Civil Aviation Safety Authority, Australia', 'https://www.casa.gov.au/sites/default/files/2023-06/helicopter-safety-passenger-flyer.pdf'], ['Robinson Helicopter, carrying passengers', 'https://shop.robinsonheli.com/wp-content/uploads/2017/06/rhc_sn44.pdf'], ['US Forest Service, fire lookouts', 'https://fs.usda.gov/r05/newsroom/stories/standing-watch-ongoing-tradition-fire-lookouts']],
+  },
+  {
     id: 'tours', chapter: 'people', title: 'Scenic flights', short: 'The view, and the noise below it', jobs: ['scenic', 'canyon', 'peaks'],
     real: ['Sightseeing flights are big business in places like the Grand Canyon. They are also loud for everyone on the ground, so there are rules.'],
     story: 'Since 1988, flights over the Grand Canyon have had to keep to set routes and stay out of four zones without any tours. A law from 2012 says that every tour aircraft there must be of a quiet type by 2027.',

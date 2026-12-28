@@ -89,6 +89,8 @@ export class VR {
     this.straps(); this.touch();
   }
   /** On foot: which strap place each hand is on. The game then works on that one, instead of the one nearest to the feet. */
+  /** Both hands in the world, closed when the grip is squeezed, for what the pilot does on foot. */
+  hands() { return ['left', 'right'].map(side => { const h = this.pit.hands[side]; return h && { ...this.v.set(...h.p).applyMatrix4(this.rig.matrixWorld), grip: h.squeeze > 0.5 }; }); }
   straps() {
     const g = this.app.game, w = g.walk, c = w && load(g), pit = this.pit;
     for (const side of ['left', 'right']) {

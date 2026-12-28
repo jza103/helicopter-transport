@@ -71,7 +71,7 @@ export class CabinView {
     this.since += dt; this.time = game.time; this.bounds.makeEmpty();
     people.forEach((p, i) => this.sit(game, p, i, seats[p.seat], shots, dt));
     if (ill) this.lie(litter);
-    for (let i = 0; i < boxes; i++) { const { x, z } = seats[1 + i]; this.box(null, x, -0.55, z, 0.4, 0.36, 0.34, 0xf4f1ea); this.box(null, x, -0.35, z, 0.42, 0.05, 0.36, 0xd9412b); this.mark(x, -0.5, z); }
+    for (let i = 0; i < boxes; i++) { const o = seats[1 + i], loose = game.field?.box, x = o.x + (loose?.slide ?? 0) * 0.4 * (loose?.way ?? 1), { z } = o; this.box(null, x, -0.55, z, 0.4, 0.36, 0.34, 0xf4f1ea); this.box(null, x, -0.35, z, 0.42, 0.05, 0.36, 0xd9412b); this.mark(x, -0.5, z); }
     if (cat > 0) this.snowcat(cat);
     // An empty seat beside the pilot, or a teacher or a student in it, keeps its controls. For passengers they are taken out, as in real helicopters.
     if (!people.some(p => p.seat === 0 && !['teacher', 'student'].includes(p.kind))) { this.controls(seats[0].x, hands); this.mark(seats[0].x, -0.7, -0.3); }

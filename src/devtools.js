@@ -39,6 +39,7 @@ export function before(id) {
 export function gameAt(id, old = new Game()) {
   const g = new Game(); g.finds = [...old.finds];
   for (const d of before(id)) { setMedal(g, d, old.medals[d] ?? 1); if (old.wings[d]) g.wings[d] = { ...old.wings[d] }; if (old.best[d]) g.best[d] = old.best[d]; }
+  if (jobOf(id).found) g.calls.seen.push(id);
   g.pick(id);
   const j = jobOf(id), best = j.relay ? 'small' : [...suited(j), j.craft, 'medium'].find(c => c && g.owns(c) && g.isHere(c)) ?? 'small';
   if (!g.inLesson && best !== g.craft) { g.craft = best; g.heli = null; if (!rigsFor(g).includes(g.rig)) g.rig = 'hook'; g.placeAtPad(); }

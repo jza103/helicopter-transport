@@ -4,6 +4,7 @@ import { MAPS, MAP_IDS } from './maps.js';
 import { TRAILS, findsOn, stepsOf } from './findlist.js';
 import { canShow, isFound, nextStep } from './finds.js';
 import { suited, wing } from './craftmedals.js';
+import { inNeed, isWaiting, listening, ringLine, waiting, PLACES } from './calls.js';
 import { MEDALS, craftWait, isOpen, jobsOn, leadsText, lockedBy, mapLockedBy, mapOpen } from './jobs.js';
 
 const W = 600, H = 470;
@@ -42,6 +43,12 @@ const medals = c => [3, 2, 1].filter(n => c.won(n)).flatMap(n => [el('i', 'm' + 
 /** Each helicopter with a medal of its own on this job, and what it has won. */
 export const wingMarks = (game, j) => suited(j).map(c => { const m = wing(game, j, c); return el('span', m ? 'won' : '', el('i', 'm' + m), `${AIRCRAFT[c].name}: ${m ? MEDALS[m].toLowerCase() : 'none yet'}`); });
 
+/** The calls that wait for a yes, and whoever has been noticed from the air. */
+function callRows(game, act, named) {
+  const can = listening(game), row = (j, text, take) => { const b = el('button', 'job', el('i', 'todo'), el('strong', '', named(j)), el('b', '', take ? 'Take the job' : 'Fly there'), el('span', '', text)); b.disabled = !take; b.onclick = take; return b; };
+  return [...waiting(game).map(j => row(j, ringLine(j.id), can ? () => act.take(j.id) : null)), ...inNeed(game).filter(j => game.calls.seen.includes(j.id)).map(j => row(j, `${PLACES[j.id].label}. Land near and ask.`, null))];
+}
+
 /** Draws the screen. `act` says what the buttons do: pick a place, fly there, open a job on the board. */
 export function drawWorld({ picture, detail, game, at, can, finds, act, named }) {
   const here = game.map, reached = id => mapOpen(game, id) || game.openAll;
@@ -63,16 +70,16 @@ export function drawWorld({ picture, detail, game, at, can, finds, act, named })
   const rank = j => (game.did(j.id) ? 2 : isOpen(game, j) ? 0 : 1);
   const jobs = jobsOn(at).sort((a, b) => rank(a) - rank(b)).map(j => {
     const medal = game.medals[j.id] ?? 0, ready = isOpen(game, j), b = el('button', 'job'), more = !ready ? lockedBy(game, j) : game.did(j.id) ? '' : leadsText(game, j);
-    b.append(medal ? el('i', 'm' + medal) : ready ? el('i', 'todo') : '', el('strong', '', named(j)), el('b', '', game.current === j && !game.test ? 'Flying now' : medal ? MEDALS[medal] : ready ? 'Open' : ''));
+    b.append(medal ? el('i', 'm' + medal) : ready ? el('i', 'todo') : '', el('strong', '', named(j)), el('b', '', game.current === j && !game.test ? 'Flying now' : medal ? MEDALS[medal] : ready ? (isWaiting(game, j.id) ? 'Waiting for you' : 'Open') : ''));
     if (!ready) b.insertAdjacentHTML('afterbegin', lock);
     if (more) b.append(el('span', '', more));
     if (game.did(j.id)) b.append(el('span', 'wings', ...wingMarks(game, j)));
     b.disabled = !ready; b.onclick = () => act.job(j.id);
     return b;
   });
-  const hidden = findsOn(at), got = hidden.filter(f => isFound(game, f.id)).length, turn = el('button', 'turn', finds ? 'Back to the jobs' : `Notebook: ${got} of ${hidden.length} hidden things found`);
+  const hidden = findsOn(at), got = hidden.filter(f => isFound(game, f.id)).length, turn = el('button', 'turn', finds ? 'Back to the jobs' : `Notebook: ${got} of ${hidden.length} hidden things found${at === 'valley' && waiting(game).length ? `, ${waiting(game).length} ${waiting(game).length > 1 ? 'calls' : 'call'} waiting` : ''}`);
   turn.setAttribute('aria-expanded', !!finds); turn.onclick = act.finds; turn.hidden = !open;
-  if (finds && open) jobs.splice(0, Infinity, ...TRAILS.filter(t => t.map === at).flatMap(t => trailRows(game, t, act, named)), ...hidden.filter(f => !f.trail).map(f => findRow(game, f, act, named)));
+  if (finds && open) jobs.splice(0, Infinity, ...(at === 'valley' ? callRows(game, act, named) : []), ...TRAILS.filter(t => t.map === at).flatMap(t => trailRows(game, t, act, named)), ...hidden.filter(f => !f.trail).map(f => findRow(game, f, act, named)));
   detail.replaceChildren(el('div', 'placeHead', el('h3', '', m.name), el('span', '', ...medals(c), el('em', '', `${c.done} of ${c.all} jobs`))), el('p', finds && open ? 'gone' : '', open ? m.about : `${mapLockedBy(game, at)} Then you can fly here.`), go, free, turn, ...jobs);
   detail.scrollTop = 0;
 }

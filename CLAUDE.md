@@ -7,7 +7,7 @@ The README above has the commands and the file map. Use the map to open only the
 ## How the code fits together
 
 - Plain JavaScript modules, no framework. three.js is the only library.
-- Rules never draw and drawing never decides rules. `flight.js`, `game.js`, `field.js`, `saw.js`, `lineman.js`, `logging.js`, `school.js`, `crew.js`, `ship.js`, `snow.js`, `rain.js`, `comfort.js`, `missions.js`, `cityjobs.js`, `overboard.js`, `floats.js`, `coastguard.js`, `northjobs.js`, `junglejobs.js`, `suits.js`, `heavyjobs.js`, `rigging.js`, `yard.js`, `foot.js`, `marshal.js`, `finds.js`, `trail.js`, `codex.js`, `cockpit.js`, `steady.js`, `tours.js`, `cabin.js`, `student.js` and `story.js` run without a browser, which is how the tests fly whole jobs.
+- Rules never draw and drawing never decides rules. `flight.js`, `game.js`, `field.js`, `saw.js`, `lineman.js`, `logging.js`, `school.js`, `crew.js`, `ship.js`, `snow.js`, `rain.js`, `comfort.js`, `missions.js`, `cityjobs.js`, `overboard.js`, `floats.js`, `coastguard.js`, `northjobs.js`, `junglejobs.js`, `suits.js`, `heavyjobs.js`, `rigging.js`, `yard.js`, `foot.js`, `marshal.js`, `finds.js`, `trail.js`, `codex.js`, `cockpit.js`, `steady.js`, `tours.js`, `cabin.js`, `student.js`, `calls.js`, `errands.js`, `guests.js` and `story.js` run without a browser, which is how the tests fly whole jobs.
 - `Game` in `game.js` holds all state. The other rule files are functions that take a `Game`.
 - Jobs flown with nothing on the hook, or with their own state, are entries in `FIELD` in `field.js`.
 - Units are SI. Every flight number belongs in `tuning.js`.
@@ -60,6 +60,10 @@ The README above has the commands and the file map. Use the map to open only the
 - The ground and the forest are drawn in patches of 600 to 700 m (`landview.js`), and patches out of view cost nothing. Keep new scenery in groups that can be culled, for the headset.
 
 - Story: every person's name, sound and lines are in `PEOPLE` in `story.js`, and they speak through `says(g, who, line)`. Never write a name elsewhere; use `STUDENT`. All names are placeholders. Robin is meant to come back in later jobs, first as the voice on the radio.
+- Open world, valley only so far (`openMap` in `calls.js`): between jobs `g.free` is true there and nothing starts by itself. Jason wants to judge it before other maps follow. Every open valley job becomes a call (`CALLS` holds Robin's line and the caller's answer; others get a plain line), at most three wait, and they wait forever. `accept` starts a job from anywhere, also on foot. Test flights keep the radio quiet unless they have `radio: true`.
+- A job with `found: true` is never announced: `PLACES` says who needs it, where, and what the radio mentions much later. It opens once it is in `g.calls.seen`. Jason's firm wish: every job, found ones included, can be picked on the board with everything open, and finished jobs can always be flown again without losing anything.
+- Things done with hands on foot (`errands.js`, `guests.js`) read `g.walk.hands`, both hands in the world, which `main.js` fills in VR. The same step always has a button too. Where someone could help, a replay offers it from the cabin (`tool` of a field job).
+- A finished valley job leaves something to see (`callsview.js`).
 - Instructor jobs (kind `teach`, `student.js`): each control belongs to the player, the student or a steady hold. A field job with `hands` decides what reaches the rotor (`g.given`), and `sync` runs before the input every frame, so the player's collective starts from where the student has it. A new mistake is an entry in `FAULTS`. A mistake nobody corrects must never end in a crash; a test flies both lessons without any help.
 - `saved()` in `main.js` starts a new player in the first lesson. A plain `new Game()` starts with nothing chosen.
 
