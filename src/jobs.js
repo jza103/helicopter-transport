@@ -5,6 +5,7 @@ import { VILLAGE, STATION_DROP, FOOTINGS, ROPE_START, RIB, FALLEN } from './arct
 import { POST, DIG, VILLAGES, CHUTE, YARD, CROSSING, PLOTS, IDOL, PLINTH } from './jungle.js';
 import { MAPS } from './maps.js';
 import { LEVEL } from './rigging.js';
+import { STUDENT } from './story.js';
 import { AIRCRAFT } from './aircraft.js';
 
 const beside = z => ({ x: BASE.x + 26, z: BASE.z + z });
@@ -42,6 +43,17 @@ export const JOBS = [
     done: 'The saw is turning again, and word gets around. People on other maps want you too.',
     cargo: [{ kind: 'crate', name: 'saw blade', mass: 170, ...beside(-12) }, { kind: 'crate', name: 'saw motor', mass: 190, x: FARM.x + 6, z: FARM.z + 12 }],
     drop: { x: MILL.x + 4, z: MILL.z + 27, r: 8 },
+  },
+  // Flying as an instructor (student.js). A new player starts with the first one, and can also skip it.
+  {
+    id: 'student', branch: 'start', needs: [], kind: 'teach', title: `Give ${STUDENT} a first lesson`, about: `Your first job is flight instructor. Show ${STUDENT} one control at a time, let them try, and put their mistakes right. New to flying? Then this teaches you too.`,
+    done: `${STUDENT} wants to come back. And you can fly.`, medal: comfort(60, 85, `${STUDENT}’s confidence`),
+    tips: [`${STUDENT} has never flown. You teach one control at a time: first you show it, then ${STUDENT} tries.`, 'When it goes wrong, just move that control yourself. You have it at once, and they get it back when you let go.', 'Catch a mistake early and their confidence stays high. If you know how to fly, you can skip this under Pause, Jobs and medals.'],
+  },
+  {
+    id: 'circuit', branch: 'passengers', needs: ['student', 'scenic'], kind: 'teach', title: `Talk ${STUDENT} around the circuit`, about: `${STUDENT} flies two whole circuits: off the pad, around, and back down. Say what is wrong, or take the controls before it gets dangerous.`,
+    done: `${STUDENT} landed it, twice.`, medal: comfort(60, 85, `${STUDENT}’s confidence`),
+    tips: [`The button tells ${STUDENT} what is wrong. That needs a moment to work.`, 'If there is no time for words, move the control yourself. Some mistakes frighten a student so much that only that helps.', `Watch the nose, the speed and the climb, because the screen tells you late, and later still on the second circuit. Speaking up or grabbing the controls when all is well costs 5% confidence.`],
   },
   { id: 'scenic', branch: 'passengers', needs: ['survey'], kind: 'tour', tour: 'river', title: 'Fly a scenic tour', about: 'Two easygoing tourists, smooth flying and six photo stops, through the Narrows to the lake and back.', done: 'Tourists are talking about you.', medal: comfort(60, 85), tips: ['The meter beside the helicopter shows what your passengers feel. Yellow is a warning: ease off, and it costs nothing.', 'Comfort comes back slowly, but never past a medal you have already lost.', 'For photos they want the view out of one side. One tourist sits beside you, the other behind you on the right. In first person or VR, look round: whoever wants the photo points out of their window until the sight is there.'] },
   { id: 'courier', map: 'city', branch: 'city', needs: ['survey'], kind: 'courier', title: 'Rush organs between rooftops', about: 'Blood and donor organs for the hospital roofs, one box after another. The cold box keeps them fresh for minutes only, and hard landings shake them.', done: 'Somebody has a new heart tonight.', medal: comfort(60, 75, 'average freshness of the boxes'), tips: ['Five roofs, and four boxes one after another. Each box starts at 100% fresh.', 'It loses a little every second, and more with rough flying or a hard landing. The medal goes by the average of the four.', 'A short slide straight ahead on the skids does no harm. Sliding sideways does.'] },

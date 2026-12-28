@@ -368,6 +368,13 @@ export const CODEX = [
 
   // Flying
   {
+    id: 'instructor', chapter: 'skill', title: 'Teaching someone to fly', short: 'Two sets of controls, one beginner', jobs: ['student', 'circuit'],
+    real: ['A big advantage of the job is that a pilot can start with only about 200 hours in the air, after an instructor’s course.', 'Beginners get one control at a time, while the instructor works the others. They move the controls too much, notice a wrong attitude too late, and then correct it with too much.', 'Both pilots have to know who is flying. They agree on the words before the start, say them out loud, and then really let go.'],
+    story: 'Philip Greenspun, who teaches hovering, takes the controls back as soon as the helicopter is more than 5 degrees off, puts it right, and hands them over again. That way his students spend more time in a good hover.',
+    game: 'You take over by moving a control, without a word. While you teach one control, a steady hold works the others. A mistake that you miss is caught in time.',
+    links: [['Philip Greenspun, teaching hovering', 'https://www.philip.greenspun.com/flying/teaching-hovering'], ['Pilot Institute, helicopter pilot jobs', 'https://pilotinstitute.com/helicopter-pilot-jobs/'], ['AOPA, who has the controls', 'https://aopa.org/news-and-media/all-news/2017/june/19/training-tip']],
+  },
+  {
     id: 'vrs', chapter: 'skill', title: 'Vortex ring state', short: 'Sinking in your own downwash', jobs: ['ring'],
     real: ['Three things together cause it: flying slower than about 10 to 15 knots, using power, and sinking faster than about 1.5 m/s. The helicopter falls into the air it has just pushed down, and more power does not help.', 'The old way out is to push the nose forward and fly out of it. The newer way is to slide out sideways with full power, which loses only 6 to 12 m.'],
     story: 'The sideways escape is named after the Swiss pilot Claude Vuichard. The American flying handbook took it up in October 2019.',

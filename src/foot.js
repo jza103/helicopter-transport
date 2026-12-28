@@ -24,7 +24,7 @@ const deckSpeed = (g, p) => (g.movers.length && deckUnder(g, p.x, p.z, p.y)) || 
 /** Parked with the collective down. A lesson is flown in one go. */
 export const canGetOut = g => {
   const h = g.heli, on = deckSpeed(g, h);
-  return !g.walk && !g.crashed && !g.inLesson && h.grounded && !h.afloat && h.lever < 0.25 && Math.hypot(h.vx - (on.vx ?? 0), h.vz - (on.vz ?? 0)) < 1;
+  return !g.walk && !g.crashed && !g.inLesson && g.current?.kind !== 'teach' && h.grounded && !h.afloat && h.lever < 0.25 && Math.hypot(h.vx - (on.vx ?? 0), h.vz - (on.vz ?? 0)) < 1;
 };
 /** Somewhere a person can stand: dry, not too steep, and no wall, trunk or drop in the way. */
 export function standable(g, x, z, y) {

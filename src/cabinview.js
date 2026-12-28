@@ -4,6 +4,7 @@
 import * as THREE from '../vendor/three.min.js';
 import { CABINS, insideOf, photographers } from './cabin.js';
 import { STICK, STICK_ARM, STICK_LEAN, LEVER } from './cockpit.js';
+import { has } from './student.js';
 import { AIRCRAFT } from './aircraft.js';
 import { C, mat, box, cyl, put, beam, fuse } from './parts.js';
 
@@ -13,7 +14,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), wrap = a => Math.atan2(M
 const COATS = {
   tourist: [0x2f7e94, 0xf2c230], camper: [0xd9412b, 0x6b8f5a, 0xe0a526, 0x2f7e94, 0xb98c3f], worker: [0xe8782a, 0xe8782a, 0xf2c230], skier: [0x7fd0e8, 0xd9412b, 0xf2c230, 0x8a5fa8, 0x4f9d6a],
   medic: [0xd9412b], firefighter: [0xe0a526], scientist: [0xd9412b, 0x2f7e94], engineer: [0xf2c230], doctor: [0xf4f1ea], mother: [0x8a5fa8], villager: [0xe8782a, 0x2f7e94, 0xf7ecd8, 0x4f9d6a, 0xd9412b], hiker: [0x4f9d6a, 0xd9412b, 0x2f7e94, 0xf2c230],
-  seaman: [0x23405a], survivor: [0xc9cfd2, 0xe8782a], teacher: [0x35503f],
+  seaman: [0x23405a], survivor: [0xc9cfd2, 0xe8782a], teacher: [0x35503f], student: [0xe0a526],
 };
 const SKIN = [0xd9a27a, 0x8d5a3c, 0xe8bc98, 0xb57a52], HAIR = [0x3a2a20, 0x1f1b1a, 0xb98c4a, 0x7a4d2c, 0xa9a9a6], TROUSERS = [0x3b454d, 0x5b4a3a, 0x2b3f58, 0x6b6a5c];
 
@@ -72,8 +73,8 @@ export class CabinView {
     if (ill) this.lie(litter);
     for (let i = 0; i < boxes; i++) { const { x, z } = seats[1 + i]; this.box(null, x, -0.55, z, 0.4, 0.36, 0.34, 0xf4f1ea); this.box(null, x, -0.35, z, 0.42, 0.05, 0.36, 0xd9412b); this.mark(x, -0.5, z); }
     if (cat > 0) this.snowcat(cat);
-    // An empty seat beside the pilot, or a teacher in it, keeps its controls. For passengers they are taken out, as in real helicopters.
-    if (!people.some(p => p.seat === 0 && p.kind !== 'teacher')) { this.controls(seats[0].x, hands); this.mark(seats[0].x, -0.7, -0.3); }
+    // An empty seat beside the pilot, or a teacher or a student in it, keeps its controls. For passengers they are taken out, as in real helicopters.
+    if (!people.some(p => p.seat === 0 && !['teacher', 'student'].includes(p.kind))) { this.controls(seats[0].x, hands); this.mark(seats[0].x, -0.7, -0.3); }
     if (!vr) { this.controls(0, hands); this.mark(0, -0.7, -0.3); this.box(null, -0.42, -0.86, -0.98, 0.75, 0.2, 0.2, C.dark); this.box(null, -0.42, -0.74, -0.95, 0.8, 0.03, 0.28, 0x4a555d); }
     this.bounds.getBoundingSphere(this.reach); this.reach.radius += 0.75; this.boxes.end(this.reach); this.balls.end(this.reach);
   }
@@ -99,6 +100,8 @@ export class CabinView {
     const cross = game.gripe && !game.heli.grounded;
     if (p.kind === 'medic') { const l = cabin.litter; return { ...calm, does: 'tend', yaw: Math.atan2(seat.x - l.x, seat.z - l.z), pitch: -0.7 }; }
     if (p.kind === 'teacher') return { ...calm, yaw: Math.sin(t * 0.4) > 0.6 ? -1.2 : glance * 0.3, pitch: -0.1 };
+    // A student looks at whoever they talk to, and otherwise out of the front.
+    if (p.kind === 'student') return { ...calm, does: 'fly', yaw: t - (game.field.spoke ?? -9) < 2.5 ? Math.atan2(seat.x, seat.z) : glance * 0.25, pitch: -0.1 };
     // Whoever has had enough holds on tight and looks at the pilot.
     if (cross) return { ...calm, does: 'brace', yaw: Math.atan2(seat.x, seat.z), pitch: 0 };
     if (p.kind !== 'tourist') return calm;
@@ -149,6 +152,12 @@ export class CabinView {
       }
     }
     if (p.kind === 'mother') { B.add(chest, 0, 0.24, -0.2, 0.32, 0.15, 0.17, 0xf7ecd8); this.balls.add(chest, -0.13, 0.3, -0.21, 0.06, 0.06, 0.06, skin); hand[0].set(-0.12, 0.2, -0.3).applyMatrix4(chest); hand[1].set(0.12, 0.2, -0.3).applyMatrix4(chest); }
+    // A hand of the student is on every control they have, and off it when the player takes that control.
+    if (w.does === 'fly') {
+      const { fwd, right, lever } = game.field.hands ?? { fwd: 0, right: 0, lever: 0 }, m = this.gear;
+      if (!has(game, 'lever') && game.field.phase !== 'ready') { this.turned(m, x + 0.3 * Math.sign(LEVER[0]), -0.95, 0.28, 0, 0.12 + lever * 0.42); hand[0].set(0, 0.02, -0.5).applyMatrix4(m); }
+      if (!has(game, 'cyclic') && game.field.phase !== 'ready') { this.turned(m, x, STICK[1] - STICK_ARM, STICK[2], 0, -fwd * STICK_LEAN, -right * STICK_LEAN); hand[1].set(0, 0.47, 0.02).applyMatrix4(m); }
+    }
     s.hands ??= hand.map(h => h.clone());
     hand.forEach((goal, n) => {
       const f = n ? 1 : -1, h = s.hands[n]; h.lerp(goal, 1 - Math.exp(-14 * dt)); const from = this.a.set(f * 0.215, 0.46, 0).applyMatrix4(chest).clone();

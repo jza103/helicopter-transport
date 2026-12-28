@@ -6,6 +6,8 @@ import { defaults } from '../src/controls.js';
 import { FEEL_DEFAULTS } from '../src/feel.js';
 import { freeze } from '../src/steady.js';
 import { Game, STEP } from '../src/game.js';
+import { has, sync } from '../src/student.js';
+import { startScenario } from '../src/scenarios.js';
 
 const RAD = Math.PI / 180;
 const about = (axis, deg) => { const s = Math.sin(deg * RAD / 2), q = [0, 0, 0, Math.cos(deg * RAD / 2)]; q['xyz'.indexOf(axis)] = s; return q; };
@@ -145,4 +147,11 @@ for (const [craft, load, assistVR, wind] of [['small', 0, true, 'off'], ['medium
 });
 test('VR: the weakest click can be felt, a stronger setting shakes harder, and zero is off', () => {
   const p = { strength: 0.12, ms: 12 }, soft = buzz(p, 1), hard = buzz(p, 2.5); assert.ok(soft.strength > 0.3 && soft.ms >= 24); assert.ok(hard.strength > soft.strength * 2 && hard.ms > soft.ms); assert.equal(buzz(p, 0), null);
+});
+test('VR: with a student flying, the collective moves by itself, and a hand that pulls it takes it over from there', () => {
+  const g = startScenario('circuitFast', { fuel: true, damage: true, wind: 'light' }), { input, l } = seat(); g.held = false; input.settings.assist = true; input.trim.fwd = 0.3;
+  const fly = s => { for (let i = 0; i < s * 72; i++) { sync(g, input); input.cockpit.dt = 1 / 72; input.update(1 / 72); g.step(input, STEP); } };
+  fly(1); assert.ok(input.lever > 0.1 && Math.abs(input.lever - g.heli.lever) < 0.05, `${input.lever} ${g.heli.lever}`); assert.equal(input.trim.fwd, 0, 'an old trim is no touch'); assert.ok(!has(g, 'lever'));
+  l.p = [...input.cockpit.places(input).lever]; l.squeeze = 1; fly(0.3); const from = g.given.lever;
+  for (let i = 0; i < 10; i++) { l.p[1] += 0.01; fly(0.05); } assert.ok(has(g, 'lever'), 'pulled'); assert.ok(g.given.lever > from + 0.05, `${g.given.lever} ${from}`);
 });

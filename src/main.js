@@ -35,6 +35,8 @@ import { finishNow, gameAt, jump, nextFlight, nextUntested, service, startOver }
 import { byNumber } from './numbers.js';
 import { useWorld } from './world.js';
 import { freeze } from './steady.js';
+import { sync } from './student.js';
+import { PEOPLE } from './story.js';
 import { VR, canVR } from './vr.js';
 
 const $ = id => document.getElementById(id);
@@ -45,7 +47,9 @@ const slot = key => ({
 });
 const store = slot(KEY), controls = slot(KEY + '-controls'), weather = slot(KEY + '-wind'), clockAt = slot(KEY + '-night'), lastView = slot(KEY + '-view'), backup = slot(KEY + '-before');
 
-let game = new Game(store.get());
+/** The saved game. Someone new starts by teaching the student. */
+function saved() { const s = store.get(), g = new Game(s); if (!s) { g.pick('student'); g.events = []; } return g; }
+let game = saved();
 const saveGame = () => { if (!game.test) store.set(game.save()); };
 const input = new Input($('surface'), $('stickL'), $('stickR'), load(controls.get()));
 const sound = new Sound();
@@ -252,7 +256,7 @@ const cardsIn = list => (title, lines, tag, click, medal) => {
 // The job board: start a job, or fly one again for a better medal.
 // The codex: what each kind of work is in the real world. A mission there opens it on the job board.
 const codex = new Codex({ title: $('codexTitle'), note: $('codexNote'), tabs: $('codexTabs'), list: $('codexList') }, {
-  get game() { return game.test ? new Game(store.get()) : game; }, named: j => dev.named(j),
+  get game() { return game.test ? saved() : game; }, named: j => dev.named(j),
   job: id => openJobs('codexPanel', jobOf(id).kind === 'lesson', jobOf(id).map, id),
 });
 function closeCodex(flyNow) { $('codexPanel').hidden = true; if (flyNow) pause(false); else $('pause').hidden = false; }
@@ -267,7 +271,7 @@ function openJobs(from, school = game.schooled || game.inLesson, map = school ? 
   $('jobsPanel').hidden = false;
   const list = $('jobsList'), can = !game.test && game.canPick, card = cardsIn(list), won = n => Object.values(game.medals).filter(m => m === n).length;
   list.textContent = ''; $('openAll').lastChild.textContent = game.openAll ? 'On' : 'Off'; $('openAll').hidden = !!game.test;
-  if (game.test) card('Back to my saved game', ['Leave this test flight and pick from your own job list.'], '', () => { fly(new Game(store.get())); openJobs('pause'); });
+  if (game.test) card('Back to my saved game', ['Leave this test flight and pick from your own job list.'], '', () => { fly(saved()); openJobs('pause'); });
   $('jobsNote').textContent = game.test ? 'This is a test flight. Go back to your saved game to pick a job.' : can ? `Medals: ${won(3)} gold, ${won(2)} silver, ${won(1)} bronze. Outside flight school, gold also needs wind switched on and no crash. Each helicopter that suits a job can win its own medal there.` : game.walk ? 'Get back into the helicopter before you pick another job.' : 'Put down your load or passengers before you pick another job.';
   $('jobsMaps').replaceChildren(...MAP_IDS.map(id => { const b = document.createElement('button'); b.textContent = MAPS[id].name; b.setAttribute('aria-pressed', id === jobsMap); b.classList.toggle('closed', !game.openAll && !mapOpen(game, id)); b.onclick = () => openJobs(jobsFrom, false, id); return b; }));
   if (jobsMap !== game.map && can) $('jobsNote').textContent = game.openAll || mapOpen(game, jobsMap) ? `Picking a job here takes you to ${placeName(jobsMap)}. Your helicopters and medals come along.` : `${upper(placeName(jobsMap))} is still locked. ${mapLockedBy(game, jobsMap)}`;
@@ -299,7 +303,7 @@ function withSaved() { const g = new Game(store.get()), t = game; g.finds = [...
 function openNotebook(from) { openMaps(from); mapsFinds = true; openMaps(from); $('mapsDone').focus({ preventScroll: true }); }
 /** Leaves the job in hand and flies about. Hints about hidden things are only for this. */
 function flyFree(id = game.map) {
-  if (game.test) fly(new Game(store.get()));
+  if (game.test) fly(saved());
   if (!game.startFree(id)) return false;
   showResult(null); clearToasts(); saveGame(); return true;
 }
@@ -315,10 +319,10 @@ function openMaps(from, at = game.map) {
   // A test flight has everything it needs open, so the map shows the saved game instead.
   drawWorld({ picture: $('worldPicture'), detail: $('worldPlace'), game: game.test ? withSaved() : game, at, can, finds: mapsFinds, named: j => dev.named(j), act: {
 look, finds: () => { mapsFinds = !mapsFinds; openMaps(mapsFrom, at); }, seek: id => { game.seek = game.seek === id ? null : id; openMaps(mapsFrom, at); },
-    job: id => { if (game.test) fly(new Game(store.get())); openJobs('mapsPanel', false, mapsAt, id); },
+    job: id => { if (game.test) fly(saved()); openJobs('mapsPanel', false, mapsAt, id); },
     free: id => { if (flyFree(id)) closeMaps(true); },
     fly: id => {
-      if (game.test) fly(new Game(store.get()));
+      if (game.test) fly(saved());
       if (game.map !== id && !game.travel(id)) return openMaps(mapsFrom, id);
       showResult(null); saveGame(); closeMaps(true); clearToasts(); toast(MAPS[id].name);
     },
@@ -375,7 +379,7 @@ function showTests(tab = testsTab ?? (dev.mission?.find ? 'finds' : dev.mission 
     return b;
   };
   const head = t => { const h = document.createElement('h3'); h.textContent = t; list.append(h); };
-  if (game.test) row('Back to my saved game', '', () => { fly(new Game(store.get())); only(null); pause(false); });
+  if (game.test) row('Back to my saved game', '', () => { fly(saved()); only(null); pause(false); });
   const groupTab = g => (g.job ? tabOf(jobOf(g.job)) : g.name === 'Things to find' ? 'finds' : 'other');
   drawTabs($('testMaps'), [...MAP_IDS.map(id => [id, MAPS[id].name]), ['school', 'Flight school'], ['finds', 'Finds'], ['other', 'Other']], tab, id => { showTests(id); list.scrollTop = 0; });
   for (const group of SCENARIO_GROUPS.filter(g => groupTab(g) === tab).sort((a, b) => (a.job ? byNumber(a.job, b.job) : 0))) {
@@ -409,7 +413,7 @@ function backUp() {
 /** Changes the saved progress, whether or not a test flight is on. */
 function edit(change) {
   backUp();
-  const g = game.test ? new Game(store.get()) : game;
+  const g = game.test ? saved() : game;
   change(g); g.kept = { jobs: [], craft: [] };
   store.set(g.save()); useWorld(game.place.world); view.grow = null;
 }
@@ -418,10 +422,10 @@ function resume(message) { flown = game.heli; input.setLever(game.heli.lever); i
 const dev = new DevPanel({ list: $('devList'), states: $('statesList'), maps: $('statesMaps'), note: $('statesNote') }, {
   get game() { return game; }, options, backup, prefs: slot(KEY + '-dev'), tests: { ...slot(KEY + '-tests'), open: () => openTests('devPanel') }, edit, test,
   flip: k => { options[k] = !options[k]; useOptions(); },
-  saved: () => { const g = game.test ? new Game(store.get()) : game; useWorld(game.place.world); return g; },
+  saved: () => { const g = game.test ? saved() : game; useWorld(game.place.world); return g; },
   states: () => { only('statesPanel'); dev.showStates(dev.mission ? tabOf(dev.mission) : 'valley'); },
-  restore: () => { store.set(backup.get()); backup.set(null); if (!game.test) fly(new Game(store.get())); },
-  from: id => { backUp(); fly(gameAt(id, game.test ? new Game(store.get()) : game)); saveGame(); resume(`Everything before ${dev.named(jobOf(id))} is done.`); },
+  restore: () => { store.set(backup.get()); backup.set(null); if (!game.test) fly(saved()); },
+  from: id => { backUp(); fly(gameAt(id, game.test ? saved() : game)); saveGame(); resume(`Everything before ${dev.named(jobOf(id))} is done.`); },
   jump: () => { if (jump(game)) { view.recentre(game.heli.yaw); resume('Jumped to the target'); } else resume('There is nothing to jump to right now.'); },
   again: () => { const g = startOver(game, options); if (!g) return resume(); if (g !== game) fly(g); showResult(null); view.recentre(g.heli.yaw); resume('From the start'); },
   service: () => { service(game); resume('Full tank, and everything is whole'); },
@@ -451,7 +455,7 @@ $('restart').onclick = () => { game.placeAtPad(); takeOver(); pause(false); };
 $('cargoBack').onclick = () => { game.returnCargo(); pause(false); toast('Cargo is back where it started'); };
 $('mute').onclick = () => { sound.mute(!sound.muted); $('mute').textContent = sound.muted ? 'Turn sound on' : 'Turn sound off'; };
 $('wipe').onclick = () => {
-  if ($('wipe').dataset.sure) { store.set(null); game = new Game(); useOptions(); view.grow = null; input.setLever(0); input.clearTrim(); pause(false); delete $('wipe').dataset.sure; $('wipe').textContent = 'Start over'; } else { $('wipe').dataset.sure = 1; $('wipe').textContent = 'Erase all progress?'; }
+  if ($('wipe').dataset.sure) { store.set(null); game = saved(); useOptions(); view.grow = null; input.setLever(0); input.clearTrim(); pause(false); delete $('wipe').dataset.sure; $('wipe').textContent = 'Start over'; } else { $('wipe').dataset.sure = 1; $('wipe').textContent = 'Erase all progress?'; }
 };
 addEventListener('resize', () => view.resize());
 addEventListener('pagehide', () => input.dual.release());
@@ -478,6 +482,16 @@ function hint(step) {
   return lines[input.device][step];
 }
 
+/** How to use the control that a lesson asks for, on the device in hand. */
+function handHint(what) {
+  const b = input.settings.bind, swap = input.settings.swapThumbs, up = swap ? 'right' : 'left', stick = swap ? 'left' : 'right', all = 'All three together.';
+  return ({
+    touch: { lever: `Slide your ${up} thumb up or down.`, cyclic: `Hold your ${stick} thumb and lean it.`, yaw: `Slide your ${up} thumb sideways.` },
+    keyboard: { lever: 'W raises it, S lowers it.', cyclic: 'Use the arrow keys.', yaw: 'A turns left, D turns right.' },
+    vr: { lever: 'Squeeze it with your left hand, and move that hand up or down.', cyclic: 'Squeeze it with your right hand, and move that hand.', yaw: 'Hold the cyclic and twist it like a jar lid.' },
+    gamepad: { lever: `${tokenName(b.colUp)} raises it, ${tokenName(b.colDown)} lowers it.`, cyclic: `Use the ${tokenName(b.cyclic).toLowerCase()}.`, yaw: `${tokenName(b.pedalL)} turns left, ${tokenName(b.pedalR)} turns right.` },
+  })[input.device]?.[what] ?? (what === 'all' && game.heli.grounded ? all : '');
+}
 function handleEvents() {
   for (const e of game.events.splice(0)) {
     if (e.result) showResult(e.result);
@@ -488,6 +502,8 @@ function handleEvents() {
     if (e.type === 'light') sound.tone(e.text === 'Light on' ? 500 : 380, 0.06, 0.12, 'triangle', e.text === 'Light on' ? 720 : 260);
     if (e.type === 'found') [659, 784, 988, 1319].forEach((f, i) => setTimeout(() => sound.tone(f, 0.35, 0.1, 'triangle'), i * 110));
     if (e.type === 'notebook') { openNotebook(null); return; }
+    if (e.type === 'good') sound.tone(660, 0.18, 0.1, 'triangle', 880);
+    if (e.type === 'said') { const [from, to] = PEOPLE[e.who].tone; sound.tone(from, 0.05, 0.05, 'triangle', to); }
     if (e.type === 'settle') { sound.tone(70, 0.5, 0.5, 'sine', 38); input.rumble(0.7, 220); saveGame(); }
     if (e.type === 'pick') { if (game.awayNext) openMaps(null); else openJobs(null); return; }
     if (e.type === 'hit') { toast(`${e.text}. Helicopter at ${Math.max(0, Math.round(game.heli.health))}%`); input.rumble(0.8, 250); sound.tone(90, 0.25, 0.4, 'sawtooth', 40); }
@@ -526,6 +542,7 @@ function hud(dt) {
   else if (spied && (game.near || sought || !j)) line = spied;
   else if (game.walk) line = game.brief;
   else if (game.servicing) line = game.servicing + '…';
+  else if (j?.kind === 'teach') { const what = fieldOf(game).asks(game, game.field); line = `${game.brief} ${what ? handHint(what) : ''}`.trim(); }
   else if (h.grounded && h.lever < 0.3 && game.flown < 5) line = hint(0);
   else if (game.inLesson) line = game.brief;
   else if (game.flown > 1 && game.flown < 12) line = hint(1);
@@ -731,6 +748,7 @@ function frame(now) {
   last = now;
   if (vr.on) vr.read(dt);
   input.live = live.open && flying(); input.walk(!!game.walk); input.canStepOut = game.canStepOut; input.canLight = !game.walk && canLight(game); input.heading = vr.on ? vr.heading : view.foot.yaw;
+  if (flying()) sync(game, input);
   input.update(flying() ? dt : 0);
   const actions = input.take().filter(a => !(a === 'keep' ? (saveControls(), tuner.refresh(), 1) : a === 'centre' && (vr.fresh = true))), moves = input.takeMenu();
   if (flying()) {

@@ -7,7 +7,7 @@ The README above has the commands and the file map. Use the map to open only the
 ## How the code fits together
 
 - Plain JavaScript modules, no framework. three.js is the only library.
-- Rules never draw and drawing never decides rules. `flight.js`, `game.js`, `field.js`, `saw.js`, `lineman.js`, `logging.js`, `school.js`, `crew.js`, `ship.js`, `snow.js`, `rain.js`, `comfort.js`, `missions.js`, `cityjobs.js`, `overboard.js`, `floats.js`, `coastguard.js`, `northjobs.js`, `junglejobs.js`, `suits.js`, `heavyjobs.js`, `rigging.js`, `foot.js`, `marshal.js`, `finds.js`, `trail.js`, `codex.js`, `cockpit.js`, `steady.js`, `tours.js` and `cabin.js` run without a browser, which is how the tests fly whole jobs.
+- Rules never draw and drawing never decides rules. `flight.js`, `game.js`, `field.js`, `saw.js`, `lineman.js`, `logging.js`, `school.js`, `crew.js`, `ship.js`, `snow.js`, `rain.js`, `comfort.js`, `missions.js`, `cityjobs.js`, `overboard.js`, `floats.js`, `coastguard.js`, `northjobs.js`, `junglejobs.js`, `suits.js`, `heavyjobs.js`, `rigging.js`, `foot.js`, `marshal.js`, `finds.js`, `trail.js`, `codex.js`, `cockpit.js`, `steady.js`, `tours.js`, `cabin.js`, `student.js` and `story.js` run without a browser, which is how the tests fly whole jobs.
 - `Game` in `game.js` holds all state. The other rule files are functions that take a `Game`.
 - Jobs flown with nothing on the hook, or with their own state, are entries in `FIELD` in `field.js`.
 - Units are SI. Every flight number belongs in `tuning.js`.
@@ -55,6 +55,10 @@ The README above has the commands and the file map. Use the map to open only the
 - Jason loves how the autumn valley looks. Leave its look alone.
 - The valley goes on in the north: the river runs through the Narrows (z -560 to -1150) to a lake with a lodge pad. Nine jobs go there or have a second leg, because Jason found missions too short; the fire (107) is the length he liked. Trees up there come last in the list, so the old ones stay where they were.
 - The ground and the forest are drawn in patches of 600 to 700 m (`landview.js`), and patches out of view cost nothing. Keep new scenery in groups that can be culled, for the headset.
+
+- Story: every person's name, sound and lines are in `PEOPLE` in `story.js`, and they speak through `says(g, who, line)`. Never write a name elsewhere; use `STUDENT`. All names are placeholders. Robin is meant to come back in later jobs, first as the voice on the radio.
+- Instructor jobs (kind `teach`, `student.js`): each control belongs to the player, the student or a steady hold. A field job with `hands` decides what reaches the rotor (`g.given`), and `sync` runs before the input every frame, so the player's collective starts from where the student has it. A new mistake is an entry in `FAULTS`. A mistake nobody corrects must never end in a crash; a test flies both lessons without any help.
+- `saved()` in `main.js` starts a new player in the first lesson. A plain `new Game()` starts with nothing chosen.
 
 ## When you add something
 

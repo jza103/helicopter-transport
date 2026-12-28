@@ -170,7 +170,8 @@ export class Cockpit {
   collective(input) {
     const f = input.feel, side = this.holder('lever'), h = side && this.hands[side]; if (!h) return;
     const hold = this.holds[side];
-    if (this.wrote !== undefined && Math.abs(this.wrote - input.lever) > 1e-6) { hold.lever = input.lever; hold.p = [...h.p]; } // something else has moved it
+    if (this.wrote !== undefined && Math.abs(this.wrote - input.lever) > 1e-6) { hold.lever = input.lever; hold.p = [...(hold.last ?? h.p)]; } // something else has moved it, and what the hand did since counts from there
+    hold.last = [...h.p];
     const want = hold.lever + (h.p[1] - hold.p[1]) / f.vrTravel, to = clamp(want, 0, 1);
     // Past an end the hand slides along, so it answers at once on the way back.
     if (want !== to) { hold.lever = to; hold.p = [...h.p]; }

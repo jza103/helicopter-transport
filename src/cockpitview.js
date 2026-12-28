@@ -192,13 +192,13 @@ export class CockpitView {
 
   /** Sets every control and gauge from the game, the cockpit's rules and the texts that the page shows. */
   update(game, pit, input, say) {
-    const h = game.heli, f = input.feel, at = pit.places(input), lean = STICK_LEAN;
-    this.stick.position.y = STICK[1] + f.vrStickHigh - STICK_ARM; this.stick.rotation.set(-input.fwd * lean, 0, -input.right * lean); this.grip.rotation.y = -(input.yaw - input.trim.yaw) * f.vrTwist * Math.PI / 180;
+    const h = game.heli, f = input.feel, at = pit.places(input), lean = STICK_LEAN, now = game.given ?? input; // both sets of controls move together
+    this.stick.position.y = STICK[1] + f.vrStickHigh - STICK_ARM; this.stick.rotation.set(-now.fwd * lean, 0, -now.right * lean); this.grip.rotation.y = -(now.yaw - input.trim.yaw) * f.vrTwist * Math.PI / 180;
     // The collective turns about a point beside the seat.
     const pivot = [LEVER[0], -0.95, 0.28], p = at.lever; this.lever.position.set(...p); const dy = p[1] - pivot[1], dz = p[2] + 0.07 - pivot[2], long = Math.hypot(dy, dz), rise = Math.atan2(dy, -dz);
     this.lever.rotation.x = rise; this.arm.position.set(p[0], pivot[1] + dy / 2, pivot[2] + dz / 2); this.arm.scale.z = long; this.arm.rotation.x = rise;
     this.head.rotation.set(pit.lamp.pitch, pit.lamp.yaw, 0, 'YXZ'); this.bulb.material.color.set(say.lit ? 0xfff2c0 : 0x5b6a72);
-    this.feet.forEach((o, i) => { o.position.z = -0.78 - (i ? 1 : -1) * input.yaw * 0.07; });
+    this.feet.forEach((o, i) => { o.position.z = -0.78 - (i ? 1 : -1) * now.yaw * 0.07; });
 
     this.turner.rotation.set(-f.vrMirrorUp / 40, -f.vrMirrorSide / 40, 0, 'YXZ');
     this.labels(pit, input, say); this.setting(pit, input);
@@ -208,11 +208,11 @@ export class CockpitView {
     const w = ahead(game.wind.x, game.wind.z), round = (o, v) => { o.rotation.z = -Math.atan2(v.right, v.fwd); };
     this.windArrow.visible = Math.hypot(w.right, w.fwd) > 0.5; round(this.windArrow, { right: -w.right, fwd: -w.fwd });
     this.goal.visible = !!say.target; if (say.target) round(this.goal, ahead(say.target.x - h.x, say.target.z - h.z));
-    const slip = v => clamp(v, -1, 1) * 0.16; this.set.position.x = slip(input.yaw); this.need.position.x = slip(h.pedalNeed ?? 0); this.need.visible = (h.loose ?? 0) > 0.05; this.trimmed.position.x = slip(input.trim.yaw); this.trimmed.visible = input.pedalTrimmed;
-    const low = -0.037, tall = 0.086, up = clamp(input.lever, 0, 1) * tall; this.lifted.position.y = low + up; this.pulled.scale.y = Math.max(0.0005, up); this.pulled.position.y = low + up / 2;
+    const slip = v => clamp(v, -1, 1) * 0.16; this.set.position.x = slip(now.yaw); this.need.position.x = slip(h.pedalNeed ?? 0); this.need.visible = (h.loose ?? 0) > 0.05; this.trimmed.position.x = slip(input.trim.yaw); this.trimmed.visible = input.pedalTrimmed;
+    const low = -0.037, tall = 0.086, up = clamp(now.lever, 0, 1) * tall; this.lifted.position.y = low + up; this.pulled.scale.y = Math.max(0.0005, up); this.pulled.position.y = low + up / 2;
     // The square is 0.078 wide and 0.088 high, and the marks stay inside its edges.
     const spot = (o, right, fwd) => { o.position.x = 0.011 + clamp(right, -1, 1) * 0.032; o.position.y = 0.006 + clamp(fwd, -1, 1) * 0.037; };
-    spot(this.leaned, input.right, input.fwd); spot(this.leanTrim, input.trim.right, input.trim.fwd); this.leanTrim.visible = input.cyclicTrimmed;
+    spot(this.leaned, now.right, now.fwd); spot(this.leanTrim, input.trim.right, input.trim.fwd); this.leanTrim.visible = input.cyclicTrimmed;
 
     this.warn.show(say.warn + (say.calm ? '~' : ''), (x, W, H) => { x.fillStyle = !say.warn ? '#141b20' : say.calm ? '#2f7e94' : '#d9412b'; x.fillRect(0, 0, W, H); if (say.warn) write(x, say.warn, W / 2, H / 2 + 3, 58, '#fff6e6', 'center', W - 30); });
     this.airBox.visible = !!say.air; if (say.air) this.air.show(say.air.text + say.air.good, (x, W, H) => { x.fillStyle = say.air.good ? '#2f7e6d' : '#23313a'; x.fillRect(0, 0, W, H); write(x, 'AIR TEMP', W / 2, 30, 34, '#ffc861'); write(x, say.air.text, W / 2, 106, 108, '#fff6e6', 'center', W - 16); });

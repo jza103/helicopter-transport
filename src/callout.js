@@ -35,7 +35,7 @@ export function drawCallout(g, view, on) {
   if (feel) {
     const level = strainLevel(feel);
     $('feels').className = level; $('feelsBar').style.width = `${Math.min(100, Math.round(feel.share * 75))}%`;
-    num('feelsName', level === 'fine' ? 'Passengers calm' : feel.name); num('feelsTip', level === 'fine' ? '' : feel.tip);
+    num('feelsName', level === 'fine' && !feel.calm ? 'Passengers calm' : feel.name); num('feelsTip', level === 'fine' && !feel.calm ? '' : feel.tip);
   }
 
   // Beside the helicopter seen from outside, and right of the middle from the cockpit or looking down.

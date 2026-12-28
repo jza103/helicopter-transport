@@ -20,6 +20,8 @@ Pause, then Time of day, turns day into night. At night every helicopter can swi
 
 In the valley, Ada's notebook is a trail: each page leads to the next, and the last step is a ring in which three stones have to be flown into the right places.
 
+A new player starts as a flight instructor: the first job teaches Robin one control at a time, and with it the player. You take a control over by moving it, and Robin gets it back when you let go. In the circuits that come later, the main button says what is wrong. The lesson can be skipped under Jobs and medals.
+
 The Mule can wear floats, fitted in the Hangar, and land on water with them. Coast guard jobs lend them.
 
 ## VR
@@ -57,6 +59,8 @@ Pause, then Tune the feel, has presets and a slider for almost everything about 
 | `src/callout.js` | The readouts beside the helicopter: height above the ground, thermometer, comfort |
 | `src/game.js` | Contact, sling line, pads, saving |
 | `src/jobs.js` | The jobs, their branches, medals and old saves |
+| `src/student.js` | Flying as an instructor: the student, their mistakes, who has which control, and both lessons |
+| `src/story.js` | The people of the story: their names, their sound and their lines |
 | `src/cityjobs.js` | Organ courier between roofs, and the news camera; drawn by `src/cityjobsview.js` |
 | `src/overboard.js` | Finding and lifting a sailor out of the sea at night; drawn by `src/cityjobsview.js` |
 | `src/floats.js` | Floats on the Mule's skids: the swell, landing and sliding on water, floats that dig in |

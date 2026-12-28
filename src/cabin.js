@@ -42,6 +42,7 @@ export function insideOf(g) {
   if (g.aboard && stowed(g)) return kind === 'ship' ? { ...none, people: [{ seat: out, kind: 'seaman' }] } : nurse;
   const sit = list => ({ ...none, people: list.slice(0, seats.length).map((k, seat) => ({ seat, kind: k })) });
   if (t) return sit(many(t.people, g.tour === 'rig' ? 'worker' : 'camper'));
+  if (kind === 'teach') return sit(['student']);
   if (kind === 'lesson') return sit(['teacher', ...many(h.cabin ? 5 : 0, 'camper')]);
   if (!h.cabin || !g.field) return none;
   if (kind === 'bends') return nurse;
