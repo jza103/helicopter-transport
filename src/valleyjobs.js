@@ -210,13 +210,13 @@ export const inspect = {
     f.wrong = near < SAFE ? 'near' : !framed.length ? 'frame' : best.d > REACH ? 'far' : pace > T.lineScan ? 'fast' : '';
     f.on = g.ir && !f.wrong;
     if (f.on) f.begun = true; // the first good picture starts the count
-    if (!f.begun) return;
+    if (!f.begun) return; // nor does the way to the second line
     f.total += dt; if (f.on) f.lit += dt;
     if (f.on) for (const p of parts) if (p.a < SWEEP && p.d < REACH * 1.3) p.o.seen = true;
     for (const o of f.hot) {
       if (o.found || o.n !== f.n) continue; const s = off(o);
       o.held = f.on && s.a < FRAME * 0.75 && s.d < REACH && clearTo(h, o) >= 1 ? o.held + dt : Math.max(0, o.held - dt);
-      if (o.held >= HOLD) { o.found = true; const n = f.hot.filter(o => o.n === f.n && !o.found).length; g.emit('delivered', `A hot joint, on its way to breaking. Marked for the lineman. ${n ? `${n} more somewhere on the line.` : f.n ? 'That is all of them.' : 'That is all of them here. Now the line at the lake, from the lodge to the power station under the waterfall. It has three.'}`); if (!n && !f.n) { f.n = 1; break; } }
+      if (o.held >= HOLD) { o.found = true; const n = f.hot.filter(o => o.n === f.n && !o.found).length; g.emit('delivered', `A hot joint, on its way to breaking. Marked for the lineman. ${n ? `${n} more somewhere on the line.` : f.n ? 'That is all of them.' : 'That is all of them here. Now the line at the lake, from the lodge to the power station under the waterfall. It has three.'}`); if (!n && !f.n) { f.n = 1; f.begun = false; break; } }
     }
   },
   zone: () => null,
@@ -238,5 +238,5 @@ export const inspect = {
     if (f.hot.some(o => o.held > 0.2 && !o.found)) return 'Something glows. Hold it in the middle.';
     return f.line.every(o => o.seen || o.n !== f.n) ? 'You have seen the whole line. Go back for the joints you missed.' : 'Fly beside the line, slowly, and slide the view along the wires. The blue beads vanish where the picture was clear, so look where there are still some.';
   },
-  gauge: (g, f) => (f.begun ? { name: 'Clear picture', whole: true, text: `${Math.round(f.total > 0 ? 100 * f.lit / f.total : 100)}%`, bad: !f.on, extra: ['Hot joints', `${f.hot.filter(o => o.n === f.n && o.found).length} of ${JOINTS[f.n]}`], state: nameOf[f.wrong] } : null),
+  gauge: (g, f) => (f.begun || f.n ? { name: 'Clear picture', whole: true, text: `${Math.round(f.total > 0 ? 100 * f.lit / f.total : 100)}%`, bad: !f.on, extra: ['Hot joints', `${f.hot.filter(o => o.n === f.n && o.found).length} of ${JOINTS[f.n]}`], state: nameOf[f.wrong] } : null),
 };

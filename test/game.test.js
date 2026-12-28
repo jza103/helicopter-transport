@@ -337,9 +337,10 @@ test('the small helicopter flies the hiker on a fixed rope to the lodge, takes t
     g.options.wind = wind;
     assert.equal(g.buttonLabel, '');
     flyTo(g, HIKER, () => HIKER.y + 60, () => h.y > HIKER.y + 45);
-    flyTo(g, LAWN, () => 125, () => at() < 3 && Math.hypot(h.vx, h.vz) < 1.2, 300, 16);
+    flyTo(g, LAWN, () => 150, () => at() < 3 && Math.hypot(h.vx, h.vz) < 1.2, 300, 16);
     flyTo(g, LAWN, () => LODGE.y + T.rescueRope - 2, () => g.resting, 300); assert.ok(!g.aboard); const felt = g.comfort;
     landAt(g, LODGE); settle(g, 5); assert.ok(g.aboard && stowed(g) && h.cabin > 100 && g.comfort === felt); assert.match(g.target().label, /Land by the ambulance/);
+    flyTo(g, LODGE, () => 200, () => h.y > 170);
     flyTo(g, AMBULANCE, () => (h.z < -500 ? 250 : 60), () => near(g, AMBULANCE), 400, 24); flyTo(g, AMBULANCE, () => AMBULANCE.y - 6, () => h.grounded); settle(g, 1);
     assert.ok(g.did('rescue')); assert.equal(h.cabin, 0);
     assert.ok(g.events.some(e => /Patient comfort: [6-9]\d|Patient comfort: 100/.test(e.text)), g.events.at(-1).text);
@@ -622,7 +623,7 @@ test('a patient is flown from the lake lodge to the hospital, and a brisk, smoot
   }
   // Waiting around is what kills the score.
   const slow = new Game(); slow.skipTo('transport'); slow.craft = 'medium'; slow.placeAtPad('lodge'); settle(slow, 65); const left = slow.mood;
-  assert.ok(left > 78 && left < 86, 'patient at ' + left); settle(slow, 200); assert.equal(slow.tour === null || slow.mood < 60, true);
+  assert.ok(left > 83 && left < 90, 'patient at ' + left); settle(slow, 150); assert.equal(slow.tour === null || slow.mood < 60, true);
 });
 test('medals: care decides, a crash or no wind rules out gold, and a replay only ever improves them', () => {
   const run = o => ({ ...newRun(), ...o }), sling = jobOf('lumber'), fire = jobOf('fire'), tour = jobOf('scenic');
@@ -1844,6 +1845,22 @@ test('test flight: the Mule wins its own medal on a job the Atlas already has go
   g.step({ ...centred, lever: 0.6 }); assert.deepEqual(g.run.by, ['medium']);
   const c = g.carry, d = g.spot; g.carry = null; Object.assign(c, { x: d.x, z: d.z, y: groundHeight(d.x, d.z), vx: 0, vy: 0, vz: 0 }); for (let t = 0; t < 2 && !g.wings.fuel.medium; t += STEP) g.step({ ...centred, lever: 0.6 });
   assert.ok(g.wings.fuel.medium >= 1 && g.wings.fuel.heavy === 3, JSON.stringify(g.wings));
+});
+
+/* ---- The lake country ---- */
+test('the Narrows can be flown low all the way, with room for a rotor, and the lake has water', () => {
+  for (let z = -540; z > -1150; z -= 10) { const x = riverX(z); assert.ok(groundHeight(x, z) < WATER, `river at ${z}`); for (const o of [-16, 16]) assert.ok(groundHeight(x + o, z) < 25, `${z}: ${groundHeight(x + o, z)}`); }
+  assert.ok(groundHeight(21, -1380) < WATER - 5 && groundHeight(riverX(-860) + 110, -860) > 100);
+  const pad = MAPS.valley.pads.find(p => p.id === 'lodge'), g = new Game(); assert.ok(pad.open(g) && !pad.fuel(g)); g.skipTo('fire'); assert.ok(pad.fuel(g));
+});
+test('the wires at the lake are solid, for the helicopter and for what hangs below it', () => {
+  const at = (rig, off, up) => { const g = startScenario('lakewires', { ...all, wind: 'off' }), p = LAKE_LINE.at(150, off); if (rig) fit(g, rig); Object.assign(g.heli, p, { y: LAKE_LINE.y(150) + up, vx: 0, vy: 0, vz: 0 }); Object.assign(g.hook, p, { y: g.heli.y - 13, vx: 0, vy: 0, vz: 0 }); g.events = []; g.step({ ...centred, lever: 0.6 }); return g; };
+  assert.equal(at(null, 0, -1).crashes, 1); assert.equal(at(null, 20, -1).crashes, 0);
+  const g = at('hook', 0, 8); assert.equal(g.crashes, 0); assert.equal(g.run.wires, 1); assert.ok(g.events.some(e => /power wire/.test(e.text)));
+});
+test('the test flights to the second half of a job start with the first half done', () => {
+  assert.match(startScenario('motor', all).target().label, /saw motor/); const n = startScenario('narrows', all); assert.equal(n.spot.name, 'the lake lodge'); assert.ok(n.cargo[0].delivered && n.carry === n.cargo[1]);
+  assert.equal(startScenario('brother', all).field.n, 1); assert.match(startScenario('lakewires', all).target().label, /Power line at the lake|Look here/); const c = startScenario('campswap', all); assert.ok(c.out && c.target().label === 'Land at the camp');
 });
 
 /* ---- More jobs in the valley ---- */

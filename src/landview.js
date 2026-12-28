@@ -20,7 +20,7 @@ export function valleyPaint() {
   };
 }
 
-const PATCH = 40; // cells along one side of a patch of ground, 400 m
+const PATCH = 60; // cells along one side of a patch of ground, 600 m
 /** The ground of a map in patches, a color for each triangle. Only the patches in view are drawn. */
 export function landMesh(w, paint) {
   const group = new THREE.Group(), m = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -68,7 +68,7 @@ export function boulders(solids, colors = [0x8c7a70, 0x7d6d64, 0x9a887b]) {
 export function forest(trees, shades = [0x3f5b45, 0x4c6a48, 0x35503f, 0xc27a30, 0xd39a3a]) {
   const group = new THREE.Group(), stands = new Map();
   // One stand of trees for each piece of the map, so that those out of view are not drawn.
-  trees.forEach((t, i) => { const k = `${Math.floor(t[0] / 400)},${Math.floor(t[1] / 400)}`; stands.has(k) ? stands.get(k).push([t, i]) : stands.set(k, [[t, i]]); });
+  trees.forEach((t, i) => { const k = `${Math.floor(t[0] / 700)},${Math.floor(t[1] / 700)}`; stands.has(k) ? stands.get(k).push([t, i]) : stands.set(k, [[t, i]]); });
   const cone = new THREE.ConeGeometry(1, 1, 6); cone.translate(0, 0.5, 0);
   for (const stand of stands.values()) group.add(...treeStand(stand, cone, shades));
   return group;

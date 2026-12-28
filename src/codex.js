@@ -178,7 +178,7 @@ export const CODEX = [
     real: ['There are two ways to lift someone from where you cannot land. With a winch, they are pulled up to the door. In a short-haul, a ranger and the patient hang on a fixed rope of 30 to 60 m and fly out below the helicopter. National parks like Grand Teton and Yosemite use the rope a lot. Their pilots have to train for it every 28 days.'],
     story: 'This mission comes from a real rescue. In June 2019 an injured hiker, 74 years old, was hoisted off Piestewa Peak in Phoenix, and the basket spun for more than half a minute. Two days later she was still too dizzy to walk, her husband said. The city denied any fault and agreed to pay up to 450,000 dollars.',
     storyName: 'Where the idea came from',
-    game: 'That is why the spin counts here. The Wren uses the rope, the bigger helicopters the winch.',
+    game: 'That is why the spin counts here. The Wren uses the rope, but only as far as the lodge, the nearest place to land. The bigger helicopters use the winch.',
     links: [['US National Park Service', 'https://www.nps.gov/articles/wildland-fire-short-haul-capable-helicopter-crew-perform-rescue-grte.htm'], ['KTAR News, Phoenix', 'https://ktar.com/arizona-news/phoenix-agrees-to-pay-woman-450k-over-spinning-basket-mountain-rescue']],
   },
   {

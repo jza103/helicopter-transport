@@ -195,7 +195,7 @@ const JOB_FLIGHTS = {
   inspect: [
     { id: 'inspect', name: 'From the pad, in the Wren', craft: 'small' },
     { id: 'wires', name: 'Fly along the wires with infrared', craft: 'small', ir: true, turn: Math.atan2(-POWER.ux, -POWER.uz) - 0.6, at: { ...powerAt(-6, -27), up: 22 } },
-    { id: 'lakewires', name: 'The second line, at the lake', craft: 'small', ir: true, set: { n: 1 }, turn: Math.atan2(-LAKE_LINE.ux, -LAKE_LINE.uz) - 0.6, at: { ...LAKE_LINE.at(-6, -27), up: 22, over: groundHeight(LAKE_LINE.a.x, LAKE_LINE.a.z) } },
+    { id: 'lakewires', name: 'The second line, at the lake', craft: 'small', ir: true, set: { n: 1 }, turn: Math.atan2(-LAKE_LINE.ux, -LAKE_LINE.uz) - 0.6, at: { ...LAKE_LINE.at(-6, -27), up: 22, over: LAKE_LINE.poles[0].y } },
   ],
   evacuate: [
     { id: 'evacuate', name: 'From the pad' },
@@ -294,7 +294,7 @@ const JOB_FLIGHTS = {
     { id: 'haul', name: 'With a rope in the Wren, from the pad', craft: 'small' },
     { id: 'reach', name: 'Rope: set the stretcher down by the hiker', craft: 'small', rig: 'rope', face: HIKER, at: { x: HIKER.x - 30, z: HIKER.z + 30, up: 45, over: HIKER.y } },
     { retired: true }, // 103f set the patient down at base, which is now 103g at the lodge
-    { id: 'lawn', name: 'Rope: set the patient down at the lodge, then take them aboard', craft: 'small', rig: 'rope', aboard: true, face: LODGE, at: { x: LAWN.x + 60, z: LAWN.z - 50, up: 60, over: 40 } },
+    { id: 'lawn', name: 'Rope: set the patient down at the lodge, then take them aboard', craft: 'small', rig: 'rope', aboard: true, face: LODGE, at: { x: LODGE.x - 75, z: LODGE.z + 10, up: 55, over: LODGE.y } },
   ],
   scenic: [
     { id: 'scenic', name: 'From the pad, in the Wren', craft: 'small' },
