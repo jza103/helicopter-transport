@@ -59,7 +59,7 @@ export class Input {
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) surface.addEventListener(n, up);
 
     const trims = { KeyT: 'trim', KeyG: 'trimPedal', KeyF: 'trimCyclic' };
-    const once = { Space: 'hook', KeyC: 'view', KeyV: 'sling', KeyP: 'pause', Escape: 'pause', KeyR: 'recentre', KeyO: 'live', KeyM: 'messages', KeyQ: 'shorter', KeyE: 'longer', KeyX: 'out', Backquote: 'dev', KeyJ: 'jump', KeyL: 'again', KeyN: 'nextTest', KeyH: 'light' };
+    const once = { Space: 'hook', KeyC: 'view', KeyV: 'sling', KeyP: 'pause', Escape: 'pause', KeyR: 'recentre', KeyO: 'live', KeyM: 'messages', KeyQ: 'shorter', KeyE: 'longer', KeyX: 'out', Backquote: 'dev', KeyJ: 'jump', KeyL: 'again', KeyN: 'nextTest', KeyH: 'light', KeyK: 'freeze' };
     const game = [...Object.keys(once), ...Object.keys(trims), 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
     addEventListener('keydown', e => {
       if (e.target.matches?.('input, textarea') || !game.includes(e.code) || e.metaKey || e.ctrlKey) return;
@@ -106,6 +106,12 @@ export class Input {
   clearTrim(which = 'trim') {
     if (which !== 'trimPedal') { this.trim.fwd = this.trim.right = 0; this.wait.cyclic = false; }
     if (which !== 'trimCyclic') { this.trim.yaw = 0; this.wait.yaw = false; }
+  }
+  /** Makes these positions the ones that every control rests at, whatever the player holds now. */
+  neutral({ lever, fwd, right, yaw }) {
+    this.setLever(lever); this.trim = { fwd: clamp(fwd, -0.8, 0.8), right: clamp(right, -0.8, 0.8), yaw: this.assist ? 0 : yaw };
+    if (this.cockpit) this.cockpit.rest(this); else this.wait = { cyclic: true, yaw: true };
+    this.fwd = this.trim.fwd; this.right = this.trim.right; this.yaw = this.trim.yaw;
   }
   get cyclicTrimmed() { return Math.hypot(this.trim.fwd, this.trim.right) > 0.01; }
   get pedalTrimmed() { return Math.abs(this.trim.yaw) > 0.01; }
@@ -234,7 +240,7 @@ export class Input {
       this.dual.update(this.value(p, 'b6'), this.value(p, 'b7'), f, onTriggers);
       this.raw = { padCyclic: Math.min(1, Math.hypot(c.x, c.y)), padPedal: Math.min(1, Math.abs(pedal)), padLever: isAnalog ? Math.abs(up) : 0 };
 
-      for (const id of ['hook', 'out', 'view', 'sling', 'recentre', 'light', 'live', 'pause', 'trim', 'trimPedal', 'trimCyclic', 'dev', 'jump', 'again', 'nextTest']) {
+      for (const id of ['hook', 'out', 'view', 'sling', 'recentre', 'light', 'live', 'pause', 'freeze', 'trim', 'trimPedal', 'trimCyclic', 'dev', 'jump', 'again', 'nextTest']) {
         const on = v(id) > 0.5;
         // Until the sling view has its own button, holding Change view works it, so a tap counts on letting go.
         if (id === 'view' && !bind.sling) {

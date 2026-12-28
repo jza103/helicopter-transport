@@ -25,6 +25,7 @@ export const ACTIONS = [
   { id: 'jump', name: 'Testing: jump to the target' },
   { id: 'again', name: 'Testing: start the mission over' },
   { id: 'nextTest', name: 'Testing: next test flight' },
+  { id: 'freeze', name: 'Testing: freeze in a steady hover, and fly on' },
 ];
 
 const PEDALS_ON_TRIGGERS = { pedalL: 'b6', pedalR: 'b7', colUp: 'b5', colDown: 'b4' };
@@ -32,9 +33,9 @@ const COLLECTIVE_ON_TRIGGERS = { pedalL: 'b4', pedalR: 'b5', colUp: 'b7', colDow
 
 export const defaults = () => ({
   v: 1,
-  bind: { cyclic: 's0', look: 's1', ...PEDALS_ON_TRIGGERS, trim: 'b2', trimPedal: 'b1', trimCyclic: 'b10', hook: 'b0', out: '', view: 'b3', sling: '', recentre: 'b11', light: '', live: 'b8', pause: 'b9', dev: '', jump: '', again: '', nextTest: '' },
+  bind: { cyclic: 's0', look: 's1', ...PEDALS_ON_TRIGGERS, trim: 'b2', trimPedal: 'b1', trimCyclic: 'b10', hook: 'b0', out: '', view: 'b3', sling: '', recentre: 'b11', light: '', live: 'b8', pause: 'b9', dev: '', jump: '', again: '', nextTest: '', freeze: '' },
   dpadPedals: true, dualSense: true, medalList: true, slingView: true, slingMirror: false, noseCue: true, callout: true, invertX: false, invertY: false, cameraFollows: false, cockpitLevel: false,
-  assistPad: false, assistVR: false, vrLatch: false, assistOther: true, swapThumbs: false,
+  assistPad: false, assistVR: false, vrLatch: false, vrLabels: true, vrMirror: true, assistOther: true, swapThumbs: false,
   tune: freshTune(),
 });
 

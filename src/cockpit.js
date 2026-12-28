@@ -3,18 +3,25 @@
 // helicopter's own directions: x right, y up, z towards the tail. A hand is
 // { p: [x, y, z], q: [x, y, z, w], tip: [x, y, z], squeeze, trigger, low, high, press, x, y }: where it is, how it is turned,
 // where its fingertip is, how far each trigger is pulled, the lower and upper button, and the thumbstick.
-import { respond } from './feel.js';
+import { FEEL_DEFAULTS, GROUPS, respond } from './feel.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const RAD = Math.PI / 180;
 
-export const STICK = [0, -0.62, -0.38], LEVER = [-0.34, -0.74, -0.2], LAMP = [-0.375, -0.24, -0.6];
-const REACH = { cyclic: 0.14, lever: 0.14, lamp: 0.1 }; // how near a hand must be to take hold
+export const STICK = [0, -0.62, -0.38], LEVER = [-0.34, -0.74, -0.2], LAMP = [-0.375, -0.24, -0.6], KNOB = [0.45, -0.25, -0.52];
+const REACH = { cyclic: 0.14, lever: 0.14, lamp: 0.1, knob: 0.1 }; // how near a hand must be to take hold
 const STICK_ARM = 0.48; // from the floor to the grip
-const PRESS = 0.026, NEAR = 0.055, HOLD_TO_CLEAR = 0.6;
+const ZONE = 0.05, HOLD = 0.6, HOLD_TO_ADJUST = 0.3; // m, and seconds
 
-/** The buttons a fingertip can press. `set` moves something for as long as the finger stays. */
+/** What the thumbstick can change in flight while the upper button is held, by the control that the hand holds. */
+const item = key => GROUPS.flatMap(g => g.items).find(i => i.key === key);
+export const ADJUSTS = {
+  cyclic: ['vrTilt', 'vrCyclicCurve', 'vrCyclicDead', 'vrSmooth', 'vrSlide', 'vrTwist', 'vrTwistCurve', 'vrTwistDead', 'vrStickHigh', 'vrHaptic'].map(item),
+  lever: ['vrHaptic', 'vrTravel', 'vrLeverHigh', 'vrPedalTrim', 'vrSeatUp', 'vrSeatBack'].map(item),
+};
+
+/** The buttons in the cockpit: a fingertip on one, then the trigger. `set` moves something for as long as the trigger stays pulled. */
 export const BUTTONS = [
   { id: 'hook', name: 'Hook', at: [-0.42, -0.375, -0.655], color: 0xd9412b },
   { id: 'light', name: 'Light', at: [-0.345, -0.375, -0.655], color: 0xf2c230 },
@@ -22,6 +29,8 @@ export const BUTTONS = [
   { id: 'clear', name: 'Trim off', at: [-0.345, -0.465, -0.655], color: 0xf7ecd8 },
   { id: 'out', name: 'Get out', at: [-0.42, -0.555, -0.655], color: 0x6b8f5a },
   { id: 'pause', name: 'Menu', at: [-0.345, -0.555, -0.655], color: 0xf7ecd8, always: true },
+  { id: 'freeze', name: 'Freeze', at: [-0.42, -0.645, -0.655], color: 0x7fd0e8 },
+  { id: 'mirror', name: 'Mirror', at: [-0.345, -0.645, -0.655], color: 0x2f7e94 },
   { id: 'leverUp', name: 'Lever up', at: [-0.56, -0.6, -0.26], color: 0xe8782a, set: 'vrLeverHigh', way: 1, always: true, flat: true },
   { id: 'leverDown', name: 'Lever down', at: [-0.56, -0.6, -0.17], color: 0xe8782a, set: 'vrLeverHigh', way: -1, always: true, flat: true },
   { id: 'seatUp', name: 'Seat up', at: [-0.64, -0.6, -0.26], color: 0x2f7e94, set: 'vrSeatUp', way: 1, always: true, flat: true },
@@ -29,12 +38,6 @@ export const BUTTONS = [
   { id: 'centre', name: 'Center me', at: [-0.6, -0.6, -0.08], color: 0xf7ecd8, always: true, flat: true },
 ];
 const LIMIT = { vrLeverHigh: 0.3, vrSeatUp: 0.3 }, ADJUST = 0.08; // m, and m per second
-
-/** Whether a fingertip pushes a button. Behind its face still counts, so a hard push is one press, not two. */
-function pushes(b, tip, room = 1) {
-  const d = tip.map((v, i) => v - b.at[i]), [side, front] = b.flat ? [Math.hypot(d[0], d[2]), d[1]] : [Math.hypot(d[0], d[1]), d[2]];
-  return side < PRESS * room && front < 0.018 * room && front > -0.12;
-}
 
 /* ---- Turning a hand ---- */
 const mul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
@@ -47,12 +50,16 @@ export function turnOf(from, to) {
   return { fwd: -lean[0] * k, right: -lean[2] * k, twist: -2 * Math.atan2(twist[1], twist[3]) / RAD };
 }
 
+/** What a controller is told to do for a pulse. The weakest clicks are lifted, because a headset's controller hardly moves for them. */
+export const buzz = (p, k) => (k > 0 ? { strength: Math.min(1, (0.25 + 0.75 * p.strength) * k), ms: Math.min(200, p.ms * (1 + k)) } : null);
+
 export class Cockpit {
   constructor() {
     this.hands = { left: null, right: null }; this.holds = { left: null, right: null }; this.before = { left: {}, right: {} };
     this.raw = { fwd: 0, right: 0, twist: 0 }; // how far the stick is from its trimmed place, 1 is all the way
     this.lamp = { yaw: 0, pitch: -0.5 }; // where the searchlight or camera points, from the nose
     this.down = {}; this.near = {}; this.marks = {}; this.pulses = []; this.mode = 'fly'; this.dt = 0; this.turn = 0; this.busy = {};
+    this.adjust = null; this.at = { cyclic: 0, lever: 0 }; // the setting in hand, and where each list was left
   }
   /** Shakes one hand, or both when no side is given. */
   pulse(side, strength, ms) { for (const s of side ? [side] : ['left', 'right']) this.pulses.push({ side: s, strength, ms }); }
@@ -66,21 +73,35 @@ export class Cockpit {
   /** Where each thing to hold is right now. */
   places(input) {
     const f = input.feel;
-    return { cyclic: [STICK[0], STICK[1] + f.vrStickHigh, STICK[2]], lever: [LEVER[0], LEVER[1] + f.vrLeverHigh + input.lever * f.vrTravel, LEVER[2]], lamp: LAMP };
+    return { cyclic: [STICK[0], STICK[1] + f.vrStickHigh, STICK[2]], lever: [LEVER[0], LEVER[1] + f.vrLeverHigh + input.lever * f.vrTravel, LEVER[2]], lamp: LAMP, knob: KNOB };
   }
 
-  letGo(side) { if (this.holds[side]) { this.holds[side] = null; this.pulse(side, 0.25, 25); } }
+  /** The control a hand holds or could take, so its buttons can be named beside it. */
+  around(input) {
+    const all = this.places(input), out = new Set();
+    for (const side of ['left', 'right']) { const h = this.hands[side], held = this.holds[side]?.what; if (held) out.add(held); else if (h) for (const k in all) if (apart(all[k], h.p) < REACH[k] + 0.06) out.add(k); }
+    return out;
+  }
+
+  /** The controls have been put somewhere else: whatever the hands hold goes on from there. */
+  rest(input) {
+    this.raw = { fwd: 0, right: 0, twist: 0 }; this.wrote = undefined;
+    for (const side of ['left', 'right']) this.regrip(side, { raw: { ...this.raw }, lever: input.lever });
+  }
+  regrip(side, more) { const h = this.hands[side], hold = this.holds[side]; if (h && hold) Object.assign(hold, { p: [...h.p], q: [...h.q] }, more); }
+
+  letGo(side, input) { if (this.holds[side]) { if (this.holds[side].what === 'knob') input.actions.push('keep'); this.holds[side] = null; this.pulse(side, 0.25, 25); } }
   take(side, what, input) {
     const other = side === 'left' ? 'right' : 'left', h = this.hands[side];
     if (this.holds[other]?.what === what) this.holds[other] = null; // passed from hand to hand
-    this.holds[side] = { what, p: [...h.p], q: [...h.q], raw: { ...this.raw }, lever: input.lever, lamp: { ...this.lamp } };
+    this.holds[side] = { what, p: [...h.p], q: [...h.q], raw: { ...this.raw }, lever: input.lever, lamp: { ...this.lamp }, up: input.feel.vrMirrorUp, across: input.feel.vrMirrorSide };
     this.pulse(side, 0.55, 40);
   }
 
   grab(side, input, latch) {
     const h = this.hands[side], b = this.before[side], held = this.holds[side];
     const on = h.squeeze > (b.squeezed ? 0.35 : 0.6), pressed = on && !b.squeezed; b.squeezed = on;
-    if (held) { if (latch ? pressed : !on) this.letGo(side); return; }
+    if (held) { if (latch ? pressed : !on) this.letGo(side, input); return; }
     if (!pressed) return;
     const all = this.places(input), what = Object.keys(all).filter(k => apart(all[k], h.p) < REACH[k]).sort((x, y) => apart(all[x], h.p) - apart(all[y], h.p))[0];
     if (what) this.take(side, what, input);
@@ -99,12 +120,18 @@ export class Cockpit {
     if (this.mode === 'foot') return this.walk(input);
     if (!flying) return;
     this.stick(input, dt); this.collective(input);
+    this.knob(input);
     const l = this.holder('lamp'), hold = l && this.holds[l], hand = l && this.hands[l];
     if (hand) { const t = turnOf(hold.q, hand.q); this.lamp.yaw = clamp(hold.lamp.yaw - t.twist * RAD * 1.5, -2.6, 2.6); this.lamp.pitch = clamp(hold.lamp.pitch - t.fwd * RAD * 1.5, -1.45, 0.3); this.tick('lamp', this.lamp.yaw + this.lamp.pitch, 0.1, l, 0.12); }
     input.fwd = clamp(this.shape(f, 'fwd') + input.trim.fwd, -1, 1); input.right = clamp(this.shape(f, 'right') + input.trim.right, -1, 1);
     input.yaw = clamp(respond(this.raw.twist, 1, f.vrTwistCurve, Math.min(0.9, f.vrTwistDead / f.vrTwist)) + input.trim.yaw, -1, 1);
     const s = this.holder('cyclic');
     if (s) { this.tick('tilt', Math.hypot(input.fwd, input.right), 0.12, s, 0.14); this.tick('pedal', input.yaw, 0.1, s, 0.3, 14); }
+  }
+  /** The mirror outside is aimed with a knob. It turns half as far as the hand, for a fine touch. */
+  knob(input) {
+    const side = this.holder('knob'), hold = side && this.holds[side], h = side && this.hands[side], f = input.feel; if (!h) return;
+    const t = turnOf(hold.q, h.q); f.vrMirrorUp = clamp(hold.up - t.fwd / 2, -40, 40); f.vrMirrorSide = clamp(hold.across + t.twist / 2, -40, 40); this.tick('knob', f.vrMirrorUp + f.vrMirrorSide, 3, side, 0.12);
   }
   shape(f, k) { const m = Math.hypot(this.raw.fwd, this.raw.right); return m > 1e-4 ? respond(Math.min(1, m), 1, f.vrCyclicCurve, f.vrCyclicDead) * this.raw[k] / m : 0; }
 
@@ -132,29 +159,70 @@ export class Cockpit {
     input.lever = this.wrote = to;
   }
 
-  /** The buttons under the thumb do what the held control needs. A free hand's upper button opens the menu. */
+  /**
+   * The buttons under the thumb do what the held control needs. A tap counts when the button comes up, so that a hold can
+   * mean something else: the lower one takes the trim off, the upper one lets the thumbstick change settings.
+   * A trigger works what the hand holds. A free hand's upper button opens the menu.
+   */
   buttons(side, input, dt) {
     const h = this.hands[side], b = this.before[side], what = this.holds[side]?.what, hit = k => h[k] && !b[k], f = input.feel, act = a => input.actions.push(a);
+    const trim = { cyclic: 'trimCyclic', lever: 'trimPedal' }[what], pull = h.trigger > (b.pull ? 0.35 : 0.6);
     if (hit('high') && !what) act('pause');
+    if (b.what !== what) { b.since = {}; this.endAdjust(side, input); }
+    if (trim) {
+      for (const k of ['low', 'high']) {
+        if (hit(k)) b.since[k] = 0; else if (h[k] && b.since[k] != null) b.since[k] += dt;
+        if (!h[k] && b.since[k] != null) { b.since[k] = null; if (!(k === 'high' && this.adjust?.side === side)) this.tap(what, k, side, input); }
+      }
+      if (b.since.high > HOLD_TO_ADJUST || (b.since.high != null && Math.hypot(h.x, h.y) > 0.5)) this.startAdjust(side, what);
+      if (!h.high) this.endAdjust(side, input);
+      const adjusting = this.adjust?.side === side;
+      if (adjusting) this.change(side, input, dt);
+      if (b.since.low > HOLD) { b.since.low = null; if (adjusting) this.setBack(side, input); else this.clear(input, trim, side); }
+      if (hit('press') && !adjusting) this.clear(input, trim, side);
+      if (!adjusting) this.thumb(side, what, input, dt);
+    }
+    if (pull && !b.pull && (what === 'lamp' || what === 'knob')) { act(what === 'lamp' ? 'light' : 'mirror'); this.pulse(side, 0.6, 30); }
+    for (const k of ['low', 'high', 'press']) b[k] = h[k];
+    b.x = h.x; b.what = what; b.pull = pull;
+  }
+  tap(what, k, side, input) {
+    if (this.adjust?.side === side) return this.setBack(side, input);
+    if (what === 'cyclic' && k === 'low') return this.trimStick(input, side);
+    this.pulse(side, 0.4, 25); input.actions.push(what === 'cyclic' ? 'hook' : k === 'low' ? 'freeze' : 'sling');
+  }
+  /** The thumbstick trims: the lean on the stick, the pedals on the collective. */
+  thumb(side, what, input, dt) {
+    const h = this.hands[side], b = this.before[side], f = input.feel;
     if (what === 'cyclic') {
-      if (hit('low')) { this.trimHeld = 0; this.trimStick(input, side); }
-      if (h.low && this.trimHeld != null && (this.trimHeld += dt) > HOLD_TO_CLEAR) { this.trimHeld = null; this.clear(input, 'trimCyclic', side); }
-      if (hit('high')) act('hook');
-      if (hit('press')) this.clear(input, 'trimCyclic', side);
       const nudge = (k, v) => { if (Math.abs(v) > 0.3) { input.trim[k] = clamp(input.trim[k] + v * f.padTrimStep * dt, -0.8, 0.8); this.tick('trim' + k, input.trim[k], 0.03, side, 0.25); } };
       nudge('fwd', -h.y); nudge('right', h.x);
+    } else if (Math.abs(h.x) > 0.25) {
+      if (input.assist) { if (Math.abs(b.x ?? 0) <= 0.25) input.actions.push('assisted'); }
+      else { input.trim.yaw = clamp(input.trim.yaw + respond(h.x, 1, 1.5, 0.2) * f.vrPedalTrim * dt, -1, 1); this.tick('trimYaw', input.trim.yaw, 0.03, side, 0.35, 15); }
     }
-    if (what === 'lever') {
-      if (hit('low')) act('light');
-      if (hit('high')) act('sling');
-      if (hit('press')) this.clear(input, 'trimPedal', side);
-      if (Math.abs(h.x) > 0.25) {
-        if (input.assist) { if (Math.abs(b.x ?? 0) <= 0.25) act('assisted'); }
-        else { input.trim.yaw = clamp(input.trim.yaw + respond(h.x, 1, 1.5, 0.2) * f.vrPedalTrim * dt, -1, 1); this.tick('trimYaw', input.trim.yaw, 0.03, side, 0.35, 15); }
-      }
-    }
-    for (const k of ['low', 'high', 'press']) b[k] = h[k];
-    b.x = h.x;
+  }
+
+  /* ---- Changing settings in flight ---- */
+  startAdjust(side, what) { if (this.adjust) return; this.adjust = { side, what, wait: 0, away: true }; this.pulse(side, 0.5, 40); }
+  endAdjust(side, input) { if (this.adjust?.side === side) { this.adjust = null; input.actions.push('keep'); this.pulse(side, 0.3, 25); } }
+  get adjusting() { const a = this.adjust; return a && ADJUSTS[a.what][this.at[a.what]]; }
+  /** Up and down pick a setting, left and right change it. Held sideways it keeps going, faster after a moment. */
+  change(side, input, dt) {
+    const a = this.adjust, h = this.hands[side], list = ADJUSTS[a.what], m = Math.max(Math.abs(h.x), Math.abs(h.y));
+    if (m < 0.35) { a.away = false; a.wait = a.held = 0; return; }
+    if (m < 0.6) return;
+    const across = Math.abs(h.x) > Math.abs(h.y); a.held = (a.held ?? 0) + dt;
+    if ((a.wait -= dt) > 0) return;
+    a.wait = a.held < 0.1 ? 0.4 : across ? (a.held > 1.5 ? 0.05 : 0.12) : 0.3;
+    if (!across) { this.at[a.what] = (this.at[a.what] + (h.y > 0 ? 1 : list.length - 1)) % list.length; return this.pulse(side, 0.4, 20); }
+    const i = this.adjusting; this.put(side, input, Math.round((input.feel[i.key] * i.scale + Math.sign(h.x) * i.step) / i.step) * i.step / i.scale);
+  }
+  setBack(side, input) { this.put(side, input, FEEL_DEFAULTS[this.adjusting.key]); }
+  put(side, input, v) {
+    const i = this.adjusting, to = clamp(v, i.min / i.scale, i.max / i.scale), f = input.feel; this.pulse(side, i.key === 'vrHaptic' ? 0.5 : to === f[i.key] ? 0.1 : 0.3, i.key === 'vrHaptic' ? 35 : 15); f[i.key] = to;
+    // The collective must not move because its travel has changed under the hand.
+    const l = this.holder('lever'); if (l) this.regrip(l, { lever: input.lever });
   }
   /** Force trim: the stick's neutral place becomes where the hand has it now, so nothing jumps. */
   trimStick(input, side) {
@@ -166,21 +234,23 @@ export class Cockpit {
   }
   clear(input, which, side) { input.clearTrim(which); input.trimWhich = which; this.pulse(side, 0.6, 60); input.actions.push('cleared'); }
 
-  /** Pressing with a fingertip. A hand that holds something cannot press. */
+  /** A fingertip on a button lights it up, and the trigger presses it. A hand that holds something cannot press. */
   fingers(side, input) {
-    const h = this.hands[side], was = this.down[side]; this.near[side] = null;
+    const h = this.hands[side], b = this.before[side], was = this.down[side], touched = this.near[side], pull = h.trigger > (b.pull ? 0.35 : 0.6); this.near[side] = null;
     if (this.holds[side] || this.mode === 'foot' || this.busy[side]) return this.lift(side, input);
-    const list = BUTTONS.filter(b => this.mode === 'fly' || b.always).map(b => ({ b, d: apart(b.at, h.tip) })).sort((x, y) => x.d - y.d), best = list[0];
     if (was) {
-      if (!pushes(was, h.tip, 1.5)) return this.lift(side, input);
+      if (!pull || apart(was.at, h.tip) > ZONE * 2) return this.lift(side, input);
+      this.near[side] = was;
       if (was.set) { const f = input.feel; f[was.set] = clamp(f[was.set] + was.way * ADJUST * this.dt, -LIMIT[was.set], LIMIT[was.set]); this.tick(was.set, f[was.set], 0.01, side, 0.3); }
       return;
     }
-    if (best.d < NEAR) this.near[side] = best.b;
-    const hit = list.find(o => pushes(o.b, h.tip))?.b; if (!hit) return;
-    this.down[side] = hit; this.pulse(side, 0.65, 30);
-    if (hit.id === 'clear') { input.clearTrim(); input.trimWhich = 'trim'; input.actions.push('cleared'); }
-    else if (!hit.set) input.actions.push(hit.id);
+    const best = BUTTONS.filter(b => (this.mode === 'fly' || b.always) && apart(b.at, h.tip) < ZONE).sort((x, y) => apart(x.at, h.tip) - apart(y.at, h.tip))[0];
+    if (!best) return;
+    this.near[side] = best; if (touched !== best) this.pulse(side, 0.15, 12);
+    if (!pull || b.pull) return;
+    this.down[side] = best; this.pulse(side, 0.65, 30);
+    if (best.id === 'clear') { input.clearTrim(); input.trimWhich = 'trim'; input.actions.push('cleared'); }
+    else if (!best.set) input.actions.push(best.id);
   }
   lift(side, input) { const was = this.down[side]; if (was) { this.down[side] = null; this.pulse(side, 0.2, 15); if (was.set) input.actions.push('keep'); } }
   isDown(id) { return this.down.left?.id === id || this.down.right?.id === id; }
