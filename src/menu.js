@@ -16,6 +16,8 @@ export const TOGGLES = [
   ['assistOther', 'Tail rotor assist on touch and keyboard'],
   ['assistVR', 'VR: tail rotor assist'],
   ['vrLatch', 'VR: how you hold a control', 'Squeeze once to hold, again to let go', 'Keep squeezing'],
+  ['vrLabels', 'VR: names of the buttons beside each control'],
+  ['vrMirror', 'VR: mirror outside, to see under the helicopter', 'Turned to you', 'Folded away'],
   ['swapThumbs', 'Touch: cyclic on the left thumb'],
 ];
 
