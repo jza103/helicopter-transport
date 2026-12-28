@@ -8,6 +8,10 @@ import { besideRig, shapeOf as rigShape, strapWork, strapsOn } from './rigging.j
 import { yardWork } from './yard.js';
 import { findOf } from './findlist.js';
 import { found, isFound } from './finds.js';
+import { fieldOf } from './field.js';
+import { callTarget, talkWork } from './calls.js';
+import { boxWork, burden, noteSide, onErrand } from './errands.js';
+import { fetching, guestBrief, guestTarget, guestWork } from './guests.js';
 import { groundSlope, treesNear, WATER } from './world.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -84,13 +88,15 @@ function atHand(g) {
     const c = g.cargo.filter(c => inArm(g, c)).sort((a, b) => gapTo(a, w) - gapTo(b, w))[0];
     return c ? { label: what(c), ready: true, act: g => clipOn(g, c) } : { label: 'Put the hook down', act: g => { w.hook = false; g.emit('release', ''); } };
   }
-  const all = strap ? [strap] : [], c = g.carry, rigged = g.cargo.find(c => c.straps);
+  const box = boxWork(g); if (box[0]?.only) return box[0]; // both arms are full
+  const all = [...(strap ? [strap] : []), ...box, ...guestWork(g)], c = g.carry, rigged = g.cargo.find(c => c.straps);
   if (!c && g.rig === 'hook' && far(g.hook, w) < GRIP && Math.abs(g.hook.y - w.y) < 2.5) all.push({ d: far(g.hook, w) / GRIP, label: 'Take the hook', ready: rigged && besideRig(g) ? strapsOn(rigged) > 2 : !!nearLoad(g, g.line), act: g => { w.hook = true; g.emit('attach', ''); } });
   if (c && inArm(g, c)) all.push({ d: gapTo(c, w) / ARM, label: 'Unhook the line', act: g => { g.letGo(); g.emit('release', 'Released'); } });
   const seat = seatsOn(g).find(s => far(s, w) < SIT && Math.abs(s.y - w.y) < 2);
   if (seat) all.push({ d: far(seat, w) / SIT, label: 'Sit down', ready: true, act: g => sitDown(g, seat) });
   if (atDoor(g) < 1) all.push({ d: atDoor(g), label: 'Get in', ready: !!c, act: getIn });
   const crane = yardWork(g); if (crane) all.push(crane);
+  const talk = talkWork(g); if (talk) all.push(talk);
   return all.sort((a, b) => a.d - b.d)[0] ?? null;
 }
 export const footLabel = g => atHand(g)?.label ?? '';
@@ -126,7 +132,8 @@ export function holdHook(g) {
 /** Moves the pilot about. The helicopter idles on the ground meanwhile, so this returns what its controls read. */
 export function stepWalk(g, input, dt) {
   const w = g.walk, h = g.heli, look = input.heading ?? w.face, m = Math.hypot(input.fwd, input.right), k = m > 1 ? 1 / m : 1, s = Math.sin(look), c = Math.cos(look);
-  const vx = (-s * input.fwd + c * input.right) * k * T.walkPace, vz = (-c * input.fwd - s * input.right) * k * T.walkPace, v = Math.hypot(vx, vz), deck = deckSpeed(g, w);
+  const pace = T.walkPace * burden(g); noteSide(g);
+  const vx = (-s * input.fwd + c * input.right) * k * pace, vz = (-c * input.fwd - s * input.right) * k * pace, v = Math.hypot(vx, vz), deck = deckSpeed(g, w);
   w.pace = v / T.walkPace;
   if (w.sit) { w.pace = 0; if (Math.hypot(input.fwd, input.right) > 0.5) standUp(g); return IDLE; }
   if (v > 0.2) { const want = Math.atan2(-vx, -vz); w.face += Math.atan2(Math.sin(want - w.face), Math.cos(want - w.face)) * Math.min(1, 12 * dt); }
@@ -169,6 +176,8 @@ const placed = (g, c) => { const to = g.zone; return !!to && far(c, to) < (to.r 
 const inLine = g => { const c = !g.carry && g.rig === 'hook' && nearLoad(g, LEASH); return c && !c.straps && far(c, g.heli) < g.line + ARM ? c : null; };
 export function footBrief(g) {
   if (g.walk.sit) return 'Look around. Walk, or press the button, to stand up.';
+  if (onErrand(g)) return g.field && fieldOf(g).brief(g, g.field);
+  if (fetching(g)) return guestBrief(g);
   const w = g.walk, c = g.carry, near = nearLoad(g, LEASH);
   if (w.hook) return near && !near.straps ? (inArm(g, near) ? `Clip the hook to the ${near.name}.` : `Bring the hook to the ${near.name}. The line is ${Math.round(g.line)} m long.`) : 'There is no load near here. Put the hook down.';
   if (c) return placed(g, c) && c.onGround ? `The ${c.name} is where it belongs. Unhook the line by hand, or get in and release it.` : `The ${c.name} is on the line. ${back}`;
@@ -177,6 +186,9 @@ export function footBrief(g) {
   return `You are out of the helicopter. ${back}`;
 }
 export function footTarget(g) {
+  if (onErrand(g)) return fieldOf(g).target(g, g.field);
+  if (fetching(g)) return guestTarget(g);
+  const caller = callTarget(g); if (caller && far(caller, g.walk) < LEASH) return caller;
   const w = g.walk, h = g.heli, c = inLine(g), door = { x: h.x, y: h.y + 1, z: h.z, label: 'Get back in' };
   const goal = w.hook ? c && { x: c.x, y: c.y + (c.tall ?? 1.2), z: c.z, label: `Hook up the ${c.name}` } : c ? { x: g.hook.x, y: g.hook.y, z: g.hook.z, label: 'Take the hook' } : door;
   return goal && far(goal, w) > 3.5 ? goal : null;

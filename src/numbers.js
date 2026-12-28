@@ -29,6 +29,8 @@ const LIST = {
   122: ['seeding', 'Are the even passes calm in a good way, or dull?'],
   123: ['student', 'If you had never flown, would this teach you? Is it clear who has which control, and when to step in?'],
   124: ['circuit', 'Do you see the mistakes before the screen tells you? Do you rather speak or take the controls?'],
+  126: ['stranded', 'Did you notice the driver by yourself? Is carrying, loading and strapping the box fun or a chore? In VR: do your hands do what you expect?'],
+  127: ['watch', 'Do you land close or walk further? Do tired arms make that a real choice?'],
   125: ['rigyard', 'Do you see from the lift what is wrong with your straps? Which of the four loads taught you most, and which was fiddly?'],
   201: ['courier', 'Is it clear that every box starts fresh? Are five roofs the right length? Is sliding straight ahead forgiven enough?'],
   202: ['news', 'Can you keep the story in the middle while you circle? Is the speedboat exciting or too much?'],
@@ -78,6 +80,7 @@ const LIST = {
   // Test flights that belong to no mission, by the id of the flight.
   601: ['byhand'], 602: ['signals'], 603: ['hover'], 604: ['slingview'], 605: ['fin'], 606: ['vrs'], 607: ['lee'], 608: ['lowfuel'], 609: ['worn'], 610: ['whiteout'], 611: ['downpour'], 612: ['engine'], 613: ['longbeam'], 614: ['floodlight'], 615: ['nightload'], 616: ['floatland'], 617: ['floatslide'],
   701: ['free'], 702: ['freeCity'], 703: ['freeArctic'], 704: ['freeJungle'],
+  705: ['calls', 'Does the valley feel like a place where people need you? Do calls come too often, too seldom, or at the wrong moment?'],
   // Things to find (findlist.js), all maps in one row.
   801: ['bear', 'Did you spot it by yourself? Do the shining eyes help enough, or too much?'],
   802: ['handprints', 'Can you hold the light on a wall while you hover in the canyon?'],

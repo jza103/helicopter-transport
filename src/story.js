@@ -14,9 +14,17 @@ export const PEOPLE = {
       frozen: 'I, um, what? You take it!',
       ouch: 'Ouch. That was my back.',
       control: 'I have control!', again: 'Once more. I have control.',
+      patience: ['Patience makes a good pilot, not speed. Somebody told me that once.', 'Nobody is waiting with a stopwatch. You told me that yourself.'],
+      quiet: 'The radio is quiet. Go and enjoy the valley.',
       slowly: 'You took your time with that landing.', proud: 'I landed it! Twice!',
     },
   },
+  // The people of the valley who ring up, or who are found by flying around.
+  sawyer: { name: 'Greta', tone: [220, 262], lines: { help: 'We are all at the saw, so help yourself. The box is on the ground beside the pad.' } },
+  guide: { name: 'Ines', tone: [587, 659], lines: { tail: 'Not behind the helicopter! Nobody can see that tail rotor turn. Lead them around the nose.', calm: 'They look happy already. You have a hand for this.' } },
+  ranger: { name: 'Sam', tone: [294, 330], lines: {} },
+  driver: { name: 'Walt', tone: [196, 220], lines: { yes: 'You stopped! Eleven cars drove past. The fuel pump is dead, and I have the whole lodge’s groceries in the back. The sawmill has a spare pump. Could you?', thanks: 'Listen to that! She runs! You will never pay for a pancake at the lodge again.' } },
+  watchman: { name: 'Otis', tone: [247, 262], lines: { yes: 'You saw the sheet! The radio battery is dead, and if a fire starts now, nobody will hear me. There is a charged one at your base, by the hangar. It is heavy, mind.', thanks: 'Tower to everybody, can you hear me? Ha! They can. Come by again. I see you more often than you think.' } },
   // The player, when they speak to someone.
   you: { name: 'You', tone: [330, 390], lines: { patience: 'Always. Patience makes a good pilot, not speed.' } },
 };

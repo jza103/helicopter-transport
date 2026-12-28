@@ -138,12 +138,21 @@ export const GROUPS = [
   ] },
   { id: 'foot', set: 'flight', name: 'On foot, ground crew and rigging', items: [
     p('walkPace', 'Walking speed', 1, 10, 0.5, 'm/s', 'How fast you walk when you are out of the helicopter.'),
+    p('carryPace', 'Speed with a box', 0.2, 1, 0.05, '×', 'How fast you walk with a box in your arms, compared to without.'),
+    p('armTime', 'Arms get tired after', 4, 60, 1, 's', 'How long you can carry an 18 kg box before you have to set it down. A heavier one tires you sooner.'),
+    p('boxSlide', 'Loose boxes slide', 0, 3, 0.1, '×', 'How easily a box in the cabin slides about when you lean and it is not strapped tight.'),
     p('crewSees', 'Ground crew waves from', 40, 400, 10, 'm', 'How close you have to be before the ground crew at a load starts to signal.'),
     p('craneSpeed', 'Crane speed', 0.2, 2, 0.1, 'm/s', 'Rigging yard: how fast the cranes lift and lower.'),
     p('craneLimit', 'What one crane lifts', 900, 2000, 10, 'kg', 'Rigging yard: with two cranes on one load, neither may carry more than this.'),
     p('slipTilt', 'Tilt where a load slips', 5, 60, 1, '°', 'A load you rigged yourself starts to slide out of its straps when it hangs further off level than this.'),
     p('slipTime', 'Time until it slips out', 1, 30, 1, 's', 'How long you have to set the load down once it starts to slide.'),
     p('flatStrap', 'Straps too flat', 0, 70, 1, '°', 'Short straps pull in from the sides. Below this angle they crush the load. 0 switches that off.'),
+  ] },
+  { id: 'calls', set: 'flight', name: 'Radio calls and people in the valley', items: [
+    p('callPause', 'Quiet before a call', 2, 120, 1, 's', 'How long the radio stays quiet between two calls while you have no job.'),
+    p('callRings', 'Button answers a call for', 5, 60, 1, 's', 'How long the main button takes the job after a call. Later you find the call in the notebook.'),
+    p('noticeFrom', 'Notice people from', 50, 400, 10, 'm', 'How close you fly to somebody who needs help before you notice them.'),
+    p('missedAfter', 'Mention what you missed', 30, 1200, 10, 's', 'How long you fly about before the radio mentions somebody you have not noticed yet.'),
   ] },
   { id: 'school', set: 'flight', name: 'Flight school', items: [
     p('schoolStrict', 'Strictness', 0.3, 3, 0.1, '×', 'How quickly a lesson takes points away once you miss full marks. Lower forgives more.'),

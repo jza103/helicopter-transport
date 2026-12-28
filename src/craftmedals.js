@@ -28,6 +28,7 @@ export function underway(g) {
   if (j.kind === 'fire' || j.kind === 'wildfire') return g.splash.length > 0;
   if (j.kind === 'evacuate' && g.splash.length) return true;
   if (!f) return false;
+  if (f.box?.at === 'cabin') return true;
   return !!(f.found || f.stop || f.total || f.safe || f.mix || f.charges?.length || (f.begun && !CLOCKS.includes(j.kind)) || (f.phase && !WAITING.includes(f.phase))
     || f.spots?.some(o => o.done) || f.trees?.some(t => t.cut) || f.slabs?.some(s => s.gone && !s.skip) || f.forms?.some(o => o.fill));
 }

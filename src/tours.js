@@ -5,6 +5,7 @@ import { AIRCRAFT, loudness } from './aircraft.js';
 import { massOf } from './flight.js';
 import { capMood, mind } from './comfort.js';
 import { groundHeight, riverX, canyonZ, BASE, RIDGE, FIRE, CAMP, FALLS, HOSPITAL, LAKE, LODGE, MILL, LANDMARKS } from './terrain.js';
+import { fetching, guestBrief, guestTarget, stepGuests } from './guests.js';
 import { HELIPORT, RIG } from './city.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -57,7 +58,7 @@ export const seated = g => TOURS[g.tour] ?? null;
 /** Which tour could board right now, on the base pad. */
 export function tourWaiting(g) {
   const id = g.current?.tour;
-  return id && !TOURS[id].from && !g.tour && g.pad?.id === 'base' && g.heli.lever < 0.25 ? id : null;
+  return id && !fetching(g) && !TOURS[id].from && !g.tour && g.pad?.id === 'base' && g.heli.lever < 0.25 ? id : null;
 }
 export function board(g, id) {
   const t = TOURS[id], h = g.heli;
@@ -65,7 +66,8 @@ export function board(g, id) {
   if (AIRCRAFT[h.craft].seats < t.people) return g.emit('miss', `The ${AIRCRAFT[h.craft].name} has ${AIRCRAFT[h.craft].seats} seats. ${t.people} people are waiting.`);
   g.tour = id; g.stop = 0; g.out = !!t.via; g.swap = 0; g.sides = t.stops.map(s => (s.side === 'either' ? (Math.random() < 0.5 ? 'left' : 'right') : s.side ?? null)); g.seen = 0; g.mood = 100; g.moodCap = 100; g.gripe = ''; g.felt = 1;
   h.cabin = t.people * PERSON;
-  g.emit('attach', t.patient ? 'Patient on board with a medic. Quick, but smooth.' : `${t.people} passengers on board. Fly gently.`);
+  if (!g.guests?.ready) g.nerves = 1;
+  g.emit('attach', g.guests?.ready ? (g.nerves < 0.85 ? 'Your guests sit down smiling. A calm start: they will put up with more on the way.' : g.nerves < 1.1 ? 'Your guests are in. Fly gently.' : 'Your guests are in, but that was a frightening start. Fly very gently.') : t.patient ? 'Patient on board with a medic. Quick, but smooth.' : `${t.people} passengers on board. Fly gently.`);
 }
 /** Where the landmark is from the pilot's seat: 0 ahead, positive to the right. */
 export function bearing(h, at) {
@@ -91,6 +93,7 @@ export function endTour(g) { g.tour = null; g.heli.cabin = 0; g.gripe = ''; }
 export function stepTour(g, dt) {
   const t = seated(g), wait = TOURS[g.current?.tour];
   if (!t) {
+    if (stepGuests(g, dt)) return board(g, g.current.tour);
     // The medics carry the patient over once you are down and the collective is low.
     if (wait?.patient) { g.loaded = atPickup(g, wait) && AIRCRAFT[g.craft].seats >= wait.people ? (g.loaded ?? 0) + dt : 0; if (g.loaded >= LOADING) { g.loaded = 0; board(g, g.current.tour); } }
     return;
@@ -110,7 +113,7 @@ export function stepTour(g, dt) {
   const cost = h.grounded ? 0 : mind(g, bothers), worst = cost > 0 ? bothers.reduce((a, b) => (b.cost > a.cost ? b : a)) : null;
   // Calm flying slowly wins them back. On a sightseeing flight noise wears on people, so a loud helicopter gets less patience.
   const noise = t.sights ? loudness(g.craft) : 1;
-  g.mood = clamp(g.mood + ((cost > 0 ? -cost * T.passengerNerves * noise * (t.nerves ?? 1) : h.grounded || sick ? 0 : 0.35 / noise) - (sick ? T.patientDrain : 0)) * dt, 0, 100);
+  g.mood = clamp(g.mood + ((cost > 0 ? -cost * T.passengerNerves * noise * (t.nerves ?? 1) * (g.nerves ?? 1) : h.grounded || sick ? 0 : 0.35 / noise) - (sick ? T.patientDrain : 0)) * dt, 0, 100);
   if (sick && g.touchdown > 1) g.mood = Math.max(0, g.mood - (g.touchdown - 1) * 12);
   g.touchdown = 0;
   if (!sick) capMood(g, g.current.medal.care);
@@ -153,6 +156,7 @@ const upper = t => t.replace(/^the /, '').replace(/^./, c => c.toUpperCase());
 export function tourTarget(g) {
   const t = seated(g);
   const from = TOURS[g.current?.tour]?.from;
+  if (!t && fetching(g) && guestTarget(g)) return guestTarget(g);
   if (!t) return from ? { x: from.x, z: from.z, y: from.y, label: 'Pick up the patient' } : { ...g.home, label: 'Pick up passengers' };
   const s = t.stops[g.stop];
   // Once in place, point at the landmark so the pilot knows what to line up.
@@ -168,6 +172,7 @@ export function tourBrief(g) {
   if (!t) {
     if (AIRCRAFT[g.heli.craft].seats < job.people) return `${job.people} passengers need more seats. Switch helicopter at a pad.`;
     if (job.patient) return g.loaded > 0 ? 'Stay down while the medics load the patient.' : 'Land at the lake lodge, through the Narrows, to pick up the patient. The clock starts once they are on board.';
+    if (fetching(g)) return guestBrief(g);
     return tourWaiting(g) ? 'Press the button on the right to board them.' : job.look + ' They board at the base pad.';
   }
   if (g.gripe) return `“${g.gripe}!”`;

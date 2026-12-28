@@ -191,6 +191,13 @@ export const TUNE = {
 
   // On foot
   walkPace: 4, // m/s
+  carryPace: 0.6, // of the walking speed, with a box in the arms
+  armTime: 14, // s that arms hold 18 kg
+  boxSlide: 1, // how easily a box that is not strapped down slides
+  callPause: 9, // s of quiet before the next call
+  callRings: 22, // s
+  noticeFrom: 150, // m
+  missedAfter: 260, // s of flying about before somebody mentions what you have missed
   crewSees: 140, // m from which the ground crew waves you in
   craneSpeed: 0.6, // m/s, how fast the cranes in the rigging yard lift
   craneLimit: 1000, // kg each of them can lift

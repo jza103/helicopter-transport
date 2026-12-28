@@ -22,6 +22,10 @@ In the valley, Ada's notebook is a trail: each page leads to the next, and the l
 
 A new player starts as a flight instructor: the first job teaches Robin one control at a time, and with it the player. You take a control over by moving it, and Robin gets it back when you let go. In the circuits that come later, the main button says what is wrong. The lesson can be skipped under Jobs and medals.
 
+Between jobs you are always in free flight in the valley. Jobs come to you: Robin calls on the radio, and the main button takes the job. Not now? It waits in the Notebook as long as you like. Two jobs have no call: fly about and look for somebody who needs help, then land and talk to them. Pause, Jobs and medals, still has every job, to start or to fly again.
+
+Some work is done on foot: carrying a box, strapping it down, bringing guests to the door. In VR your hands do it. Squeeze both grips at the sides of a box to lift it and let go to set it down, take the end of the strap and pull, wave a raised hand, and bring a belt to its buckle.
+
 Beside the sawmill is a rigging yard, where two cranes lift whatever you have strapped up, so you see at once how it hangs. It opens after the ridge helipad.
 
 The Mule can wear floats, fitted in the Hangar, and land on water with them. Coast guard jobs lend them.
@@ -64,6 +68,9 @@ Pause, then Tune the feel, has presets and a slider for almost everything about 
 | `src/jobs.js` | The jobs, their branches, medals and old saves |
 | `src/student.js` | Flying as an instructor: the student, their mistakes, who has which control, and both lessons |
 | `src/story.js` | The people of the story: their names, their sound and their lines |
+| `src/calls.js` | The open world of the valley: calls on the radio, people noticed from the air, talking to them, the truck on the road; drawn by `src/callsview.js` |
+| `src/errands.js` | The box: carrying, loading, strapping and handing it over, with the button or with real hands, and the two jobs with it |
+| `src/guests.js` | The first tourists: waving them over, away from the tail rotor, and their belts |
 | `src/cityjobs.js` | Organ courier between roofs, and the news camera; drawn by `src/cityjobsview.js` |
 | `src/overboard.js` | Finding and lifting a sailor out of the sea at night; drawn by `src/cityjobsview.js` |
 | `src/floats.js` | Floats on the Mule's skids: the swell, landing and sliding on water, floats that dig in |

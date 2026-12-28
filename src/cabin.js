@@ -44,7 +44,9 @@ export function insideOf(g) {
   if (t) return sit(many(t.people, g.tour === 'rig' ? 'worker' : 'camper'));
   if (kind === 'teach') return sit(['student']);
   if (kind === 'lesson') return sit(['teacher', ...many(h.cabin ? 5 : 0, 'camper')]);
+  if (g.guests?.at === 'in') return { ...none, people: [{ seat: 0, kind: 'tourist' }, { seat: out, kind: 'tourist' }] };
   if (!h.cabin || !g.field) return none;
+  if (kind === 'errand') return { ...none, boxes: 1 };
   if (kind === 'bends') return nurse;
   if (kind === 'medicine') return { ...none, boxes: Math.ceil(h.cabin / 35) };
   return { ...sit(PARTY[kind]?.(g) ?? many(h.cabin / PERSON, 'survivor')), cat: kind === 'ramp' ? g.field.cat : 0 };

@@ -6,9 +6,10 @@ import { POST, DIG, VILLAGES, CHUTE, YARD, CROSSING, PLOTS, IDOL, PLINTH } from 
 import { MAPS } from './maps.js';
 import { LEVEL } from './rigging.js';
 import { BAR, LOADS as YARD_LOADS } from './yard.js';
-import { STUDENT } from './story.js';
+import { PEOPLE, STUDENT } from './story.js';
 import { AIRCRAFT } from './aircraft.js';
 
+const called = who => PEOPLE[who].name;
 const beside = z => ({ x: BASE.x + 26, z: BASE.z + z });
 /** How much a load can take. soft scales the speed it can hit something without harm, tough the harm after that. */
 export const LOADS = { tough: { soft: 2.4, tough: 0.25 }, sturdy: { soft: 1.8, tough: 0.35 }, normal: { soft: 1, tough: 1 }, fragile: { soft: 0.7, tough: 1.6 } };
@@ -40,8 +41,8 @@ const lesson = (id, title, about, marks, done, more) => ({ id, branch: 'school',
 // a job can move between maps.
 export const JOBS = [
   {
-    id: 'survey', branch: 'start', needs: [], title: 'Get the sawmill running', brief: 'Sling the new saw blade to the sawmill on the hillside. Then fetch the saw’s mended motor from the farm. Both are light enough for the Wren.', medal: SLING,
-    done: 'The saw is turning again, and word gets around. People on other maps want you too.',
+    id: 'survey', branch: 'start', needs: [], title: 'Get the sawmill running', brief: `${called('sawyer')}’s saw has stood still for three weeks. Sling her the new blade, and then the mended motor from the farm. Both are light enough for the Wren.`, medal: SLING,
+    done: `The saw is turning again, and ${called('sawyer')} tells everybody who did it. People on other maps want you too.`,
     cargo: [{ kind: 'crate', name: 'saw blade', mass: 170, ...beside(-12) }, { kind: 'crate', name: 'saw motor', mass: 190, x: FARM.x + 6, z: FARM.z + 12 }],
     drop: { x: MILL.x + 4, z: MILL.z + 27, r: 8 },
   },
@@ -56,20 +57,31 @@ export const JOBS = [
     done: `${STUDENT} landed it, twice.`, medal: comfort(60, 85, `${STUDENT}’s confidence`),
     tips: [`The button tells ${STUDENT} what is wrong. That needs a moment to work.`, 'If there is no time for words, move the control yourself. Some mistakes frighten a student so much that only that helps.', `Watch the nose, the speed and the climb, because the screen tells you late, and later still on the second circuit. Speaking up or grabbing the controls when all is well costs 5% confidence.`],
   },
-  { id: 'scenic', branch: 'passengers', needs: ['survey'], kind: 'tour', tour: 'river', title: 'Fly a scenic tour', about: 'Two easygoing tourists, smooth flying and six photo stops, through the Narrows to the lake and back.', done: 'Tourists are talking about you.', medal: comfort(60, 85), tips: ['The meter beside the helicopter shows what your passengers feel. Yellow is a warning: ease off, and it costs nothing.', 'Comfort comes back slowly, but never past a medal you have already lost.', 'For photos they want the view out of one side. One tourist sits beside you, the other behind you on the right. In first person or VR, look round: whoever wants the photo points out of their window until the sight is there.'] },
+  { id: 'scenic', branch: 'passengers', needs: ['survey'], kind: 'tour', tour: 'river', title: 'Fly a scenic tour', about: `${called('guide')} from the tour office has two easygoing guests. Bring them to the door yourself, then fly them smoothly past six photo stops, through the Narrows to the lake and back.`, done: `The two sent ${called('guide')} a postcard with your helicopter on it.`, medal: comfort(60, 85), tips: ['Your guests wait beside the pad. Get out and wave them over: they walk straight to where you stand, so stand where nobody has to pass the tail rotor. When you fly this again, they board by themselves.', 'The meter beside the helicopter shows what your passengers feel. Yellow is a warning: ease off, and it costs nothing.', 'Comfort comes back slowly, but never past a medal you have already lost.', 'For photos they want the view out of one side. One tourist sits beside you, the other behind you on the right. In first person or VR, look round: whoever wants the photo points out of their window until the sight is there.'] },
   { id: 'courier', map: 'city', branch: 'city', needs: ['survey'], kind: 'courier', title: 'Rush organs between rooftops', about: 'Blood and donor organs for the hospital roofs, one box after another. The cold box keeps them fresh for minutes only, and hard landings shake them.', done: 'Somebody has a new heart tonight.', medal: comfort(60, 75, 'average freshness of the boxes'), tips: ['Five roofs, and four boxes one after another. Each box starts at 100% fresh.', 'It loses a little every second, and more with rough flying or a hard landing. The medal goes by the average of the four.', 'A short slide straight ahead on the skids does no harm. Sliding sideways does.'] },
   { id: 'news', map: 'city', branch: 'city', needs: ['courier'], kind: 'news', title: 'Film the breaking news', about: 'You carry the camera for the evening news. Circle a warehouse fire, then keep up with a runaway speedboat, with a steady picture.', done: 'Your pictures led the evening news.', medal: comfort(60, 80, 'good footage') },
   {
-    id: 'rescue', branch: 'rescue', needs: ['scenic'], kind: 'rescue', rig: 'hoist', title: 'Rescue the injured hiker', about: 'Lift a hiker off a ledge above the lake, far up the river. By winch in the Mule, or on a long rope below the Wren, down to the lodge and from there in the cabin.',
-    done: 'The hiker is safe.', drop: { x: HIKER.x, z: HIKER.z, r: 4 }, medal: comfort(60, 85), crew: around(HIKER, [4.6, -3.4], [5.4, 0.8], [3.4, 5]),
+    id: 'rescue', branch: 'rescue', needs: ['survey'], kind: 'rescue', rig: 'hoist', title: 'Rescue the injured hiker', about: `A hiker sits on a ledge above the lake with a bad ankle, and ${called('ranger')} from the mountain rescue is there already. Lift them off, by winch in the Mule, or on a long rope below the Wren, down to the lodge and from there in the cabin.`,
+    done: `The hiker is safe, and ${called('ranger')} says you can come along any time.`, drop: { x: HIKER.x, z: HIKER.z, r: 4 }, medal: comfort(60, 85), crew: around(HIKER, [4.6, -3.4], [5.4, 0.8], [3.4, 5]),
     tips: ['In a hover your downwash spins anything that hangs close below you. Real crews fly forward while they winch, and so should you: about 30 km/h, before the basket comes near.', 'It is the air that counts, so fly into the wind. If it spins anyway, speed up a little or lower it again. The crew stops the winch until it is calm.', 'In the Wren there is no winch. The patient flies on a long rope, far enough down to hang still, but only as far as the lawn at the lake lodge. Land there to take them into the cabin.'],
   },
   { id: 'herd', map: 'arctic', branch: 'arctic', needs: ['scenic'], kind: 'herd', title: 'Bring the reindeer home', about: 'Reindeer walk away from the noise. Drive the herd to its winter pen from behind, close enough to move it, far enough to keep it calm.', done: 'Every animal is in the pen.', medal: comfort(60, 85, 'herd calm') },
   { id: 'ice', map: 'arctic', branch: 'arctic', needs: ['herd'], kind: 'ice', title: 'Measure the thin ice', about: 'Two scientists drill at three places where the ice cannot carry you. Rest the skids on it, and hold up most of the weight with the rotor.', done: 'Now the ships know where it is safe.', medal: comfort(60, 85, 'ice unbroken') },
   { id: 'scan', map: 'jungle', branch: 'jungle', needs: ['news'], kind: 'scan', title: 'Find ruins under the trees', about: 'A laser scanner sees through the leaves. Fly five straight lines at an even height and speed, and wait out the rain.', done: 'There is a whole city under those trees.', medal: comfort(75, 90, 'clean scans') },
   {
-    id: 'search', branch: 'rescue', needs: ['rescue'], kind: 'search', title: 'Find the lost hiker at night', about: 'Infrared finds warm shapes in the dark, but not behind rocks. The searchlight, aimed with the camera, tells you what they are and shows the ground team the way. It may take you further than you think.',
-    done: 'The ground team has the hiker.', medal: comfort(60, 80, 'light on the hiker'),
+    id: 'search', branch: 'rescue', needs: ['rescue'], kind: 'search', title: 'Find the lost hiker at night', about: `Somebody is out there in the dark, and ${called('ranger')}’s team is on foot. Infrared finds warm shapes, but not behind rocks. The searchlight, aimed with the camera, tells you what they are and shows the team the way. It may take you further than you think.`,
+    done: `Everybody is home. ${called('ranger')} owes you a coffee.`, medal: comfort(60, 80, 'light on the hiker'),
+  },
+  // Nobody calls about these two. They are found by flying about (PLACES in calls.js), and the pilot carries the box (errands.js).
+  {
+    id: 'stranded', branch: 'start', needs: ['survey'], found: true, kind: 'errand', title: 'Get the grocery truck going', about: `${called('driver')} is stuck on the valley road with a dead fuel pump and the groceries for the lodge. Fetch a spare pump from the sawmill, load it and strap it down yourself, and bring it to the truck.`,
+    done: `${called('driver')} is back on the road. Look out for the truck in the valley.`, medal: comfort(70, 90, 'pump'),
+    tips: ['Nobody at the sawmill has a hand free. Land there, get out, lift the box and load it at the side of the helicopter.', 'Pull the strap tight. A loose box slides across the cabin whenever you lean, and every knock counts.', 'When you fly this again, people help you: the main button has the box loaded and handed over.'],
+  },
+  {
+    id: 'watch', branch: 'start', needs: ['survey'], found: true, kind: 'errand', title: 'Give the lookout tower its voice back', about: `The radio in the lookout tower is dead, so ${called('watchman')} has hung out an orange sheet. Fetch a charged battery from your hangar and carry it over.`,
+    done: `${called('watchman')} is on the air again, and a flag has taken the place of the sheet.`, medal: comfort(70, 90, 'battery'),
+    tips: ['The battery weighs 30 kg. Your arms tire quickly, so set it down for a moment before they give up. A dropped battery counts.', 'You choose: a tight landing close to the tower and a short walk, or an easy landing further out and a long one.'],
   },
   { id: 'chase', map: 'city', branch: 'city', needs: ['search', 'news'], kind: 'chase', title: 'Light up a police chase', about: 'Keep the searchlight on a car fleeing through the streets, then on the driver, until the officers catch up. Buildings block the light.', done: 'Suspect in custody.', medal: comfort(50, 70, 'light on the suspect') },
   {
@@ -251,7 +263,8 @@ export const jobIndex = id => { const i = JOBS.findIndex(j => j.id === id); retu
 export const jobOf = id => JOBS.find(j => j.id === id);
 
 /** Open to fly: everything it builds on is finished. What was finished once, or was open before the maps were linked, stays open. A saw that cuts into the power line opens its repair. */
-export const isOpen = (g, j) => g.openAll || g.did(j.id) || g.kept.jobs.includes(j.id) || (j.id === 'lineman' && !!g.fault) || j.needs.every(n => g.did(n)) && (!j.craft || g.owns(j.craft));
+// A job with `found` is one that nobody calls about: it opens when the player has noticed who needs it (calls.js).
+export const isOpen = (g, j) => g.openAll || g.did(j.id) || g.kept.jobs.includes(j.id) || (j.id === 'lineman' && !!g.fault) || j.needs.every(n => g.did(n)) && (!j.craft || g.owns(j.craft)) && (!j.found || g.calls.seen.includes(j.id));
 /** How many more jobs, on any map, until this helicopter arrives. */
 export const jobsUntil = (g, craft) => (g.owns(craft) ? 0 : Math.max(1, AIRCRAFT[craft].after - g.flownJobs));
 const more = n => `${n} more ${n > 1 ? 'jobs' : 'job'}`;
@@ -264,13 +277,14 @@ const listed = (all, word) => (all.length < 2 ? all.join('') : `${all.slice(0, -
 export const missing = (g, j) => j.needs.filter(n => !g.did(n));
 /** Why a job is still locked, in words. */
 export function lockedBy(g, j) {
+  if (j.found && !missing(g, j).length) return 'Nobody will call about this one. Fly about in the valley and keep your eyes open.';
   const jobs = missing(g, j), craft = j.craft && !g.owns(j.craft) ? AIRCRAFT[j.craft].name : '';
   return [jobs.length && `First finish ${listed(jobs.map(n => quoted(n, j.map)), 'and')}.`, craft && `This needs the ${craft}, which arrives ${craftWait(g, j.craft)}.`].filter(Boolean).join(' ');
 }
 /** Everything that finishing this job helps to open: jobs on any map, and a helicopter if this is the last job it takes. */
 export function leadsTo(g, j) {
   const craft = g.did(j.id) ? null : Object.keys(AIRCRAFT).find(id => jobsUntil(g, id) === 1) ?? null;
-  const jobs = JOBS.filter(o => !isOpen(g, o) && (missing(g, o).includes(j.id) ? !o.craft || o.craft === craft || g.owns(o.craft) : o !== j && craft && o.craft === craft && !missing(g, o).length));
+  const jobs = JOBS.filter(o => !isOpen(g, o) && !o.found && (missing(g, o).includes(j.id) ? !o.craft || o.craft === craft || g.owns(o.craft) : o !== j && craft && o.craft === craft && !missing(g, o).length));
   return { jobs, craft: AIRCRAFT[craft] ?? null };
 }
 /** The same in words, or nothing when it opens nothing new. */
@@ -369,5 +383,7 @@ export function upgrade(s) {
   if (s.v === 4) s = { ...s, v: 5, kept: { ...s.kept, jobs: [...new Set([...s.kept?.jobs ?? [], ...(s.done?.includes('fuel') ? ['harvest'] : [])])], craft: s.kept?.craft ?? [] } };
   // Until v0.53 the jaguar did not wait for the rigging yard.
   if (s.v === 5) s = { ...s, v: 6, kept: { jobs: [...new Set([...s.kept?.jobs ?? [], ...(s.done?.includes('canopy') ? ['jaguar'] : [])])], craft: s.kept?.craft ?? [] } };
-  return s.v === 6 ? s : null;
+  // Until v0.54 the valley had no radio. Nothing that was open closes: the hiker now waits for less than before.
+  if (s.v === 6) s = { ...s, v: 7 };
+  return s.v === 7 ? s : null;
 }
