@@ -72,3 +72,19 @@ export function gables(list, color) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
   return cast(new THREE.Mesh(g, mat(color)));
 }
+
+/** Joins the plain painted meshes under a group into one, which is much quicker to draw. Whatever is in `keep` moves by itself and stays. */
+export function fuse(root, keep = []) {
+  const found = [], look = o => { if (keep.includes(o)) return; const m = o.material; if (o.isMesh && m.isMeshLambertMaterial && !m.map && !m.transparent) found.push(o); o.children.forEach(look); };
+  look(root); if (found.length < 2) return;
+  root.updateMatrixWorld(true);
+  const home = root.matrixWorld.clone().invert(), to = new THREE.Matrix4(), turn = new THREE.Matrix3(), v = new THREE.Vector3(), pos = [], nor = [], col = [];
+  for (const o of found) {
+    const g = o.geometry.toNonIndexed(), p = g.attributes.position, n = g.attributes.normal, c = o.material.color; to.multiplyMatrices(home, o.matrixWorld); turn.getNormalMatrix(to);
+    for (let i = 0; i < p.count; i++) { pos.push(...v.fromBufferAttribute(p, i).applyMatrix4(to)); nor.push(...v.fromBufferAttribute(n, i).applyMatrix3(turn).normalize()); col.push(c.r, c.g, c.b); }
+    o.removeFromParent();
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [k, a] of [['position', pos], ['normal', nor], ['color', col]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3));
+  root.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
+}

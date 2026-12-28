@@ -34,7 +34,7 @@ export const defaults = () => ({
   v: 1,
   bind: { cyclic: 's0', look: 's1', ...PEDALS_ON_TRIGGERS, trim: 'b2', trimPedal: 'b1', trimCyclic: 'b10', hook: 'b0', out: '', view: 'b3', sling: '', recentre: 'b11', light: '', live: 'b8', pause: 'b9', dev: '', jump: '', again: '', nextTest: '' },
   dpadPedals: true, dualSense: true, medalList: true, slingView: true, slingMirror: false, noseCue: true, invertX: false, invertY: false, cameraFollows: false, cockpitLevel: false,
-  assistPad: false, assistOther: true, swapThumbs: false,
+  assistPad: false, assistVR: false, vrLatch: false, assistOther: true, swapThumbs: false,
   tune: freshTune(),
 });
 

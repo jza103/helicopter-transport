@@ -6,7 +6,7 @@ import { exportText, importText } from './controls.js';
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const NS = 'http://www.w3.org/2000/svg';
 
-const mine = device => ({ gamepad: ['triggers', 'pad'], touch: ['touch'], keyboard: ['keys'] })[device];
+const mine = device => ({ gamepad: ['triggers', 'pad'], touch: ['touch'], keyboard: ['keys'], vr: ['vr'] })[device];
 
 export class TuneMenu {
   /** extras: per section, a function that makes one more button for it. */

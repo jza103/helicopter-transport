@@ -90,7 +90,7 @@ export class Input {
     if (on === !!this.onFoot) return;
     this.onFoot = on; this.release(); this.lever = 0;
   }
-  get assist() { return this.device === 'gamepad' ? this.settings.assistPad : this.settings.assistOther; }
+  get assist() { if (this.cockpit) return this.settings.assistVR; return this.device === 'gamepad' ? this.settings.assistPad : this.settings.assistOther; }
 
   // Force trim: a press makes the position you are holding the new neutral. Your
   // stick is then ignored until you let it spring back, so nothing doubles up.
@@ -132,6 +132,7 @@ export class Input {
   }
 
   rumble(strong, ms) {
+    if (this.cockpit) return this.cockpit.pulse(null, strong, ms);
     if (!this.dual.rumble(strong, ms)) try { this.pad?.vibrationActuator?.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: strong * 0.6 })?.catch(() => {}); } catch {}
     if (this.device === 'touch' && navigator.vibrate) try { navigator.vibrate(ms * 0.3); } catch {}
   }
@@ -200,6 +201,8 @@ export class Input {
   }
 
   update(dt) {
+    // In the headset, hands on the controls replace everything else.
+    if (this.cockpit) { this.device = 'vr'; this.look = { x: 0, y: 0 }; return this.cockpit.fly(this, dt); }
     const p = (this.pad = this.findPad()), k = c => (this.keys.has(c) ? 1 : 0);
     let fwd = 0, right = 0, yaw = 0;
     this.look = { x: 0, y: 0 };

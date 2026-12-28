@@ -20,6 +20,16 @@ Pause, then Time of day, turns day into night. At night every helicopter can swi
 
 The Mule can wear floats, fitted in the Hangar, and land on water with them. Coast guard jobs lend them.
 
+## VR
+
+Open the page in the browser of a Quest 3, or in Chrome or Edge on a computer with a headset connected, and press Fly in VR. The button is there only when the browser has a headset. VR needs an https page, so the one-file build cannot start it.
+
+- Squeeze a grip to take hold of a control. The right hand holds the cyclic: lean it to tilt, twist it for the pedals. The left hand pulls the collective up and pushes it down.
+- With a hand on the collective, its thumbstick trims the pedals. The lower button on the cyclic trims the lean, the upper one works the hook.
+- Press buttons with a fingertip. The orange and blue ones beside the collective set its height and the seat's.
+- The tablet shows the job, and every menu while the game is paused. Touch it, or point and pull a trigger.
+- The yellow lamp on top of the panel is a handle: hold it and turn your hand to aim the searchlight or the camera.
+
 Pause, then Tune the feel, has presets and a slider for almost everything, plus an export. Flight numbers live in `src/tuning.js`; the sliders, control defaults and presets are in `src/feel.js`. To make an export the new default, copy its `tune.flight` values into `tuning.js`, `tune.feel` into `FEEL_DEFAULTS`, and the rest into `defaults()` in `controls.js`.
 
 | File | What it holds |
@@ -75,6 +85,10 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | `src/jungle.js` | The deep jungle: canopy, temple, villages, gorge and bridge site; drawn by `src/jungleview.js` |
 | `src/rain.js` | Downpours, the long line, medicine on ice, pouring concrete |
 | `src/input.js`, `src/controls.js`, `src/menu.js` | Touch, controller, keyboard, trim, remapping |
+| `src/cockpit.js` | VR: taking hold of controls, stick, twist pedals, collective, trim, buttons and what the hands feel |
+| `src/cockpitview.js` | VR: the cockpit around the pilot, its gauges, buttons and screens, and the hands |
+| `src/tablet.js` | VR: the tablet, which shows the job or any open menu of the page |
+| `src/vr.js` | VR: starting and ending, reading the headset, seating the player, drawing |
 | `src/dualsense.js` | Trigger resistance on a DualSense, over WebHID |
 | `src/view.js`, `src/parts.js` | Drawing, and the shapes models are built from |
 | `src/landview.js` | Drawing that every map shares: ground, trees, pads, windsocks |
