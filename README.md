@@ -104,6 +104,8 @@ Pause, then Tune the feel, has presets and a slider for almost everything about 
 | `src/input.js`, `src/controls.js`, `src/menu.js` | Touch, controller, keyboard, trim, remapping |
 | `src/cockpit.js` | VR: taking hold of controls, stick, twist pedals, collective, trim, buttons and what the hands feel |
 | `src/cockpitview.js` | VR: the cockpit around the pilot, its gauges, buttons and screens, and the hands |
+| `src/cabin.js` | Where the pilot's eyes and the seats are in each helicopter, who sits in them, and what tourists do at a photo stop |
+| `src/cabinview.js` | Drawing the cabin, its passengers and the second set of controls, in first person and in VR |
 | `src/tablet.js` | VR: the tablet, which shows the job or any open menu of the page |
 | `src/vr.js` | VR: starting and ending, reading the headset, seating the player, drawing |
 | `src/dualsense.js` | Trigger resistance on a DualSense, over WebHID |

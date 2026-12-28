@@ -773,7 +773,7 @@ function frame(now) {
   view.level = input.settings.cockpitLevel;
   view.turnCamera(input.look, input.feel.lookSpeed, flying() ? dt : 0);
   if (input.drag.x || input.drag.y) { if (flying()) view.drag(input.drag.x, input.drag.y); input.drag = { x: 0, y: 0 }; }
-  view.mirror = input.settings.slingMirror && !vr.on; view.feel = input.feel;
+  view.mirror = input.settings.slingMirror && !vr.on; view.feel = input.feel; view.hands = input;
   const look = view.insetFor(game), box = $('inset'), on = input.settings.slingView;
   $('sling').hidden = !look.name;
   // Like the button under it, this one says what it does next.
