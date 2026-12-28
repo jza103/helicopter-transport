@@ -285,6 +285,27 @@ export const CODEX = [
 
   // People
   {
+    id: 'truckpad', chapter: 'fire', title: 'A truck as a helipad', short: 'Filling station and landing pad in one', jobs: ['flatbed'],
+    real: ['Helicopters that spray fields do not fly home for every load. A truck comes along with tanks, a mixer, fuel and a landing pad on top, and parks on a country road beside the field. The raised pad keeps the tail rotor safe and the helicopter out of the dust.', 'A working day can mean 50 to 60 takeoffs and landings on that truck. New pilots first practice on it with an instructor, then alone, then with half a load of water.'],
+    story: 'In July 2016, near Minonk in Illinois, a truck drove past a helicopter that stood on its truck at the roadside, passed under the rotor and hit the tail. The helicopter was pushed round on its pad but stayed upright, and nobody was hurt.',
+    game: 'Landing on the truck while it drives is the game’s own idea. In the sources the truck is parked.',
+    links: [['Vertical Magazine, agricultural flying', 'https://verticalmag.com/features/agrowingniche/'], ['Accident summary, July 2016', 'https://accidents.app/summaries/accident/20160726X85117']],
+  },
+  {
+    id: 'trucks', chapter: 'lift', title: 'Loading trucks from the air', short: 'From the hillside straight onto the road', jobs: ['loading'],
+    real: ['At a Christmas tree harvest, the helicopter lifts bundles from the hillside and lets them slide into open trucks at the roadside. The pilot looks out of the door, straight down the line.', 'Ropes that a ground crew uses to steer a load are called tag lines. American safety rules say they must be too short to be drawn up into the rotors, and that nobody works under a hovering helicopter except to hook or unhook a load.'],
+    story: 'One pilot averaged about 140 loads an hour. Another tries to need only 20 seconds from the truck to the next person with a bundle.',
+    game: 'You have all the time you want, but each load has to stand on its mark.',
+    links: [['AOPA, flying Christmas trees', 'https://www.aopa.org/news-and-media/all-news/2017/november/pilot/flying-christmas-trees'], ['US safety rules for helicopter lifting', 'https://www.osha.gov/laws-regs/regulations/standardnumber/1926/1926.551']],
+  },
+  {
+    id: 'treetop', chapter: 'people', title: 'Picking a model out of a tree', short: 'A favor from one pilot to another', jobs: ['treetop'],
+    real: ['This is no profession, but it has been done, and filmed. It takes a hover beside a treetop that is steady enough for the passenger to reach out and take hold.'],
+    story: 'In 2013, FLYING wrote about an instructor and a student in a small Robinson R22. They flew over a group of model pilots whose P-51 was stuck in the treetops, and plucked it out. A camera on board filmed it.',
+    game: 'Here it is a model helicopter, and your passenger wears a harness.',
+    links: [['FLYING, model airplanes rescued from trees', 'https://www.flyingmag.com/pilots-places-pilots-adventures-more-video-helicopter-rescues-rc-model-airplane-trees/'], ['Jalopnik, another rescue', 'https://www.jalopnik.com/delightful-helicopter-pilot-rescues-kids-rc-plane-from-573664831']],
+  },
+  {
     id: 'errands', chapter: 'people', title: 'Errands on foot', short: 'What happens beside the helicopter', jobs: ['stranded', 'watch'],
     real: ['Everybody who walks to a helicopter comes from the front, where the pilot can see them, and never goes near the rear. They wait for a sign from the pilot before they step under the rotor, and carry things low and level, never upright or on the shoulder.', 'Pilots brief their passengers before anyone boards: how the belts and the doors work, and which way to walk so that they stay away from the tail rotor.', 'Fire lookouts still live in their towers, sometimes for many days on end. Cameras help today, but the US Forest Service says people in towers still play an essential role.'],
     story: 'In an article by the US Forest Service, one lookout in California was spending her 42nd summer at the same work. Many towers now have a refrigerator, a stove and running water.',

@@ -130,6 +130,15 @@ export const GROUPS = [
     p('seedNeed', 'Seed needed', 2, 14, 0.5, 'kg', 'How much each 12 m square of hillside takes. The truck always holds 960 kg.'),
     p('lineScan', 'Line inspection speed', 15, 120, 5, 'km/h', 'Any faster than this and the infrared picture smears.', 3.6),
   ] },
+  { id: 'truckjobs', set: 'flight', name: 'Trucks, and the model in the tree', items: [
+    p('truckPace', 'Speed of the moving truck', 0, 60, 1, 'km/h', 'How fast the truck drives while you land on it. Zero lets it stand still.', 3.6),
+    p('sprayFlow', 'Spray flow', 1, 12, 0.5, 'kg/s', 'How much comes out over the orchard. More lets you fly faster, but empties the tank sooner.'),
+    p('tagTurn', 'Crew turns a load', 5, 90, 1, '°/s', 'How fast the ground crew turns a load that hangs low over a truck.', 180 / Math.PI),
+    p('tagCalm', 'Load has to hang still', 0.4, 5, 0.1, 'm/s', 'The crew can hold the tag lines while the load moves slower than this.'),
+    p('grabReach', 'Reach out of the door', 0.3, 2.5, 0.1, 'm', 'How close the hand of your passenger has to be to the model in the tree. On a touch screen it is a third longer.'),
+    p('grabTime', 'Time to free the model', 0.5, 10, 0.5, 's', 'How long you hold still while they pull it out of the twigs.'),
+    p('treeShake', 'Rotor wind shakes the tree', 0, 8, 0.1, '%/s', 'How fast the model works loose while you hover close. At 100% it falls.'),
+  ] },
   { id: 'joinedjobs', set: 'flight', name: 'Avalanche rescue, low flight and satellite', items: [
     p('coldDrain', 'Skier gets cold', 0, 1, 0.01, '%/s', 'How fast the skier between the two gullies gets worse until they are on board.'),
     p('bendsDrain', 'Bends get worse', 0, 1.5, 0.02, '%/s', 'How fast the diver suffers. This is the rate about 15 m above the harmless height; it grows with every meter.'),

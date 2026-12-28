@@ -25,6 +25,8 @@ export const PEOPLE = {
   ranger: { name: 'Sam', tone: [294, 330], lines: {} },
   driver: { name: 'Walt', tone: [196, 220], lines: { yes: 'You stopped! Eleven cars drove past. The fuel pump is dead, and I have the whole lodge’s groceries in the back. The sawmill has a spare pump. Could you?', thanks: 'Listen to that! She runs! You will never pay for a pancake at the lodge again.' } },
   watchman: { name: 'Otis', tone: [247, 262], lines: { yes: 'You saw the sheet! The radio battery is dead, and if a fire starts now, nobody will hear me. There is a charged one at your base, by the hangar. It is heavy, mind.', thanks: 'Tower to everybody, can you hear me? Ha! They can. Come by again. I see you more often than you think.' } },
+  grower: { name: 'Nora', tone: [349, 392], lines: {} },
+  modeler: { name: 'Milo', tone: [277, 311], lines: { yes: 'You saw it! My best model helicopter, right in the top of that tree. Lift me up there and I will lean out and grab it. I have brought my own harness.' } },
   // The player, when they speak to someone.
   you: { name: 'You', tone: [330, 390], lines: { patience: 'Always. Patience makes a good pilot, not speed.' } },
 };

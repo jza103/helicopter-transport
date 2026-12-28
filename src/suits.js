@@ -59,6 +59,9 @@ const SUITS = {
   firetank: { best: ['medium', 'heavy'], small: 'Can lift the empty tank, but its small bucket hardly slows this fire.', medium: 'Its bucket goes into the tank easily, and it can work fairly low.', heavy: 'Empties the tank in two dips, and its bucket hardly fits the opening.', tandem: 'One dip empties the tank, and then it waits for the hose.' },
   stranded: { best: ['small'], small: 'More than enough for one box, and it lands anywhere.', medium: 'Carries it easily, but needs more room to land.', heavy: 'A lot of noise for one small box.', tandem: 'It could lift the truck. Land well away from it.' },
   watch: { best: ['small'], small: 'Small enough to land close to the tower.', medium: 'Needs more room, so the walk gets longer.', heavy: 'Has to land far out, and the battery is heavy.', tandem: 'Has to land very far out, and the battery is heavy.' },
+  flatbed: { best: ['small'], small: 'Its skids leave a hand of room on each side of the bed.', medium: 'Fits, but its skids almost reach both edges.' },
+  loading: { best: ['medium'], medium: 'Lifts every load, and answers quickly over a small spot.', heavy: 'Power to spare, but slow to answer over a small spot.', tandem: 'Hardly notices the loads, but it is far too big for work this fine.' },
+  treetop: { best: ['small'], small: 'Its gentle rotor wind leaves the model in the tree longest, and it answers quickly.', medium: 'Shakes the tree more, so you have less time.', heavy: 'Shakes the whole tree. You have a few seconds.', tandem: 'Its storm of downwash blows the model out of the tree.' },
   seeding: { best: ['medium'], small: 'Takes only half a load at a time, but turns quickly at the end of each line.', medium: 'Carries a full spreader and holds a steady line.', heavy: 'Steady, but slow to turn at the end of each line.', tandem: 'Slow to turn on a hillside this small.' },
   gullies: { best: ['medium'], small: 'Quick to leave a burning fuse behind, but it has a rope and no winch.', medium: 'Quick enough to get clear of a blast, and it has a winch.', heavy: 'Has a winch, but it is slow to get clear, and its downwash spins the basket.', tandem: 'Slow to get clear of a blast, and its downwash spins the basket like a top.' },
   bends: { best: ['small', 'medium'], small: 'Slips between the buildings, so it can stay lowest.', medium: 'Fits the streets, and rides smoothly over the waves.', heavy: 'Wide for the streets, and too heavy to rest on the roof with all of its weight.', tandem: 'Its rotors barely fit the streets, so it has to fly over the buildings.' },
@@ -78,6 +81,7 @@ function barred(j, craft) {
   if (j.onWater && !a.floats) return 'Cannot do it. It has no floats, and this job lands on water.';
   if (people > a.seats) return `Cannot do it. It has ${a.seats} seats, and ${people} people are waiting.`;
   if (j.kind === 'saw' && craft === 'small') return 'Cannot do it. The saw is too heavy for it.';
+  if (['heavy', 'tandem'].includes(craft) && j.kind === 'flatbed') return 'Cannot do it. It is too heavy for the truck.';
   if (craft === 'tandem' && j.kind === 'saw') return 'Cannot do it. The front rotor is too close to where the saw has to work.';
   if (craft === 'tandem' && j.kind === 'housecall') return 'Cannot do it. Its two rotors do not fit between the houses.';
   if (craft === 'tandem' && j.kind === 'lineman') return 'Cannot do it. It has wheels, so there is no skid for the lineman to stand on.';

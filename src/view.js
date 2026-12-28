@@ -33,6 +33,9 @@ import { EmbersView } from './followupsview.js';
 import { CallsView } from './callsview.js';
 import { fetching } from './guests.js';
 import { ValleyJobsView } from './valleyjobsview.js';
+import { TrucksView, truckLoad } from './trucksview.js';
+import { TreetopView } from './treetopview.js';
+import { PEOPLE } from './story.js';
 import { DRAFT, floatsModel, Spray } from './coastview.js';
 import { TwinHooks, bison, longLoad } from './heavyview.js';
 
@@ -86,6 +89,7 @@ function helicopter(craft) {
 
 function cargoModel(kind, c) {
   if (kind === 'skystone') return skyStone(c.mark);
+  if (kind === 'roofing' || kind === 'bundle') return truckLoad(kind);
   const g = new THREE.Group();
   if (kind === 'lumber') {
     const wood = [mat(C.wood), mat(0xc4873f), mat(0xe2ae6b)];
@@ -208,7 +212,7 @@ export class View {
     this.sky(); this.socks = []; this.finds = new FindsView(this.s); this.tip = 0;
     // Everything that belongs to one map hangs under its own group, shown only on that map.
     useWorld(VALLEY); this.land = new THREE.Group(); this.s.add(this.land); this.maps = { valley: { group: this.land, socks: this.socks } };
-    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees), boulders(BOULDERS)); this.lake = new LakeView(this.land, (x, z, at) => this.sock(x, z, at)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.yard = new YardView(this.land, this.s); settle(this.land, this, this.lake, this.yard); this.distant = farParts(this.land, [this.before, this.built, this.depot, this.sick]); this.field = new FieldView(this.s, this.land); this.embers = new EmbersView(this.land); this.valleyJobs = new ValleyJobsView(this.land); this.calls = new CallsView(this.land); this.sawView = new SawView(this.land); this.linemanView = new LinemanView(this.land); new LogView(this.land);
+    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees), boulders(BOULDERS)); this.lake = new LakeView(this.land, (x, z, at) => this.sock(x, z, at)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.yard = new YardView(this.land, this.s); settle(this.land, this, this.lake, this.yard); this.distant = farParts(this.land, [this.before, this.built, this.depot, this.sick]); this.field = new FieldView(this.s, this.land); this.embers = new EmbersView(this.land); this.valleyJobs = new ValleyJobsView(this.land); this.calls = new CallsView(this.land); this.trucks = new TrucksView(this.land); this.treetop = new TreetopView(this.land); this.sawView = new SawView(this.land); this.linemanView = new LinemanView(this.land); new LogView(this.land);
 
     this.hook = new THREE.Group();
     put(this.hook, cyl(0.28, 0.28, 0.4, mat(C.red), 8), 0, 0.45, 0);
@@ -251,7 +255,7 @@ export class View {
     const tri = new THREE.Shape(); tri.moveTo(0, 2.1); tri.lineTo(1.25, 0); tri.lineTo(0, 0.55); tri.lineTo(-1.25, 0);
     this.nose = new THREE.Group(); this.noseMat = new THREE.MeshBasicMaterial({ color: 0xffc861, transparent: true, side: THREE.DoubleSide, depthTest: false, depthWrite: false, fog: false });
     for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.ShapeGeometry(tri), this.noseMat); m.rotation.x = -Math.PI / 2; m.renderOrder = 6; m.scale.setScalar(1 - i * 0.14); put(this.nose, m, 0, 1.4, -4.2 - i * 2.1); const up = m.clone(); up.rotation.set(-Math.PI / 2, Math.PI / 2, 0); this.nose.add(up); }
-    this.s.add(this.nose); this.noseCue = true; this.small = new THREE.PerspectiveCamera(40, 1, 0.3, 1500);
+    this.s.add(this.nose); this.noseCue = true; this.small = new THREE.PerspectiveCamera(40, 1, 0.3, 2500);
     this.spray = new Spray(this.s);
     this.motes = new Puffs(this.s, 110, 0xfff6e6, 0.42, 0.55);
     this.cargo = []; this.camYaw = 0; this.orbit = { yaw: 0, pitch: 0 }; this.head = { yaw: 0, pitch: 0 }; this.level = false; this.follows = true; this.mode = 'chase'; this.eye = null; this.shown = {};
@@ -450,6 +454,7 @@ export class View {
     game.cargo.forEach((c, i) => {
       const m = this.cargo[i]; if (m.userData.logs) return poseLogs(m, c, c === game.carry); if (c.straps) return this.rigging.pose(m, c);
       m.position.set(c.x, c.y, c.z); if (c.long) { m.rotation.y = c.yaw; if (c === game.carry) m.rotation.x = -Math.min(0.2, h.pitch * 0.4); if (c.floats && dt && game.field?.pours) for (let k = 0; k < 4; k++) this.water.add({ life: 2.2, x: c.x + (Math.random() - 0.5) * 5, y: c.y + 0.6, z: c.z + (Math.random() - 0.5) * 5, vx: c.vx, vy: -1, vz: c.vz }); return; }
+      if (game.current?.kind === 'loading') { m.rotation.set(0, c.yaw, 0); m.userData.legs?.forEach(l => { l.visible = c === game.carry || !c.delivered; }); return; }
       if (m.userData.mix) { const full = game.field?.mix / 400 || 0; m.userData.mix.visible = full > 0.02; m.userData.mix.position.y = 0.9 + 0.7 * full; }
       if (c === game.carry && !c.onGround) { m.rotation.x = (h.z - c.z) * 0.06; m.rotation.z = -(h.x - c.x) * 0.06; } else { const s = groundSlope(c.x, c.z); m.rotation.x = c.onGround ? Math.atan(s.z) : 0; m.rotation.z = c.onGround ? -Math.atan(s.x) : 0; }
     });
@@ -499,7 +504,7 @@ export class View {
     this.maps[this.map].update?.(game, dt, this.dark);
     this.field.update(game, dt, this.dark, this.ir, this.foot); this.finds.update(game, dt);
     this.yard.g.visible = this.map === 'valley' && Math.hypot(h.x - RIG_YARD.x, h.z - RIG_YARD.z) < 700;
-    if (this.map === 'valley') { this.sawView.update(game, dt, this.chips); this.linemanView.update(game, dt); this.embers.update(game, dt); this.valleyJobs.update(game, dt); this.calls.update(game, dt); this.yard.update(game, dt); } this.chips.update(dt, 9.8);
+    if (this.map === 'valley') { this.sawView.update(game, dt, this.chips); this.linemanView.update(game, dt); this.embers.update(game, dt); this.valleyJobs.update(game, dt); this.calls.update(game, dt); this.trucks.update(game, dt); this.treetop.update(game, dt, this.cabin.g.visible); this.yard.update(game, dt); } this.chips.update(dt, 9.8);
     this.blowMotes(game, dt);
     this.blowDust(h, dt); this.spray.update(game, dt, groundHeight(h.x, h.z));
     if (this.vr) this.vr.place(game, h, dt, this.heli); else this.moveCamera(game, h, dt);
@@ -519,6 +524,7 @@ export class View {
   }
 
   lineman(game) { return game.current?.kind === 'lineman' && game.field.phase === 'fly' && !!game.heli.cabin; }
+  leaning(game) { return game.current?.kind === 'treetop' && game.field.phase === 'reach' && !!game.heli.cabin; }
   ramp(game) { return game.current?.kind === 'ramp' && game.field.phase === 'up' && !!AIRCRAFT[game.craft].ramp; }
   /** The small second view right now: its name on the button, its title and whether it has a mirror (`sling`), or why there is none. */
   insetFor(game) {
@@ -527,6 +533,7 @@ export class View {
     if (aimsLight(game)) return { name: 'Zoom view', title: 'Light, zoomed' };
     if (fieldOf(game)?.camera) return { name: 'Camera view', title: game.field.live ? (game.field.on ? 'Live' : 'Live, bad picture') : 'Camera' };
     if (this.lineman(game)) return { name: 'Lineman view', title: 'Lineman, at the wire' };
+    if (this.leaning(game)) return { name: 'Passenger view', title: `${PEOPLE.modeler.name}, at the door` };
     if (this.ramp(game)) return { name: 'Ramp view', title: 'Crew, at the ramp' };
     if (stowed(game)) return { none: 'Nothing hangs below you, so there is no sling view' };
     if (this.mode === 'down') return { none: 'You are already looking down. Change the view to use the sling view' };
@@ -541,11 +548,13 @@ export class View {
     const hidden = this.aimSmall(game, h);
     c.aspect = w / tall; c.updateProjectionMatrix();
     const were = hidden.map(o => o.visible); hidden.forEach(o => { o.visible = false; });
+    // From the pilot's seat the hull is not drawn, but a view of the door needs it.
+    const hull = this.leaning(game) ? this.heli.shell : [], bare = hull.map(o => o.visible); hull.forEach(o => { o.visible = true; });
     const low = innerHeight - y - tall; this.dome.position.copy(c.position); r.shadowMap.autoUpdate = false;
     r.setScissorTest(true); r.setScissor(x, low, w, tall); r.setViewport(x, low, w, tall);
     r.render(this.s, c);
     r.setScissorTest(false); r.setViewport(0, 0, innerWidth, innerHeight); r.shadowMap.autoUpdate = true;
-    hidden.forEach((o, i) => { o.visible = were[i]; });
+    hidden.forEach((o, i) => { o.visible = were[i]; }); hull.forEach((o, i) => { o.visible = bare[i]; });
   }
   place(v) { const c = this.small; c.up.copy(v.up); c.position.copy(v.p); c.lookAt(v.look.x, v.look.y, v.look.z); c.fov = v.fov; }
   /** Points the second camera at what matters now, and returns what would be in its way. */
@@ -553,6 +562,7 @@ export class View {
     const c = this.small, place = v => this.place(v);
     let hidden = [this.heli.g, this.heli.cabin, this.nose, this.zone];
     if (this.lineman(game)) { place(sideCamera(h, AIRCRAFT[h.craft].look.scale)); hidden = [this.heli.cabin, this.nose, this.zone]; }
+    else if (this.leaning(game)) { place(sideCamera(h, AIRCRAFT[h.craft].look.scale, -1)); this.treetop.show(true); hidden = [this.heli.cabin, this.cabin.g, this.nose, this.zone]; }
     else if (this.ramp(game)) { place(rampCamera(h, RAMP)); hidden = [this.heli.cabin, this.nose, this.zone]; }
     else if (aimsLamp(game) || aimsLight(game)) {
       const l = lamp(game); c.up.set(0, 1, 0); c.position.set(h.x, h.y - 0.5, h.z); c.lookAt(l.x, l.y + 0.8, l.z);

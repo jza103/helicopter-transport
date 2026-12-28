@@ -26,8 +26,8 @@ export function gameCamera(h, load, feel, saw, ground = () => -Infinity) {
 }
 
 /** Over the lineman's shoulder, from behind: the wire ahead shows whether to go up, down, in or out. It turns with the nose but stays level. */
-export function sideCamera(h, size) {
-  const flat = { yaw: h.yaw, pitch: 0, roll: 0 }, o = turned(flat, 3 * size, 2.5 * size, 3.6 * size), l = turned(flat, 2.3 * size, 0.9 * size, -1 * size);
+export function sideCamera(h, size, side = 1) {
+  const flat = { yaw: h.yaw, pitch: 0, roll: 0 }, o = turned(flat, side * 3 * size, 2.5 * size, 3.6 * size), l = turned(flat, side * 2.3 * size, 0.9 * size, -1 * size);
   return { p: { x: h.x + o.x, y: h.y + o.y, z: h.z + o.z }, look: { x: h.x + l.x, y: h.y + l.y, z: h.z + l.z }, up: { x: 0, y: 1, z: 0 }, fov: 62 };
 }
 

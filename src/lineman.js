@@ -68,7 +68,8 @@ function reachFor(g, o) {
 /** With thumbs on glass there is no fine stick, so the arms are a little longer. */
 const arms = g => (g.crewLight ? 1.35 : 1);
 const meters = v => `${v < 2 ? Math.max(0.5, Math.round(v * 2) / 2) : Math.round(v)} m`;
-function call(e) {
+/** How far to go and which way, in words. */
+export function call(e) {
   const all = [[Math.abs(e.right), e.right > 0 ? 'right' : 'left'], [Math.abs(e.up), e.up > 0 ? 'up' : 'down'], [Math.abs(e.ahead) * 0.6, e.ahead > 0 ? 'forward' : 'back', Math.abs(e.ahead)]].sort((a, b) => b[0] - a[0]);
   return all.slice(0, all[1][0] > 0.6 ? 2 : 1).map(([d, way, real]) => `${meters(real ?? d)} ${way}`).join(', ');
 }

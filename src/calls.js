@@ -19,6 +19,7 @@ export const RADIO = at(BASE.x - 11, BASE.z - 6);
 /** Jobs that nobody calls about: where someone needs help, how that looks from the air, and what the radio says if it is missed for long. */
 export const PLACES = {
   stranded: { who: 'driver', ...at(roadX(285) + 4.6, 285), label: 'Somebody is waving', hint: 'Somebody is waving on the valley road, beside a truck that stands still. Land near and ask.', heard: `The lodge is missing its groceries. ${PEOPLE.driver.name} should have been there with the truck hours ago. Look along the valley road when you are out.` },
+  treetop: { who: 'modeler', ...at(200, 219), label: 'Somebody waves a remote control', hint: 'Something red is stuck in the top of a tree, and somebody below it waves a remote control. Land in the clearing and ask.', heard: `${PEOPLE.modeler.name} flies model helicopters in the clearing beside the valley road. I have not seen one in the air for days. Have a look when you are out there.` },
   watch: { who: 'watchman', ...at(TOWER.x - 4.5, TOWER.z + 3.2), label: 'An orange sheet on the tower', hint: 'An orange sheet hangs from the railing of the lookout tower. That means somebody needs help. Land near and ask.', heard: `${PEOPLE.watchman.name} at the lookout tower has not called in today, and that never happens. Have a look when you pass by.` },
 };
 /** What Robin says when a call comes in, and what the caller says once you take the job. */
@@ -30,6 +31,8 @@ export const CALLS = {
   search: { ring: `${PEOPLE.ranger.name} called. Somebody did not come back from a walk, and it will be dark by the time you get there.`, who: 'ranger', yes: 'My people are on foot with torches. You are our eyes. Find anything warm, then put the light on it.' },
   lumber: { ring: `${PEOPLE.sawyer.name} says thank you, and that you may fly her Mule now. She has lumber for a helipad up on the ridge.`, who: 'sawyer', yes: 'The Mule stands on my pad with a full tank. Look at the lumber before you hook it up: my people can do it, or you can.' },
   circuit: { ring: 'It is me again. I think I can fly a whole circuit. Would you sit beside me?', who: 'student', yes: 'I have been practicing in my head all night.' },
+  flatbed: { ring: `${PEOPLE.grower.name} from the orchard has a new truck with a landing pad on top, and nobody who dares to land on it.`, who: 'grower', yes: 'Finally, somebody with nerve! I park it on the valley road. Mind the edges, it is only a truck.' },
+  loading: { ring: `The river took the old bridge, and ${PEOPLE.sawyer.name} has two trucks waiting on the wrong side of it. She says it is like stacking a shelf.`, who: 'sawyer', yes: 'My people hold the tag lines and turn each load for you. Hold it low and still, and it will lie like a book on a shelf.' },
   rigyard: { ring: `${PEOPLE.sawyer.name} has set up two cranes and a yard full of odd things. She says we could both learn something.`, who: 'sawyer', yes: 'Try whatever you like. My cranes are patient, and so am I.' },
 };
 
@@ -98,16 +101,17 @@ function scold(g) {
 
 /* ---- The truck on the valley road ---- */
 const HOLD = 16, ROUTE = [180, 395], TRUCK = { w: 2.6, d: 7, tall: 3 };
+const ROADWORK = ['flatbed', 'loading']; // jobs with trucks of their own on this road
 const broken = g => !g.did('stranded');
 /** The truck, or null while the story has not brought it yet. Once it is repaired it drives up and down the valley. */
 export function truckAt(g) {
-  if (!openMap(g.map) || !g.did('survey')) return null;
+  if (!openMap(g.map) || !g.did('survey') || ROADWORK.includes(g.current?.kind)) return null;
   const t = g.calls.truck, z = broken(g) || g.current?.id === 'stranded' ? 285 : t.z;
   return { ...at(roadX(z), z), way: t.way, v: t.v, yaw: Math.atan2(-(roadX(z + t.way) - roadX(z)), -t.way) };
 }
 function drive(g, dt) {
   const t = g.calls.truck, p = truckAt(g);
-  if (!p) return;
+  if (!p) { if (g.movers.includes(g.calls.box)) g.movers.splice(g.movers.indexOf(g.calls.box), 1); return; }
   if (broken(g) || g.current?.id === 'stranded') { t.z = 285; t.v = 0; t.way = -1; } else {
     const ahead = at(roadX(t.z + t.way * 9), t.z + t.way * 9), low = g.heli.y - p.y < 12;
     const stop = (low && far(g.heli, ahead) < HOLD) || (g.walk && far(g.walk, ahead) < 9) || g.cargo.some(c => far(c, ahead) < 9);
