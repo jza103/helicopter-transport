@@ -85,6 +85,11 @@ dl .lift { position: relative; min-width: 104px; max-width: 150px; overflow: hid
 #actions { position: fixed; right: 12px; bottom: 232px; display: grid; gap: 10px; }
 #hook { min-height: 62px; font-size: 20px; } #hook.ready { background: var(--red); }
 
+/* Out of the helicopter: no flight instruments, and a strap that can be made longer or shorter. */
+.onfoot :is(#gauge, #drift, #windBox, #pedals, #trims, #stickL), .onfoot dl div:nth-child(-n+5) { display: none; }
+@media (max-width: 699px) and (min-height: 560px) { .onfoot #actions { bottom: 24px; } }
+#strap { display: grid; grid-template-columns: 52px minmax(58px, 1fr) 52px; align-items: center; text-align: center; background: var(--panel); border-radius: 8px; } #strap button { padding: 0; font-size: 28px; background: #fff6e62e; }
+
 .stick { position: fixed; top: 0; left: 0; width: 0; height: 0; opacity: 0; pointer-events: none; transition: opacity .12s; }
 .stick.on { opacity: 1; }
 .stick::before { content: ""; position: absolute; width: calc(2 * var(--reach, 74px)); height: calc(2 * var(--reach, 74px)); margin: calc(-1 * var(--reach, 74px)); border-radius: 50%; border: 3px solid #fff6e699; background: #23313a44; }

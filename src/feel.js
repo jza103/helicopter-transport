@@ -107,6 +107,12 @@ export const GROUPS = [
     p('wildSpread', 'Wildfire spreads in', 5, 120, 1, 's', 'How long a fire takes to reach the next place along the hillside.'),
     p('wildWet', 'Wet ground lasts', 10, 300, 5, 's', 'How long a place you have put out cannot catch fire again.'),
   ] },
+  { id: 'foot', set: 'flight', name: 'On foot and rigging', items: [
+    p('walkPace', 'Walking speed', 1, 10, 0.5, 'm/s', 'How fast you walk when you are out of the helicopter.'),
+    p('slipTilt', 'Tilt where a load slips', 5, 60, 1, '°', 'A load you rigged yourself starts to slide out of its straps when it hangs further off level than this.'),
+    p('slipTime', 'Time until it slips out', 1, 30, 1, 's', 'How long you have to set the load down once it starts to slide.'),
+    p('flatStrap', 'Straps too flat', 0, 70, 1, '°', 'Short straps pull in from the sides. Below this angle they crush the load. 0 switches that off.'),
+  ] },
   { id: 'school', set: 'flight', name: 'Flight school', items: [
     p('schoolStrict', 'Strictness', 0.3, 3, 0.1, '×', 'How quickly a lesson takes points away once you miss full marks. Lower forgives more.'),
   ] },

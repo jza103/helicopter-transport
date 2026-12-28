@@ -146,6 +146,12 @@ export const TUNE = {
   pourRate: 95, // kg of concrete per second, in and out of the skip
   concreteSets: 110, // s until a skip of concrete has set
 
+  // On foot
+  walkPace: 4, // m/s
+  slipTilt: 18, // degrees off level where a load starts to slide out of its straps
+  slipTime: 6, // s until it has slid out
+  flatStrap: 42, // degrees; a strap that pulls flatter than this crushes the load
+
   // Tree saw
   sawPole: 18, // m
   sawSnag: 6, // m/s of the blades through a branch where they stick
