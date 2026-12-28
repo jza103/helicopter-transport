@@ -83,6 +83,8 @@ export const IDOL_HOLE = { x: -350, z: -240 };
 export const FACE = { x: creekX(-470), z: -470, y: 18 };
 export const MAIL_PLANE = { x: 560, z: -10 };
 export const TABLETOP = { x: 33, z: -563, w: 14, d: 14, top: raw(33, -563) + 3, kind: 'table', name: 'the stone table' };
+/** The stone seat on top of it. It faces north, over the forest. */
+export const THRONE = { x: TABLETOP.x + 5.6, z: TABLETOP.z + 5.2, y: TABLETOP.top, find: 'tabletop', r: 1 };
 
 /** The gorge funnels the wind a little. */
 const breeze = (x, z) => { const slot = z < 60 && z > FALLS.z ? 1 - smooth(25, 60, Math.abs(x - creekX(z))) : 0; return { faster: 1 + 0.15 * slot, rough: 0.1 * slot - 0.05 }; };

@@ -196,10 +196,10 @@ export const CODEX = [
     links: [['Global News, Vancouver Island', 'https://globalnews.ca/news/11570923/sailor-rescued-vancouver-island-going-overboard-alone/amp'], ['HM Coastguard, Dover', 'https://www.gov.uk/government/news/man-overboard-rescued-off-dover-was-wearing-lifejacket-with-good-strobe-light']],
   },
   {
-    id: 'coastguard', chapter: 'rescue', title: 'Coast guard rescue', short: 'Landing on the sea, then and now', jobs: ['capsized', 'liferaft'],
+    id: 'coastguard', chapter: 'rescue', title: 'Coast guard rescue', short: 'Landing on the sea, then and now', jobs: ['capsized', 'roughsea', 'liferaft'],
     real: ['Today a rescue swimmer goes down on the winch, or jumps, swims through the wind of the rotor to the person in the water, and both come up together.', 'It was not always like that. The US Coast Guard’s HH-52 had a hull like a boat. It landed on the water beside people, which was thought to be quicker than the winch.'],
     story: 'The HH-52 flew for 26 years, until 1989, and saved more than 15,000 people. After Hurricane Betsy in 1965 alone, it was 1,200.',
-    game: 'You choose between the two ways. The Mule’s floats stand in for the hull.',
+    game: 'You fly both ways: on a calm sea the Mule’s floats stand in for the hull, and in high waves you use the winch.',
     links: [['Popular Science, rescue swimmers', 'https://www.popsci.com/technology/search-rescue-training-mission-coast-guard-helicopter/'], ['Wikipedia, HH-52 Seaguard', 'https://en.wikipedia.org/wiki/Sikorsky_HH-52_Seaguard']],
   },
   {

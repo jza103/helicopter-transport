@@ -184,6 +184,7 @@ export const seeding = {
 };
 
 /* ---- A look along the power line ---- */
+const SWEEP = 20; // degrees off the middle where a stretch of wire has still been looked at
 const PARTS = 32, JOINTS = 4, HOLD = 1.4, FRAME = 9, HELP = 6, SAFE = 11; // stretches of line, bad joints, s to record one, degrees off the middle, more for touch, m from the wire
 export const REACH = 48; // m the camera sees a hot joint from
 const nameOf = { near: 'Too close', far: 'Too far', fast: 'Too fast', frame: 'Off the line' };
@@ -208,7 +209,7 @@ export const inspect = {
     if (f.on) f.begun = true; // the first good picture starts the count
     if (!f.begun) return;
     f.total += dt; if (f.on) f.lit += dt;
-    if (f.on) for (const p of parts) if (p.a < FRAME && p.d < REACH) p.o.seen = true;
+    if (f.on) for (const p of parts) if (p.a < SWEEP && p.d < REACH * 1.3) p.o.seen = true;
     for (const o of f.hot) {
       if (o.found) continue; const s = off(o);
       o.held = f.on && s.a < FRAME * 0.75 && s.d < REACH && clearTo(h, o) >= 1 ? o.held + dt : Math.max(0, o.held - dt);
@@ -216,7 +217,7 @@ export const inspect = {
     }
   },
   zone: () => null,
-  done: (g, f) => f.hot.every(o => o.found) && f.line.every(o => o.seen),
+  done: (g, f) => f.hot.every(o => o.found),
   care: (g, f) => (f.total > 0 ? 100 * f.lit / f.total : 100),
   result: (g, f) => `A clear picture ${Math.round(f.total > 0 ? 100 * f.lit / f.total : 100)}% of the time.`,
   target(g, f) {
@@ -231,7 +232,7 @@ export const inspect = {
     if (f.wrong === 'fast') return `Slower, under ${Math.round(T.lineScan * 3.6)} km/h, or the picture smears.`;
     if (f.wrong === 'frame') return 'Turn the view until the wires run through the middle of the picture.';
     if (f.hot.some(o => o.held > 0.2 && !o.found)) return 'Something glows. Hold it in the middle.';
-    return f.line.every(o => o.seen) ? 'You have seen the whole line. Go back for the joints you missed.' : 'Fly beside the line, slowly, and slide the view along the wires. The beads vanish where you have looked.';
+    return f.line.every(o => o.seen) ? 'You have seen the whole line. Go back for the joints you missed.' : 'Fly beside the line, slowly, and slide the view along the wires. The blue beads vanish where the picture was clear, so look where there are still some.';
   },
   gauge: (g, f) => (f.begun ? { name: 'Clear picture', whole: true, text: `${Math.round(f.total > 0 ? 100 * f.lit / f.total : 100)}%`, bad: !f.on, extra: ['Hot joints', `${f.hot.filter(o => o.found).length} of ${JOINTS}`], state: nameOf[f.wrong] } : null),
 };

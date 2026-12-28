@@ -1,5 +1,5 @@
 // The jobs: what each needs first, which branch it belongs to, and how it earns medals.
-import { BASE, RIDGE, HIKER, CAMP, FARM, LOADING, MILL, LOGS, LOG_YARD, SEEDS, TANK_SPOT, onCut, powerAt } from './terrain.js';
+import { BASE, LUMBER, RIDGE, HIKER, CAMP, FARM, LOADING, MILL, LOGS, LOG_YARD, SEEDS, TANK_SPOT, onCut, powerAt } from './terrain.js';
 import { DOCK, HIGHRISE, RIG_DROP, STANDS, DITCHED, WRECK } from './city.js';
 import { VILLAGE, STATION_DROP, FOOTINGS, ROPE_START, RIB, FALLEN } from './arctic.js';
 import { POST, DIG, VILLAGES, CHUTE, YARD, CROSSING, PLOTS, IDOL, PLINTH } from './jungle.js';
@@ -9,11 +9,11 @@ import { AIRCRAFT } from './aircraft.js';
 
 const beside = z => ({ x: BASE.x + 26, z: BASE.z + z });
 /** How much a load can take. soft scales the speed it can hit something without harm, tough the harm after that. */
-export const LOADS = { sturdy: { soft: 1.8, tough: 0.35 }, normal: { soft: 1, tough: 1 }, fragile: { soft: 0.7, tough: 1.6 } };
+export const LOADS = { tough: { soft: 2.4, tough: 0.25 }, sturdy: { soft: 1.8, tough: 0.35 }, normal: { soft: 1, tough: 1 }, fragile: { soft: 0.7, tough: 1.6 } };
 const around = (at, ...spots) => spots.map(([x, z]) => [at.x + x, at.z + z]);
 const SLING = { silver: 'cargo at 90% or better', gold: 'not a scratch, set down near the middle of the ring' };
 // Bundles wait in two rows across the cut part of the farm.
-const BUNDLES = Array.from({ length: 8 }, (_, i) => ({ kind: 'trees', name: 'tree bundle', mass: 270, grade: 'sturdy', x: FARM.x - 30 + (i % 4) * 11, z: FARM.z - 16 + Math.floor(i / 4) * 30 }));
+const BUNDLES = Array.from({ length: 8 }, (_, i) => ({ kind: 'trees', name: 'tree bundle', mass: 270, grade: 'tough', x: FARM.x - 30 + (i % 4) * 11, z: FARM.z - 16 + Math.floor(i / 4) * 30 }));
 const UNITS = [[-8, -14], [0, -14], [8, -14]].map(([x, z]) => ({ kind: 'aircon', name: 'air unit', mass: 430, x: DOCK.x + x, z: DOCK.z + z }));
 // The higher the footing, the heavier its tower.
 const TOWERS = [[24, -8, 1600], [31, -8, 1750], [38, -8, 1900]].map(([x, z, mass]) => ({ kind: 'tower', name: 'lift tower', mass, grade: 'sturdy', tall: 10, x: VILLAGE.x + x, z: VILLAGE.z + z }));
@@ -43,25 +43,27 @@ export const JOBS = [
     cargo: [{ kind: 'crate', name: 'saw blade', mass: 170, ...beside(-12) }],
     drop: { x: MILL.x + 4, z: MILL.z + 27, r: 8 },
   },
-  { id: 'scenic', branch: 'passengers', needs: ['survey'], kind: 'tour', tour: 'river', title: 'Fly a scenic tour', about: 'Two tourists, smooth flying and photo stops.', done: 'Tourists are talking about you.', medal: comfort(60, 85) },
-  { id: 'courier', map: 'city', branch: 'city', needs: ['survey'], kind: 'courier', title: 'Rush organs between rooftops', about: 'Blood and donor organs for four hospital roofs. The cold box keeps them fresh for minutes only, and hard landings shake them.', done: 'Somebody has a new heart tonight.', medal: comfort(45, 60, 'freshness') },
+  { id: 'scenic', branch: 'passengers', needs: ['survey'], kind: 'tour', tour: 'river', title: 'Fly a scenic tour', about: 'Two easygoing tourists, smooth flying and four photo stops.', done: 'Tourists are talking about you.', medal: comfort(60, 85), tips: ['The meter beside the helicopter shows what your passengers feel. Yellow is a warning: ease off, and it costs nothing.', 'Comfort comes back slowly, but never past a medal you have already lost.', 'For photos they want the view out of one side. Plan your approach, or turn around in the hover.'] },
+  { id: 'courier', map: 'city', branch: 'city', needs: ['survey'], kind: 'courier', title: 'Rush organs between rooftops', about: 'Blood and donor organs for the hospital roofs, one box after another. The cold box keeps them fresh for minutes only, and hard landings shake them.', done: 'Somebody has a new heart tonight.', medal: comfort(60, 75, 'average freshness of the boxes'), tips: ['Five roofs, and four boxes one after another. Each box starts at 100% fresh.', 'It loses a little every second, and more with rough flying or a hard landing. The medal goes by the average of the four.', 'A short slide straight ahead on the skids does no harm. Sliding sideways does.'] },
   { id: 'news', map: 'city', branch: 'city', needs: ['courier'], kind: 'news', title: 'Film the breaking news', about: 'You carry the camera for the evening news. Circle a warehouse fire, then keep up with a runaway speedboat, with a steady picture.', done: 'Your pictures led the evening news.', medal: comfort(60, 80, 'good footage') },
   {
     id: 'rescue', branch: 'rescue', needs: ['scenic'], kind: 'rescue', rig: 'hoist', title: 'Rescue the injured hiker', about: 'Lift a hiker off a ledge, on a long rope below the Wren, or by winch once you have the Mule.',
-    done: 'The hiker is safe.', drop: { x: HIKER.x, z: HIKER.z, r: 4 }, medal: comfort(60, 85),
+    done: 'The hiker is safe.', drop: { x: HIKER.x, z: HIKER.z, r: 4 }, medal: comfort(60, 85), crew: around(HIKER, [4.6, -3.4], [5.4, 0.8], [3.4, 5]),
+    tips: ['In a hover your downwash spins anything that hangs close below you. Real crews fly forward while they winch, and so should you: about 30 km/h, before the basket comes near.', 'It is the air that counts, so fly into the wind. If it spins anyway, speed up a little or lower it again. The crew stops the winch until it is calm.', 'In the Wren there is no winch. The patient flies on a long rope, far enough down to hang still.'],
   },
   { id: 'herd', map: 'arctic', branch: 'arctic', needs: ['scenic'], kind: 'herd', title: 'Bring the reindeer home', about: 'Reindeer walk away from the noise. Drive the herd to its winter pen from behind, close enough to move it, far enough to keep it calm.', done: 'Every animal is in the pen.', medal: comfort(60, 85, 'herd calm') },
   { id: 'ice', map: 'arctic', branch: 'arctic', needs: ['herd'], kind: 'ice', title: 'Measure the thin ice', about: 'Two scientists drill at three places where the ice cannot carry you. Rest the skids on it, and hold up most of the weight with the rotor.', done: 'Now the ships know where it is safe.', medal: comfort(60, 85, 'ice unbroken') },
   { id: 'scan', map: 'jungle', branch: 'jungle', needs: ['news'], kind: 'scan', title: 'Find ruins under the trees', about: 'A laser scanner sees through the leaves. Fly five straight lines at an even height and speed, and wait out the rain.', done: 'There is a whole city under those trees.', medal: comfort(75, 90, 'clean scans') },
   {
-    id: 'search', branch: 'rescue', needs: ['rescue'], kind: 'search', title: 'Find the lost hiker at night', about: 'Infrared finds warm shapes in the dark. The searchlight, aimed with the camera, shows the ground team the way.',
+    id: 'search', branch: 'rescue', needs: ['rescue'], kind: 'search', title: 'Find the lost hiker at night', about: 'Infrared finds warm shapes in the dark, but not behind rocks. The searchlight, aimed with the camera, tells you what they are and shows the ground team the way.',
     done: 'The ground team has the hiker.', medal: comfort(60, 80, 'light on the hiker'),
   },
   { id: 'chase', map: 'city', branch: 'city', needs: ['search', 'news'], kind: 'chase', title: 'Light up a police chase', about: 'Keep the searchlight on a car fleeing through the streets, then on the driver, until the officers catch up. Buildings block the light.', done: 'Suspect in custody.', medal: comfort(50, 70, 'light on the suspect') },
   {
     id: 'lumber', branch: 'lift', needs: ['survey'], craft: 'medium', title: 'Build the ridge helipad', brief: 'Land at the sawmill and take the Mule, because the lumber is too heavy for the Wren. Then sling it up to the ridge.', medal: SLING,
     done: 'The ridge helipad is built. You can land and restart there.',
-    cargo: [{ kind: 'lumber', name: 'lumber', mass: 620, grade: 'sturdy', x: MILL.x + 26, z: MILL.z - 6 }],
+    tips: ['There are two ways to hook a load up, and both are fine on every job with a ground crew.', 'From the air: bring the hook over the load and press the button. The crew connects it. You can also lay the hook on the ground near them, and they will fetch it.', 'By hand: land within 12 m of the load, get out, take the hook and carry it over yourself. From the sawmill pad the line just reaches the lumber.'],
+    cargo: [{ kind: 'lumber', name: 'lumber', mass: 620, grade: 'sturdy', x: LUMBER.x, z: LUMBER.z }],
     drop: { x: RIDGE.x, z: RIDGE.z, r: 9 },
   },
   {
@@ -71,27 +73,29 @@ export const JOBS = [
     drop: { x: RIDGE.x + 15, z: RIDGE.z + 6, r: 6 }, guided: true, crew: around(RIDGE, [23, 3], [21, 13]),
   },
   {
-    id: 'fire', branch: 'fire', needs: ['fuel'], kind: 'fire', rig: 'bucket', title: 'Put out the forest fire', about: 'Fill a bucket in the river and drop it on the flames.', done: 'The fire is out.',
+    id: 'fire', branch: 'fire', needs: ['fuel'], kind: 'fire', rig: 'bucket', title: 'Put out the forest fire', about: 'Fill a bucket in the river and drop it on the flames.', done: 'The fire is out.', tips: ['The bucket fills as far as it is under water: half under, half full. All the way under it takes about two seconds.', 'You do not have to stop. Drag it through the river at an even height, and keep your speed for the climb.', 'Stay at least 25 m above the flames, or your downwash fans them.'],
     medal: { silver: 'no more than one drop off target', gold: 'no drops off target, and no flames fanned by flying low' },
   },
   {
     id: 'frost', branch: 'fire', needs: ['fire'], kind: 'frost', title: 'Save the orchard from frost', about: 'Before sunrise, use the thermometer to find the layer of warm air above the trees, then push it down onto the blossom.',
+    tips: ['Cold air lies on the orchard, and a layer of warm air floats somewhere above it. Your rotor can push it down.', 'First find it: climb slowly and watch the thermometer beside the helicopter. Stop where it turns green.', 'Then stay at that height and fly slowly from one blue tree to the next, until sunrise. If the green goes, the layer has moved up or down.'],
     done: 'There will be fruit this year.', medal: comfort(70, 90, 'blossom saved'),
   },
   { id: 'transport', branch: 'rescue', needs: ['rescue', 'canyon', 'medicine'], kind: 'tour', tour: 'patient', title: 'Rush a patient to the hospital', about: 'From the canyon camp to the hospital. The patient worsens with time, and faster if the ride is rough.', done: 'The patient is in good hands.', medal: comfort(35, 60, 'patient') },
   { id: 'peaks', branch: 'passengers', needs: ['scenic', 'heliski'], kind: 'tour', tour: 'peaks', title: 'Fly the ridge and rim tour', about: 'A high tour. The wind is stronger up there.', done: 'What a view.', medal: comfort(60, 85) },
   { id: 'canyon', branch: 'passengers', needs: ['scenic', 'shuttle'], kind: 'tour', tour: 'canyon', title: 'Take campers up the canyon', about: 'Five campers, a full cabin and shifting wind. Needs the Mule or larger.', done: 'You can land at the canyon camp now.', medal: comfort(60, 85) },
   {
-    id: 'harvest', branch: 'lift', needs: ['fuel'], title: 'Bring in the Christmas trees', brief: 'Sling the bundles to the truck, one after another. Ground crews hook and unhook on the move, so find a rhythm.', about: 'Eight light bundles on a short line, against the clock. The crew hooks up on the move.', medal: par(480, 300),
+    id: 'harvest', branch: 'lift', needs: ['rooftop', 'fire'], title: 'Bring in the Christmas trees', brief: 'Sling the bundles to the truck, one after another. Ground crews hook and unhook on the move, so find a rhythm.', about: 'Eight light bundles on a short line, against the clock. The crew hooks up on the move.', medal: par(480, 300),
     crew: [...around(LOADING, [-10.5, 3], [-10, -5], [9, 6]), ...around(FARM, [-36, -4], [8, 2])], line: 9, hookPace: 7, cargo: BUNDLES, drop: LOADING, done: 'The truck is full.',
   },
   {
-    id: 'saw', branch: 'lift', needs: ['harvest', 'rooftop'], kind: 'saw', rig: 'saw', title: 'Trim the power line', about: 'A spinning saw on an 18 m pole. Cut the orange branches on both sides without touching a wire. Needs the Mule or larger.',
+    id: 'saw', branch: 'lift', needs: ['rooftop', 'fire'], kind: 'saw', rig: 'saw', title: 'Trim the power line', about: 'A spinning saw on an 18 m pole. Cut the orange branches on both sides without touching a wire. Needs the Mule or larger.',
     medal: { silver: 'no wire touched, no saw lost, one snag at most', gold: 'no snags, no healthy trees cut, crew never at risk' }, crew: [powerAt(-4, -25), powerAt(-9, -25)].map(p => [p.x, p.z]),
     done: 'The lines are clear for another year.',
   },
   {
     id: 'lineman', branch: 'lift', needs: ['saw'], kind: 'lineman', title: 'Repair a live power line', about: 'Hover beside a live wire while a lineman on your skids mends it in four places. Drift too far and the bond to the wire breaks. Any helicopter will do.',
+    tips: ['Fly up beside the wire, so that the lineman on your right can reach it. Take your time: nothing counts yet.', 'When you are steady, press Ready. Only then does the lineman clip on and start to work.', 'Unclip before a gust carries you away. That costs nothing, but a torn clamp does.'],
     medal: { silver: 'no wire touched, bond broken once at most', gold: 'bond never broken, wire within the lineman’s reach 80% of the time' }, done: 'The lights never even flickered.',
   },
   {
@@ -105,7 +109,7 @@ export const JOBS = [
     drop: { x: CAMP.x - 17, z: CAMP.z + 4, r: 6 }, guided: true, crew: around(CAMP, [-26, 0], [-25, 9]),
   },
   {
-    id: 'rooftop', map: 'city', branch: 'city', needs: ['harvest'], title: 'Air units onto a high-rise', brief: 'Sling three air units from the loading dock to the tallest roof in town. The wind tumbles around the towers.', about: 'Three air units for the tallest roof in town. Needs the Mule or larger.', medal: SLING,
+    id: 'rooftop', map: 'city', branch: 'city', needs: ['fuel'], title: 'Air units onto a high-rise', brief: 'Sling three air units from the loading dock to the tallest roof in town. The wind tumbles around the towers.', about: 'Three air units for the tallest roof in town. Needs the Mule or larger.', medal: SLING,
     done: 'The whole tower is cool again.', cargo: UNITS, drop: { x: HIGHRISE.x + 5, z: HIGHRISE.z + 6, r: 8 }, guided: true, crew: around(HIGHRISE, [-9, 2], [-8, 12]),
   },
   { id: 'shuttle', map: 'city', branch: 'city', needs: ['scenic', 'fuel'], kind: 'tour', tour: 'rig', title: 'Change the crew on the oil rig', about: 'Five workers out to the rig and the tired shift home. The landing deck is small, high and windy. Needs the Mule or larger.', done: 'Both shifts are where they should be.', medal: comfort(60, 85) },
@@ -136,13 +140,14 @@ export const JOBS = [
     cargo: [{ kind: 'tapir', name: 'tapir', mass: 190, x: VILLAGES.school.x, z: VILLAGES.school.z }], crew: around(VILLAGES.hills, [11, 2], [-10, 6]),
   },
   {
-    id: 'canopy', map: 'jungle', branch: 'jungle', needs: ['scan', 'harvest'], title: 'Supplies through the canopy', brief: 'Researchers are digging at a temple under the trees. Sling their supplies over on a 45 m line.', about: 'Three loads on a 45 m line, down through a hole in the treetops. The line swings slowly, so every correction takes time.', medal: SLING,
+    id: 'canopy', map: 'jungle', branch: 'jungle', needs: ['scan', 'rooftop'], title: 'Supplies through the canopy', brief: 'Researchers are digging at a temple under the trees. Sling their supplies over on a 45 m line.', about: 'Three loads on a 45 m line, down through a hole in the treetops. The line swings slowly, so every correction takes time.', medal: SLING,
     line: 45, guided: true, crew: around(DIG, [5, 3], [-4, 4.5]), drop: DIG, done: 'The dig can go on until the rains end.',
     cargo: [{ kind: 'crate', name: 'food crate', mass: 260, ...inYard(22, 2) }, { kind: 'tent', name: 'tent bundle', mass: 200, grade: 'sturdy', ...inYard(30, 2) }, { kind: 'crate', name: 'instrument crate', mass: 230, grade: 'fragile', ...inYard(26, 10) }],
   },
   {
     id: 'jaguar', map: 'jungle', branch: 'jungle', needs: ['canopy'], kind: 'rigging', rig: 'hook', title: 'Rig the stone jaguar yourself', brief: 'A stone jaguar lies in a clearing in the forest, and nobody is there to hook it on. Land beside it.',
     about: 'A stone jaguar lies in an empty clearing. Land beside it, get out, clip four straps to it and bring the line over. Where the straps go and how long they are decides how it hangs. Needs the Mule or larger.',
+    tips: ['The stone hangs with its balance point right below the ring that joins the straps. A chalk cross on its side marks that point.', 'It is close behind the heavy head. So the straps in front of the cross have to be shorter than the ones behind it.', 'With three straps on, the screen shows how it would hang. Change one pair at a time and watch the number.'],
     medal: { silver: 'hangs within 12° of level, jaguar at 90% or better', gold: 'hangs within 5° of level, and not a scratch' }, done: 'The jaguar stands at the trading post, and the whole river comes to see it.',
     cargo: [{ kind: 'idol', name: 'stone jaguar', mass: 620, tall: 1.5, area: 2, again: 'The researchers will glue it together where you found it.', ...IDOL }], drop: PLINTH,
   },
@@ -200,8 +205,9 @@ export const JOBS = [
   { id: 'bends', map: 'city', branch: 'city', needs: ['shuttle', 'transport'], kind: 'bends', title: 'Fly a diver low', about: 'A diver on the oil rig has the bends: bubbles in the blood that grow as the air gets thinner. Fly them to a pressure chamber in town, low over the waves and then between the buildings. Every meter above 20 m makes it worse.', done: 'Six hours in the chamber, and the diver walks out.', medal: comfort(65, 82, 'diver’s condition') },
   // Coast guard rescues at sea (coastguard.js). `floats`: the Mule comes with floats. `onWater`: nothing else will do.
   // `swell` is the height of the waves in m, and where they come from, as a heading in rad.
-  { id: 'capsized', map: 'city', branch: 'city', needs: ['rescue', 'shuttle'], craft: 'medium', floats: true, swell: { high: 0.5, from: -Math.PI / 2 }, kind: 'capsized', rig: 'hoist', title: 'Pick up a capsized crew', about: 'A sailboat has turned over, and three people are in the water. Your Mule wears floats: land beside them and taxi over slowly, or hover and winch them up one at a time.', done: 'Three blankets, three hot drinks. The boat can wait.', medal: comfort(60, 75, 'warmth') },
-  { id: 'liferaft', map: 'city', branch: 'city', needs: ['capsized', 'search'], craft: 'medium', floats: true, swell: { high: 1.3, from: -Math.PI / 2 - 0.5 }, kind: 'liferaft', rig: 'hoist', title: 'Find a life raft in the night', about: 'A yacht has sunk in the dark, and four people drift in a raft. Search with the floodlight, ask them for a flare when you need one, then land in the swell or use the winch. Never lie broadside to the waves.', done: 'All four are home before sunrise.', medal: comfort(50, 65, 'warmth') },
+  { id: 'capsized', map: 'city', branch: 'city', needs: ['rescue', 'shuttle'], craft: 'medium', floats: true, onWater: true, swell: { high: 0.5, from: -Math.PI / 2 }, kind: 'capsized', title: 'Pick up a capsized crew', about: 'A sailboat has turned over on a calm sea, and three people are in the water. Your Mule wears floats: land beside them and taxi over slowly, so they can climb on.', done: 'Three blankets, three hot drinks. The boat can wait.', medal: comfort(60, 75, 'warmth') },
+  { id: 'roughsea', map: 'city', branch: 'city', needs: ['capsized', 'ship'], craft: 'medium', swell: { high: 2.4, from: -Math.PI / 2 }, kind: 'roughsea', rig: 'hoist', title: 'Winch a crew out of rough seas', about: 'Another yacht, another day, and waves of over two meters. Floats would tip over in this. Hover above three swimmers and winch them up one at a time, fast but without spinning them.', done: 'Everybody is safe, and nobody wants to sail again this week.', medal: comfort(55, 70, 'warmth'), tips: ['Stop in a hover 15 to 20 m above a swimmer and lower the basket beside them. Any lower, and your downwash pushes them away.', 'Then fly into the wind at about 30 km/h while you raise the basket. Downwind it spins.', 'Everyone still in the water loses warmth, so do not wait for the perfect hover.'] },
+  { id: 'liferaft', map: 'city', branch: 'city', needs: ['capsized', 'search'], craft: 'medium', floats: true, onWater: true, swell: { high: 1.3, from: -Math.PI / 2 - 0.5 }, kind: 'liferaft', title: 'Find a life raft in the night', about: 'A yacht has sunk in the dark, and four people drift in a raft. Search with the floodlight, ask them for a flare when you need one, then land in the swell beside them. Never lie broadside to the waves.', done: 'All four are home before sunrise.', medal: comfort(50, 65, 'warmth') },
   { id: 'saltspray', map: 'city', branch: 'city', needs: ['capsized', 'canyon'], craft: 'medium', floats: true, onWater: true, swell: { high: 0.4, from: -Math.PI / 2 }, kind: 'saltspray', title: 'Fly home too weak to hover', about: 'Six fishermen in one raft, and an engine full of salt spray. With everyone aboard you cannot hover, so take off along the water and land by sliding onto it, nose up and power on.', done: 'The engine gets a bath, and the crew gets breakfast.', medal: comfort(60, 75, 'crew') },
   { id: 'gullies', map: 'arctic', branch: 'arctic', needs: ['blast', 'beacon'], kind: 'gullies', rig: 'hoist', title: 'Clear the snow, then save the skier', about: 'A skier with a broken leg sits between two gullies, and loaded snow hangs above both. Set off both slopes with charges, wait for the snow to settle, and only then go down and lift the skier out.', done: 'The patrol skis home, and the skier flies.', medal: comfort(50, 70, 'skier’s condition'), drop: { x: RIB.x, z: RIB.z, r: 5 } },
   {
@@ -338,5 +344,7 @@ export function upgrade(s) {
     if (!s.kept) s = { ...s, kept: keep(s) };
     s = { ...s, v: 4, kept: keep28(s) };
   }
-  return s.v === 4 ? s : null;
+  // Until v0.45 the ridge's fuel opened the Christmas trees, and those opened the rooftop.
+  if (s.v === 4) s = { ...s, v: 5, kept: { ...s.kept, jobs: [...new Set([...s.kept?.jobs ?? [], ...(s.done?.includes('fuel') ? ['harvest'] : [])])], craft: s.kept?.craft ?? [] } };
+  return s.v === 5 ? s : null;
 }

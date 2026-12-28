@@ -12,6 +12,7 @@ const POSES = {
   hold: () => [1.57, 0, 1.57, 0], // both arms straight out: hold it
   down: t => { const a = 1.05 + 0.5 * sin(t * 4); return [a, 0, a, 0]; },
   up: t => { const a = 2.1 + 0.5 * sin(t * 4); return [a, 0, a, 0]; },
+  fetch: () => [0.2, 0.9, 0.2, 0.9], // both hands on the hook
   ready: () => [0.12, 0, 3.0, 0], // one arm straight up: hooked in hand
   lift: t => { const a = 2.1 + 0.7 * sin(t * 5); return [a, 0, a, 0]; },
 };
@@ -32,7 +33,7 @@ export class CrewView {
       const p = this.people[i], want = POSES[m.sign](t), k = Math.min(1, 10 * dt);
       p.g.position.set(m.x, m.y + (m.pace ? max(0, sin(t * 11)) * 0.08 : 0), m.z); p.g.rotation.y = m.face;
       want.forEach((v, n) => { p.now[n] += (v - p.now[n]) * k; });
-      p.arms.forEach(({ a, wand, s }, n) => { a.rotation.set(p.now[n * 2 + 1], 0, s * p.now[n * 2]); wand.visible = m.sign !== 'idle'; wand.material = m.sign === 'ready' || m.sign === 'lift' ? this.go : this.glow; });
+      p.arms.forEach(({ a, wand, s }, n) => { a.rotation.set(p.now[n * 2 + 1], 0, s * p.now[n * 2]); wand.visible = m.sign !== 'idle' && m.sign !== 'fetch'; wand.material = m.sign === 'ready' || m.sign === 'lift' ? this.go : this.glow; });
     });
   }
 }

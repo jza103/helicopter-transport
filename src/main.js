@@ -13,11 +13,13 @@ import { TOURS, photoStop } from './tours.js';
 import { fireLeft } from './missions.js';
 import { atPoint, pullStrap } from './rigging.js';
 import { door } from './foot.js';
-import { canLight } from './field.js';
+import { canLight, fieldOf } from './field.js';
 import { findBrief, quarry, toggleLight } from './finds.js';
 import { canFloat, fitFloats, floatWarning } from './floats.js';
 import { FINDS, findOf } from './findlist.js';
 import { crewSays } from './marshal.js';
+import { drawCallout } from './callout.js';
+import { strainLevel, strainOf } from './comfort.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { View } from './view.js';
@@ -91,7 +93,7 @@ function drawNotes() {
 // How a finished job went. It stays until it is tapped, the next job is picked, or half a minute of flying.
 let resultFor = 0;
 function showResult(r) {
-  resultFor = r ? 30 : 0; $('result').hidden = !r;
+  resultFor = r ? 30 : 0; $('result').hidden = !r; $('result').className = '';
   if (!r) return;
   const title = r.find ? 'Found' : `${MEDALS[r.medal]} medal`;
   messages.note(`${title}. ${[r.title, ...r.lines].map(l => l.replace(/\.?$/, '.')).join(' ')}`, { about: about() });
@@ -99,7 +101,23 @@ function showResult(r) {
   head.append(...(r.find ? [] : [dot(r.medal)]), r.find ? `Found, ${game.finds.length} of ${FINDS.length}` : title);
   $('result').replaceChildren(head, line(r.find ? dev.named({ id: r.find, title: r.title }) : r.id ? dev.named(jobOf(r.id)) : r.title), ...r.lines.map(line));
 }
-$('result').onclick = () => { $('result').blur(); showResult(null); };
+/** What to know before a job, once for each job. A medal that is still on screen goes first. */
+const tipped = new Set();
+function showTips(j) {
+  if (!j?.tips || tipped.has(j.id) || resultFor > 0) return;
+  tipped.add(j.id); resultFor = 45;
+  messages.note(`Before you go. ${j.tips.join(' ')}`, { about: j.title });
+  const add = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+  $('result').className = 'tips'; $('result').hidden = false;
+  const all = [add('strong', 'Before you go'), ...j.tips.map(t => add('span', t)), add('em', 'Tap to close. It stays in Pause, Messages.')];
+  // A small screen has no room for it over the helicopter, so there it opens with a tap.
+  if (short.matches || innerWidth < 700) { $('result').classList.add('folded'); unfold = all; $('result').replaceChildren(add('strong', 'Tips for this job'), add('em', 'Tap to read')); } else $('result').replaceChildren(...all);
+}
+let unfold = null;
+$('result').onclick = () => {
+  $('result').blur();
+  if ($('result').classList.contains('folded')) { $('result').classList.remove('folded'); $('result').replaceChildren(...unfold); resultFor = 60; } else showResult(null);
+};
 
 function setView(mode) {
   if (mode === 'chase' && view.mode === 'cockpit') view.recentre(game.heli.yaw);
@@ -498,6 +516,7 @@ function hud(dt) {
   else if (j && !h.grounded && game.hookable()) line = 'The hook is in reach. Hook up now.';
   else if (j && left < game.cargo.length) line = `${left} more ${left > 1 ? 'loads' : 'load'} to deliver.`;
   if (resultFor > 0 && (resultFor -= dt) <= 0) showResult(null);
+  if (dt > 0) showTips(j);
   num('brief', line);
   messages.step(dt); drawNotes();
 
@@ -583,9 +602,11 @@ function hud(dt) {
   else if (h.tailSlip > T.tailSlip * 0.5) text = 'Tail rotor losing grip: left pedal and gain speed';
   else if (h.fuel < game.spec.fuelMax * 0.1 && !h.grounded) text = 'Fuel low: land at a pad';
   else if (risk && h.sinkRatio > T.vrsEnter) text = 'Sinking too fast';
-  else if (game.spin > 2.5 && game.aboard) text = game.stalled ? 'Basket spinning, winch stopped: fly forward or lower it' : 'Basket spinning: fly forward or lower it';
+  else if (game.spin > 2.5 && game.aboard && (vr.on || !input.settings.callout)) text = game.stalled ? 'Basket spinning, winch stopped: fly forward or lower it' : 'Basket spinning: fly forward or lower it';
   else if (game.outside) text = game.place.leaving;
   else if (!input.assist && !h.grounded && h.pedalNeed < -0.97) text = 'Tail rotor at its limit: lower the collective';
+  // The headset has no readouts beside the helicopter, so there the panel says what upsets the passengers.
+  else if (vr.on && strainOf(game) && strainLevel(strainOf(game)) !== 'fine') text = strainOf(game).tip;
   if (game.crashed) warn = text = '';
   // A warning goes in the log when it comes up, not again while its numbers change.
   const kind = text.replace(/[\d.]+/g, ''); if (kind !== hud.kind) { hud.kind = kind; if (text) messages.note(text, { about: about(), warning: true }); }
@@ -622,7 +643,8 @@ function hud(dt) {
   const air = gauge?.air; $('airNow').parentNode.hidden = !air;
   if (air) { num('airNow', air.text); $('airNow').parentNode.classList.toggle('good', air.good); }
   if (more) { num('fieldBName', more[0]); num('fieldB', more[1]); }
-  $('sight').hidden = !game.aiming; $('sight').classList.toggle('on', !!game.field?.on || game.near?.why === 'hold');
+  $('sight').hidden = !game.aiming; $('sight').style.setProperty('--dwell', Math.round(100 * (fieldOf(game)?.dwell?.(game, game.field) ?? 0))); $('sight').classList.toggle('on', !!game.field?.on || game.near?.why === 'hold');
+  drawCallout(game, view, input.settings.callout && !vr.on && running && !document.querySelector('.sheet:not([hidden])'));
   $('fireNow').parentNode.hidden = j?.kind !== 'fire';
   if (j?.kind === 'fire') num('fireNow', Math.ceil(fireLeft(game)) + '%');
   extra.classList.toggle('bad', comfort && mood < 40);
@@ -635,7 +657,9 @@ function hud(dt) {
     const top = $('top').getBoundingClientRect().bottom + 54, buttons = $('actions').getBoundingClientRect(), half = mk.offsetWidth / 2 + 8;
     const tall = innerHeight > innerWidth, right = (tall ? innerWidth : buttons.left) - half, low = tall ? buttons.top - 8 : innerHeight * 0.75;
     const x = Math.min(right, Math.max(half + (tall ? 64 : innerHeight < 560 ? 244 : 64), p.x)), y = Math.max(top, Math.min(low, p.y));
-    mk.style.translate = `${x}px ${y}px`;
+    // The readouts beside the helicopter come first: the marker's words move over to their left.
+    const by = $('callout').hidden ? null : $('callout').getBoundingClientRect(), hits = by && x + half > by.left && x - half < by.right && y > by.top && y - mk.offsetHeight < by.bottom;
+    mk.style.translate = `${hits ? (by.left - half > (tall ? 64 : 244) ? by.left - half : by.right + half) : x}px ${y}px`;
     num('markText', t.heavy ? `${t.label}, too heavy for the ${AIRCRAFT[game.craft].name}` : t.label); mk.classList.toggle('heavy', !!t.heavy); num('markDist', Math.round(Math.hypot(t.x - (game.walk ?? h).x, t.z - (game.walk ?? h).z)) + ' m');
   }
   if ((toastFor -= dt) < 0) $('toast').classList.remove('on');

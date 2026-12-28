@@ -3,7 +3,8 @@
 import { TUNE as T } from './tuning.js';
 import { AIRCRAFT, loudness } from './aircraft.js';
 import { massOf } from './flight.js';
-import { groundHeight, riverX, canyonZ, BASE, RIDGE, FIRE, CAMP, HOSPITAL, LANDMARKS } from './terrain.js';
+import { capMood, mind } from './comfort.js';
+import { groundHeight, riverX, canyonZ, BASE, RIDGE, FIRE, CAMP, HOSPITAL, MILL, LANDMARKS } from './terrain.js';
 import { HELIPORT, RIG } from './city.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -14,17 +15,20 @@ const stop = (name, x, z, r = 55, most = 110) => ({ name, x, z, r, most });
 const photo = (name, x, z, landmark, side, most = 110) => ({ name, x, z, r: 32, most, photo: true, landmark, side });
 const PHOTO = { seconds: 5, speed: 3, angle: 40 * Math.PI / 180 };
 
+// `nerves` is how easily these people are upset: 1 is ordinary, less is easygoing.
 export const TOURS = {
   river: {
-    name: 'River tour', sights: true, people: 2, end: BASE, look: 'Show two tourists the valley.',
+    name: 'River tour', sights: true, people: 2, nerves: 0.9, end: BASE, look: 'Show two easygoing tourists the valley.',
     stops: [
       photo('the lookout tower', 128, 70, LANDMARKS.tower, null),
-      stop('the burned forest', FIRE.x - 30, FIRE.z),
+      photo('the burned forest', FIRE.x - 62, FIRE.z, { ...FIRE, h: 6 }, 'right'),
       photo('the twin spires', riverX(-430), -430, LANDMARKS.spires, 'either'),
+      // On the way home the sawmill passes on the right, so the nose has to come round for this one.
+      photo('the sawmill', MILL.x + 78, MILL.z + 6, { ...MILL, h: 8 }, 'left'),
     ],
   },
   peaks: {
-    name: 'Ridge and rim tour', sights: true, people: 2, end: BASE, look: 'A high tour. The wind is stronger up there.',
+    name: 'Ridge and rim tour', sights: true, people: 2, nerves: 1.15, end: BASE, look: 'A high tour for two nervous guests. The wind is stronger up there.',
     stops: [
       stop('the ridge helipad', RIDGE.x, RIDGE.z, 70),
       photo('the north wall', -60, -640),
@@ -54,7 +58,7 @@ export function board(g, id) {
   const t = TOURS[id], h = g.heli;
   if (g.carry || g.aboard) return g.emit('miss', 'Put your load down first');
   if (AIRCRAFT[h.craft].seats < t.people) return g.emit('miss', `The ${AIRCRAFT[h.craft].name} has ${AIRCRAFT[h.craft].seats} seats. ${t.people} people are waiting.`);
-  g.tour = id; g.stop = 0; g.out = !!t.via; g.swap = 0; g.sides = t.stops.map(s => (s.side === 'either' ? (Math.random() < 0.5 ? 'left' : 'right') : s.side ?? null)); g.seen = 0; g.mood = 100; g.gripe = ''; g.felt = 1;
+  g.tour = id; g.stop = 0; g.out = !!t.via; g.swap = 0; g.sides = t.stops.map(s => (s.side === 'either' ? (Math.random() < 0.5 ? 'left' : 'right') : s.side ?? null)); g.seen = 0; g.mood = 100; g.moodCap = 100; g.gripe = ''; g.felt = 1;
   h.cabin = t.people * PERSON;
   g.emit('attach', t.patient ? 'Patient on board with a medic. Quick, but smooth.' : `${t.people} passengers on board. Fly gently.`);
 }
@@ -90,26 +94,27 @@ export function stepTour(g, dt) {
 
   // What a passenger notices, worst first in the message.
   if (!h.grounded) g.felt += (h.thrust / (T.gravity * massOf(h)) - g.felt) * Math.min(1, dt / 0.25);
-  const bothers = h.grounded ? [] : [
-    ['That was a steep lean', Math.max(0, lean - 0.3) * 40],
-    ['Too much bouncing', Math.max(0, Math.abs(g.felt - 1) - 0.14) * (sick ? 42 : 28)],
-    ['Too much spinning', Math.max(0, Math.abs(h.yawV) - 0.55) * 14],
-    ['Dropping too fast', Math.max(0, -h.vy - 5) * 1.6],
-    [sick ? 'The shaking hurts' : 'The shaking is scary', h.vrs * (sick ? 18 : 12)],
+  const bounce = Math.abs(g.felt - 1), turn = Math.abs(h.yawV);
+  const bothers = [
+    { name: 'Lean', tip: 'Lean less', gripe: 'That was a steep lean', now: lean, limit: 0.3, cost: Math.max(0, lean - 0.3) * 40 },
+    { name: 'Bouncing', tip: 'Move the collective gently', gripe: 'Too much bouncing', now: bounce, limit: 0.14, cost: Math.max(0, bounce - 0.14) * (sick ? 42 : 28) },
+    { name: 'Turning', tip: 'Turn more slowly', gripe: 'Too much spinning', now: turn, limit: 0.55, cost: Math.max(0, turn - 0.55) * 14 },
+    { name: 'Sinking', tip: 'Come down more slowly', gripe: 'Dropping too fast', now: Math.max(0, -h.vy), limit: 5, cost: Math.max(0, -h.vy - 5) * 1.6 },
+    { name: 'Shaking', tip: 'Fly out of your downwash', gripe: sick ? 'The shaking hurts' : 'The shaking is scary', now: h.vrs, limit: 0.1, cost: h.vrs * (sick ? 18 : 12) },
   ];
-  let worst = null, cost = 0;
-  for (const b of bothers) { cost += b[1]; if (b[1] > 0.4 && b[1] > (worst?.[1] ?? 0)) worst = b; }
+  const cost = h.grounded ? 0 : mind(g, bothers), worst = cost > 0 ? bothers.reduce((a, b) => (b.cost > a.cost ? b : a)) : null;
   // Calm flying slowly wins them back. On a sightseeing flight noise wears on people, so a loud helicopter gets less patience.
   const noise = t.sights ? loudness(g.craft) : 1;
-  g.mood = clamp(g.mood + ((cost > 0 ? -cost * T.passengerNerves * noise : h.grounded || sick ? 0 : 0.35 / noise) - (sick ? T.patientDrain : 0)) * dt, 0, 100);
+  g.mood = clamp(g.mood + ((cost > 0 ? -cost * T.passengerNerves * noise * (t.nerves ?? 1) : h.grounded || sick ? 0 : 0.35 / noise) - (sick ? T.patientDrain : 0)) * dt, 0, 100);
   if (sick && g.touchdown > 1) g.mood = Math.max(0, g.mood - (g.touchdown - 1) * 12);
   g.touchdown = 0;
-  if (worst) { g.gripe = worst[0]; g.gripeFor = 1.6; } else if ((g.gripeFor = (g.gripeFor ?? 0) - dt) < 0) g.gripe = '';
+  if (!sick) capMood(g, g.current.medal.care);
+  if (worst?.cost > 0.4) { g.gripe = worst.gripe; g.gripeFor = 1.6; } else if ((g.gripeFor = (g.gripeFor ?? 0) - dt) < 0) g.gripe = '';
 
-  if (g.mood <= 0) {
-    endTour(g); g.placeAtPad(sick ? 'camp' : 'base');
-    if (sick) return g.emit('job-failed', 'The patient was getting worse, so a ground crew took over. They will be fine. You can fly it again.');
-    return g.emit('job-failed', 'Your passengers had enough and asked to go back. Take the next group more gently.');
+  // Upset passengers still want to get home. Only a patient cannot wait.
+  if (sick && g.mood <= 0) {
+    endTour(g); g.placeAtPad('camp');
+    return g.emit('job-failed', 'The patient was getting worse, so a ground crew took over. They will be fine. You can fly it again.');
   }
 
   const s = t.stops[g.stop];
@@ -120,7 +125,7 @@ export function stepTour(g, dt) {
     if (p && near && Math.floor(g.seen * 1.2) > before) g.emit('click', '');
     if (g.seen >= need) {
       g.stop++; g.seen = 0;
-      if (p) g.mood = Math.min(100, g.mood + 6); // good photos make up for a bump or two
+      if (p) g.mood = Math.min(g.moodCap, g.mood + 6); // good photos make up for a bump or two
       g.emit('delivered', g.stop < t.stops.length ? `They loved ${s.name}.` : `They loved ${s.name}. Now ${t.end === CAMP ? 'land at the camp' : 'take them home'}.`);
     }
     return;

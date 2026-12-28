@@ -16,10 +16,10 @@ import { shot } from './cityjobs.js';
 import { C, mat, box, cyl, put, cast, person, Puffs } from './parts.js';
 import { dropPoint } from './snow.js';
 import { ablaze, aim, fires, onTarget, stowed, rigLine } from './missions.js';
-import { HIKER, AMBULANCE, HOSPITAL, WATER, BASE, RIDGE, CAMP, WORKSHOP, MILL, LANDMARKS, VALLEY, groundHeight, groundSlope } from './terrain.js';
+import { HIKER, AMBULANCE, HOSPITAL, WATER, BASE, RIDGE, CAMP, WORKSHOP, MILL, LANDMARKS, VALLEY, BOULDERS, groundHeight, groundSlope } from './terrain.js';
 import { useWorld, clearTo, crownsNear, smooth } from './world.js';
 import { floorAt } from './maps.js';
-import { landMesh, valleyPaint, forest, padDecal, shopDecal, windsock } from './landview.js';
+import { landMesh, valleyPaint, forest, padDecal, shopDecal, windsock, boulders } from './landview.js';
 import { CityView } from './cityview.js';
 import { ArcticView } from './arcticview.js';
 import { JungleView } from './jungleview.js';
@@ -37,6 +37,7 @@ function nameplate(craft) {
   const paint = new THREE.CanvasTexture(cv); paint.colorSpace = THREE.SRGBColorSpace;
   return (w, h) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: paint, transparent: true, polygonOffset: true, polygonOffsetFactor: -2 }));
 }
+const HOIST = { x: 1.6, y: 2.3, z: -0.3 }; // where the cable leaves the winch, before the helicopter's size
 function helicopter(craft) {
   if (AIRCRAFT[craft].rotors) return bison(nameplate(craft));
   const { scale, body, blades } = AIRCRAFT[craft].look, R = specOf(craft).rotorRadius / scale;
@@ -69,6 +70,10 @@ function helicopter(craft) {
     put(arm, box(0.27, 0.05, 0.5, cream), 0, 0, R - 0.4);
     rotor.add(arm);
   }
+  // The winch on its arm over the right-hand door. The cable runs from the end of the arm.
+  const hoist = put(g, new THREE.Group(), 0, 0, HOIST.z), jib = cyl(0.07, 0.07, 1.15, cream, 6), drum = cyl(0.15, 0.15, 0.42, dark, 10); jib.rotation.z = Math.PI / 2; drum.rotation.z = Math.PI / 2;
+  put(hoist, jib, HOIST.x - 0.5, HOIST.y + 0.12, 0); put(hoist, drum, HOIST.x - 0.12, HOIST.y + 0.12, 0); hoist.visible = false;
+  const strut = cyl(0.045, 0.045, 0.95, dark, 6); strut.rotation.z = -0.95; put(hoist, strut, HOIST.x - 0.5, HOIST.y - 0.18, 0);
   const floats = AIRCRAFT[craft].floats ? put(g, floatsModel()) : null;
   cast(g);
   const blur = new THREE.Mesh(new THREE.CircleGeometry(R, 40), new THREE.MeshBasicMaterial({ color: C.dark, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false }));
@@ -77,7 +82,7 @@ function helicopter(craft) {
   tail.add(box(0.04, 1.7, 0.14, dark), box(0.04, 0.14, 1.7, dark));
   cabin.visible = false;
   g.scale.setScalar(scale);
-  return { g, rotor, tail, band, cabin, floats, shell: [hull, nose, band, engine] };
+  return { g, rotor, tail, band, cabin, floats, hoist, shell: [hull, nose, band, engine] };
 }
 
 function cargoModel(kind) {
@@ -195,7 +200,7 @@ export class View {
     this.sky(); this.socks = []; this.finds = new FindsView(this.s); this.tip = 0;
     // Everything that belongs to one map hangs under its own group, shown only on that map.
     useWorld(VALLEY); this.land = new THREE.Group(); this.s.add(this.land); this.maps = { valley: { group: this.land, socks: this.socks } };
-    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.field = new FieldView(this.s, this.land); this.embers = new EmbersView(this.land); this.valleyJobs = new ValleyJobsView(this.land); this.sawView = new SawView(this.land); this.linemanView = new LinemanView(this.land); new LogView(this.land);
+    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees), boulders(BOULDERS)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.field = new FieldView(this.s, this.land); this.embers = new EmbersView(this.land); this.valleyJobs = new ValleyJobsView(this.land); this.sawView = new SawView(this.land); this.linemanView = new LinemanView(this.land); new LogView(this.land);
 
     this.hook = new THREE.Group();
     put(this.hook, cyl(0.28, 0.28, 0.4, mat(C.red), 8), 0, 0.45, 0);
@@ -207,7 +212,7 @@ export class View {
     this.rope.geometry.setIndex(idx); this.rope.frustumCulled = false; this.s.add(this.rope);
     this.twin = new TwinHooks(this.s, this.hook, () => { const m = new THREE.Mesh(this.rope.geometry.clone(), this.rope.material); m.frustumCulled = false; this.s.add(m); return m; });
 
-    this.rigging = new RiggingView(this.s); this.marshals = new CrewView(this.s); this.foot = { yaw: 0, pitch: 0, inside: false };
+    this.jib = new THREE.Vector3(); this.rigging = new RiggingView(this.s); this.marshals = new CrewView(this.s); this.foot = { yaw: 0, pitch: 0, inside: false };
 
     // Depth cue: a ring on the ground directly under the load.
     this.under = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.45, 28), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
@@ -446,7 +451,9 @@ export class View {
     this.bucket.position.copy(this.hook.position); this.basket.position.copy(this.hook.position); this.basket.rotation.y = game.angle;
     // The winch sits over the right-hand door, where the crew pulls the basket in.
     const size = AIRCRAFT[h.craft].look.winch ?? AIRCRAFT[h.craft].look.scale, near = hoist ? Math.min(1, Math.max(0, 1 - (game.winch - 3) / 14)) : 0, load = game.loading, side = 1.75 * size * near - 0.9 * load;
-    const arm = hoist ? { x: Math.cos(h.yaw) * 1.6 * size, y: 2.4 * size, z: -Math.sin(h.yaw) * 1.6 * size } : { x: 0, y: 0, z: 0 };
+    if (this.heli.hoist) this.heli.hoist.visible = hoist;
+    const tip = hoist && this.heli.hoist && this.heli.g.localToWorld(this.jib.set(HOIST.x, HOIST.y, HOIST.z));
+    const arm = tip ? { x: tip.x - h.x, y: tip.y - h.y, z: tip.z - h.z } : hoist ? { x: Math.cos(h.yaw) * 1.6 * size, y: 2.4 * size, z: -Math.sin(h.yaw) * 1.6 * size } : { x: 0, y: 0, z: 0 };
     this.basket.position.x += Math.cos(h.yaw) * side; this.basket.position.z -= Math.sin(h.yaw) * side; this.basket.position.y += 2.6 * load;
     const pail = Math.cbrt(game.spec.bucketSize / 700); this.bucket.scale.setScalar(pail);
     const fill = game.water / game.spec.bucketSize; this.bucket.userData.water.visible = fill > 0.02;
@@ -691,7 +698,9 @@ export class View {
   walkCamera(game) {
     const w = game.walk, f = this.foot;
     if (this.walking !== w) { this.walking = w; f.yaw = w.look; f.pitch = -0.25; }
-    const flat = Math.cos(f.pitch), d = { x: -Math.sin(f.yaw) * flat, y: Math.sin(f.pitch), z: -Math.cos(f.yaw) * flat }, eye = { x: w.x, y: w.y + (f.inside ? 1.65 : 1.9), z: w.z };
+    // Sitting down turns the view once, out over the land.
+    if (this.seated !== w.sit) { this.seated = w.sit; if (w.sit) { f.yaw = w.face; f.pitch = -0.08; } }
+    const flat = Math.cos(f.pitch), d = { x: -Math.sin(f.yaw) * flat, y: Math.sin(f.pitch), z: -Math.cos(f.yaw) * flat }, eye = { x: w.x, y: w.y + (f.inside ? 1.65 : 1.9) - (w.sit ? 0.3 : 0), z: w.z };
     this.heli.cabin.visible = false; for (const m of this.heli.shell) m.visible = true;
     const fov = innerWidth < innerHeight ? 74 : 60; if (this.cam.fov !== fov) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
     this.cam.up.set(0, 1, 0); this.eye = null;
@@ -743,12 +752,12 @@ export class View {
       this.eye.x = v.x; this.eye.z = v.z; this.eye.y += (v.y - this.eye.y) * (this.follows ? 1 - Math.exp(-6 * dt) : 1);
       this.cam.position.copy(this.eye);
       if (h.shake > 0.05) this.cam.position.y += Math.sin(game.time * 43) * 0.22 * h.shake;
-      // When the view aims the searchlight, the helicopter always sits above the middle, never in the way.
+      // Jobs that aim a light or a camera keep the usual view: its middle passes under the helicopter.
       // The player's own light tips the view over gently when it is switched on.
-      const aims = aimsLamp(game) || !!fieldOf(game)?.camera, own = aimsLight(game) ? 1 : 0;
-      this.tip = aims ? 1 : this.tip + Math.max(-dt * 1.5, Math.min(dt * 1.5, own - this.tip));
+      const own = aimsLight(game) ? 1 : 0;
+      this.tip += Math.max(-dt * 1.5, Math.min(dt * 1.5, own - this.tip));
       const k = smooth(0, 1, this.tip), mix = (a, b) => a + (b - a) * k, sr = Math.sin(rise);
-      const drop = aims ? 10 : 10 - 5 * smooth(0, 0.45, -this.orbit.pitch); // looking up, it can light a wall nearly level
+      const drop = 10 - 5 * smooth(0, 0.45, -this.orbit.pitch); // looking up, it can light a wall nearly level
       this.cam.lookAt(mix(h.x - s * 5, h.x + s * 10 * sr), h.y + 1.5 - mix(9.5 * out, drop * Math.cos(rise)), mix(h.z - c * 5, h.z + c * 10 * sr));
     }
     this.cam.updateMatrixWorld();

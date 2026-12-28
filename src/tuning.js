@@ -79,7 +79,8 @@ export const TUNE = {
   sizeMatters: 1, // how much louder and windier the bigger helicopters are; 0 makes them all alike
   roofHolds: 2400, // kg a hospital roof in the city can carry
   bucketSize: 700, // kg of water
-  fillRate: 140, // kg per second
+  fillRate: 450, // kg per second with the whole bucket under water
+  bucketDrag: 0.6, // per second the water slows a bucket that is all the way under
   waterPower: 0.5, // fire heat put out per kg that lands on it
   fireGrowth: 0.05, // heat per second, out of 100
   basketSpin: 1.6, // rad/s2 close under the rotor
@@ -87,6 +88,7 @@ export const TUNE = {
   rescueRope: 30, // m
   discomfort: 1,
   passengerNerves: 1,
+  comfortGrace: 0.8, // s of rough flying that people forgive before it costs comfort
   patientDrain: 0.3, // % per second
 
   // The Bison
@@ -131,6 +133,7 @@ export const TUNE = {
   lampWidth: 12, // degrees across
   lampRange: 230, // m
   lampDiffer: 1, // how much the lights of the helicopters differ; 0 makes them all alike
+  spotHold: 3, // s of steady light until you can tell what a warm shape is
   findHold: 2, // s of light on something hidden until it counts as found
   teamTime: 45, // s of steady light for the ground team to arrive
   carSpeed: 68 / 3.6, // m/s
@@ -146,7 +149,7 @@ export const TUNE = {
   layerDrift: 0.4, // m/s when it moves
 
   // City
-  organDrain: 0.18, // % per second a donor organ loses
+  organDrain: 0.4, // % per second whatever is in the cold box loses
   coldWater: 0.24, // % of body warmth someone in the sea loses per second
   steadyShot: 0.4, // rad of lean, or twice that in rad/s of turning, before the picture shakes
 
@@ -211,7 +214,8 @@ export const TUNE = {
   // Mistakes
   softTouch: 2.2, // m/s with no damage
   crashSpeed: 8,
-  scrape: 1, // damage from a skid that drags at liftoff
+  scrape: 1, // damage from a skid that drags
+  skidSlide: 5, // m/s the skids may slide straight ahead without harm; sideways it is 1.2
   repairRate: 8, // % per second at the workshop
   refuelRate: 20, // kg per second
 

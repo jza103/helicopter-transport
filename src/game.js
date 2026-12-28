@@ -146,7 +146,7 @@ export class Game {
     const own = this.loan ?? this;
     if (!this.loan) this.stable();
     return {
-      v: 4, map: own.map, kept: this.kept, fault: this.fault, openAll: this.openAll, craft: own.craft, fleet: own.fleet, done: this.done, medals: this.medals, wings: this.wings, best: this.best, finds: this.finds, floats: this.floats, lent: this.lent, run: this.loan ? {} : this.run, job: this.loan ? this.loan.job : this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: own.lastPad, rig: own.rig, fires: this.fires.map(f => f.heat), cut: this.field?.trees?.map(t => +t.cut),
+      v: 5, map: own.map, kept: this.kept, fault: this.fault, openAll: this.openAll, craft: own.craft, fleet: own.fleet, done: this.done, medals: this.medals, wings: this.wings, best: this.best, finds: this.finds, floats: this.floats, lent: this.lent, run: this.loan ? {} : this.run, job: this.loan ? this.loan.job : this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: own.lastPad, rig: own.rig, fires: this.fires.map(f => f.heat), cut: this.field?.trees?.map(t => +t.cut),
       cargo: (this.loan ? [] : this.cargo).map(({ x, y, z, yaw, delivered, health, straps }) => ({ x, y, z, yaw, delivered, health, straps })),
     };
   }
@@ -229,12 +229,15 @@ export class Game {
   /** How well the job is going for whoever it is done for, 0 to 100, or null before that starts. */
   get care() { const j = this.current; return this.tour ? this.mood : this.field ? (fieldOf(this).gauge(this, this.field) ? fieldOf(this).care(this, this.field) : null) : j?.kind === 'rescue' && this.aboard ? this.comfort : null; }
   // Parked on a pad with equipment, the hook button swaps what hangs underneath.
+  // During a job only the right equipment is on offer, so nobody flies off with something it has no use for.
   get canRefit() {
-    return !!this.pad?.fuel(this) && this.heli.grounded && this.heli.lever < 0.25 && !this.carry && !this.aboard && !this.heli.cabin && !this.tour && rigsFor(this).length > 1;
+    return (!this.current || this.nextRig !== this.rig) && this.atCrew && rigsFor(this).length > 1;
   }
+  /** Parked at a fuel crew with nothing and nobody on board. */
+  get atCrew() { return !!this.pad?.fuel(this) && this.heli.grounded && this.heli.lever < 0.25 && !this.carry && !this.aboard && !this.heli.cabin && !this.tour; }
   get nextRig() {
     const all = rigsFor(this), job = rigFor(this), want = all.includes(job) ? job : 'hook';
-    return this.rig !== want ? want : all[(all.indexOf(this.rig) + 1) % all.length];
+    return this.rig !== want || this.current ? want : all[(all.indexOf(this.rig) + 1) % all.length];
   }
   // Any pad with a fuel crew can also bring out another helicopter.
   get canSwitch() {
@@ -285,7 +288,7 @@ export class Game {
     if (this.toolOn) return fieldOf(this).ready?.(this, this.field) ?? false;
     if (canPump(this)) return false;
     if (this.canRefit) return this.rig !== rigFor(this) && !(suits(this) && this.rig === 'rope');
-    return this.rig === 'bucket' ? this.water > 60 : this.rig === 'hoist' ? true : !!(this.carry || this.hookable());
+    return this.rig === 'bucket' ? this.water > 60 : this.rig === 'hoist' ? !!rigLabel(this) : !!(this.carry || this.hookable());
   }
   get slungMass() { return this.rig === 'hook' ? T.hookMass + (this.carry?.mass ?? 0) : rigLoad(this).mass; }
 
@@ -321,6 +324,10 @@ export class Game {
     }
     const c = this.hookable();
     if (!c) return this.emit('miss', hooksMiss(this, this.loadInReach()) || this.loadInReach() ? hooksMiss(this, this.loadInReach()) || 'Too fast to hook up. Slow to a hover over the load' : 'Bring the hook closer to a load');
+    this.attach(c);
+  }
+  /** Joins the hook to a load beside it. */
+  attach(c) {
     this.carry = c;
     // The hook grabs from a few meters off, so the line starts that much longer and takes
     // itself in, instead of snatching the load into the air.
@@ -425,7 +432,7 @@ export class Game {
     if (speed <= T.cargoSoft * (b.soft ?? 1) || b.shaken || b.lost || b.delivered || (b.grace > 0 && what === 'the ground') || !this.options.damage) return;
     const harm = (speed - T.cargoSoft * (b.soft ?? 1)) * 9 * (b.tough ?? 1);
     b.shaken = 0.5;
-    if (!b.kind) { this.comfort -= harm * 2 * T.discomfort; return this.emit('cargo-hit', `The patient hit ${what}`); }
+    if (!b.kind) { this.comfort = Math.max(0, this.comfort - harm * 2 * T.discomfort); return this.emit('cargo-hit', `The patient hit ${what}`); }
     if (harm * T.cargoFragile < 0.5) return;
     b.health = Math.max(this.crashed ? 10 : 0, b.health - harm * T.cargoFragile);
     this.run.worst = Math.min(this.run.worst, b.health);
@@ -500,7 +507,6 @@ export class Game {
     if (!wet) h.grounded = h.y <= g + 0.02;
     if (h.y < g) {
       const s = groundSlope(h.x, h.z, h.y), on = this.movers.length ? deckUnder(this, h.x, h.z, h.y) : null, ax = on?.vx ?? 0, az = on?.vz ?? 0;
-      const flat = Math.hypot(v.x - ax, v.z - az);
       const into = -(v.y - v.x * s.x - v.z * s.z);
       const tilt = Math.max(Math.abs(h.pitch), Math.abs(h.roll)), slope = Math.atan(Math.hypot(s.x, s.z));
       if (!was) {
@@ -508,8 +514,9 @@ export class Game {
         if (into > T.crashSpeed) return this.crash('You hit the ground too fast.');
         if (slope > 0.42 && h.lever < 0.35) return this.crash('The slope was too steep to land on.');
         if (tilt > 0.42 && into > 2) return this.crash('The rotor struck the ground.');
-        const hard = Math.max(0, into - T.softTouch) * 11 + Math.max(0, flat - 5) * 4;
-        if (hard > 1) this.hurt(hard, flat - 5 > into - T.softTouch ? 'A sliding landing' : 'A hard landing');
+        // Running on with the nose along the way it slides is a real way to land. Sideways, a skid digs in.
+        const run = this.slide(ax, az), slip = Math.max(0, run.side - 4) + Math.max(0, run.ahead - T.skidSlide - 3), hard = Math.max(0, into - T.softTouch) * 11 + slip * 4;
+        if (hard > 1) this.hurt(hard, slip > into - T.softTouch ? (run.side > 4 ? 'Landing sideways' : 'A landing at speed') : 'A hard landing');
         else this.emit('touch', '');
         if (this.crashed) return;
       }
@@ -521,10 +528,10 @@ export class Game {
       if (was && weight < 0.6) {
         const foot = AIRCRAFT[h.craft].wheels ? 'wheel' : 'skid';
         // A skid that drags or digs in scrapes first. Only a big lean goes all the way over.
-        const lean = Math.abs(h.roll - Math.atan(s.x * Math.cos(h.yaw) - s.z * Math.sin(h.yaw))), slide = Math.hypot(h.vx - ax, h.vz - az);
+        const lean = Math.abs(h.roll - Math.atan(s.x * Math.cos(h.yaw) - s.z * Math.sin(h.yaw))), { ahead, side } = this.slide(ax, az);
         if (lean > T.rollover * 1.5) return this.crash('One ' + foot + ' stuck and the helicopter rolled over. Lift off level.');
-        this.scrape = (this.scrape ?? 0) + (Math.max(0, slide - 1.2) * 5 + Math.max(0, lean - T.rollover * 0.6) * 60) * T.scrape * dt;
-        if (this.scrape > 4) { const n = this.scrape; this.scrape = 0; this.hurt(n, 'A ' + foot + ' dragged as you lifted off'); if (this.crashed) return; }
+        this.scrape = (this.scrape ?? 0) + ((Math.max(0, side - 1.2) + Math.max(0, ahead - T.skidSlide)) * 5 + Math.max(0, lean - T.rollover * 0.6) * 60) * T.scrape * dt;
+        if (this.scrape > 4) { const n = this.scrape; this.scrape = 0; this.hurt(n, side > 1.2 ? `The ${foot}s scraped sideways` : lean > T.rollover * 0.6 ? `One ${foot} dug in` : `The ${foot}s slid too fast`); if (this.crashed) return; }
       }
       const settle = Math.min(1, 7 * weight * dt), cy = Math.cos(h.yaw), sy = Math.sin(h.yaw);
       h.pitch += (-Math.atan(s.x * sy + s.z * cy) - h.pitch) * settle;
@@ -537,6 +544,8 @@ export class Game {
     // Where the rotors are. Two of them reach far ahead and behind.
     for (const o of twin ? [-twin.apart, twin.apart] : [0]) { this.strikes({ x: h.x + Math.sin(h.yaw) * o, y: h.y - Math.sin(h.pitch) * o, z: h.z + Math.cos(h.yaw) * o }, R); if (this.crashed || this.cooldown) return; }
   }
+  /** How fast the skids slide over the ground or a deck: along the nose, and across it. */
+  slide(ax = 0, az = 0) { const h = this.heli, x = h.vx - ax, z = h.vz - az, s = Math.sin(h.yaw), c = Math.cos(h.yaw); return { ahead: Math.abs(x * s + z * c), side: Math.abs(x * c - z * s) }; }
   /** Trees, buildings and masts in the way of a rotor at p. */
   strikes(p, R) {
     const h = this.heli;

@@ -7,7 +7,7 @@ The README above has the commands and the file map. Use the map to open only the
 ## How the code fits together
 
 - Plain JavaScript modules, no framework. three.js is the only library.
-- Rules never draw and drawing never decides rules. `flight.js`, `game.js`, `field.js`, `saw.js`, `lineman.js`, `logging.js`, `school.js`, `crew.js`, `ship.js`, `snow.js`, `rain.js`, `missions.js`, `cityjobs.js`, `overboard.js`, `floats.js`, `coastguard.js`, `northjobs.js`, `junglejobs.js`, `suits.js`, `heavyjobs.js`, `rigging.js`, `foot.js`, `marshal.js`, `finds.js`, `codex.js`, `cockpit.js` and `tours.js` run without a browser, which is how the tests fly whole jobs.
+- Rules never draw and drawing never decides rules. `flight.js`, `game.js`, `field.js`, `saw.js`, `lineman.js`, `logging.js`, `school.js`, `crew.js`, `ship.js`, `snow.js`, `rain.js`, `comfort.js`, `missions.js`, `cityjobs.js`, `overboard.js`, `floats.js`, `coastguard.js`, `northjobs.js`, `junglejobs.js`, `suits.js`, `heavyjobs.js`, `rigging.js`, `foot.js`, `marshal.js`, `finds.js`, `codex.js`, `cockpit.js` and `tours.js` run without a browser, which is how the tests fly whole jobs.
 - `Game` in `game.js` holds all state. The other rule files are functions that take a `Game`.
 - Jobs flown with nothing on the hook, or with their own state, are entries in `FIELD` in `field.js`.
 - Units are SI. Every flight number belongs in `tuning.js`.
@@ -38,11 +38,16 @@ The README above has the commands and the file map. Use the map to open only the
 - `openAll` opens everything for play-testing. Jason uses it, so it must keep working beside the real progression.
 - When `needs` or `after` change, players keep what they had: `kept` in the save holds what an older build had opened, and the save's version number (`v`) says which build's rules to use (`keep28` in `jobs.js`).
 - A field job with `camera: true` films the middle of the view, and `restart: true` starts over after a crash.
+- Anything people on board can mind goes through `mind` in `comfort.js`, with a name, a tip and a limit. That feeds the meter beside the helicopter (`callout.js`), which warns before it costs. Comfort never ends a flight at zero, except for the patient of the hospital flight; it caps the medal instead.
+- `tips` on a job are shown once before it starts, and stay in the message log. Put what the player must know to succeed there.
+- A hook laid on the ground from the air is fetched by the ground crew (`marshal.js`). Loads with `tough` survive higher drops.
+- The view keeps one perspective in every job, also when its middle aims a light or a camera.
+- Hidden things give no hints while a job is in hand.
 - Jason loves how the autumn valley looks. Leave its look alone.
 
 ## When you add something
 
-- A new job needs the next free number of its map in `src/numbers.js`, with a question for the play-test. Numbers never change and are never used again, because Jason's test plan and notes refer to them. A new test flight goes at the end of its job's list in `scenarios.js`, because its letter comes from its place there. Add new missions to the test plan document too (its link is in project memory).
+- A new job needs the next free number of its map in `src/numbers.js`, with a question for the play-test. Numbers never change and are never used again, because Jason's test plan and notes refer to them. A new test flight goes at the end of its job's list in `scenarios.js`, because its letter comes from its place there. Leave `{ retired: true }` where one was taken out. Add new missions to the test plan document too (its link is in project memory).
 - A job or mechanic needs a test in `test/game.test.js` and a test flight in `src/scenarios.js`.
 - A new kind of mission needs an entry in `src/codex.js`, and a mission of a known kind goes in that entry's `jobs`. State only facts you have read in a source, and list the source. A test checks that no mission is missing.
 - A job with a medal or timer must show the criteria for each medal on screen.

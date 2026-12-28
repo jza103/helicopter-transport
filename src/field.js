@@ -2,7 +2,7 @@
 // orchard frost watch. Each works on a Game through `g.field`; there is no rendering here.
 import { TUNE as T } from './tuning.js';
 import { downwash, lightOf } from './aircraft.js';
-import { SEARCH, ORCHARD } from './terrain.js';
+import { SEARCH, ORCHARD, ROCKS } from './terrain.js';
 import { groundHeight, groundSlope, clearTo, WATER } from './world.js';
 import { GRID, streetX, streetZ } from './city.js';
 
@@ -19,7 +19,7 @@ import { homes, ramp, recover, wildfire } from './heavyjobs.js';
 import { mopup, haul, housecall } from './followups.js';
 import { evacuate, firetank, seeding, inspect } from './valleyjobs.js';
 import { gullies, bends, satellite } from './joinedjobs.js';
-import { capsized, liferaft, saltspray } from './coastguard.js';
+import { capsized, liferaft, roughsea, saltspray } from './coastguard.js';
 import { stowed } from './missions.js';
 import { rigging } from './rigging.js';
 import { lesson } from './school.js';
@@ -51,7 +51,9 @@ const lights = (g, o, l) => !g.ir && l.power > 0 && far(o, l) < l.r + 0.8 && cle
 /** Walks about near home, slowly. */
 function wander(o, speed, dt, roam = 14) {
   if ((o.turn = (o.turn ?? 0) - dt) < 0) { o.turn = 3 + Math.random() * 6; o.dir = far(o, o.home) > roam ? Math.atan2(o.home.x - o.x, o.home.z - o.z) : Math.random() * 6.283; o.pace = Math.random() < 0.35 ? 0 : speed; }
-  o.x += Math.sin(o.dir) * o.pace * dt; o.z += Math.cos(o.dir) * o.pace * dt; o.y = groundHeight(o.x, o.z);
+  const x = o.x + Math.sin(o.dir) * o.pace * dt, z = o.z + Math.cos(o.dir) * o.pace * dt, y = groundHeight(x, z);
+  if (y > o.y + 1) { o.dir += Math.PI; return; } // around a rock, not over it
+  Object.assign(o, { x, z, y });
 }
 const warm = (kind, p) => ({ kind, ...p, home: { x: p.x, z: p.z } });
 function spot(from, least, most, apart = []) {
@@ -67,13 +69,14 @@ const share = f => (f.total > 0 ? 100 * f.lit / f.total : 100);
 const search = {
   ...light, dark: () => 1,
   start() {
-    const hiker = warm('hiker', spot(SEARCH, 35, 92)), hot = [hiker];
-    for (let i = 0; i < 4; i++) hot.push(warm(i < 3 ? 'deer' : 'embers', spot(SEARCH, 15, 100, hot)));
-    return { hot, hiker, seen: 0, team: 0, lit: 0, total: 0, whistle: 25 };
+    // Out of the wind behind one of the rocks, so they only show from above or from the far side. A deer likes such a place too.
+    const [one, two] = [...ROCKS].sort(() => Math.random() - 0.5), hiker = warm('hiker', at(one.lee.x, one.lee.z)), hot = [hiker, warm('deer', at(two.lee.x, two.lee.z))];
+    for (let i = 0; i < 5; i++) hot.push(warm(i < 3 ? 'deer' : 'embers', spot(SEARCH, 15, SEARCH.r - 5, [...hot, ...ROCKS])));
+    return { hot, hiker, seen: 0, team: 0, lit: 0, total: 0, whistle: 75, checked: 0 };
   },
   step(g, f, dt) {
     const l = (f.lamp = lamp(g)), k = f.hiker;
-    for (const o of f.hot) if (o.kind === 'deer') wander(o, 0.9, dt, 18); else if (o === k && !f.found) wander(o, 0.35, dt, 9);
+    for (const o of f.hot) if (o.kind === 'deer') wander(o, 0.9, dt, 18); else if (o === k && !f.found) wander(o, 0.3, dt, 1.2);
     f.on = lights(g, k, l);
     if (f.found) {
       f.total += dt; if (f.on) f.lit += dt;
@@ -81,11 +84,17 @@ const search = {
       f.team = Math.min(1, f.team + dt / T.teamTime * (f.on ? 1 : 0.35));
       return;
     }
-    f.seen = clamp(f.seen + (f.on ? dt : -dt), 0, 2.5);
-    if (f.seen >= 2.5) { f.found = true; f.lit = f.total = 0; f.teamFrom = spot(k, 55, 75); return g.emit('delivered', 'That is the hiker. Keep the light on them so the ground team can find the way.'); }
-    const decoy = f.hot.find(o => o !== k && !o.known && lights(g, o, l));
-    if (decoy) { decoy.held = (decoy.held ?? 0) + dt; if (decoy.held > 1.5) { decoy.known = true; g.emit('miss', decoy.kind === 'deer' ? 'Only a deer. Keep looking.' : 'An old campfire, still warm. Keep looking.'); } }
-    if (far(g.heli, SEARCH) < SEARCH.r + 60 && (f.whistle -= dt) < 0) { f.whistle = 40; if (far(g.heli, k) > 30) g.emit('hint', `The ground team hears a whistle, ${towards(g.heli, k)} of you.`); }
+    // Nobody can tell what a warm shape is in passing. The light has to rest on it, whatever it is.
+    for (const o of f.hot) if (!o.known) o.held = clamp((o.held ?? 0) + (lights(g, o, l) ? dt : -dt), 0, T.spotHold);
+    const o = f.hot.filter(o => !o.known && o.held > 0).sort((a, b) => b.held - a.held)[0];
+    f.seen = o ? o.held / T.spotHold : 0;
+    if (f.seen >= 1) {
+      o.known = true; f.seen = 0;
+      if (o === k) { f.found = true; f.lit = f.total = 0; f.teamFrom = spot(k, 55, 75); return g.emit('delivered', 'That is the hiker! Keep the light on them so the ground team can find the way.'); }
+      f.checked++;
+      g.emit('miss', (o.kind === 'deer' ? 'Only a deer.' : 'An old campfire, still warm.') + (f.checked === 2 ? ' The hiker will be out of the wind. Look behind the rocks.' : ' Keep looking.'));
+    }
+    if (far(g.heli, SEARCH) < SEARCH.r + 60 && (f.whistle -= dt) < 0) { f.whistle = 60; if (far(g.heli, k) > 30) g.emit('hint', `The ground team hears a whistle, ${towards(g.heli, k)} of you.`); }
   },
   done: (g, f) => f.team >= 1,
   care: (g, f) => share(f),
@@ -93,11 +102,12 @@ const search = {
   target: (g, f) => (f.found ? { ...f.hiker, label: 'Hold the light here' } : far(g.heli, SEARCH) > SEARCH.r + 40 ? { x: SEARCH.x, z: SEARCH.z, y: groundHeight(SEARCH.x, SEARCH.z) + 10, label: 'Search area' } : null),
   brief(g, f) {
     if (f.found) return f.on ? `Hold it there. The ground team is ${Math.ceil(70 * (1 - f.team))} m away.` : f.lamp?.power > 0 ? 'The light slipped off. Bring it back to the hiker.' : 'Too far away for the light. Move closer.';
-    if (far(g.heli, SEARCH) > SEARCH.r + 40) return 'Someone is lost on the hills east of the river. Infrared shows anything warm.';
+    if (far(g.heli, SEARCH) > SEARCH.r + 40) return 'Someone is lost on the hills east of the river. Infrared shows anything warm, but not through rock.';
     if (g.ir) return 'Warm things glow white. Put one in the middle of the view, then switch to the searchlight.';
-    return f.seen > 0.2 ? 'Someone is down there. Hold the light still.' : 'The light points at the middle of your view. Find the hiker, and check anything warm.';
+    return f.seen > 0.05 ? 'Something is there. Hold the light on it until you can tell what it is.' : 'The light points at the middle of your view. Rest it on anything warm. Rocks hide whoever sits behind them.';
   },
   gauge: (g, f) => (f.found ? { name: 'Light on', text: Math.round(share(f)) + '%', bad: !f.on } : null),
+  dwell: (g, f) => (f.found ? 0 : f.seen),
 };
 
 // Streets: whoever flees is always on a line between two crossings, at `at` meters from the
@@ -212,7 +222,10 @@ function driftLayer(l, dt) {
   }
   l.mid += clamp(l.goal - l.mid, -T.layerDrift * dt, T.layerDrift * dt);
 }
-const airNow = (g, f) => { const high = wash(g).high; return { text: airTemp(f, high).toFixed(1) + '°', good: inLayer(f, high) >= 0.5 }; };
+const airNow = (g, f) => {
+  const high = wash(g).high, now = airTemp(f, high), good = inLayer(f, high) >= 0.5, moving = Math.abs(g.heli.vy) > 0.5, warmer = airTemp(f, high + Math.sign(g.heli.vy)) > now;
+  return { text: now.toFixed(1) + '°', good, share: clamp((now + 3) / (HEART + 3), 0, 1), say: good ? 'Warm. Hold this height' : !moving ? 'Too cold. Climb or descend' : warmer ? 'Getting warmer' : 'Getting colder' };
+};
 const newLayer = () => { const [low, high] = layerSpan(), mid = low + Math.random() * (high - low); return { mid, goal: mid, wait: 45 + Math.random() * 20 }; };
 const frost = {
   dark: (g, f) => 0.85 * (1 - smooth(0.55, 1, f.time / T.frostTime)),
@@ -255,7 +268,7 @@ const frost = {
   gauge: (g, f) => (f.begun ? { name: 'Blossom', text: Math.round(saved(f)) + '%', bad: f.blocks.some(b => b.temp < FROST), extra: ['Sunrise', Math.max(0, Math.ceil(T.frostTime - f.time)) + ' s'], air: airNow(g, f) } : null),
 };
 
-export const FIELD = { search, chase, frost, saw, lineman, ship, ski, blast, beacon, medicine, pour, courier, news, overboard, herd, ice, scan, tapir, flood, homes, ramp, recover, wildfire, mopup, haul, housecall, evacuate, firetank, seeding, inspect, gullies, bends, satellite, capsized, liferaft, saltspray, rigging, lesson };
+export const FIELD = { search, chase, frost, saw, lineman, ship, ski, blast, beacon, medicine, pour, courier, news, overboard, herd, ice, scan, tapir, flood, homes, ramp, recover, wildfire, mopup, haul, housecall, evacuate, firetank, seeding, inspect, gullies, bends, satellite, capsized, liferaft, roughsea, saltspray, rigging, lesson };
 /** The rules of the current job, when it is one of these. */
 export const fieldOf = g => FIELD[g.current?.kind] ?? null;
 /** True while the player aims the searchlight with the view. Once someone is found, the crew can hold it. */

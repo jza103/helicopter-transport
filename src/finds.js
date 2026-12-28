@@ -23,6 +23,8 @@ export function onWall(f, right, y) {
 }
 
 export const isFound = (g, id) => g.finds.includes(id);
+/** Hints on where to look are for free flight, so they never mix with what a job says. The secret ones give none at all. */
+const hints = (g, f) => g.hunt === f.id || (!g.current && !f.quiet);
 const left = g => findsOn(g.map).filter(f => !isFound(g, f.id));
 /** From a lookout the other finds on its map can be shown on the way. */
 export const canShow = (g, f) => !isFound(g, f.id) && (g.openAll || findsOn(f.map).some(o => o.how === 'land' && isFound(g, o.id)));
@@ -52,10 +54,10 @@ export function stepFinds(g, dt) {
   for (const f of all) {
     const p = siteOf(g, f), away = flat(p, h);
     if (away > 520) continue;
-    if (f.how === 'light') { if (inLight(g, f, p, l)) on = f; if (!dark && f.day && !h.grounded && away < 110) tell(g, f, f.day); }
+    if (f.how === 'light') { if (inLight(g, f, p, l)) on = f; if (!dark && f.day && hints(g, f) && !h.grounded && away < 110) tell(g, f, f.day); }
     if (f.how === 'land') { if (h.grounded && h.lever < 0.25 && flat(p, h) < f.r && Math.abs(h.y - p.y) < 1) on = f; }
     if (f.how === 'foot') {
-      if (g.walk) { if (flat(p, g.walk) < REACH && Math.abs(p.y - g.walk.y) < 3) on = f; else if (flat(p, g.walk) < WALK) g.near = { f, why: 'walk' }; } else if (h.grounded && away < WALK && h.lever < 0.25 && Math.abs(p.y - h.y) < 14) { g.near = { f, why: 'out' }; tell(g, f, 'There is something near here worth a walk. Get out and look around.'); }
+      if (g.walk) { if (flat(p, g.walk) < REACH && Math.abs(p.y - g.walk.y) < 3) on = f; else if (flat(p, g.walk) < WALK && hints(g, f)) g.near = { f, why: 'walk' }; } else if (h.grounded && away < WALK && h.lever < 0.25 && Math.abs(p.y - h.y) < 14 && hints(g, f)) { g.near = { f, why: 'out' }; tell(g, f, 'There is something near here worth a walk. Get out and look around.'); }
     }
   }
   if (!on) { g.look = null; return; }
@@ -78,7 +80,7 @@ function inLight(g, f, p, l) {
   return f.inside || clearTo(h, { ...p, y: p.y + 0.5 }) >= 0.98;
 }
 
-function found(g, f) {
+export function found(g, f) {
   g.finds.push(f.id); g.look = null; g.near = null; if (g.seek === f.id) g.seek = null;
   const rest = left(g).length, lines = [f.story];
   if (!rest) lines.push('That was the last one here. You have found everything on this map.');

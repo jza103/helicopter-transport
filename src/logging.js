@@ -40,7 +40,7 @@ export function stepLogs(g, dt) {
 }
 
 /** On this job, a crew with a fuel truck also takes fuel out. */
-export const canPump = g => logging(g) && g.rig === 'hook' && g.canRefit;
+export const canPump = g => logging(g) && g.rig === 'hook' && g.atCrew;
 export const pumpLabel = g => (g.pumping ? 'Refuel' : 'Pump fuel out');
 export function pump(g) { g.pumping = !g.pumping; }
 /** Takes fuel out while parked. True while the crew keeps the tank low. */
