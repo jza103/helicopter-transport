@@ -46,6 +46,8 @@ const SUITS = {
   flood: { best: ['heavy'], heavy: 'Enough seats for three trips, and it fits on the dry ground.', tandem: 'Takes 24 people at once, so two trips are enough, but the dry ground is barely big enough for it.' },
   bridge: { best: ['medium', 'heavy'], small: 'The skip is too heavy for it.', medium: 'Answers quickly as the skip gets lighter.', heavy: 'A full skip is easy for it, but it is slower to correct.', tandem: 'A full skip is nothing to it, but it is slow to correct.' },
   homes: { best: ['tandem'], tandem: 'The only one with two hooks, and the only one that can lift a house.' },
+  recover: { best: ['tandem'], tandem: 'The only one with two hooks, and strong enough for a plane full of water.' },
+  wildfire: { best: ['tandem'], tandem: 'Three tons of water a trip. No other bucket keeps up with this fire.' },
   refuge: { best: ['tandem'], tandem: 'The only one with a ramp at the back.' },
 };
 

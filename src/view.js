@@ -14,7 +14,7 @@ import { aimsLamp, darkness, fieldOf, lamp } from './field.js';
 import { shot } from './cityjobs.js';
 import { C, mat, box, cyl, put, cast, person, Puffs } from './parts.js';
 import { dropPoint } from './snow.js';
-import { aim, onTarget, stowed, rigLine } from './missions.js';
+import { ablaze, aim, fires, onTarget, stowed, rigLine } from './missions.js';
 import { HIKER, AMBULANCE, HOSPITAL, WATER, BASE, RIDGE, CAMP, WORKSHOP, MILL, LANDMARKS, VALLEY, groundHeight, groundSlope } from './terrain.js';
 import { useWorld, clearTo, crownsNear } from './world.js';
 import { floorAt } from './maps.js';
@@ -203,7 +203,7 @@ export class View {
     this.smoke = new Puffs(this.s, 150, 0x6b6460, 9, 0.34); this.flare = new Puffs(this.s, 40, 0xff7a3c, 2.2, 0.5);
     this.water = new Puffs(this.s, 220, 0xbfe6ee, 0.7, 0.75);
     const flame = new THREE.ConeGeometry(1, 1, 5); flame.translate(0, 0.5, 0);
-    this.flames = [0xf2622a, 0xffc861].map(c => { const m = new THREE.InstancedMesh(flame, new THREE.MeshBasicMaterial({ color: c }), 30); m.frustumCulled = false; this.s.add(m); return m; });
+    this.flames = [0xf2622a, 0xffc861].map(c => { const m = new THREE.InstancedMesh(flame, new THREE.MeshBasicMaterial({ color: c }), 70); m.frustumCulled = false; this.s.add(m); return m; });
     this.chips = new Puffs(this.s, 60, 0xe2ae6b, 0.45, 0.9);
     // Points where the nose points, for when the camera looks another way.
     const tri = new THREE.Shape(); tri.moveTo(0, 2.1); tri.lineTo(1.25, 0); tri.lineTo(0, 0.55); tri.lineTo(-1.25, 0);
@@ -405,7 +405,7 @@ export class View {
     game.crew.forEach((p, i) => { const m = this.crew[i], down = p.down > 1; m.position.set(p.x, p.y + (down ? 0.2 : p.pace ? Math.abs(Math.sin(t * 9 + i)) * 0.09 : 0), p.z); m.rotation.set(down ? -Math.PI / 2 : 0, p.face, 0, 'YXZ'); });
     game.cargo.forEach((c, i) => {
       const m = this.cargo[i]; if (m.userData.logs) return poseLogs(m, c, c === game.carry);
-      m.position.set(c.x, c.y, c.z); if (c.long) { m.rotation.y = c.yaw; return; }
+      m.position.set(c.x, c.y, c.z); if (c.long) { m.rotation.y = c.yaw; if (c === game.carry) m.rotation.x = -Math.min(0.2, h.pitch * 0.4); if (c.floats && dt && game.field?.pours) for (let k = 0; k < 4; k++) this.water.add({ life: 2.2, x: c.x + (Math.random() - 0.5) * 5, y: c.y + 0.6, z: c.z + (Math.random() - 0.5) * 5, vx: c.vx, vy: -1, vz: c.vz }); return; }
       if (m.userData.mix) { const full = game.field?.mix / 400 || 0; m.userData.mix.visible = full > 0.02; m.userData.mix.position.y = 0.9 + 0.7 * full; }
       if (c === game.carry) { m.rotation.x = (h.z - c.z) * 0.06; m.rotation.z = -(h.x - c.x) * 0.06; } else { const s = groundSlope(c.x, c.z); m.rotation.x = c.onGround ? Math.atan(s.z) : 0; m.rotation.z = c.onGround ? -Math.atan(s.x) : 0; }
     });
@@ -417,13 +417,14 @@ export class View {
     const size = AIRCRAFT[h.craft].look.winch ?? AIRCRAFT[h.craft].look.scale, near = hoist ? Math.min(1, Math.max(0, 1 - (game.winch - 3) / 14)) : 0, load = game.loading, side = 1.75 * size * near - 0.9 * load;
     const arm = hoist ? { x: Math.cos(h.yaw) * 1.6 * size, y: 2.4 * size, z: -Math.sin(h.yaw) * 1.6 * size } : { x: 0, y: 0, z: 0 };
     this.basket.position.x += Math.cos(h.yaw) * side; this.basket.position.z -= Math.sin(h.yaw) * side; this.basket.position.y += 2.6 * load;
+    const pail = Math.cbrt(game.spec.bucketSize / 700); this.bucket.scale.setScalar(pail);
     const fill = game.water / game.spec.bucketSize; this.bucket.userData.water.visible = fill > 0.02;
     this.bucket.userData.water.position.y = 0.1 + fill * 1.25; this.bucket.userData.water.scale.setScalar(0.8 + fill * 0.24);
     this.basket.userData.patient.visible = game.aboard;
     this.hiker.visible = game.current?.kind === 'rescue' && !game.aboard;
     this.missionEffects(game, dt);
     const end = this.basket.visible ? this.basket.position : game.hook;
-    this.drawRope(this.rope, { x: h.x + arm.x, y: h.y + arm.y, z: h.z + arm.z }, { x: end.x, y: end.y + ({ hook: 0, bucket: 2 }[game.rig] ?? 0.9), z: end.z }, game.line + arm.y);
+    this.drawRope(this.rope, { x: h.x + arm.x, y: h.y + arm.y, z: h.z + arm.z }, { x: end.x, y: end.y + ({ hook: 0, bucket: 2 * pail }[game.rig] ?? 0.9), z: end.z }, game.line + arm.y);
     const two = this.twin.update(game, (...a) => this.drawRope(...a)); if (two) this.hook.visible = false;
     this.rope.visible = this.mode !== 'down' && !inside && game.rig !== 'saw' && !two; // it would run straight into the lens
 
@@ -538,18 +539,18 @@ export class View {
   }
 
   missionEffects(game, dt) {
-    const t = game.time, burning = game.current?.kind === 'fire', m = new THREE.Matrix4(), rnd = n => (Math.random() - 0.5) * n;
+    const t = game.time, burning = ablaze(game), list = fires(game), n = list.length, m = new THREE.Matrix4(), rnd = n => (Math.random() - 0.5) * n;
     this.flames.forEach((mesh, layer) => {
-      for (let i = 0; i < 30; i++) {
-        const f = game.fires[i % 6], k = Math.floor(i / 6), heat = burning ? f.heat / 100 : 0, a = i * 2.4;
+      for (let i = 0; i < 70; i++) {
+        const f = list[i % n], k = Math.floor(i / n), heat = burning && k < 5 ? f.heat / 100 : 0, a = i * 2.4;
         const r = k ? 3.6 : 0, x = f.x + Math.cos(a) * r, z = f.z + Math.sin(a) * r;
         const size = heat > 0 ? (0.35 + 0.65 * heat) * (0.8 + 0.25 * Math.sin(t * 9 + i * 1.7)) * (layer ? 0.55 : 1) : 0;
         m.makeScale(size * 2.1 + 1e-4, size * (k ? 6 : 9) + 1e-4, size * 2.1 + 1e-4).setPosition(x, groundHeight(x, z), z); mesh.setMatrixAt(i, m);
       }
       mesh.instanceMatrix.needsUpdate = true;
     });
-    if (burning) for (const f of game.fires) if (Math.random() < dt * 5 * f.heat / 100) this.smoke.add({ life: 4 + Math.random() * 2, x: f.x + rnd(5), y: f.y + 7, z: f.z + rnd(5), vx: rnd(2), vy: 8 + Math.random() * 3, vz: rnd(2) });
-    for (const f of game.fires) if (f.steam > 0 && Math.random() < dt * 22) this.steam.add({ life: 1.6 + Math.random(), x: f.x + rnd(7), y: f.y + 1, z: f.z + rnd(7), vx: rnd(4), vy: 7 + Math.random() * 5, vz: rnd(4) });
+    if (burning) for (const f of list) if (Math.random() < dt * 5 * f.heat / 100) this.smoke.add({ life: 4 + Math.random() * 2, x: f.x + rnd(5), y: f.y + 7, z: f.z + rnd(5), vx: rnd(2), vy: 8 + Math.random() * 3, vz: rnd(2) });
+    for (const f of list) if (f.steam > 0 && Math.random() < dt * 22) this.steam.add({ life: 1.6 + Math.random(), x: f.x + rnd(7), y: f.y + 1, z: f.z + rnd(7), vx: rnd(4), vy: 7 + Math.random() * 5, vz: rnd(4) });
     this.steam.update(dt, 1.5, game.wind);
     const aiming = burning && game.rig === 'bucket' && (game.water > 20 || game.open) && !game.dipped && !game.crashed;
     // An avalanche charge gets the same ring, over the spot where it would come down.
@@ -563,7 +564,7 @@ export class View {
     const b = game.hook;
     if (dt && game.open) for (let i = 0; i < 5; i++) this.water.add({ life: 2.6, x: b.x + rnd(1.2), y: b.y, z: b.z + rnd(1.2), vx: b.vx + rnd(5), vy: b.vy - 2 - Math.random() * 3, vz: b.vz + rnd(5) });
     else if (dt && game.dipped && game.water < game.spec.bucketSize) this.water.add({ life: 0.6, x: b.x + rnd(2), y: WATER, z: b.z + rnd(2), vx: rnd(3), vy: 3.5, vz: rnd(3) });
-    for (const o of this.water.p) if (o.life > 0 && o.y < groundHeight(o.x, o.z)) o.life = 0;
+    for (const o of this.water.p) if (o.life > 0 && o.y < Math.max(WATER, groundHeight(o.x, o.z)) - 0.3) o.life = 0;
     this.water.update(dt, 9.8);
   }
 

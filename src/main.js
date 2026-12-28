@@ -449,7 +449,7 @@ function hud(dt) {
   }
   const gauge = game.gauge, more = gauge?.extra;
   $('fieldA').parentNode.hidden = !gauge; $('fieldB').parentNode.hidden = !more;
-  if (gauge) { num('fieldAName', gauge.name); num('fieldA', gauge.text); $('fieldA').parentNode.classList.toggle('bad', gauge.bad); }
+  if (gauge) { num('fieldAName', gauge.name); num('fieldA', gauge.text); $('fieldA').parentNode.classList.toggle('bad', !!gauge.bad); }
   const air = gauge?.air; $('airNow').parentNode.hidden = !air;
   if (air) { num('airNow', air.text); $('airNow').parentNode.classList.toggle('good', air.good); }
   if (more) { num('fieldBName', more[0]); num('fieldB', more[1]); }

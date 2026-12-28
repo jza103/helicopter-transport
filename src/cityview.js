@@ -5,6 +5,7 @@ import { landMesh, forest, padDecal, shopDecal, windsock } from './landview.js';
 import { CITY, GRID, streetX, streetZ, parks, towers, HELIPORT, CITY_SHOP, DOCK, RIG, HIGHRISE, ROOFS, FREIGHTER, LIGHTHOUSE } from './city.js';
 import { WATER, hash } from './world.js';
 import { TOURS } from './tours.js';
+import { LostView } from './heavyview.js';
 import { CityJobsView } from './cityjobsview.js';
 
 const GROUND = HELIPORT.y;
@@ -74,7 +75,7 @@ export class CityView {
     this.streets(); const { walls, roofs } = buildings(); this.walls = walls; g.add(walls, roofs);
     this.dock(); this.rig(); this.heliport(); this.lights();
     const mark = new THREE.Mesh(new THREE.RingGeometry(7.4, 8.2, 40), mat(C.cream, { polygonOffset: true, polygonOffsetFactor: -2 })); mark.rotation.x = -Math.PI / 2; put(g, mark, HIGHRISE.x + 5, HIGHRISE.y + 0.06, HIGHRISE.z + 6);
-    this.jobs = new CityJobsView(g);
+    this.jobs = new CityJobsView(g); this.lost = new LostView(g);
     this.ship = freighter(0x2f4f6b); g.add(this.ship); this.ship.visible = false;
     const wake = new THREE.Shape(); wake.moveTo(-10, 0); wake.lineTo(10, 0); wake.lineTo(26, -110); wake.lineTo(-26, -110);
     this.wake = new THREE.Mesh(new THREE.ShapeGeometry(wake), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); this.wake.rotation.x = -Math.PI / 2; g.add(this.wake);
@@ -173,7 +174,7 @@ export class CityView {
     this.walls.material.emissiveIntensity = dark * 0.9; for (const p of this.night) { p.visible = dark > 0.05; p.material.opacity = dark; }
     this.ship.visible = this.wake.visible = !!f;
     if (f) { this.ship.position.set(f.x, f.y, f.z); this.ship.rotation.z = Math.sin(t * 0.6) * 0.008; this.wake.position.set(f.x, WATER + 0.15, f.z + 62); this.wake.visible = f.speed > 0.5; this.pilot.visible = f.phase === 'clear'; }
-    this.jobs.update(game, dt);
+    this.jobs.update(game, dt); this.lost.update(game);
     this.guest.visible = f?.phase === 'board';
     const tour = job?.tour === 'rig'; this.shift.visible = tour && game.tour ? game.out : false; const party = tour && !game.tour ? TOURS.rig.people : 0; this.waiting.children.forEach((p, i) => { p.visible = i < party; });
     this.flame.scale.set(1 + 0.12 * Math.sin(t * 13), 1 + 0.2 * Math.sin(t * 9), 1 + 0.12 * Math.sin(t * 11));

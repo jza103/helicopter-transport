@@ -91,6 +91,14 @@ export const TUNE = {
 
   // The Bison
   loadTurn: 1.5, // how hard two hooks turn a long load after the helicopter
+  planeDrain: 260, // kg of water per second out of a plane clear of the sea
+  planeFast: 80 / 3.6, // m/s where its wings start to lift
+  wildDeep: 3, // times the water each place takes, next to an ordinary fire
+  wildLoad: 2500, // kg; a smaller bucket mostly turns to steam over it
+  wildBurn: 0.16, // % of the forest per second with the whole front alight
+  wildGrow: 0.25, // heat per second, out of 100
+  wildSpread: 30, // s until the fire reaches the next place
+  wildWet: 90, // s a place stays too wet to burn again
   rampTip: 4, // rad/s2 of nose drop with all of the weight on the rear wheels
 
   // Night jobs and the orchard

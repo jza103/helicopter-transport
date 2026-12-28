@@ -22,6 +22,10 @@ export const PATIENT = 160; // kg, the hiker and a paramedic
 const WINCH = { stowed: 1.4, door: 3, longest: 26, loading: 4 };
 const HANDOVER = 4; // s
 
+/** The fires of the current job, and whether it is about fire at all. */
+export const fires = g => g.field?.fires ?? g.fires;
+export const ablaze = g => ['fire', 'wildfire'].includes(g.current?.kind);
+
 export const newFires = () => [[0, 0], [16, -9], [-15, 7], [5, 18], [21, 13], [-6, -19]].map(([x, z]) => ({
   x: FIRE.x + x, z: FIRE.z + z, y: groundHeight(FIRE.x + x, FIRE.z + z), heat: 100,
 }));
@@ -94,27 +98,30 @@ export function aim(g) {
 }
 const reaches = (f, a) => clamp(1.25 - Math.hypot(f.x - a.x, f.z - a.z) / (a.r + 4), 0, 1);
 /** True when the aim is good enough to be worth dropping. */
-export const onTarget = (g, a = aim(g)) => g.fires.some(f => f.heat > 0 && reaches(f, a) > 0.45);
-export const fireLeft = g => g.fires.reduce((n, f) => n + f.heat, 0) / g.fires.length;
+export const onTarget = (g, a = aim(g)) => fires(g).some(f => f.heat > 0 && reaches(f, a) > 0.45);
+export const fireLeft = g => fires(g).reduce((n, f) => n + f.heat, 0) / fires(g).length;
 
 function land(g, s) {
-  if (g.current?.kind !== 'fire') return;
-  for (const f of g.fires) {
+  if (!ablaze(g)) return;
+  // Over a wildfire, a smaller load mostly turns to steam on the way down.
+  const tough = g.field ? (g.spec.bucketSize < T.wildLoad ? 0.35 : 1) / T.wildDeep : 1;
+  for (const f of fires(g)) {
     if (f.heat <= 0) continue;
     g.drop && (g.drop.miss = Math.min(g.drop.miss, Math.hypot(f.x - s.x, f.z - s.z)));
-    const out = Math.min(f.heat, s.kg * s.kept * reaches(f, s) * T.waterPower);
+    const out = Math.min(f.heat, s.kg * s.kept * reaches(f, s) * T.waterPower * tough);
     if (!out) continue;
     f.heat -= out; f.steam = 1.2;
     if (g.drop) g.drop.heat += out;
-    if (f.heat < 0.5) { f.heat = 0; const left = g.fires.filter(f => f.heat > 0).length; if (left) g.emit('doused', `Flames out here. ${left} ${left > 1 ? 'spots' : 'spot'} left.`); }
+    if (f.heat < 0.5) { f.heat = 0; const left = fires(g).filter(f => f.heat > 0).length; if (left && !g.field) g.emit('doused', `Flames out here. ${left} ${left > 1 ? 'spots' : 'spot'} left.`); }
   }
 }
 function report(g) {
   const { kg, heat, miss } = g.drop;
   g.drop = null;
-  if (g.current?.kind !== 'fire' || kg < 30) return;
+  if (!ablaze(g) || kg < 30) return;
   if (heat < 3) g.run.missed++;
   if (heat < 3) return g.emit('missed', `Missed. The water landed ${Math.round(miss)} m from the nearest flames.`);
+  if (g.field) return g.emit('doused', `${heat > kg * T.waterPower * 0.45 / T.wildDeep ? 'A good line of water' : 'Some of it hit'}. ${fires(g).filter(f => f.heat > 0).length} fires still burn.`);
   g.emit('doused', `${heat > kg * T.waterPower * 0.45 ? 'Direct hit' : 'Partial hit'}. Fire down to ${Math.ceil(fireLeft(g))}%.`);
 }
 
@@ -193,10 +200,12 @@ function stepPatient(g, dt) {
   }
 }
 
+/** The jobs for the Bison name the helicopter before the attachment. */
+const needsBison = g => g.current.craft === 'tandem' && g.craft !== 'tandem';
 export function rigTarget(g) {
   const j = g.current, base = g.home;
   const f = fieldOf(g);
-  if (f && suits(g)) return f.target(g, g.field);
+  if (f && (suits(g) || needsBison(g))) return f.target(g, g.field);
   if (!rigsFor(g).includes(rigFor(g))) return { ...base, label: `Not with the ${AIRCRAFT[g.craft].name}. Land and take the Mule` };
   if (!suits(g)) return { ...base, label: `Land to fit the ${RIGS[rigFor(g)].name}` };
   if (j.kind === 'fire') {
@@ -210,7 +219,7 @@ export function rigTarget(g) {
 
 export function rigBrief(g) {
   const j = g.current, f = fieldOf(g);
-  if (f && suits(g)) return f.brief(g, g.field);
+  if (f && (suits(g) || needsBison(g))) return f.brief(g, g.field);
   if (!rigsFor(g).includes(rigFor(g))) return 'Land on a pad with a fuel crew, open the Hangar and take the Mule.';
   if (!suits(g)) { const want = RIGS[rigFor(g)].name; return g.canRefit ? `Press the button on the right to fit the ${want}.` : `Land on a pad to swap to the ${want}.`; }
   if (j.kind === 'fire') {

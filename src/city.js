@@ -3,6 +3,9 @@ import { makeWorld, smooth, hash, noise } from './world.js';
 
 export const HELIPORT = { x: 130, z: 250, y: 4 };
 export const CITY_SHOP = { x: HELIPORT.x, z: HELIPORT.z + 31, y: HELIPORT.y };
+// The empty apron south of the workshop, where lost aircraft are set on stands. A long load lies along `yaw`.
+export const STANDS = [[-14, 8, 0.5, 'the plane’s cradle'], [18, -14, -0.4, 'the helicopter stand']].map(([x, z, yaw, name]) => ({ name, x: HELIPORT.x + 12 + x, z: HELIPORT.z + 95 + z, y: HELIPORT.y, r: 3, yaw }));
+export const DITCHED = { x: 480, z: 130, yaw: 0.9 };
 export const DOCK = { x: 135, z: 25, y: 4 };
 const STREET = 4, SEABED = -14, SHORE = 190; // the quay runs north to south, the sea lies east of it
 
@@ -66,6 +69,7 @@ const dock = [
 // Sea lane for ships on their way in, and the light that marks it.
 export const LANE = { x: 520, from: 600, to: -480 };
 export const LIGHTHOUSE = { x: 330, z: -560, y: 6, top: 40 };
+export const WRECK = { x: LIGHTHOUSE.x + 2, z: LIGHTHOUSE.z + 15, yaw: Math.PI / 2 }; // on the rocks below it
 const light = [{ x: LIGHTHOUSE.x, z: LIGHTHOUSE.z, w: 7, d: 7, top: LIGHTHOUSE.top, kind: 'light', name: 'the lighthouse' }];
 
 function shape(x, z) {

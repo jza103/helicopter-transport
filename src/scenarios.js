@@ -6,8 +6,8 @@ import { board } from './tours.js';
 import { Game } from './game.js';
 import { BRANCHES, JOBS } from './jobs.js';
 import { fit, needsNoLine, rigLine } from './missions.js';
-import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, CUT, LOG_YARD, POWER, powerAt, wireY, riverX, canyonZ, groundHeight } from './terrain.js';
-import { HIGHRISE, ROOFS, BLAZE, RIG, RIG_DROP, LANE, streetX, streetZ } from './city.js';
+import { FRONT, BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, CUT, LOG_YARD, POWER, powerAt, wireY, riverX, canyonZ, groundHeight } from './terrain.js';
+import { DITCHED, STANDS, WRECK, LIGHTHOUSE, HIGHRISE, ROOFS, BLAZE, RIG, RIG_DROP, LANE, streetX, streetZ } from './city.js';
 import { VILLAGE, STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, HERD, PEN, THIN, REFUGE } from './arctic.js';
 import { DIG, VILLAGES, FORMS, SCAN, YARD, CROSSING, PLOTS } from './jungle.js';
 import { lineZ } from './junglejobs.js';
@@ -160,6 +160,17 @@ const JOB_FLIGHTS = {
     { id: 'house', name: 'Set a house on its plot', craft: 'tandem', carry: true, load: 1, fuel: 0.7, face: PLOTS[0], at: { x: PLOTS[0].x - 90, z: PLOTS[0].z + 30, up: 45, over: PLOTS[0].y } },
     { id: 'twohooks', name: 'Pick up a house with both hooks', craft: 'tandem', turn: 0.5, at: { x: YARD.x - 17, z: YARD.z + 50, up: 32, over: YARD.y } },
   ],
+  recover: [
+    { id: 'recover', name: 'From the heliport, in the Bison', craft: 'tandem' },
+    { id: 'ditched', name: 'Lift the plane out of the sea', craft: 'tandem', turn: DITCHED.yaw, at: { x: DITCHED.x - 14, z: DITCHED.z + 11, up: 24, over: WATER } },
+    { id: 'planefly', name: 'Fly the plane home without waking its wings', craft: 'tandem', carry: true, fuel: 0.7, speed: 12, set: { water: 0 }, face: STANDS[0], at: { x: STANDS[0].x + 260, z: STANDS[0].z - 90, up: 60, over: 0 } },
+    { id: 'wreck', name: 'Pick up the helicopter beside the lighthouse', craft: 'tandem', turn: Math.PI / 2, at: { x: WRECK.x + 30, z: WRECK.z + 12, up: 34, over: LIGHTHOUSE.y } },
+  ],
+  wildfire: [
+    { id: 'wildfire', name: 'From the pad, in the Bison', craft: 'tandem' },
+    { id: 'wildline', name: 'Pour a line of water along the fire', craft: 'tandem', rig: 'bucket', water: 1, face: FRONT[6], at: { x: FRONT[3].x - 30, z: FRONT[3].z - 30, up: 75, over: 45 } },
+    { id: 'wildfill', name: 'Fill the giant bucket in the river', craft: 'tandem', rig: 'bucket', face: FRONT[4], at: { x: riverX(FRONT[0].z), z: FRONT[0].z, up: 22, over: WATER } },
+  ],
   refuge: [
     { id: 'refuge', name: 'From the village, in the Bison', craft: 'tandem' },
     { id: 'ledge', name: 'Back onto the ledge', craft: 'tandem', turn: Math.PI, at: { x: REFUGE.x, z: REFUGE.z + RAMP + 14, up: 5, over: REFUGE.y } },
@@ -249,7 +260,7 @@ export function startScenario(id, options) {
   h.vx = -Math.sin(h.yaw) * v; h.vz = -Math.cos(h.yaw) * v;
   h.yaw += s.skid ?? 0; // nose off to the left of the flight path
   if (s.rig) { fit(g, s.rig); g.events = []; }
-  if (s.water) g.water = T.bucketSize * s.water;
+  if (s.water) g.water = g.spec.bucketSize * s.water;
   if (s.aboard === 'pilot') { g.aboard = true; Object.assign(g.field, { phase: 'fly', z: LANE.from - 100, speed: T.shipSpeed }); }
   else if (s.aboard) { g.aboard = true; if (s.rig === 'hoist') { g.winch = 9; g.winchDir = -1; g.spin = 5; } }
   const below = { x: h.x, z: h.z, vx: h.vx, vy: 0, vz: h.vz };
@@ -264,6 +275,7 @@ export function startScenario(id, options) {
   if (s.ice) { Object.assign(g.field, { phase: 'fly', stop: 1, ice: s.ice }); h.cabin = 35; }
   if (s.found) { const f = g.field; Object.assign(f, { phase: 'lift', begun: true, hold: f.sailor }); Object.assign(f.sailor, { x: h.x + 5, z: h.z - 7 }); }
   if (s.set) Object.assign(g.field, s.set);
+  if (s.set?.water === 0) g.carry.mass = g.carry.dry;
   if (s.cabin) h.cabin = s.cabin;
   if (s.lineman) { g.field.phase = 'fly'; h.cabin = LINEMAN; }
   if (s.mix) { g.field.mix = s.mix; g.field.age = 10; }

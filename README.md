@@ -25,8 +25,8 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | `src/overboard.js` | Finding and lifting a sailor out of the sea at night; drawn by `src/cityjobsview.js` |
 | `src/northjobs.js` | Herding reindeer, and resting on thin ice; drawn by `src/northjobsview.js` |
 | `src/junglejobs.js` | Scanning for ruins, the sleeping tapir, the flood; drawn by `src/junglejobsview.js` |
-| `src/heavyjobs.js` | Jobs only the Bison can do: long loads on two hooks, and the rear ramp on a ledge |
-| `src/heavyview.js` | The Bison, its hooks and loads, the rebuilt village and the mountain refuge |
+| `src/heavyjobs.js` | Jobs only the Bison can do: long loads on two hooks, lost aircraft, the rear ramp on a ledge, and the wildfire |
+| `src/heavyview.js` | The Bison, its hooks and loads, the rebuilt village, the lost aircraft and the mountain refuge |
 | `src/missions.js` | Water bucket, fire, rescue by winch or on a rope |
 | `src/field.js` | Night search, police chase, orchard frost; drawn by `src/fieldview.js` |
 | `src/school.js` | Flight school: the ten lessons and how they are graded |
