@@ -240,7 +240,7 @@ export function mapLockedBy(g, id) {
 
 export const MEDALS = ['', 'Bronze', 'Silver', 'Gold'];
 /** What is remembered about one attempt at a job. */
-export const newRun = () => ({ time: 0, crashes: 0, worst: 100, inside: true, missed: 0, fanned: 0, hurt: 0, wires: 0, close: 0, lost: 0, snags: 0, healthy: 0, risk: 0, bonds: 0, tilt: 0, calm: false, work: 0, spilt: 0 });
+export const newRun = () => ({ time: 0, crashes: 0, worst: 100, inside: true, missed: 0, fanned: 0, hurt: 0, wires: 0, close: 0, lost: 0, snags: 0, healthy: 0, risk: 0, bonds: 0, tilt: 0, calm: false, work: 0, spilt: 0, by: [] });
 /** 1 bronze, 2 silver, 3 gold. Finishing is always worth bronze. */
 function targets(j, run, care) {
   let silver, gold;

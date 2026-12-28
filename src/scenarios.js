@@ -41,6 +41,7 @@ const JOB_FLIGHTS = {
     { id: 'job2', name: 'From the pad' },
     { id: 'swing', name: 'Calm a swinging load', carry: true, sway: 8, at: { x: BASE.x, z: BASE.z - 160, up: 70 } },
     { id: 'place2', name: 'Set fuel drums down beside the ridge crew', at: { ...back(75), up: 45, over: RIDGE.y }, carry: true, fuel: 0.6 },
+    { id: 'second', name: 'Atlas has gold, now win the Mule its own medal', craft: 'medium', wings: { heavy: 3 }, at: { x: RIDGE.x + 25, z: RIDGE.z + 14, up: 32, over: RIDGE.y }, carry: true, fuel: 0.6 },
     { id: 'pad', name: 'Land on the ridge helipad', at: { ...back(90), up: 30, over: RIDGE.y } },
   ],
   fire: [
@@ -261,6 +262,7 @@ export function startScenario(id, options) {
   g.test = id; g.options = s.wind ? { ...options, wind: s.wind } : options;
   g.skipTo(s.job); if (s.map) g.travel(s.map); if (needsNoLine(g)) g.rig = 'none';
   g.craft = s.craft ?? 'medium'; g.flown = 30; g.placeAtPad(s.pad ?? 'base');
+  if (s.wings) { g.medals[s.job] = Math.max(...Object.values(s.wings)); g.wings[s.job] = { ...s.wings }; if (!g.did(s.job)) g.done.push(s.job); }
   const h = g.heli, T = specOf(g.craft);
   if (!s.at) return g;
   h.x = s.at.x; h.z = s.at.z; h.y = (s.at.over ?? groundHeight(h.x, h.z)) + s.at.up; h.yaw = s.turn ?? (s.face ? Math.atan2(h.x - s.face.x, h.z - s.face.z) : facingRidge);

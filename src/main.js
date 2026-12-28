@@ -1,9 +1,10 @@
 import { TUNE as T } from './tuning.js';
 import { Game, JOBS, STEP } from './game.js';
 import { BRANCHES, MEDALS, craftWait, isOpen, jobOf, leadsText, lockedBy, mapLockedBy, mapOpen, medalRows, placeName, standing } from './jobs.js';
-import { drawWorld, nextCraft } from './worldmap.js';
+import { drawWorld, nextCraft, wingMarks } from './worldmap.js';
 import { AIRCRAFT, specOf } from './aircraft.js';
 import { better, suitText, verdict } from './suits.js';
+import { suited, tally, wing, wingText } from './craftmedals.js';
 import { hoverMass } from './flight.js';
 import { BASE, RIDGE } from './terrain.js';
 import { WEATHER } from './wind.js';
@@ -183,7 +184,7 @@ const cardsIn = list => (title, lines, tag, click, medal) => {
   const b = document.createElement('button'), h = document.createElement('strong'), v = document.createElement('b');
   h.textContent = title; v.textContent = tag; b.className = 'card'; b.append(h, v);
   if (medal) { const m = document.createElement('i'); m.className = 'medal m' + medal; h.prepend(m); }
-  for (const l of lines) { const p = document.createElement('span'); if (l.medal) p.className = 'target', p.append(dot(l.medal), l.text); else p.textContent = l; b.append(p); }
+  for (const l of lines) { const p = document.createElement('span'); if (l.medal) p.className = 'target', p.append(dot(l.medal), l.text); else if (l.wings) p.className = 'wings', p.append(...wingMarks(game, l.wings)); else p.textContent = l; b.append(p); }
   b.disabled = !click; b.onclick = click; list.append(b);
 };
 
@@ -197,7 +198,7 @@ function openJobs(from, school = game.schooled || game.inLesson, map = school ? 
   const list = $('jobsList'), can = !game.test && game.canPick, card = cardsIn(list), won = n => Object.values(game.medals).filter(m => m === n).length;
   list.textContent = ''; $('openAll').lastChild.textContent = game.openAll ? 'On' : 'Off'; $('openAll').hidden = !!game.test;
   if (game.test) card('Back to my saved game', ['Leave this test flight and pick from your own job list.'], '', () => { fly(new Game(store.get())); openJobs('pause'); });
-  $('jobsNote').textContent = game.test ? 'This is a test flight. Go back to your saved game to pick a job.' : can ? `Medals: ${won(3)} gold, ${won(2)} silver, ${won(1)} bronze. Outside flight school, gold also needs wind switched on and no crash.` : game.walk ? 'Get back into the helicopter before you pick another job.' : 'Put down your load or passengers before you pick another job.';
+  $('jobsNote').textContent = game.test ? 'This is a test flight. Go back to your saved game to pick a job.' : can ? `Medals: ${won(3)} gold, ${won(2)} silver, ${won(1)} bronze. Outside flight school, gold also needs wind switched on and no crash. Each helicopter that suits a job can win its own medal there.` : game.walk ? 'Get back into the helicopter before you pick another job.' : 'Put down your load or passengers before you pick another job.';
   $('jobsMaps').replaceChildren(...MAP_IDS.map(id => { const b = document.createElement('button'); b.textContent = MAPS[id].name; b.setAttribute('aria-pressed', id === jobsMap); b.classList.toggle('closed', !game.openAll && !mapOpen(game, id)); b.onclick = () => openJobs(jobsFrom, false, id); return b; }));
   if (jobsMap !== game.map && can) $('jobsNote').textContent = game.openAll || mapOpen(game, jobsMap) ? `Picking a job here takes you to ${placeName(jobsMap)}. Your helicopters and medals come along.` : `${upper(placeName(jobsMap))} is still locked. ${mapLockedBy(game, jobsMap)}`;
   // What can be flown next stands first, then what is locked, then what is done.
@@ -210,6 +211,7 @@ function openJobs(from, school = game.schooled || game.inLesson, map = school ? 
       const lines = !open ? [lockedBy(game, j)] : medal ? [`${MEDALS[medal]} medal${!best ? '' : j.kind === 'lesson' ? `, best score ${best}` : `, ${clock(best)} in the air`}.`] : [j.about ?? j.brief];
       if (j.cargo && open) { const kinds = j.cargo.filter((c, i) => j.cargo.findIndex(o => o.name === c.name) === i), count = c => j.cargo.filter(o => o.name === c.name).length; lines.push(`Load: ${kinds.map(c => `${count(c) > 1 ? `${count(c)} × ` : ''}${c.name}, ${c.mass} kg${c.grade ? `, ${c.grade}` : ''}`).join('; ')}.${j.crew ? ' People on the ground.' : ''}`); }
       lines.push(...medalRows(j).map(([m, text]) => ({ medal: m, text: upper(text) })));
+      if (open && suited(j).length) lines.push({ wings: j });
       if (open && !game.did(j.id) && leadsText(game, j)) lines.splice(1, 0, leadsText(game, j));
       if (open && suitText(game, j)) lines.splice(1, 0, suitText(game, j));
       card(j.title, lines, !open ? 'Locked' : here ? 'Start over' : medal ? 'Fly again' : 'Start', open && can ? () => { if (game.pick(j.id)) { showResult(null); saveGame(); closeJobs(true); clearToasts(); if (!game.inLesson) toast(better(game, j) ? `${j.title}. The ${better(game, j)} suits this job better. Switch in the Hangar.` : j.title); } } : null, medal);
@@ -250,6 +252,7 @@ $('schoolBtn').onclick = () => openJobs('pause', true);
 $('jobsDone').onclick = () => closeJobs(false);
 
 const rated = (id, y) => { const s = specOf(id); return Math.floor((hoverMass(y, s, 0, game.place.air) - s.emptyMass - s.fuelMax - T.hookMass) / 10) * 10; };
+const wonBy = id => { const t = tally(game, id); return `Its own medals: ${t.won} of ${t.all}${t.won ? `, ${t.gold} gold` : ''}.`; };
 // The hangar: choose a helicopter while parked on a pad.
 let hangarFrom = null;
 function openHangar(from) {
@@ -262,8 +265,8 @@ function openHangar(from) {
   game.stable();
   for (const [id, a] of Object.entries(AIRCRAFT)) {
     const own = game.owns(id), near = game.isHere(id), here = game.craft === id, s = game.fleet[id], worn = s && [s.health < 99.5 && `condition ${Math.ceil(s.health)}%`, s.wear >= 1 && `gearbox ${Math.round(100 - s.wear)}%`].filter(Boolean).join(', ');
-    const suits = now && verdict(now, id), says = suits && (suits.level === 'best' ? `Suits this job. ${suits.why}` : suits.level === 'no' ? suits.why : `For this job: ${suits.why}`);
-    card(`${a.name}, ${a.kind.toLowerCase()}`, [...(says ? [says] : []), a.about, `Lifts ${rated(id, BASE.y)} kg near base with a full tank, ${rated(id, RIDGE.y)} kg up at the ridge, and more as fuel burns off. ${a.seats} seats.${a.hoist ? '' : ' No winch, so a rescued patient flies on a rope below.'}`, ...(worn ? [`Needs the workshop: ${worn}.`] : [])],
+    const suits = now && verdict(now, id), says = suits && (suits.level === 'best' ? `Suits this job. ${suits.why} Its medal here: ${MEDALS[wing(game, now, id)].toLowerCase() || 'none yet'}.` : suits.level === 'no' ? suits.why : `For this job: ${suits.why}`);
+    card(`${a.name}, ${a.kind.toLowerCase()}`, [...(says ? [says] : []), a.about, `Lifts ${rated(id, BASE.y)} kg near base with a full tank, ${rated(id, RIDGE.y)} kg up at the ridge, and more as fuel burns off. ${a.seats} seats.${a.hoist ? '' : ' No winch, so a rescued patient flies on a rope below.'}`, ...(own ? [wonBy(id)] : []), ...(worn ? [`Needs the workshop: ${worn}.`] : [])],
       here ? 'Flying now' : own ? (!near ? 'At the sawmill' : ready ? 'Switch' : 'Parked') : `Arrives ${craftWait(game, id)}`,
       own && near && !here && ready ? () => { if (game.switchTo(id)) { input.setLever(0); input.clearTrim(); saveGame(); closeHangar(true); } } : null);
   }
@@ -501,11 +504,11 @@ function hud(dt) {
   const goal = standing(game), all = short.matches ? performance.now() < peek : input.settings.medalList;
   $('medals').hidden = !goal || resultFor > 0;
   if (goal) {
-    const key = [game.current.id, goal.medal, goal.now, goal.out, all, short.matches].join();
+    const own = all ? wingText(game) : '', key = [game.current.id, goal.medal, goal.now, goal.out, own, all, short.matches].join();
     if (hud.goal !== key) {
       hud.goal = key;
       $('medalNow').replaceChildren(dot(goal.medal), short.matches && !all ? MEDALS[goal.medal] : `${MEDALS[goal.medal]} so far${goal.now ? `, ${goal.now}` : ''}${goal.out ? `, ${goal.out}` : ''}`);
-      $('medalRows').replaceChildren(...(all ? goal.rows.map(r => { const s = document.createElement('span'); s.className = r.met ? 'met' : ''; s.append(dot(r.medal), upper(r.text)); return s; }) : []));
+      $('medalRows').replaceChildren(...(all ? goal.rows.map(r => { const s = document.createElement('span'); s.className = r.met ? 'met' : ''; s.append(dot(r.medal), upper(r.text)); return s; }) : []), ...(own ? [Object.assign(document.createElement('span'), { className: 'own', textContent: own })] : []));
     }
   }
   const gauge = game.gauge, more = gauge?.extra;
