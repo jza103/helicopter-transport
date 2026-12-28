@@ -37,13 +37,13 @@ export class TreetopView {
   }
   /** `inside` is true in first person and in VR, where the cabin draws the passenger. */
   update(game, dt, inside) {
-    const doing = game.current?.kind === 'treetop', f = doing ? game.field : null, need = doing || (game.did('survey') && !game.did('treetop')), h = game.heli, k = AIRCRAFT[h.craft].look.scale, t = game.time, on = !!f && !!h.cabin && !game.crashed;
+    const doing = game.current?.kind === 'treetop', f = doing ? game.field : null, need = doing || inNeed(game).some(j => j.id === 'treetop'), h = game.heli, k = AIRCRAFT[h.craft].look.scale, t = game.time, on = !!f && !!h.cabin && !game.crashed;
     this.toys.forEach((m, i) => {
       const o = f?.toys[i] ?? STUCK[i], p = f ? hangs(game, o) : { x: o.x, y: o.y, z: o.z }; m.visible = need && !o.got;
       if (o.fell) { const d = (o.fall = Math.min(1, (o.fall ?? 0) + dt * 0.8)); m.position.set(o.x + 1.6 * d, o.y + (o.ground + 0.15 - o.y) * d * d, o.z + d); m.rotation.z = 2.4 * d; } else { m.position.set(p.x, p.y, p.z); m.rotation.set(0.15 * Math.sin(t * 1.7) + (o.loose ?? 0) * 0.005, 0.5, 0.12 * Math.sin(t * 1.3)); }
     });
     const p = PLACES.treetop, who = game.walk ?? h, near = Math.hypot(p.x - who.x, p.z - who.z);
-    this.owner.visible = need && !on && (doing || inNeed(game).some(j => j.id === 'treetop')) || (game.did('treetop') && !doing); if (this.owner.visible) { this.owner.position.set(p.x, p.y, p.z); this.owner.rotation.y = Math.atan2(p.x - who.x, p.z - who.z); this.wave.rotation.z = need && near > 14 ? 2.5 + 0.45 * Math.sin(t * 6) : 0.12; }
+    this.owner.visible = (need && !on) || (game.did('treetop') && !doing); if (this.owner.visible) { this.owner.position.set(p.x, p.y, p.z); this.owner.rotation.y = Math.atan2(p.x - who.x, p.z - who.z); this.wave.rotation.z = need && near > 14 ? 2.5 + 0.45 * Math.sin(t * 6) : 0.12; }
     // Once it is all over, the little helicopter flies again.
     this.pet.visible = game.did('treetop') && !doing; if (this.pet.visible) { const a = t * 0.7, r = 7 + 2 * Math.sin(t * 0.23); this.pet.position.set(p.x + Math.cos(a) * r, groundHeight(p.x, p.z) + 4.5 + 1.5 * Math.sin(t * 0.5), p.z + Math.sin(a) * r); this.pet.rotation.set(-0.15, -a + Math.PI, 0.25, 'YXZ'); this.pet.userData.rotor.rotation.y += dt * 40; }
     const o = on && f.phase === 'reach' ? f.toys[f.at] : null, e = o && f.reach; this.on = on && f.phase === 'reach'; this.show(this.on && !inside); this.ring.visible = this.dot.visible = !!e && e.d < 12;
