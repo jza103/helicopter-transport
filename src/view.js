@@ -8,7 +8,8 @@ import { SawView } from './sawview.js';
 import { LinemanView } from './linemanview.js';
 import { LogView, logModel, poseLogs } from './logview.js';
 import { BLADES } from './saw.js';
-import { gameCamera, mirrorCamera, sideCamera } from './slingview.js';
+import { RAMP } from './heavyjobs.js';
+import { gameCamera, mirrorCamera, rampCamera, sideCamera } from './slingview.js';
 import { aimsLamp, darkness, fieldOf, lamp } from './field.js';
 import { shot } from './cityjobs.js';
 import { C, mat, box, cyl, put, cast, person, Puffs } from './parts.js';
@@ -21,8 +22,17 @@ import { landMesh, valleyPaint, forest, padDecal, shopDecal, windsock } from './
 import { CityView } from './cityview.js';
 import { ArcticView } from './arcticview.js';
 import { JungleView } from './jungleview.js';
+import { TwinHooks, bison, longLoad } from './heavyview.js';
 
+/** A helicopter's name, to put on its side. */
+function nameplate(craft) {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
+  const c = cv.getContext('2d'); c.fillStyle = '#fff6e6'; c.font = 'bold 60px "Arial Narrow", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(AIRCRAFT[craft].name.toUpperCase(), 128, 34);
+  const paint = new THREE.CanvasTexture(cv); paint.colorSpace = THREE.SRGBColorSpace;
+  return (w, h) => new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: paint, transparent: true, polygonOffset: true, polygonOffsetFactor: -2 }));
+}
 function helicopter(craft) {
+  if (AIRCRAFT[craft].rotors) return bison(nameplate(craft));
   const { scale, body, blades } = AIRCRAFT[craft].look, R = specOf(craft).rotorRadius / scale;
   const g = new THREE.Group(), red = mat(body), cream = mat(C.cream), dark = mat(C.dark), glass = mat(0x24404d, { emissive: 0x182c36 });
   const hull = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 9), red); hull.scale.set(1.15, 1.15, 2.1); put(g, hull, 0, 1.6, -0.4);
@@ -37,10 +47,8 @@ function helicopter(craft) {
   put(cabin, box(0.7, 0.3, 0.3, dark), 0, 1.05, -2.5).rotation.x = -0.35;
   const boom = cyl(0.16, 0.42, 5.4, red, 8); boom.rotation.x = Math.PI / 2; put(g, boom, 0, 1.95, 4);
   // Its name on both sides of the tail.
-  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
-  const c = cv.getContext('2d'); c.fillStyle = '#fff6e6'; c.font = 'bold 60px "Arial Narrow", Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(AIRCRAFT[craft].name.toUpperCase(), 128, 34);
-  const paint = new THREE.CanvasTexture(cv); paint.colorSpace = THREE.SRGBColorSpace;
-  for (const s of [-1, 1]) { const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 0.65), new THREE.MeshLambertMaterial({ map: paint, transparent: true, polygonOffset: true, polygonOffsetFactor: -2 })); put(g, sign, s * 0.45, 2, 3).rotation.y = s * Math.PI / 2; }
+  const sign = nameplate(craft);
+  for (const s of [-1, 1]) { put(g, sign(2.6, 0.65), s * 0.45, 2, 3).rotation.y = s * Math.PI / 2; }
   put(g, box(0.12, 1.7, 0.9, cream), 0, 2.6, 6.5).rotation.x = 0.35;
   put(g, box(2, 0.08, 0.5, cream), 0, 2, 5.4);
   for (const s of [-1, 1]) {
@@ -170,6 +178,7 @@ export class View {
     this.rope.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(17 * 4 * 3), 3));
     const idx = []; for (let i = 0; i < 16; i++) { const a = i * 4; idx.push(a, a + 4, a + 1, a + 1, a + 4, a + 5, a + 2, a + 6, a + 3, a + 3, a + 6, a + 7); }
     this.rope.geometry.setIndex(idx); this.rope.frustumCulled = false; this.s.add(this.rope);
+    this.twin = new TwinHooks(this.s, this.hook, () => { const m = new THREE.Mesh(this.rope.geometry.clone(), this.rope.material); m.frustumCulled = false; this.s.add(m); return m; });
 
     // Depth cue: a ring on the ground directly under the load.
     this.under = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.45, 28), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
@@ -381,21 +390,22 @@ export class View {
     g.visible = !game.crashed || Math.floor(t * 8) % 2 === 0;
     g.position.set(h.x, h.y, h.z); g.rotation.set(h.pitch, h.yaw, h.roll, 'YXZ');
     if (game.crashed) g.rotation.z += 0.9;
-    rotor.rotation.y += dt * 34 * h.rpm; tail.rotation.x += dt * 50;
+    rotor.rotation.y += dt * 34 * h.rpm; tail.rotation.x += dt * 50; if (this.heli.aft) this.heli.aft.rotation.y -= dt * 34 * h.rpm;
+    const door = g.userData.ramp; if (door) door.rotation.x += ((game.current?.kind === 'ramp' && (game.field.high < 6 || game.field.held > 0) ? 0.3 : -0.75) - door.rotation.x) * Math.min(1, dt * 2);
 
     this.mule.visible = !game.did('lumber') && h.craft !== 'medium'; if (game.did('survey')) this.saw.rotation.x += dt * 9;
 
     // Cargo
     if (this.cargoOf !== game.cargo) {
       this.cargo.forEach(m => this.s.remove(m, ...(m.userData.flag ? [m.userData.flag] : []))); this.cargoOf = game.cargo;
-      this.cargo = game.cargo.map(c => { const m = c.kind === 'logs' ? logModel(c) : cargoModel(c.kind); this.s.add(m); if (m.userData.flag) this.s.add(m.userData.flag); return m; });
+      this.cargo = game.cargo.map(c => { const m = c.kind === 'logs' ? logModel(c) : c.long ? longLoad(c) : cargoModel(c.kind); this.s.add(m); if (m.userData.flag) this.s.add(m.userData.flag); return m; });
     }
     // Ground crews: a small bob when they walk, flat on the ground when they were hit.
     if (this.crewOf !== game.crew) { this.crew?.forEach(m => this.s.remove(m)); this.crewOf = game.crew; this.crew = game.crew.map((_, i) => { const m = cast(person(i % 2 ? 0xe8782a : 0xf2c230)); put(m, new THREE.Mesh(new THREE.SphereGeometry(0.23, 8, 5, 0, 7, 0, 1.6), mat(C.cream)), 0, 1.7, 0); this.s.add(m); return m; }); }
     game.crew.forEach((p, i) => { const m = this.crew[i], down = p.down > 1; m.position.set(p.x, p.y + (down ? 0.2 : p.pace ? Math.abs(Math.sin(t * 9 + i)) * 0.09 : 0), p.z); m.rotation.set(down ? -Math.PI / 2 : 0, p.face, 0, 'YXZ'); });
     game.cargo.forEach((c, i) => {
       const m = this.cargo[i]; if (m.userData.logs) return poseLogs(m, c, c === game.carry);
-      m.position.set(c.x, c.y, c.z);
+      m.position.set(c.x, c.y, c.z); if (c.long) { m.rotation.y = c.yaw; return; }
       if (m.userData.mix) { const full = game.field?.mix / 400 || 0; m.userData.mix.visible = full > 0.02; m.userData.mix.position.y = 0.9 + 0.7 * full; }
       if (c === game.carry) { m.rotation.x = (h.z - c.z) * 0.06; m.rotation.z = -(h.x - c.x) * 0.06; } else { const s = groundSlope(c.x, c.z); m.rotation.x = c.onGround ? Math.atan(s.z) : 0; m.rotation.z = c.onGround ? -Math.atan(s.x) : 0; }
     });
@@ -404,7 +414,7 @@ export class View {
     const inside = stowed(game), hoist = game.rig === 'hoist'; this.basket.visible = (hoist || game.rig === 'rope') && !inside;
     this.bucket.position.copy(this.hook.position); this.basket.position.copy(this.hook.position); this.basket.rotation.y = game.angle;
     // The winch sits over the right-hand door, where the crew pulls the basket in.
-    const size = AIRCRAFT[h.craft].look.scale, near = hoist ? Math.min(1, Math.max(0, 1 - (game.winch - 3) / 14)) : 0, load = game.loading, side = 1.75 * size * near - 0.9 * load;
+    const size = AIRCRAFT[h.craft].look.winch ?? AIRCRAFT[h.craft].look.scale, near = hoist ? Math.min(1, Math.max(0, 1 - (game.winch - 3) / 14)) : 0, load = game.loading, side = 1.75 * size * near - 0.9 * load;
     const arm = hoist ? { x: Math.cos(h.yaw) * 1.6 * size, y: 2.4 * size, z: -Math.sin(h.yaw) * 1.6 * size } : { x: 0, y: 0, z: 0 };
     this.basket.position.x += Math.cos(h.yaw) * side; this.basket.position.z -= Math.sin(h.yaw) * side; this.basket.position.y += 2.6 * load;
     const fill = game.water / game.spec.bucketSize; this.bucket.userData.water.visible = fill > 0.02;
@@ -413,8 +423,9 @@ export class View {
     this.hiker.visible = game.current?.kind === 'rescue' && !game.aboard;
     this.missionEffects(game, dt);
     const end = this.basket.visible ? this.basket.position : game.hook;
-    this.drawRope({ x: h.x + arm.x, y: h.y + arm.y, z: h.z + arm.z }, { x: end.x, y: end.y + ({ hook: 0, bucket: 2 }[game.rig] ?? 0.9), z: end.z }, game.line + arm.y);
-    this.rope.visible = this.mode !== 'down' && !inside && game.rig !== 'saw'; // it would run straight into the lens
+    this.drawRope(this.rope, { x: h.x + arm.x, y: h.y + arm.y, z: h.z + arm.z }, { x: end.x, y: end.y + ({ hook: 0, bucket: 2 }[game.rig] ?? 0.9), z: end.z }, game.line + arm.y);
+    const two = this.twin.update(game, (...a) => this.drawRope(...a)); if (two) this.hook.visible = false;
+    this.rope.visible = this.mode !== 'down' && !inside && game.rig !== 'saw' && !two; // it would run straight into the lens
 
     const low = game.carry ?? game.hook, lg = Math.max(WATER, floorAt(game, low.x, low.z, low.y));
     this.under.position.set(low.x, lg + 0.25, low.z);
@@ -454,12 +465,14 @@ export class View {
   }
 
   lineman(game) { return game.current?.kind === 'lineman' && game.field.phase === 'fly' && !!game.heli.cabin; }
+  ramp(game) { return game.current?.kind === 'ramp' && game.field.phase === 'up' && !!AIRCRAFT[game.craft].ramp; }
   /** The small second view right now: its name on the button and its title, or why there is none. */
   insetFor(game) {
     if (game.crashed || game.heli.grounded) return { none: 'The second view opens once you are in the air' };
     if (aimsLamp(game)) return { name: 'Zoom view', title: game.ir ? 'Infrared, zoomed' : 'Spotlight, zoomed' };
     if (fieldOf(game)?.camera) return { name: 'Camera view', title: game.field.live ? (game.field.on ? 'Live' : 'Live, bad picture') : 'Camera' };
     if (this.lineman(game)) return { name: 'Lineman view', title: 'Lineman, at the wire' };
+    if (this.ramp(game)) return { name: 'Ramp view', title: 'Crew, at the ramp' };
     if (stowed(game)) return { none: 'Nothing hangs below you, so there is no sling view' };
     if (this.mode === 'down') return { none: 'You are already looking down. Change the view to use the sling view' };
     const name = game.rig === 'saw' ? 'Saw view' : 'Sling view';
@@ -472,6 +485,7 @@ export class View {
     let hidden = [this.heli.g, this.nose, this.zone];
     if (this.insetFor(game).mirror) return this.renderMirror(game, h, place);
     if (this.lineman(game)) { place(sideCamera(h, AIRCRAFT[h.craft].look.scale)); hidden = [this.nose, this.zone]; }
+    else if (this.ramp(game)) { place(rampCamera(h, RAMP)); hidden = [this.nose, this.zone]; }
     else if (aimsLamp(game)) {
       const l = lamp(game); c.up.set(0, 1, 0); c.position.set(h.x, h.y - 0.5, h.z); c.lookAt(l.x, l.y + 0.8, l.z);
       c.fov = Math.min(60, Math.max(3, 2 * Math.atan(l.r * 1.15 / l.d) * 180 / Math.PI)); hidden = [this.heli.g, this.nose];
@@ -512,7 +526,7 @@ export class View {
       this.pane.frustumCulled = false;
     }
     if (this.glass.width !== size) this.glass.setSize(size, size);
-    place(mirrorCamera(h, AIRCRAFT[h.craft].look.scale, this.feel));
+    place(mirrorCamera(h, AIRCRAFT[h.craft].look.mirror ?? AIRCRAFT[h.craft].look.scale, this.feel));
     this.pane.material.uniforms.bend.value = c.fov * Math.PI / 360;
     c.aspect = 1; c.updateProjectionMatrix(); this.dome.position.copy(c.position);
     // From the pilot's seat the hull is not drawn, but the mirror still sees it.
@@ -553,8 +567,8 @@ export class View {
     this.water.update(dt, 9.8);
   }
 
-  drawRope(h, k, line) {
-    const p = this.rope.geometry.attributes.position, d = Math.hypot(h.x - k.x, h.y - k.y, h.z - k.z);
+  drawRope(rope, h, k, line) {
+    const p = rope.geometry.attributes.position, d = Math.hypot(h.x - k.x, h.y - k.y, h.z - k.z);
     const slack = Math.max(0, line - d) * 0.35, w = 0.045;
     for (let i = 0; i <= 16; i++) {
       const u = i / 16, sag = Math.sin(u * Math.PI) * slack;
@@ -567,12 +581,12 @@ export class View {
 
   blowDust(h, dt) {
     const p = this.dustPts.geometry.attributes.position, g = groundHeight(h.x, h.z), agl = h.y - g;
-    const high = 16 * downwash(h.craft), strength = agl < high && g > WATER ? h.lever * (1 - agl / high) : 0;
+    const high = 16 * downwash(h.craft), wide = Math.max(1, downwash(h.craft)), strength = agl < high && g > WATER ? h.lever * (1 - agl / high) : 0;
     this.dust.forEach((d, i) => {
       d.life -= dt;
       if (d.life <= 0 && strength > 0.12 && Math.random() < strength * 0.25) {
-        const a = Math.random() * 6.283, v = 7 + Math.random() * 7;
-        Object.assign(d, { life: 0.9 + Math.random() * 0.5, x: h.x + Math.cos(a) * 4, z: h.z + Math.sin(a) * 4, vx: Math.cos(a) * v, vz: Math.sin(a) * v, up: Math.random() * 1.6 });
+        const a = Math.random() * 6.283, v = (7 + Math.random() * 7) * wide;
+        Object.assign(d, { life: 0.9 + Math.random() * 0.5, x: h.x + Math.cos(a) * 4 * wide, z: h.z + Math.sin(a) * 4 * wide, vx: Math.cos(a) * v, vz: Math.sin(a) * v, up: Math.random() * 1.6 });
       }
       if (d.life > 0) { d.x += d.vx * dt; d.z += d.vz * dt; d.up += dt * 1.4; p.setXYZ(i, d.x, groundHeight(d.x, d.z) + d.up, d.z); } else p.setY(i, -999);
     });
@@ -636,7 +650,7 @@ export class View {
     if (inside) {
       // The pilot's right-hand seat. The view rides with the helicopter; only the head turns freely.
       const g = this.heli.g; g.updateMatrixWorld();
-      this.cam.position.set(0.4, 2.02, -1.15).applyMatrix4(g.matrixWorld);
+      this.cam.position.set(...(this.heli.eye ?? [0.4, 2.02, -1.15])).applyMatrix4(g.matrixWorld);
       this.cam.quaternion.setFromEuler(this.level ? new THREE.Euler(0, h.yaw, 0) : g.rotation).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(this.head.pitch - 0.12, this.head.yaw, 0, 'YXZ')));
       if (h.shake > 0.05) this.cam.position.y += Math.sin(game.time * 43) * 0.05 * h.shake;
       this.eye = null;

@@ -93,7 +93,7 @@ export const lineman = {
     // After a crash the lineman climbs on again. What is mended stays mended.
     if (f.phase === 'fly' && !h.cabin) Object.assign(f, { phase: 'board', held: 0, clipped: false, off: false, near: false, reach: null });
     if (f.phase === 'board') {
-      f.held = g.pad?.fuel(g) && h.lever < 0.25 && g.rig === 'none' ? f.held + dt : 0;
+      f.held = g.pad?.fuel(g) && h.lever < 0.25 && g.rig === 'none' && !AIRCRAFT[g.craft].wheels ? f.held + dt : 0;
       if (f.held < STRAP_IN) return;
       Object.assign(f, { phase: 'fly', held: 0 }); h.cabin = LINEMAN;
       return g.emit('attach', 'The lineman is strapped in on the right-hand side. Fly to the power line.');
@@ -142,6 +142,7 @@ export const lineman = {
   brief(g, f) {
     if (f.phase === 'clear') return 'Slide away from the line, slowly.';
     if (f.phase === 'board') {
+      if (AIRCRAFT[g.craft].wheels) return `The ${AIRCRAFT[g.craft].name} has wheels, so the lineman has no skid to stand on. Switch to another helicopter on the pad.`;
       if (f.held > 0) return 'Stay down while the lineman straps in.';
       if (g.rig !== 'none') return 'Take the line off first. The lineman sits where it would swing.';
       return `${f.spots.some(o => o.saw) ? 'Your saw damaged the power line' : 'A storm has damaged the power line'}, and the town cannot do without it. Land on a pad with a fuel crew to pick up the lineman.`;

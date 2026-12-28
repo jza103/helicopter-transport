@@ -41,6 +41,10 @@ export const CORNICES = [-35, 40, 115, 190].map(x => ({ x, z: crestZ(x) + 22 }))
 export const HAMLET = { x: 80, z: -95 };
 export const DEBRIS = { x: 45, z: -245, r: 60 };
 
+// A refuge on the crest, with a stone ledge in front that is far too narrow to land on.
+const TOP = { x: -100, z: crestZ(-100) };
+export const REFUGE = { ...TOP, y: raw(TOP.x, TOP.z) + 2.5, w: 26, d: 5.4 };
+
 const flats = [
   level(VILLAGE.x, VILLAGE.z, 62, 120, VILLAGE.y),
   level(LIFT.from.x, LIFT.from.z, 12, 34), level(LIFT.to.x, LIFT.to.z, 14, 40), ...FOOTINGS.map(f => level(f.x, f.z, 9, 27)),
@@ -71,6 +75,7 @@ const farms = [[-22, -8, 1], [-4, 14, 0], [18, -12, 3], [27, 13, 2]].map(([x, z,
 const stops = [[LIFT.from, 1], [LIFT.to, 6]].map(([p, i]) => ({ x: p.x, z: p.z, w: 9, d: 9, top: (i === 1 ? flats[1].y : flats[2].y) + 8, kind: 'lift', name: 'the lift station' }));
 const at = (x, z, w, d, top, kind, bottom) => ({ x: STATION.x + x, z: STATION.z + z, w, d, top: STATION.y + top, ...(bottom && { bottom: STATION.y + bottom }), kind, name: 'the station' });
 const station = [at(-30, -8, 11, 26, 7.5, 'lab', 1.6), at(-30, 18, 11, 12, 7.5, 'lab', 1.6), at(26, -24, 13, 13, 9, 'dome'), at(-8, -36, 1.4, 1.4, 34, 'mast')];
+const refuge = [{ x: REFUGE.x, z: REFUGE.z, w: REFUGE.w, d: REFUGE.d, top: REFUGE.y, kind: 'ledge', name: 'the ledge' }, { x: REFUGE.x - 17.5, z: REFUGE.z, w: 9, d: 7, top: REFUGE.y + 4.5, kind: 'refuge', name: 'the refuge' }];
 // An icebreaker waits in the lead for spring.
 export const BREAKER = { x: leadX(-20), z: -20, y: 6 };
 const ship = [{ x: BREAKER.x, z: BREAKER.z, w: 20, d: 84, top: BREAKER.y }, { x: BREAKER.x, z: BREAKER.z + 14, w: 17, d: 18, top: BREAKER.y + 15 }].map(s => ({ ...s, kind: 'ship', name: 'the icebreaker' }));
@@ -84,13 +89,14 @@ export const THIN = [{ x: 460, z: 300, bears: 440 }, { x: 685, z: 50, bears: 350
 
 /** The open ice has nothing to slow the wind down. */
 const breeze = (x, z) => { const sea = smooth(0, 160, x - shoreX(z)); return { faster: 1 + 0.2 * sea, rough: -0.08 * sea }; };
-export const ARCTIC = makeWorld({ cols: 215, rows: 170, shape, solids: [...houses, ...church, ...farms, ...stops, ...station, ...ship], breeze });
+export const ARCTIC = makeWorld({ cols: 215, rows: 170, shape, solids: [...houses, ...church, ...farms, ...stops, ...station, ...ship, ...refuge], breeze });
 const near = (p, q, r) => Math.hypot(p.x - q.x, p.z - q.z) < r;
 
 const packed = [VILLAGE, SNOW_SHOP, STATION, CLINIC];
 /** How much loose snow lies here for a rotor to blow up, 0 to 1. */
 export function looseSnow(x, z) {
   const p = { x, z };
+  if (near(p, REFUGE, 30)) return 0.12; // the wind keeps the crest almost bare
   if (packed.some(o => near(p, o, 14))) return 0.15;
   if (near(p, VILLAGE, 60)) return 0.35;
   const sea = smooth(-20, 25, x - shoreX(z));

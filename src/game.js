@@ -15,6 +15,7 @@ import { groundHeight, groundSlope, treesNear, treeReach, useWorld, WATER } from
 import { newRain, stepRain, digBrief } from './rain.js';
 import { newSnow, stepSnow, stepBolts, boltBrief } from './snow.js';
 import { stepLogs, canPump, pump, pumpLabel, drain, fuelNote, logBrief, logTarget, logsLeft } from './logging.js';
+import { hooksMiss, partsOf, turnLoad } from './heavyjobs.js';
 import { MAPS, deckUnder, floorAt, walls } from './maps.js';
 
 export { JOBS, jobIndex } from './jobs.js';
@@ -134,7 +135,7 @@ export class Game {
     if (!this.loan) this.stable();
     return {
       v: 4, map: own.map, kept: this.kept, fault: this.fault, openAll: this.openAll, craft: own.craft, fleet: own.fleet, done: this.done, medals: this.medals, best: this.best, run: this.loan ? {} : this.run, job: this.loan ? this.loan.job : this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: own.lastPad, rig: own.rig, fires: this.fires.map(f => f.heat), cut: this.field?.trees?.map(t => +t.cut),
-      cargo: (this.loan ? [] : this.cargo).map(({ x, y, z, delivered, health }) => ({ x, y, z, delivered, health })),
+      cargo: (this.loan ? [] : this.cargo).map(({ x, y, z, yaw, delivered, health }) => ({ x, y, z, yaw, delivered, health })),
     };
   }
 
@@ -144,7 +145,7 @@ export class Game {
   loadCargo() {
     useWorld(this.place.world);
     this.cargo = (this.current?.cargo ?? []).map(c => ({
-      ...c, ...(c.kind === 'logs' && { tall: 1.2 }), ...LOADS[c.grade ?? 'normal'], home: { x: c.x, z: c.z }, y: groundHeight(c.x, c.z), vx: 0, vy: 0, vz: 0, delivered: false, health: 100, lost: 0,
+      ...c, ...(c.kind === 'logs' && { tall: 1.2 }), ...LOADS[c.grade ?? 'normal'], home: { x: c.x, z: c.z, yaw: c.yaw }, yawV: 0, y: groundHeight(c.x, c.z), vx: 0, vy: 0, vz: 0, delivered: false, health: 100, lost: 0,
     }));
     this.crew = newCrew(this.current);
     this.movers = []; this.snow = newSnow(); this.rain = { ...newRain(), here: this.rain.here }; this.field = fieldOf(this)?.start(this) ?? null; this.ir = false;
@@ -154,7 +155,7 @@ export class Game {
     this.carry = null;
     for (const c of this.cargo) if (!c.delivered) this.sendHome(c);
   }
-  sendHome(c) { Object.assign(c, { x: c.home.x, z: c.home.z, y: groundHeight(c.home.x, c.home.z), vx: 0, vy: 0, vz: 0, health: 100, lost: 0 }); }
+  sendHome(c) { Object.assign(c, { x: c.home.x, z: c.home.z, y: groundHeight(c.home.x, c.home.z), vx: 0, vy: 0, vz: 0, yaw: c.home.yaw, yawV: 0, health: 100, lost: 0 }); }
   letGo() {
     const c = this.carry;
     this.carry = null; c.grace = 0;
@@ -197,7 +198,7 @@ export class Game {
   }
 
   /** The load a slow enough hook could grab right now. */
-  hookable() { return this.hookPace > Math.max(T.hookSpeed, this.current?.hookPace ?? 0) ? null : this.loadInReach(); }
+  hookable() { return this.hookPace > Math.max(T.hookSpeed, this.current?.hookPace ?? 0) ? null : (c => (c && !hooksMiss(this, c) ? c : null))(this.loadInReach()); }
   // Both ends of the line count, so neither a fast pass nor a wildly swinging hook can snatch a load.
   get hookPace() { return Math.max(Math.hypot(this.heli.vx, this.heli.vz), Math.hypot(this.hook.vx ?? 0, this.hook.vz ?? 0)); }
   loadInReach() {
@@ -296,7 +297,7 @@ export class Game {
       return;
     }
     const c = this.hookable();
-    if (!c) return this.emit('miss', this.loadInReach() ? 'Too fast to hook up. Slow to a hover over the load' : 'Bring the hook closer to a load');
+    if (!c) return this.emit('miss', hooksMiss(this, this.loadInReach()) || this.loadInReach() ? hooksMiss(this, this.loadInReach()) || 'Too fast to hook up. Slow to a hover over the load' : 'Bring the hook closer to a load');
     this.carry = c;
     // The hook grabs from a few meters off, so the line starts that much longer and takes
     // itself in, instead of snatching the load into the air.
@@ -336,11 +337,12 @@ export class Game {
       pull.x = -t * nx; pull.y = -t * ny; pull.z = -t * nz;
     }
     this.lineTaut = len > line || stiff; this.tension = Math.hypot(pull.x, pull.y, pull.z);
-    const area = load ? load.area : this.carry ? 2.2 : 0.3;
+    const area = load ? load.area : this.carry ? this.carry.area ?? 2.2 : 0.3;
     const rx = b.vx - this.wind.x, rz = b.vz - this.wind.z;
     const d = 0.6 * area * Math.hypot(rx, b.vy, rz) + mass * T.swingDrag;
     fx -= d * rx; fy -= d * b.vy; fz -= d * rz;
     b.vx += fx / mass * dt; b.vy += fy / mass * dt; b.vz += fz / mass * dt;
+    if (b.long) turnLoad(this, b, dt);
     this.moveBody(b, dt, !!load);
     if (this.carry) Object.assign(this.hook, { x: b.x, y: b.y + (b.tall ?? 1.2), z: b.z, vx: b.vx, vy: b.vy, vz: b.vz });
     return pull;
@@ -350,14 +352,14 @@ export class Game {
     b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
     // Water this deep swallows a load.
     if (this.place.deep && b.kind && !b.lost && !b.delivered && b.y < WATER - 1) return this.sink(b);
-    const bed = floorAt(this, b.x, b.z, b.y), g = floats ? rigFloor(this, bed) : bed;
+    const parts = partsOf(b), bed = Math.max(...parts.map(p => floorAt(this, p.x, p.z, b.y))), g = floats ? rigFloor(this, bed) : bed;
     b.onGround = b.y <= g + 0.02;
     // Only loads and patients can be hurt. An empty hook or bucket shrugs it off.
     const frail = b.kind || (b === this.hook && this.aboard);
     b.shaken = Math.max(0, (b.shaken ?? 0) - dt);
-    if (!b.onGround && !b.lost) { if (frail) this.bump(b); this.fend(b, frail); }
+    if (!b.onGround && !b.lost) for (const p of parts) { if (frail) this.bump(b, p); this.fend(b, frail, p); }
     if (b.y < g) {
-      if (frail) { const s = groundSlope(b.x, b.z, b.y); this.knock(b, (b.vx * s.x + b.vz * s.z - b.vy) / Math.hypot(1, s.x, s.z), 'the ground'); }
+      if (frail) { const s = b.long ? { x: 0, z: 0 } : groundSlope(b.x, b.z, b.y); this.knock(b, (b.vx * s.x + b.vz * s.z - b.vy) / Math.hypot(1, s.x, s.z), 'the ground'); }
       if (b.vy < -3 && b.kind) this.emit('thud', '');
       b.y = g; b.vy = Math.max(0, b.vy);
       // A moving deck takes it along.
@@ -373,8 +375,8 @@ export class Game {
   }
   storeOf(b) { return this.place.stores.find(([p]) => Math.hypot(b.home.x - p.x, b.home.z - p.z) < 60)?.[1] ?? 'base'; }
   /** Walls push whatever hangs on the line back out. */
-  fend(b, frail) {
-    for (const { s, nx, nz, deep } of walls(this, b.x, b.z, b.y, frail ? 1.1 : 0.3, b.tall ?? 1.2)) {
+  fend(b, frail, at = b) {
+    for (const { s, nx, nz, deep } of walls(this, at.x, at.z, b.y, frail ? 1.1 : 0.3, b.tall ?? 1.2)) {
       const into = -((b.vx - (s.vx ?? 0)) * nx + (b.vz - (s.vz ?? 0)) * nz);
       if (deep) { b.x += nx * 0.1; b.z += nz * 0.1; }
       if (into <= 0) continue;
@@ -383,9 +385,9 @@ export class Game {
     }
   }
   // A load swinging into a tree, a building or a rock.
-  bump(b) {
+  bump(b, at = b) {
     const y = b.y + 0.6, against = (x, z, r, what) => {
-      const dx = b.x - x, dz = b.z - z, d = Math.hypot(dx, dz) || 0.01;
+      const dx = at.x - x, dz = at.z - z, d = Math.hypot(dx, dz) || 0.01;
       if (d > r) return false;
       const nx = dx / d, nz = dz / d, into = -(b.vx * nx + b.vz * nz);
       if (into <= 0) return false;
@@ -393,7 +395,7 @@ export class Game {
       this.knock(b, into, what);
       return true;
     };
-    for (const t of treesNear(b.x, b.z)) { const [x, z, height, ground, crown] = t; if (y < ground + height && against(x, z, crown ? 1 + treeReach(t, y) : 1.3 + 1.6 * (1 - Math.max(0, y - ground) / height), 'a tree')) return; }
+    for (const t of treesNear(at.x, at.z)) { const [x, z, height, ground, crown] = t; if (y < ground + height && against(x, z, crown ? 1 + treeReach(t, y) : 1.3 + 1.6 * (1 - Math.max(0, y - ground) / height), 'a tree')) return; }
     for (const o of this.place.obstacles) if (y < groundHeight(o.x, o.z) + o.h && against(o.x, o.z, o.r + 1, o.name ?? 'the hangar')) return;
   }
   knock(b, speed, what) {
@@ -490,11 +492,12 @@ export class Game {
       const f = Math.exp(-(0.4 + 6 * weight) * dt);
       h.vx = ax + (h.vx - ax) * f; h.vz = az + (h.vz - az) * f;
       if (was && weight < 0.6) {
+        const foot = AIRCRAFT[h.craft].wheels ? 'wheel' : 'skid';
         // A skid that drags or digs in scrapes first. Only a big lean goes all the way over.
         const lean = Math.abs(h.roll - Math.atan(s.x * Math.cos(h.yaw) - s.z * Math.sin(h.yaw))), slide = Math.hypot(h.vx - ax, h.vz - az);
-        if (lean > T.rollover * 1.5) return this.crash('One skid stuck and the helicopter rolled over. Lift off level.');
+        if (lean > T.rollover * 1.5) return this.crash('One ' + foot + ' stuck and the helicopter rolled over. Lift off level.');
         this.scrape = (this.scrape ?? 0) + (Math.max(0, slide - 1.2) * 5 + Math.max(0, lean - T.rollover * 0.6) * 60) * T.scrape * dt;
-        if (this.scrape > 4) { const n = this.scrape; this.scrape = 0; this.hurt(n, 'A skid dragged as you lifted off'); if (this.crashed) return; }
+        if (this.scrape > 4) { const n = this.scrape; this.scrape = 0; this.hurt(n, 'A ' + foot + ' dragged as you lifted off'); if (this.crashed) return; }
       }
       const settle = Math.min(1, 7 * weight * dt), cy = Math.cos(h.yaw), sy = Math.sin(h.yaw);
       h.pitch += (-Math.atan(s.x * sy + s.z * cy) - h.pitch) * settle;
@@ -503,19 +506,25 @@ export class Game {
     }
     this.cooldown = Math.max(0, (this.cooldown ?? 0) - dt);
     if (this.cooldown) return;
-    const R = this.spec.rotorRadius;
+    const twin = AIRCRAFT[h.craft].rotors, R = twin?.radius ?? this.spec.rotorRadius;
+    // Where the rotors are. Two of them reach far ahead and behind.
+    for (const o of twin ? [-twin.apart, twin.apart] : [0]) { this.strikes({ x: h.x + Math.sin(h.yaw) * o, y: h.y - Math.sin(h.pitch) * o, z: h.z + Math.cos(h.yaw) * o }, R); if (this.crashed || this.cooldown) return; }
+  }
+  /** Trees, buildings and masts in the way of a rotor at p. */
+  strikes(p, R) {
+    const h = this.heli;
     const strike = (x, z, r, top) => {
-      const dx = h.x - x, dz = h.z - z, d = Math.hypot(dx, dz) || 0.01;
-      if (d > r + R * 0.85 || h.y > top) return;
+      const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz) || 0.01;
+      if (d > r + R * 0.85 || p.y > top) return;
       const speed = Math.hypot(h.vx, h.vy, h.vz);
       if (speed > T.crashSpeed) return this.crash('You flew into an obstacle.');
       h.vx = dx / d * 4; h.vz = dz / d * 4;
       this.cooldown = 0.7;
       this.hurt(18, 'A rotor strike');
     };
-    for (const t of treesNear(h.x, h.z)) { strike(t[0], t[1], treeReach(t, h.y + 1.5), t[3] + t[2] - 1.5); if (this.crashed) return; }
+    for (const t of treesNear(p.x, p.z)) { strike(t[0], t[1], treeReach(t, p.y + 1.5), t[3] + t[2] - 1.5); if (this.crashed) return; }
     for (const o of this.place.obstacles) { strike(o.x, o.z, o.r, groundHeight(o.x, o.z) + o.h); if (this.crashed) return; }
-    for (const { s, nx, nz, deep } of walls(this, h.x, h.z, h.y, R * 0.85, 3.4 * this.spec.rotorRadius / T.rotorRadius)) {
+    for (const { s, nx, nz, deep } of walls(this, p.x, p.z, p.y, R * 0.85, 3.4 * R / T.rotorRadius)) {
       if (deep || Math.hypot(h.vx - (s.vx ?? 0), h.vy, h.vz - (s.vz ?? 0)) > T.crashSpeed) return this.crash(`You flew into ${s.name}.`);
       h.vx = (s.vx ?? 0) + nx * 4; h.vz = (s.vz ?? 0) + nz * 4;
       this.cooldown = 0.7;
@@ -600,7 +609,7 @@ export class Game {
     return this.aboard ? AMBULANCE : this.spot;
   }
   /** Where the next load goes. Some jobs have a place for each one. */
-  get spot() { const j = this.current; return j?.spots ? j.spots[this.cargo.filter(c => c.delivered).length] ?? null : j?.drop ?? null; }
+  get spot() { const j = this.current; return j?.spots ? j.spots[j.kind === 'homes' ? this.cargo.indexOf(this.carry ?? this.cargo.find(c => !c.delivered)) : this.cargo.filter(c => c.delivered).length] ?? null : j?.drop ?? null; }
 
   // Where the player should go next.
   /** One extra reading for the top of the screen, for jobs that have a running score. */

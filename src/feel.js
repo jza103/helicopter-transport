@@ -31,6 +31,7 @@ export const GROUPS = [
   ] },
   { id: 'torque', set: 'flight', name: 'Tail rotor and torque', items: [
     p('yawRate', 'Tail rotor strength', 30, 145, 1, '°/s', 'Turning speed at full left pedal with the torque balanced. Under load you have less to the left and more to the right, because torque helps.', DEG),
+    p('yawQuick', 'Pedal quickness', 1, 8, 0.1, '', 'How soon the nose follows your feet. Low feels heavy: it starts turning late and stops turning late.'),
     p('tailReverse', 'Right pedal reverse push', 0, 1, 0.05, '%', 'Right pedal mostly takes tail rotor push away and lets torque swing the nose. This is how much the tail can also push the other way. It decides how well you turn right at low power.', 100),
     p('torqueYaw', 'Torque swing', 0, 3, 0.05, '', 'How hard engine torque swings the nose when assist is off. If it beats the tail rotor strength, you cannot hold heading under full load.'),
     p('torqueNeutral', 'Torque with centered pedals', 0.2, 0.8, 0.01, '%', 'The torque at which the nose stays straight without pedal. Below it you need right pedal, above it left.', 100),
@@ -89,11 +90,15 @@ export const GROUPS = [
     p('fireGrowth', 'Fire growth', 0, 2, 0.05, '%/s', 'How fast spot fires recover between drops.'),
     p('basketSpin', 'Basket spin', 0, 5, 0.1, '', 'How hard your rotor wash spins the rescue basket in a hover.'),
     p('winchSpeed', 'Winch speed', 0.4, 3, 0.1, 'm/s', 'How fast the rescue winch winds with someone in the basket. An empty basket moves half as fast again.'),
-    p('sizeMatters', 'Bigger is louder and windier', 0, 2, 0.1, '×', 'How much more noise and downwash the bigger helicopters make. It matters to reindeer, the tapir, tourists, flames, snow and the rescue basket. Zero makes all three alike.'),
+    p('sizeMatters', 'Bigger is louder and windier', 0, 2, 0.1, '×', 'How much more noise and downwash the bigger helicopters make. It matters to reindeer, the tapir, tourists, flames, snow and the rescue basket. Zero makes them all alike.'),
     p('rescueRope', 'Rescue rope length', 18, 50, 1, 'm', 'The fixed rope that carries a patient below the helicopter. Longer is calmer under the rotor but harder to place.'),
     p('discomfort', 'Patient sensitivity', 0, 3, 0.1, '×', 'How quickly spinning, swinging and rough flying wear the patient down.'),
     p('patientDrain', 'Patient worsens', 0, 2, 0.05, '%/s', 'On hospital flights: how fast the patient gets worse on their own. Rough flying adds to it.'),
     p('passengerNerves', 'Tourist sensitivity', 0, 3, 0.1, '×', 'How quickly steep leans, bumps and fast drops upset passengers on tours.'),
+  ] },
+  { id: 'heavy', set: 'flight', name: 'The Bison: two hooks and a ramp', items: [
+    p('loadTurn', 'Long loads follow you', 0.4, 5, 0.1, '', 'How quickly a load on two hooks turns with the helicopter. Low makes it lag behind and swing past.'),
+    p('rampTip', 'Nose drops on the ledge', 0, 8, 0.2, '', 'With only the back wheels on a ledge, the weight on them pulls the nose down. Higher needs a more careful collective.'),
   ] },
   { id: 'school', set: 'flight', name: 'Flight school', items: [
     p('schoolStrict', 'Strictness', 0.3, 3, 0.1, '×', 'How quickly a lesson takes points away once you miss full marks. Lower forgives more.'),
