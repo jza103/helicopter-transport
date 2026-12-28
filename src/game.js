@@ -30,11 +30,12 @@ export class Game {
     this.craft = 'small'; this.fleet = {}; this.tour = null; this.loan = null; this.schooled = false;
     this.done = []; this.medals = {}; this.best = {}; this.run = newRun();
     this.kept = { jobs: [], craft: [] }; // opened under older rules, so it stays open
+    this.fault = null; // where the player's saw has cut into the power line
     this.events = []; this.crashed = 0; this.carry = null; this.wind = { x: 0, y: 0, z: 0 };
     if (saved) saved = upgrade(saved);
     this.openAll = !!saved?.openAll; // for play-testing: every job, helicopter and attachment
     if (saved) {
-      this.kept = saved.kept;
+      this.kept = saved.kept; this.fault = saved.fault ?? null;
       this.done = JOBS.map(j => j.id).filter(id => saved.done?.includes(id)); this.medals = { ...saved.medals }; this.best = { ...saved.best };
       const j = jobOf(saved.job);
       // A job that has moved to another map since takes the player along.
@@ -126,7 +127,7 @@ export class Game {
     const own = this.loan ?? this;
     if (!this.loan) this.stable();
     return {
-      v: 3, map: own.map, kept: this.kept, openAll: this.openAll, craft: own.craft, fleet: own.fleet, done: this.done, medals: this.medals, best: this.best, run: this.loan ? {} : this.run, job: this.loan ? this.loan.job : this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: own.lastPad, rig: own.rig, fires: this.fires.map(f => f.heat), cut: this.field?.trees?.map(t => +t.cut),
+      v: 3, map: own.map, kept: this.kept, fault: this.fault, openAll: this.openAll, craft: own.craft, fleet: own.fleet, done: this.done, medals: this.medals, best: this.best, run: this.loan ? {} : this.run, job: this.loan ? this.loan.job : this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: own.lastPad, rig: own.rig, fires: this.fires.map(f => f.heat), cut: this.field?.trees?.map(t => +t.cut),
       cargo: (this.loan ? [] : this.cargo).map(({ x, y, z, delivered, health }) => ({ x, y, z, delivered, health })),
     };
   }

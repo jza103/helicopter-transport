@@ -5,9 +5,10 @@ import { windAt } from './wind.js';
 import { TOURS } from './tours.js';
 import { FieldView } from './fieldview.js';
 import { SawView } from './sawview.js';
+import { LinemanView } from './linemanview.js';
 import { LogView, logModel, poseLogs } from './logview.js';
 import { BLADES } from './saw.js';
-import { gameCamera, mirrorCamera } from './slingview.js';
+import { gameCamera, mirrorCamera, sideCamera } from './slingview.js';
 import { darkness, fieldOf, lamp } from './field.js';
 import { C, mat, box, cyl, put, cast, person, Puffs } from './parts.js';
 import { dropPoint } from './snow.js';
@@ -151,7 +152,7 @@ export class View {
     this.sky(); this.socks = [];
     // Everything that belongs to one map hangs under its own group, shown only on that map.
     useWorld(VALLEY); this.land = new THREE.Group(); this.s.add(this.land); this.maps = { valley: { group: this.land, socks: this.socks } };
-    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.field = new FieldView(this.s, this.land); this.sawView = new SawView(this.land); new LogView(this.land);
+    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.field = new FieldView(this.s, this.land); this.sawView = new SawView(this.land); this.linemanView = new LinemanView(this.land); new LogView(this.land);
 
     this.hook = new THREE.Group();
     put(this.hook, cyl(0.28, 0.28, 0.4, mat(C.red), 8), 0, 0.45, 0);
@@ -430,7 +431,7 @@ export class View {
     this.daylight(game, dt);
     this.maps[this.map].update?.(game, dt, this.dark);
     this.field.update(game, dt, this.dark, this.ir);
-    if (this.map === 'valley') this.sawView.update(game, dt, this.chips); this.chips.update(dt, 9.8);
+    if (this.map === 'valley') { this.sawView.update(game, dt, this.chips); this.linemanView.update(game, dt); } this.chips.update(dt, 9.8);
     this.blowMotes(game, dt);
     this.blowDust(h, dt);
     this.moveCamera(game, h, dt);
@@ -444,10 +445,12 @@ export class View {
     if (this.inset) this.renderInset(game, h);
   }
 
+  lineman(game) { return game.current?.kind === 'lineman' && game.field.phase === 'fly' && !!game.heli.cabin; }
   /** The small second view right now: its name on the button and its title, or why there is none. */
   insetFor(game) {
     if (game.crashed || game.heli.grounded) return { none: 'The second view opens once you are in the air' };
     if (fieldOf(game)?.lamp) return { name: 'Zoom view', title: game.ir ? 'Infrared, zoomed' : 'Spotlight, zoomed' };
+    if (this.lineman(game)) return { name: 'Lineman view', title: 'Lineman, at the wire' };
     if (stowed(game)) return { none: 'Nothing hangs below you, so there is no sling view' };
     if (this.mode === 'down') return { none: 'You are already looking down. Change the view to use the sling view' };
     const name = game.rig === 'saw' ? 'Saw view' : 'Sling view';
@@ -459,7 +462,8 @@ export class View {
     const { x, y, w, h: tall } = this.inset, c = this.small, r = this.r, place = v => { c.up.copy(v.up); c.position.copy(v.p); c.lookAt(v.look.x, v.look.y, v.look.z); c.fov = v.fov; };
     let hidden = [this.heli.g, this.nose, this.zone];
     if (this.insetFor(game).mirror) return this.renderMirror(game, h, place);
-    if (fieldOf(game)?.lamp) {
+    if (this.lineman(game)) { place(sideCamera(h, AIRCRAFT[h.craft].look.scale)); hidden = [this.nose, this.zone]; }
+    else if (fieldOf(game)?.lamp) {
       const l = lamp(game); c.up.set(0, 1, 0); c.position.set(h.x, h.y - 0.5, h.z); c.lookAt(l.x, l.y + 0.8, l.z);
       c.fov = Math.min(60, Math.max(3, 2 * Math.atan(l.r * 1.15 / l.d) * 180 / Math.PI)); hidden = [this.heli.g, this.nose];
     } else {

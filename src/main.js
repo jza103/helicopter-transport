@@ -294,10 +294,13 @@ function hint(step) {
 function handleEvents() {
   for (const e of game.events.splice(0)) {
     if (e.result) showResult(e.result);
-    else if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'job-failed', 'respawn', 'missed', 'cargo-lost', 'hurt', 'snag', 'saw-lost'].includes(e.type), e.type === 'crash');
+    else if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'job-failed', 'respawn', 'missed', 'cargo-lost', 'hurt', 'snag', 'saw-lost', 'bond-broke'].includes(e.type), e.type === 'crash');
     if (e.type === 'pick') { if (game.awayNext) openMaps(null); else openJobs(null); return; }
     if (e.type === 'hit') { toast(`${e.text}. Helicopter at ${Math.max(0, Math.round(game.heli.health))}%`); input.rumble(0.8, 250); sound.tone(90, 0.25, 0.4, 'sawtooth', 40); }
     if (e.type === 'cargo-hit' || e.type === 'cargo-lost') { input.rumble(e.type === 'cargo-hit' ? 0.5 : 0.9, 180); sound.tone(150, 0.18, 0.3, 'square', 60); }
+    if (e.type === 'bond') { sound.tone(1900, 0.12, 0.12, 'square', 700); sound.tone(100, 0.7, 0.16, 'sawtooth', 100); input.rumble(0.5, 160); }
+    if (e.type === 'unclip') sound.tone(520, 0.1, 0.14, 'triangle', 300);
+    if (e.type === 'bond-broke') { sound.tone(2200, 0.3, 0.3, 'sawtooth', 90); input.rumble(1, 350); }
     if (e.type === 'cut') { sound.tone(320, 0.25, 0.14, 'sawtooth', 90); input.rumble(0.3, 120); }
     if (e.type === 'snag' || e.type === 'saw-lost') { sound.tone(110, 0.5, 0.35, 'sawtooth', 45); input.rumble(1, 350); }
     if (e.type === 'blades-on' || e.type === 'blades-off') sound.tone(e.type === 'blades-on' ? 160 : 420, 0.5, 0.12, 'sawtooth', e.type === 'blades-on' ? 420 : 120);

@@ -1,6 +1,7 @@
 // Tree trimming beside a power line: a saw on a long stiff pole, wires that must not be
 // touched, and a ground crew that keeps pace. Works on a Game; there is no rendering here.
 import { TUNE as T } from './tuning.js';
+import { hitWires } from './lineman.js';
 import { POWER, powerAt, alongPower, wireY, groundHeight } from './terrain.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -24,6 +25,7 @@ const between = p => p.s > 0 && p.s < POWER.length;
 export function stepWires(g, dt) {
   if (g.map !== 'valley') return;
   g.zap = Math.max(0, (g.zap ?? 0) - dt);
+  if (g.current?.kind === 'lineman') return hitWires(g);
   const h = g.heli, p = alongPower(h.x, h.z);
   if (p.s < -30 || p.s > POWER.length + 30 || Math.abs(p.off) > 40 || h.grounded) return;
   const y = wireY(p.s), wide = POWER.wires.at(-1) + g.spec.rotorRadius * 0.9;
@@ -32,7 +34,12 @@ export function stepWires(g, dt) {
   const c = crossing(h, g.carry ?? g.hook, g.carry ? 1.2 : 0);
   if (!c || !between(c) || !POWER.wires.some(w => Math.abs(c.off - w) < 0.32)) return;
   g.zap = 3; g.run.wires++;
-  if (g.rig === 'saw') return loseSaw(g, 'The pole touched a wire, and the saw is gone. Fit a new one on a pad.');
+  if (g.rig === 'saw') {
+    // The blades leave a cut in the wire, and somebody has to mend it.
+    const known = g.fault || g.openAll || g.did('lineman');
+    g.fault = { s: c.s, side: c.off < 0 ? -1 : 1 };
+    return loseSaw(g, `The pole touched a wire, and the saw is gone. Fit a new one on a pad.${known ? '' : ' The wire is damaged too, so there is a new job: Repair a live power line.'}`);
+  }
   if (g.carry) { const name = g.carry.name; g.letGo(); g.emit('miss', `The sling caught a wire and dropped the ${name}.`); }
   g.hurt(12, 'The line caught a power wire');
 }

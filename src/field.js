@@ -6,6 +6,7 @@ import { groundHeight, groundSlope, clearTo, WATER } from './world.js';
 import { GRID, streetX, streetZ } from './city.js';
 
 import { saw } from './saw.js';
+import { lineman } from './lineman.js';
 import { ship } from './ship.js';
 import { ski, blast, beacon } from './snow.js';
 import { medicine, pour } from './rain.js';
@@ -240,7 +241,7 @@ const frost = {
   gauge: (g, f) => (f.begun ? { name: 'Blossom', text: Math.round(saved(f)) + '%', bad: f.blocks.some(b => b.temp < FROST), extra: ['Sunrise', Math.max(0, Math.ceil(T.frostTime - f.time)) + ' s'], air: airNow(g, f) } : null),
 };
 
-export const FIELD = { search, chase, frost, saw, ship, ski, blast, beacon, medicine, pour, lesson };
+export const FIELD = { search, chase, frost, saw, lineman, ship, ski, blast, beacon, medicine, pour, lesson };
 /** The rules of the current job, when it is one of these. */
 export const fieldOf = g => FIELD[g.current?.kind] ?? null;
 /** 0 in daylight, 1 at night. */
