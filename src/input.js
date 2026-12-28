@@ -32,14 +32,15 @@ export class Input {
       e.preventDefault();
       this.device = 'touch';
       const t = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, at: e.timeStamp };
-      if ((e.clientX < innerWidth / 2) !== this.settings.swapThumbs) this.leverTouch ??= t; else this.stickTouch ??= t;
+      // On foot, the left thumb walks and the right one looks around.
+      if (this.onFoot ? e.clientX >= innerWidth / 2 : (e.clientX < innerWidth / 2) !== this.settings.swapThumbs) this.leverTouch ??= t; else this.stickTouch ??= t;
       try { surface.setPointerCapture(e.pointerId); } catch {}
       this.drawKnobs();
     });
     surface.addEventListener('pointermove', e => {
       const t = [this.leverTouch, this.stickTouch].find(t => t?.id === e.pointerId);
       if (!t) return;
-      if (t === this.leverTouch) {
+      if (t === this.leverTouch && this.onFoot) { this.drag.x -= (e.clientX - t.x) * 1.8; this.drag.y -= (e.clientY - t.y) * 1.8; } else if (t === this.leverTouch) {
         const up = t.y - e.clientY, speed = Math.abs(up) / Math.max(4, e.timeStamp - t.at) * 1000;
         const k = Math.min(1, speed / FAST_THUMB);
         this.lever = clamp(this.lever + up / (this.feel.touchLeverFine + (this.feel.touchLeverFast - this.feel.touchLeverFine) * k), 0, 1);
@@ -58,7 +59,7 @@ export class Input {
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) surface.addEventListener(n, up);
 
     const trims = { KeyT: 'trim', KeyG: 'trimPedal', KeyF: 'trimCyclic' };
-    const once = { Space: 'hook', KeyC: 'view', KeyV: 'sling', KeyP: 'pause', Escape: 'pause', KeyR: 'recentre', KeyO: 'live' };
+    const once = { Space: 'hook', KeyC: 'view', KeyV: 'sling', KeyP: 'pause', Escape: 'pause', KeyR: 'recentre', KeyO: 'live', KeyQ: 'shorter', KeyE: 'longer' };
     const game = [...Object.keys(once), ...Object.keys(trims), 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
     addEventListener('keydown', e => {
       if (e.target.matches?.('input, textarea') || !game.includes(e.code) || e.metaKey || e.ctrlKey) return;
@@ -67,7 +68,7 @@ export class Input {
       if (!e.repeat && once[e.code]) this.actions.push(once[e.code]);
       this.device = 'keyboard';
       this.keys.add(e.code);
-      if (trims[e.code] && !e.repeat) this.trimDown(trims[e.code]);
+      if (trims[e.code] && !e.repeat && !this.onFoot) this.trimDown(trims[e.code]);
     });
     addEventListener('keyup', e => { this.keys.delete(e.code); if (trims[e.code]) this.trimUp(); });
     addEventListener('blur', () => this.release());
@@ -83,6 +84,11 @@ export class Input {
 
   release() { this.keys.clear(); this.leverTouch = this.stickTouch = null; this.trimUp(); this.drawKnobs(); }
   setLever(v) { this.lever = v; }
+  /** Out of the helicopter the same controls walk and look around, and the collective stays down. */
+  walk(on) {
+    if (on === !!this.onFoot) return;
+    this.onFoot = on; this.release(); this.lever = 0;
+  }
   get assist() { return this.device === 'gamepad' ? this.settings.assistPad : this.settings.assistOther; }
 
   // Force trim: a press makes the position you are holding the new neutral. Your
@@ -231,11 +237,11 @@ export class Input {
           if (on && !this.prev.view && !capturing) this.viewHeld = 0;
           else if (on && this.viewHeld != null && (this.viewHeld += dt) > HOLD_FOR_SLING) { this.viewHeld = null; this.actions.push('sling'); }
           else if (!on && this.viewHeld != null) { this.viewHeld = null; this.actions.push('view'); }
-        } else if (on && !this.prev[id] && !capturing) id.startsWith('trim') ? this.trimDown(id) : this.actions.push(id);
+        } else if (on && !this.prev[id] && !capturing) id.startsWith('trim') ? this.onFoot || this.trimDown(id) : this.actions.push(id);
         if (!on && this.prev[id] && id.startsWith('trim')) this.trimUp();
         this.prev[id] = on;
       }
-      const used = Object.values(bind), nudge = i => (this.live || used.includes('b' + i) ? 0 : p.buttons[i]?.pressed ? 1 : 0);
+      const used = Object.values(bind), nudge = i => (this.live || this.onFoot || used.includes('b' + i) ? 0 : p.buttons[i]?.pressed ? 1 : 0);
       this.trim.fwd = clamp(this.trim.fwd + (nudge(12) - nudge(13)) * this.feel.padTrimStep * dt, -0.8, 0.8);
       // Sideways nudges the pedals, unless assist is flying them.
       const side = nudge(15) - nudge(14);
@@ -254,6 +260,14 @@ export class Input {
       right += tilt.x; fwd += tilt.y;
     }
 
+    if (this.onFoot) {
+      // Any trim waits in the helicopter.
+      fwd += k('KeyW') - k('KeyS'); right += k('KeyD') - k('KeyA');
+      this.fwd = clamp(fwd, -1, 1); this.right = clamp(right, -1, 1); this.yaw = 0; this.lever = 0;
+      const used = Object.values(this.settings.bind);
+      for (const [i, act] of [[14, 'shorter'], [15, 'longer']]) { const down = !!p?.buttons[i]?.pressed; if (down && !this.prev[act] && !used.includes('b' + i)) this.actions.push(act); this.prev[act] = down; }
+      return;
+    }
     if (this.trimHeld !== null && (this.trimHeld += dt) > HOLD_TO_CLEAR) { this.clearTrim(this.trimWhich); this.trimHeld = null; this.actions.push('cleared'); }
     if (this.wait.cyclic) { if (Math.hypot(fwd, right) < 0.08) this.wait.cyclic = false; fwd = right = 0; }
     if (this.wait.yaw) { if (Math.abs(yaw) < 0.08) this.wait.yaw = false; yaw = 0; }

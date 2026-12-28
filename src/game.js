@@ -16,6 +16,7 @@ import { newRain, stepRain, digBrief } from './rain.js';
 import { newSnow, stepSnow, stepBolts, boltBrief } from './snow.js';
 import { stepLogs, canPump, pump, pumpLabel, drain, fuelNote, logBrief, logTarget, logsLeft } from './logging.js';
 import { hooksMiss, partsOf, turnLoad } from './heavyjobs.js';
+import { canGetOut, footButton, footLabel, footReady, getOut, stepWalk, strip, tie } from './rigging.js';
 import { MAPS, deckUnder, floorAt, walls } from './maps.js';
 
 export { JOBS, jobIndex } from './jobs.js';
@@ -32,7 +33,8 @@ export class Game {
     this.done = []; this.medals = {}; this.best = {}; this.run = newRun();
     this.kept = { jobs: [], craft: [] }; // opened under older rules, so it stays open
     this.fault = null; // where the player's saw has cut into the power line
-    this.events = []; this.crashed = 0; this.carry = null; this.wind = { x: 0, y: 0, z: 0 };
+    this.events = []; this.crashed = 0; this.carry = null; this.walk = null; // the pilot, while out of the helicopter
+    this.wind = { x: 0, y: 0, z: 0 };
     if (saved) saved = upgrade(saved);
     this.openAll = !!saved?.openAll; // for play-testing: every job, helicopter and attachment
     if (saved) {
@@ -50,7 +52,7 @@ export class Game {
     }
     this.loadCargo();
     if (saved?.cut) this.field?.trees?.forEach((t, i) => { t.cut = !!saved.cut[i]; });
-    if (saved) this.cargo.forEach((c, i) => { if (saved.cargo?.[i]) Object.assign(c, saved.cargo[i]); });
+    if (saved) this.cargo.forEach((c, i) => { if (saved.cargo?.[i]) Object.assign(c, saved.cargo[i]); if (c.straps) tie(c); });
     const run = this.run;
     this.placeAtPad();
     this.run = run; // coming back to a save is not a new attempt
@@ -71,7 +73,7 @@ export class Game {
   /** Nothing is left to do on this map for now, but there is on another one. */
   get awayNext() { return this.choosing && !this.schooled && !openJobs(this).length; }
   get inLesson() { return this.current?.kind === 'lesson'; }
-  get canPick() { return (!(this.carry || this.heli?.cabin) || this.inLesson) && !this.aboard && !this.tour && !this.crashed; }
+  get canPick() { return !this.walk && (!(this.carry || this.heli?.cabin) || this.inLesson) && !this.aboard && !this.tour && !this.crashed; }
   // With one job left to do, it starts by itself.
   moveOn(open = allOpen(this)) {
     if (open.length === 1 && open[0].map === this.map) this.begin(open[0].id); else { this.job = JOBS.length; this.loadCargo(); }
@@ -135,7 +137,7 @@ export class Game {
     if (!this.loan) this.stable();
     return {
       v: 4, map: own.map, kept: this.kept, fault: this.fault, openAll: this.openAll, craft: own.craft, fleet: own.fleet, done: this.done, medals: this.medals, best: this.best, run: this.loan ? {} : this.run, job: this.loan ? this.loan.job : this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: own.lastPad, rig: own.rig, fires: this.fires.map(f => f.heat), cut: this.field?.trees?.map(t => +t.cut),
-      cargo: (this.loan ? [] : this.cargo).map(({ x, y, z, yaw, delivered, health }) => ({ x, y, z, yaw, delivered, health })),
+      cargo: (this.loan ? [] : this.cargo).map(({ x, y, z, yaw, delivered, health, straps }) => ({ x, y, z, yaw, delivered, health, straps })),
     };
   }
 
@@ -147,7 +149,7 @@ export class Game {
     this.cargo = (this.current?.cargo ?? []).map(c => ({
       ...c, ...(c.kind === 'logs' && { tall: 1.2 }), ...LOADS[c.grade ?? 'normal'], home: { x: c.x, z: c.z, yaw: c.yaw }, yawV: 0, y: groundHeight(c.x, c.z), vx: 0, vy: 0, vz: 0, delivered: false, health: 100, lost: 0,
     }));
-    this.crew = newCrew(this.current);
+    this.crew = newCrew(this.current); this.walk = null;
     this.movers = []; this.snow = newSnow(); this.rain = { ...newRain(), here: this.rain.here }; this.field = fieldOf(this)?.start(this) ?? null; this.ir = false;
   }
 
@@ -155,7 +157,7 @@ export class Game {
     this.carry = null;
     for (const c of this.cargo) if (!c.delivered) this.sendHome(c);
   }
-  sendHome(c) { Object.assign(c, { x: c.home.x, z: c.home.z, y: groundHeight(c.home.x, c.home.z), vx: 0, vy: 0, vz: 0, yaw: c.home.yaw, yawV: 0, health: 100, lost: 0 }); }
+  sendHome(c) { Object.assign(c, { x: c.home.x, z: c.home.z, y: groundHeight(c.home.x, c.home.z), vx: 0, vy: 0, vz: 0, yaw: c.home.yaw, yawV: 0, health: 100, lost: 0 }); if (c.straps) strip(c); }
   letGo() {
     const c = this.carry;
     this.carry = null; c.grace = 0;
@@ -168,7 +170,7 @@ export class Game {
     const { health = 100, wear = 0 } = this.heli ?? this.fleet[this.craft] ?? {};
     const y = groundHeight(p.x, p.z), c = this.carry;
     if (c) Object.assign(c, { y: groundHeight(c.x, c.z), vx: 0, vy: 0, vz: 0 }); // set down where it was, not dropped
-    this.carry = null;
+    this.carry = null; this.walk = null;
     // Crews fill the tank and patch a wreck up enough to fly. Wear stays until the workshop sees it.
     this.heli = Object.assign(newHeli(p.x, y, p.z, 0, this.craft), { health: Math.max(60, health), wear });
     this.held = false;
@@ -226,7 +228,7 @@ export class Game {
   }
   // Any pad with a fuel crew can also bring out another helicopter.
   get canSwitch() {
-    return !!this.pad?.fuel(this) && this.heli.grounded && this.heli.lever < 0.25 && !this.carry && !this.aboard && !this.heli.cabin && !this.tour && !this.crashed;
+    return !this.walk && !!this.pad?.fuel(this) && this.heli.grounded && this.heli.lever < 0.25 && !this.carry && !this.aboard && !this.heli.cabin && !this.tour && !this.crashed;
   }
   /** Until the ridge is built, the Mule is only found at the sawmill. */
   isHere(craft) { return craft !== 'medium' || this.did('lumber') || this.openAll || !!this.test || this.pad?.id === 'mill'; }
@@ -247,6 +249,8 @@ export class Game {
 
   get buttonLabel() {
     if (this.inLesson) return 'Start over';
+    if (this.walk) return footLabel(this);
+    if (canGetOut(this)) return 'Get out';
     if (this.choosing && !this.carry) return this.awayNext ? 'World map' : 'Pick a job';
     if (tourWaiting(this)) return 'Board';
     if (this.offered) return 'Fly the Mule';
@@ -259,6 +263,8 @@ export class Game {
   }
   get buttonReady() {
     if (this.inLesson) return false;
+    if (this.walk) return footReady(this);
+    if (canGetOut(this)) return true;
     if (this.choosing && !this.carry) return true;
     if (tourWaiting(this) || this.offered) return true;
     if (this.toolOn) return fieldOf(this).ready?.(this, this.field) ?? false;
@@ -282,6 +288,8 @@ export class Game {
   toggleHook() {
     if (this.crashed) return;
     if (this.inLesson) return this.placeAtPad();
+    if (this.walk) return footButton(this);
+    if (canGetOut(this)) return getOut(this);
     if (this.choosing && !this.carry) return this.emit('pick', '');
     const waiting = tourWaiting(this);
     if (waiting) return board(this, waiting);
@@ -409,7 +417,7 @@ export class Game {
     if (b.health > 0) return this.emit('cargo-hit', `The ${b.name} hit ${what}: ${Math.ceil(b.health)}% left`);
     b.lost = 3;
     if (b === this.carry) this.letGo();
-    this.emit('cargo-lost', `The ${b.name} hit ${what} and ${/s$/.test(b.name) ? 'are' : 'is'} wrecked. A replacement will be waiting at ${this.storeOf(b)}.`);
+    this.emit('cargo-lost', `The ${b.name} hit ${what} and ${/s$/.test(b.name) ? 'are' : 'is'} wrecked. ${b.again ?? `A replacement will be waiting at ${this.storeOf(b)}.`}`);
   }
 
   step(input, dt = STEP) {
@@ -425,6 +433,7 @@ export class Game {
     h.air = this.place.air ?? 1;
     this.wind = windAt(h.x, h.y, h.z, t, this.options.wind);
 
+    if (this.walk) input = stepWalk(this, input, dt);
     stepRain(this, dt);
     if (!h.grounded) { this.flown += dt; this.run.time += dt; }
     if (this.options.wind === 'off') this.run.calm = true;
@@ -433,7 +442,7 @@ export class Game {
     const ground = floorAt(this, h.x, h.z, h.y);
     const wasV = { x: h.vx, y: h.vy, z: h.vz };
     stepHeli(h, input, dt, Math.max(ground, WATER), pull, this.wind, t);
-    if (!this.options.fuel) h.fuel = Math.max(h.fuel, fuelBefore);
+    if (!this.options.fuel || this.walk) h.fuel = Math.max(h.fuel, fuelBefore);
     if (!this.options.damage) h.wear = wearBefore;
     if (h.wear > wearBefore && (this.wearTold ?? -99) < t - 8) { this.wearTold = t; this.emit('wear', 'Over-torque is wearing the gearbox. Ease off the collective.'); }
     if (h.escaping) this.slid = true;

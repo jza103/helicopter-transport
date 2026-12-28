@@ -9,7 +9,7 @@ import { fit, needsNoLine, rigLine } from './missions.js';
 import { FRONT, BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, CUT, LOG_YARD, POWER, powerAt, wireY, riverX, canyonZ, groundHeight } from './terrain.js';
 import { DITCHED, STANDS, WRECK, LIGHTHOUSE, HIGHRISE, ROOFS, BLAZE, RIG, RIG_DROP, LANE, streetX, streetZ } from './city.js';
 import { VILLAGE, STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, HERD, PEN, THIN, REFUGE } from './arctic.js';
-import { DIG, VILLAGES, FORMS, SCAN, YARD, CROSSING, PLOTS } from './jungle.js';
+import { DIG, VILLAGES, FORMS, SCAN, YARD, CROSSING, PLOTS, CLEARING, IDOL, PLINTH } from './jungle.js';
 import { lineZ } from './junglejobs.js';
 import { DRIFT } from './overboard.js';
 import { SKIP, stepRain } from './rain.js';
@@ -17,6 +17,7 @@ import { floorAt } from './maps.js';
 import { LINEMAN, facing } from './lineman.js';
 import { RAMP } from './heavyjobs.js';
 import { LOG } from './logging.js';
+import { tie } from './rigging.js';
 
 const facingRidge = Math.atan2(BASE.x - RIDGE.x, BASE.z - RIDGE.z);
 // Towards the ridge from the valley, the last stretch of the usual route.
@@ -133,6 +134,12 @@ const JOB_FLIGHTS = {
   canopy: [
     { id: 'canopy', name: 'From the trading post' },
     { id: 'hole', name: 'Lower a load through the hole in the canopy', carry: true, fuel: 0.7, face: DIG, at: { x: DIG.x + 25, z: DIG.z + 45, up: 95, over: DIG.y } },
+  ],
+  jaguar: [
+    { id: 'jaguar', name: 'From the trading post' },
+    { id: 'jaguarfoot', name: 'Landed beside it, ready to get out', landed: true, face: IDOL, at: { x: CLEARING.x - 1, z: CLEARING.z + 3, up: 0 } },
+    { id: 'jaguarslip', name: 'In the air with badly chosen straps', carry: true, straps: [2, 2, 0, 0, 2, 2], fuel: 0.7, face: PLINTH, at: { x: IDOL.x, z: IDOL.z, up: 24 } },
+    { id: 'jaguarfly', name: 'Set it down at the trading post', carry: true, straps: [2.2, 2.2, 0, 0, 2.8, 2.8], fuel: 0.7, face: PLINTH, at: { x: PLINTH.x + 20, z: PLINTH.z - 70, up: 45 } },
   ],
   medicine: [
     { id: 'medicine', name: 'From the trading post' },
@@ -255,7 +262,9 @@ export function startScenario(id, options) {
   const h = g.heli, T = specOf(g.craft);
   if (!s.at) return g;
   h.x = s.at.x; h.z = s.at.z; h.y = (s.at.over ?? groundHeight(h.x, h.z)) + s.at.up; h.yaw = s.turn ?? (s.face ? Math.atan2(h.x - s.face.x, h.z - s.face.z) : facingRidge);
-  h.grounded = false; h.fuel = T.fuelMax * (s.fuel ?? 1);
+  h.fuel = T.fuelMax * (s.fuel ?? 1);
+  if (s.landed) { Object.assign(g.hook, { x: h.x + 3, z: h.z - 1, y: groundHeight(h.x + 3, h.z - 1) }); return g; }
+  h.grounded = false;
   const v = s.speed ?? 0;
   h.vx = -Math.sin(h.yaw) * v; h.vz = -Math.cos(h.yaw) * v;
   h.yaw += s.skid ?? 0; // nose off to the left of the flight path
@@ -267,6 +276,7 @@ export function startScenario(id, options) {
   if (s.carry) {
     g.carry = g.cargo[s.load ?? 0]; if (g.current.logs) g.carry.tall = LOG.long; // already hanging upright
     if (g.carry.long) g.carry.yaw = h.yaw;
+    if (s.straps) { g.carry.straps = [...s.straps]; tie(g.carry); g.carry.lean = { ...g.carry.sling.up }; tie(g.carry); }
     Object.assign(g.carry, below, { y: h.y + 0.3 - rigLine(g) - (g.carry.tall ?? 1.2) - 0.08 });
     Object.assign(g.hook, below, { y: g.carry.y + (g.carry.tall ?? 1.2) });
   } else Object.assign(g.hook, below, { y: h.y - 0.6 - rigLine(g) });

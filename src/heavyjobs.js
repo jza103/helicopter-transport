@@ -22,6 +22,7 @@ export const halfTurn = (from, to) => { const a = wrap(to - from); return Math.a
 const LINED_UP = 0.35; // rad between the helicopter and a long load where both hooks still reach
 /** Why this helicopter cannot take a load right now, apart from its weight and the pace. */
 export function hooksMiss(g, c) {
+  if (c?.straps) return 'Nobody is down there to clip it on. Land beside it and do it yourself';
   if (!c?.long) return '';
   if (!AIRCRAFT[g.craft].hooks) return 'This load is too long for one hook. It takes the Bison, which has two';
   return Math.abs(halfTurn(g.heli.yaw, c.yaw)) > LINED_UP ? 'Turn the helicopter in line with the load, so both hooks reach' : '';

@@ -10,6 +10,7 @@ import { WEATHER } from './wind.js';
 import { MAPS, MAP_IDS } from './maps.js';
 import { TOURS, photoStop } from './tours.js';
 import { fireLeft } from './missions.js';
+import { atPoint, pullStrap } from './rigging.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
 import { View } from './view.js';
@@ -69,7 +70,6 @@ $('result').onclick = () => { $('result').blur(); showResult(null); };
 function setView(mode) {
   if (mode === 'chase' && view.mode === 'cockpit') view.recentre(game.heli.yaw);
   view.mode = mode;
-  $('camera').textContent = { chase: 'First person', cockpit: 'Look down', down: 'Chase view' }[mode];
   if (mode !== 'down') lastView.set(mode);
 }
 function toggleSling() {
@@ -156,7 +156,7 @@ function openJobs(from, school = game.schooled || game.inLesson, map = school ? 
   const list = $('jobsList'), can = !game.test && game.canPick, card = cardsIn(list), won = n => Object.values(game.medals).filter(m => m === n).length;
   list.textContent = ''; $('openAll').lastChild.textContent = game.openAll ? 'On' : 'Off'; $('openAll').hidden = !!game.test;
   if (game.test) card('Back to my saved game', ['Leave this test flight and pick from your own job list.'], '', () => { fly(new Game(store.get())); openJobs('pause'); });
-  $('jobsNote').textContent = game.test ? 'This is a test flight. Go back to your saved game to pick a job.' : can ? `Medals: ${won(3)} gold, ${won(2)} silver, ${won(1)} bronze. Outside flight school, gold also needs wind switched on and no crash.` : 'Put down your load or passengers before you pick another job.';
+  $('jobsNote').textContent = game.test ? 'This is a test flight. Go back to your saved game to pick a job.' : can ? `Medals: ${won(3)} gold, ${won(2)} silver, ${won(1)} bronze. Outside flight school, gold also needs wind switched on and no crash.` : game.walk ? 'Get back into the helicopter before you pick another job.' : 'Put down your load or passengers before you pick another job.';
   $('jobsMaps').replaceChildren(...MAP_IDS.map(id => { const b = document.createElement('button'); b.textContent = MAPS[id].name; b.setAttribute('aria-pressed', id === jobsMap); b.classList.toggle('closed', !game.openAll && !mapOpen(game, id)); b.onclick = () => openJobs(jobsFrom, false, id); return b; }));
   if (jobsMap !== game.map && can) $('jobsNote').textContent = game.openAll || mapOpen(game, jobsMap) ? `Picking a job here takes you to ${placeName(jobsMap)}. Your helicopters and medals come along.` : `${upper(placeName(jobsMap))} is still locked. ${mapLockedBy(game, jobsMap)}`;
   // What can be flown next stands first, then what is locked, then what is done.
@@ -185,7 +185,7 @@ function openMaps(from, at = game.map) {
   mapsFrom = from; mapsAt = at; if (from) $(from).hidden = true; else { pause(true); $('pause').hidden = true; }
   $('mapsPanel').hidden = false;
   const can = !!game.test || game.canPick, look = id => { openMaps('mapsPanel' === mapsFrom ? null : mapsFrom, id); document.querySelector(`#worldPicture [data-map=${id}]`).focus({ preventScroll: true }); };
-  $('mapsNote').textContent = game.test ? 'This is a test flight. Flying to a map returns you to your saved game.' : !can ? 'Put down your load or passengers before you leave.' : game.openAll ? 'Everything is open for testing. Medals still count.' : nextCraft(game) || 'Every helicopter is yours.';
+  $('mapsNote').textContent = game.test ? 'This is a test flight. Flying to a map returns you to your saved game.' : !can && game.walk ? 'Get back into the helicopter before you leave.' : !can ? 'Put down your load or passengers before you leave.' : game.openAll ? 'Everything is open for testing. Medals still count.' : nextCraft(game) || 'Every helicopter is yours.';
   $('openAllMaps').lastChild.textContent = game.openAll ? 'On' : 'Off'; $('openAllMaps').hidden = !!game.test;
   // A test flight has everything it needs open, so the map shows the saved game instead.
   drawWorld({ picture: $('worldPicture'), detail: $('worldPlace'), game: game.test ? Object.assign(new Game(store.get()), { test: game.test }) : game, at, can, act: {
@@ -264,7 +264,9 @@ for (const id of ['trim', 'trimPedal']) {
   $(id).onpointerdown = e => { e.preventDefault(); input.trimDown(id); };
   for (const n of ['pointerup', 'pointercancel', 'pointerleave']) $(id).addEventListener(n, () => input.trimUp());
 }
-$('camera').onclick = () => setView({ chase: 'cockpit', cockpit: 'down', down: 'chase' }[view.mode]);
+const changeView = () => { if (game.walk) view.foot.inside = !view.foot.inside; else setView({ chase: 'cockpit', cockpit: 'down', down: 'chase' }[view.mode]); };
+$('camera').onclick = changeView;
+for (const [id, way] of [['shorter', -1], ['longer', 1]]) $(id).onclick = () => { $(id).blur(); pullStrap(game, way); };
 setView(lastView.get() === 'cockpit' ? 'cockpit' : 'chase');
 // A small screen starts with just the current medal. Tap it for the full list.
 if (controls.get()?.medalList === undefined && matchMedia('(max-width: 699px), (max-height: 559px)').matches) input.settings.medalList = false;
@@ -281,6 +283,11 @@ addEventListener('pagehide', () => input.dual.release());
 document.addEventListener('visibilitychange', () => { if (document.hidden) input.dual.release(); if (document.hidden && running) pause(true); });
 document.addEventListener('contextmenu', e => { if (!e.target.matches('textarea')) e.preventDefault(); });
 
+const FOOT_HINTS = {
+  touch: 'Left thumb walks, right thumb looks around. The button does whatever is closest at hand.',
+  keyboard: 'Walk with W, A, S and D, and drag the mouse to look around. Space does whatever is closest at hand, Q and E shorten and lengthen a strap.',
+};
+const footHint = () => { const b = input.settings.bind; return FOOT_HINTS[input.device] ?? `Walk with the ${tokenName(b.cyclic).toLowerCase()}, look with the ${tokenName(b.look).toLowerCase()}. ${tokenName(b.hook)} does whatever is closest at hand, D-pad left and right shorten and lengthen a strap.`; };
 function hint(step) {
   const b = input.settings.bind, swap = input.settings.swapThumbs, lever = swap ? 'right' : 'left', stick = swap ? 'left' : 'right';
   const lines = {
@@ -297,6 +304,8 @@ function handleEvents() {
   for (const e of game.events.splice(0)) {
     if (e.result) showResult(e.result);
     else if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'job-failed', 'respawn', 'missed', 'cargo-lost', 'hurt', 'snag', 'saw-lost', 'bond-broke'].includes(e.type), e.type === 'crash');
+    if (e.type === 'out') { sound.tone(220, 0.12, 0.2, 'triangle', 140); if (footHint.told !== input.device) { footHint.told = input.device; toast(footHint(), true); } }
+    if (e.type === 'in') sound.tone(140, 0.12, 0.2, 'triangle', 220);
     if (e.type === 'pick') { if (game.awayNext) openMaps(null); else openJobs(null); return; }
     if (e.type === 'hit') { toast(`${e.text}. Helicopter at ${Math.max(0, Math.round(game.heli.health))}%`); input.rumble(0.8, 250); sound.tone(90, 0.25, 0.4, 'sawtooth', 40); }
     if (e.type === 'cargo-hit' || e.type === 'cargo-lost') { input.rumble(e.type === 'cargo-hit' ? 0.5 : 0.9, 180); sound.tone(150, 0.18, 0.3, 'square', 60); }
@@ -329,6 +338,7 @@ function hud(dt) {
   const left = game.cargo.filter(c => !c.delivered).length;
   let line = j || game.tour ? game.brief : game.awayNext ? 'Open the world map to see which places have a job for you.' : game.choosing ? 'Press the button on the right to see what is open.' : 'Fly free, or pause and pick a job to fly again.';
   if (game.held) line = game.inLesson ? game.brief + (game.heli.grounded ? '' : ' Move any control to start.') : 'Test flight. Move any control to start.';
+  else if (game.walk) line = game.brief;
   else if (game.servicing) line = game.servicing + '…';
   else if (h.grounded && h.lever < 0.3 && game.flown < 5) line = hint(0);
   else if (game.inLesson) line = game.brief;
@@ -430,6 +440,10 @@ function hud(dt) {
   if (warn === 'vrs' && (hud.buzz = (hud.buzz ?? 0) - dt) < 0) { hud.buzz = 0.25; input.rumble(0.3 + 0.5 * h.vrs, 220); }
   sound.update(h, !game.crashed, warn, game.rain.here);
 
+  const strap = game.walk ? atPoint(game) : -1, long = strap < 0 ? 0 : game.cargo[0].straps[strap];
+  $('strap').hidden = !long; if (long) num('strapLong', `${long.toFixed(1)} m`);
+  num('camera', game.walk ? (view.foot.inside ? 'From behind' : 'First person') : { chase: 'First person', cockpit: 'Look down', down: 'Chase view' }[view.mode]);
+  document.body.classList.toggle('onfoot', !!game.walk);
   num('hook', game.buttonLabel); $('hook').hidden = !game.buttonLabel;
   $('hook').classList.toggle('ready', game.buttonReady);
   $('switch').hidden = !game.canSwitch;
@@ -467,7 +481,7 @@ function hud(dt) {
     const tall = innerHeight > innerWidth, right = (tall ? innerWidth : buttons.left) - half, low = tall ? buttons.top - 8 : innerHeight * 0.75;
     const x = Math.min(right, Math.max(half + (tall ? 64 : innerHeight < 560 ? 244 : 64), p.x)), y = Math.max(top, Math.min(low, p.y));
     mk.style.translate = `${x}px ${y}px`;
-    num('markText', t.heavy ? `${t.label}, too heavy for the ${AIRCRAFT[game.craft].name}` : t.label); mk.classList.toggle('heavy', !!t.heavy); num('markDist', Math.round(Math.hypot(t.x - h.x, t.z - h.z)) + ' m');
+    num('markText', t.heavy ? `${t.label}, too heavy for the ${AIRCRAFT[game.craft].name}` : t.label); mk.classList.toggle('heavy', !!t.heavy); num('markDist', Math.round(Math.hypot(t.x - (game.walk ?? h).x, t.z - (game.walk ?? h).z)) + ' m');
   }
   if ((toastFor -= dt) < 0) $('toast').classList.remove('on');
 }
@@ -501,7 +515,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, last ? (now - last) / 1000 : 0.016);
   last = now;
-  input.live = live.open && flying();
+  input.live = live.open && flying(); input.walk(!!game.walk); input.heading = view.foot.yaw;
   input.update(flying() ? dt : 0);
   const actions = input.take(), moves = input.takeMenu();
   if (flying()) {
@@ -509,9 +523,10 @@ function frame(now) {
       if (a === 'pause') { pause(true); break; }
       if (a === 'hook') game.toggleHook();
       if (a === 'live') live.show();
-      if (a === 'view') $('camera').click();
+      if (a === 'view') changeView();
+      if (a === 'shorter' || a === 'longer') pullStrap(game, a === 'longer' ? 1 : -1);
       if (a === 'sling') toggleSling();
-      if (a === 'recentre') view.recentre(game.heli.yaw);
+      if (a === 'recentre') { if (game.walk) view.foot.yaw = game.walk.face; else view.recentre(game.heli.yaw); }
       if (a === 'trimmed') { toast({ trim: input.assist ? 'Trim set' : 'Cyclic and tail rotor trimmed', trimPedal: 'Tail rotor trimmed', trimCyclic: 'Cyclic trimmed' }[input.trimWhich]); sound.tone(700, 0.04, 0.08); }
       if (a === 'assisted') toast('Tail rotor assist is on, so it needs no trim');
       if (a === 'cleared') { toast({ trim: 'Trim cleared', trimPedal: 'Tail rotor trim cleared', trimCyclic: 'Cyclic trim cleared' }[input.trimWhich]); sound.tone(420, 0.06, 0.08); }

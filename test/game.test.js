@@ -19,11 +19,12 @@ import { JOBS, judge, newRun, isOpen, openJobs, allOpen, mapOpen, mapLockedBy, l
 import { SCENARIOS, SCENARIO_GROUPS, startScenario } from '../src/scenarios.js';
 import { RAMP, SOAKED, halfTurn, rampAt } from '../src/heavyjobs.js';
 import { FIELD } from '../src/field.js';
+import { POINTS, atPoint, footLabel, hangs, onLoad, pullStrap, strapsOn, strip, tie } from '../src/rigging.js';
 import { shot } from '../src/cityjobs.js';
 import { blind, drySpot, lineZ } from '../src/junglejobs.js';
 import { HIGHRISE, ROOFS, BLAZE, towers, HELIPORT, RIG, RIG_DROP, LANE, DITCHED, STANDS } from '../src/city.js';
 import { VILLAGE, STATION, STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, CLINIC, HERD, PEN, THIN, REFUGE } from '../src/arctic.js';
-import { JUNGLE, POST, DIG, VILLAGES, FORMS, CHUTE, YARD, SCAN, CROSSING } from '../src/jungle.js';
+import { JUNGLE, POST, DIG, VILLAGES, FORMS, CHUTE, YARD, SCAN, CROSSING, CLEARING, IDOL, PLINTH } from '../src/jungle.js';
 import { treeReach } from '../src/world.js';
 import { BASE, RIDGE, FIRE, FRONT, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, MILL, POWER, LOG_YARD, powerAt, alongPower, wireY, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
 
@@ -1560,4 +1561,87 @@ test('the wildfire spreads along the hillside, wet ground holds it back, and los
   g.heli.grounded = false; run(70); assert.ok(lit() > from, `${from} to ${lit()}`); assert.ok(f.left < 100);
   const o = f.fires[7]; o.heat = 0; run(60); assert.equal(o.heat, 0); run(90); assert.ok(o.heat > 0);
   f.left = 0.01; g.heli.grounded = false; run(0.2); assert.ok(f.left === 100 && lit() === from && g.events.some(e => e.type === 'job-failed'));
+});
+
+/** Walks the pilot to a place, around whatever is in the way. */
+function walkTo(g, goal, until = () => false, limit = 40) {
+  let side = 1, best = 99, stuck = 0;
+  for (let t = 0; t < limit; t += STEP) {
+    const w = g.walk, d = far2(w, goal); if (d < 0.25 || until()) return;
+    if (d < best - 0.05) { best = d; stuck = 0; } else if ((stuck += STEP) > 0.4) { stuck = -1.5; side = -side; best = 99; }
+    g.step({ ...centred, fwd: 1, lever: 0, heading: Math.atan2(w.x - goal.x, w.z - goal.z) + (stuck < 0 ? side * 1.3 : 0) });
+  }
+  assert.fail(`never reached ${JSON.stringify(goal)} from ${g.walk.x}, ${g.walk.z}, load ${g.cargo[0].x}, ${g.cargo[0].z}`);
+}
+/** Where to stand to reach a strap point: beside the load, never on it. */
+const beside = (c, i) => onLoad(c, { ...POINTS[i], x: POINTS[i].x * 2.3 });
+/** Walks round by the tail to the right side of the load. */
+function workOn(g, i, act) {
+  const c = g.cargo[0], end = s => onLoad(c, { x: s * 1.6, y: 0, z: 3 }), here = Math.sign((g.walk.x - c.x) * Math.cos(c.yaw) - (g.walk.z - c.z) * Math.sin(c.yaw)), side = Math.sign(POINTS[i].x);
+  if (here !== side) { walkTo(g, end(here)); walkTo(g, end(side)); }
+  walkTo(g, beside(c, i)); assert.equal(atPoint(g), i); act();
+}
+/** Gives strap i this length, 0 to take it off, and presses only what a player could press. */
+const strapTo = (g, i, long) => workOn(g, i, () => {
+  const c = g.cargo[0]; if (!c.straps[i] !== !long) g.toggleHook();
+  for (let n = 0; n < 9 && long && Math.abs(c.straps[i] - long) > 0.05; n++) pullStrap(g, Math.sign(long - c.straps[i]));
+  assert.ok(Math.abs(c.straps[i] - long) < 0.05);
+});
+function bringLine(g) {
+  const c = g.cargo[0]; walkTo(g, g.hook, () => footLabel(g) === 'Take the hook'); g.toggleHook(); assert.ok(g.walk.hook);
+  walkTo(g, c, () => footLabel(g) === 'Clip the line on'); g.toggleHook(); assert.equal(g.carry, c); assert.ok(!g.walk.hook);
+}
+const backIn = g => { const c = g.cargo[0]; walkTo(g, onLoad(c, { x: Math.sign((g.walk.x - c.x) * Math.cos(c.yaw) - (g.walk.z - c.z) * Math.sin(c.yaw)) * 1.6, y: 0, z: 3 })); walkTo(g, g.heli, () => footLabel(g) === 'Get in'); g.toggleHook(); assert.equal(g.walk, null); };
+const besideJaguar = () => { const g = startScenario('jaguarfoot', { ...all, wind: 'light' }); settle(g, 0.5); return g; };
+
+test('a load hangs with its balance point under the ring: strap places and lengths decide the tilt', () => {
+  const hang = (...straps) => { const c = { x: 0, y: 0, z: 0, yaw: 0 }; strip(c); c.straps = straps; tie(c); return c; };
+  assert.ok(Math.abs(hang(2.2, 2.2, 0, 0, 2.8, 2.8).sling.tilt) < 1); // longer behind, because the head is heavy
+  const even = hang(2.4, 2.4, 0, 0, 2.4, 2.4); assert.match(hangs(even), /head down/); assert.ok(even.sling.tilt > 12);
+  assert.ok(hang(2.4, 2.4, 2.4, 2.4, 0, 0).sling.tilt < 12); // or straps closer to the head
+  assert.match(hangs(hang(1.8, 1.8, 0, 0, 3.2, 3.2)), /tail down/); assert.match(hangs(hang(2.4, 3, 0, 0, 2.4, 3)), /right side/);
+  assert.ok(hang(1.8, 1.8, 0, 0, 1.8, 1.8).sling.steep < T.flatStrap && even.sling.steep > T.flatStrap);
+  for (const c of [even, hang(2.4, 0, 0, 0, 0, 2.4), hang(0, 0, 3, 0, 0, 0)]) { // in the air, the ring stands right above the balance point and nothing is under the ground
+    c.lean = { ...c.sling.up }; tie(c); const r = onLoad(c, c.sling.ring); assert.ok(Math.hypot(r.x, r.z) < 0.01 && Math.abs(r.y - c.tall) < 0.01, JSON.stringify(r));
+    for (const x of [-0.5, 0.5]) for (const z of [-1.15, 2.1]) for (const y of [0, 1.5]) assert.ok(onLoad(c, { x, y, z }).y > -0.01);
+  }
+});
+test('the stone jaguar: land, get out, rig it, bring the line, and fly it to the trading post for gold', () => {
+  const g = inCity('jaguar'), h = g.heli, c = g.cargo[0], spot = { x: CLEARING.x - 1, z: CLEARING.z + 3 };
+  flyTo(g, h, () => 80, () => h.y > 65); flyTo(g, spot, () => 85, () => far2(h, spot) < 1.5 && Math.hypot(h.vx, h.vz) < 1, 300);
+  flyTo(g, spot, () => h.y - 2, () => h.grounded); settle(g, 1); assert.equal(h.health, 100);
+  assert.equal(g.buttonLabel, 'Get out'); g.toggleHook(); assert.ok(g.walk); const fuel = h.fuel, at = { x: h.x, z: h.z };
+  for (const i of [0, 4, 5, 1]) strapTo(g, i, i < 2 ? 2.2 : 2.8);
+  assert.equal(strapsOn(c), 4); bringLine(g); assert.match(g.brief, /line is on/); backIn(g);
+  assert.ok(h.fuel === fuel && far2(h, at) < 0.5, `${h.fuel} ${fuel} ${far2(h, at)}`);
+  const over = { x: c.x, z: c.z }; flyTo(g, over, () => CLEARING.y + 20, () => c.y > CLEARING.y + 1.5); assert.ok(c.sling.tilt < 1 && c.slip === 0);
+  flyTo(g, over, () => 85, () => h.y > 75); flyTo(g, PLINTH, () => 85, () => far2(c, PLINTH) < 1.5 && Math.hypot(h.vx, h.vz) < 1, 300, 15);
+  flyTo(g, PLINTH, () => Math.max(PLINTH.y + 15, h.y - 2.5), () => c.onGround, 100); assert.equal(g.buttonLabel, 'Release'); g.toggleHook(); settle(g, 0.1, h.lever);
+  assert.equal(g.medals.jaguar, 3, `${g.events.at(-1).text}`);
+});
+test('the stone jaguar: badly chosen straps let it slide out, and setting it down in time lets you fix them', () => {
+  const g = besideJaguar(), h = g.heli, c = g.cargo[0]; g.toggleHook();
+  for (const i of [0, 4, 5, 1]) strapTo(g, i, 2); bringLine(g); backIn(g);
+  const over = { x: c.x, z: c.z }; flyTo(g, over, () => c.y + 19, () => c.slip > 0.3 && c.y > CLEARING.y + 0.3);
+  assert.ok(c.sling.tilt > T.slipTilt && c.chalk && /sliding out/.test(g.brief), g.brief); assert.ok(standing(g).medal < 2);
+  flyTo(g, over, () => h.y - 2, () => c.onGround); settle(g, 0, h.lever); assert.equal(strapsOn(c), 4); assert.ok(c.health > 85, `${c.health}%`);
+  const land = { x: CLEARING.x - 3, z: CLEARING.z + 4 }; flyTo(g, land, () => CLEARING.y + 7, () => far2(h, land) < 1 && Math.hypot(h.vx, h.vz) < 0.7); flyTo(g, land, () => h.y - 2, () => h.grounded); settle(g, 1);
+  assert.equal(g.carry, c); assert.equal(g.buttonLabel, 'Get out'); g.toggleHook(); assert.match(g.brief, /head down.*nearer the head/);
+  strapTo(g, 4, 2.6); strapTo(g, 5, 2.6); assert.ok(c.sling.tilt < 5, hangs(c)); backIn(g);
+  flyTo(g, over, () => c.y + 22, () => c.y > CLEARING.y + 4); assert.ok(c.slip === 0 && standing(g).medal >= 2);
+  // Left hanging badly for too long, it falls.
+  const b = startScenario('jaguarslip', { ...all, wind: 'off' }); b.held = false; const hold = { x: b.heli.x, z: b.heli.z };
+  flyTo(b, hold, () => CLEARING.y + 24, () => !b.carry, 20); assert.equal(strapsOn(b.cargo[0]), 0); settle(b, 2, b.heli.lever); assert.ok(b.cargo[0].health < 90 && b.cargo[0].onGround);
+});
+test('rigging by hand: only beside such a load, only four straps, only as far as the line reaches, and not from the air', () => {
+  const g = besideJaguar(), c = g.cargo[0], h = g.heli; g.toggleHook(); assert.ok(g.walk && !g.canPick);
+  for (const i of [0, 2, 4, 5]) workOn(g, i, () => g.toggleHook()); workOn(g, 3, () => g.toggleHook()); assert.equal(strapsOn(c), 4); assert.equal(c.straps[3], 0);
+  for (let i = 0; i < 20; i++) workOn(g, 5, () => pullStrap(g, 1)); assert.equal(c.straps[5], 3.2);
+  const n = new Game(JSON.parse(JSON.stringify(g.save()))); assert.deepEqual(n.cargo[0].straps, c.straps); assert.ok(n.cargo[0].sling && !n.walk);
+  walkTo(g, g.hook, () => footLabel(g) === 'Take the hook'); g.toggleHook(); const away = { x: h.x - 40, z: h.z + 5 };
+  for (let t = 0; t < 12; t += STEP) g.step({ ...centred, fwd: 1, lever: 1, heading: Math.atan2(g.walk.x - away.x, g.walk.z - away.z) });
+  assert.ok(far2(g.walk, h) <= g.line && h.grounded && g.events.some(e => /line is only 14 m/.test(e.text)));
+  // The usual hook and button work for every other load, never for this one.
+  const air = besideJaguar(), a = air.cargo[0]; air.heli.grounded = false; Object.assign(air.hook, { x: a.x, y: a.y + a.tall, z: a.z }); assert.equal(air.hookable(), null); air.toggleHook(); assert.ok(!air.carry && /do it yourself/.test(air.events.at(-1).text));
+  const crate = startScenario('canopy', all); settle(crate, 0.5); assert.ok(!crate.walk && crate.buttonLabel !== 'Get out');
 });

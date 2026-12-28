@@ -22,6 +22,7 @@ import { landMesh, valleyPaint, forest, padDecal, shopDecal, windsock } from './
 import { CityView } from './cityview.js';
 import { ArcticView } from './arcticview.js';
 import { JungleView } from './jungleview.js';
+import { RiggingView, jaguar } from './riggingview.js';
 import { TwinHooks, bison, longLoad } from './heavyview.js';
 
 /** A helicopter's name, to put on its side. */
@@ -116,7 +117,8 @@ function cargoModel(kind) {
     part(0.46, 0.42, 0.6, black, 0.08, 0.35, 1.3); part(0.2, 0.18, 0.34, black, 0.08, 0.24, 1.68); for (const s of [-1, 1]) part(0.14, 0.16, 0.08, white, 0.08 + s * 0.2, 0.62, 1.16);
     for (const z of [-0.75, 0.75]) part(0.75, 0.2, 0.22, black, 0.62, 0.22, z);
     for (const s of [-1, 1]) for (const z of [-1.3, 0, 1.3]) { const l = cyl(0.03, 0.03, 1.55, cord, 4); l.position.set(s * 0.4, 0.75, z / 2); l.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-s * 0.8, 1.25, -z).normalize()); g.add(l); }
-  } else if (kind === 'skip') {
+  } else if (kind === 'idol') return jaguar();
+  else if (kind === 'skip') {
     const steel = mat(0xe0a526), dark = mat(C.dark);
     put(g, cyl(0.85, 0.85, 0.75, steel, 10), 0, 1.25, 0); put(g, cyl(0.85, 0.3, 0.7, steel, 10), 0, 0.53, 0); put(g, cyl(0.28, 0.28, 0.2, dark, 8), 0, 0.12, 0);
     const mix = cyl(0.78, 0.78, 0.06, mat(0x9b9a94), 10); put(g, mix, 0, 1.6, 0); g.userData.mix = mix;
@@ -179,6 +181,8 @@ export class View {
     const idx = []; for (let i = 0; i < 16; i++) { const a = i * 4; idx.push(a, a + 4, a + 1, a + 1, a + 4, a + 5, a + 2, a + 6, a + 3, a + 3, a + 6, a + 7); }
     this.rope.geometry.setIndex(idx); this.rope.frustumCulled = false; this.s.add(this.rope);
     this.twin = new TwinHooks(this.s, this.hook, () => { const m = new THREE.Mesh(this.rope.geometry.clone(), this.rope.material); m.frustumCulled = false; this.s.add(m); return m; });
+
+    this.rigging = new RiggingView(this.s); this.foot = { yaw: 0, pitch: 0, inside: false };
 
     // Depth cue: a ring on the ground directly under the load.
     this.under = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.45, 28), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
@@ -404,7 +408,7 @@ export class View {
     if (this.crewOf !== game.crew) { this.crew?.forEach(m => this.s.remove(m)); this.crewOf = game.crew; this.crew = game.crew.map((_, i) => { const m = cast(person(i % 2 ? 0xe8782a : 0xf2c230)); put(m, new THREE.Mesh(new THREE.SphereGeometry(0.23, 8, 5, 0, 7, 0, 1.6), mat(C.cream)), 0, 1.7, 0); this.s.add(m); return m; }); }
     game.crew.forEach((p, i) => { const m = this.crew[i], down = p.down > 1; m.position.set(p.x, p.y + (down ? 0.2 : p.pace ? Math.abs(Math.sin(t * 9 + i)) * 0.09 : 0), p.z); m.rotation.set(down ? -Math.PI / 2 : 0, p.face, 0, 'YXZ'); });
     game.cargo.forEach((c, i) => {
-      const m = this.cargo[i]; if (m.userData.logs) return poseLogs(m, c, c === game.carry);
+      const m = this.cargo[i]; if (m.userData.logs) return poseLogs(m, c, c === game.carry); if (c.straps) return this.rigging.pose(m, c);
       m.position.set(c.x, c.y, c.z); if (c.long) { m.rotation.y = c.yaw; if (c === game.carry) m.rotation.x = -Math.min(0.2, h.pitch * 0.4); if (c.floats && dt && game.field?.pours) for (let k = 0; k < 4; k++) this.water.add({ life: 2.2, x: c.x + (Math.random() - 0.5) * 5, y: c.y + 0.6, z: c.z + (Math.random() - 0.5) * 5, vx: c.vx, vy: -1, vz: c.vz }); return; }
       if (m.userData.mix) { const full = game.field?.mix / 400 || 0; m.userData.mix.visible = full > 0.02; m.userData.mix.position.y = 0.9 + 0.7 * full; }
       if (c === game.carry) { m.rotation.x = (h.z - c.z) * 0.06; m.rotation.z = -(h.x - c.x) * 0.06; } else { const s = groundSlope(c.x, c.z); m.rotation.x = c.onGround ? Math.atan(s.z) : 0; m.rotation.z = c.onGround ? -Math.atan(s.x) : 0; }
@@ -423,10 +427,11 @@ export class View {
     this.basket.userData.patient.visible = game.aboard;
     this.hiker.visible = game.current?.kind === 'rescue' && !game.aboard;
     this.missionEffects(game, dt);
-    const end = this.basket.visible ? this.basket.position : game.hook;
+    const tied = this.rigging.ringAt(game.carry); if (tied) this.hook.position.set(tied.x, tied.y - 0.1, tied.z);
+    const end = this.basket.visible ? this.basket.position : tied ?? game.hook;
     this.drawRope(this.rope, { x: h.x + arm.x, y: h.y + arm.y, z: h.z + arm.z }, { x: end.x, y: end.y + ({ hook: 0, bucket: 2 * pail }[game.rig] ?? 0.9), z: end.z }, game.line + arm.y);
     const two = this.twin.update(game, (...a) => this.drawRope(...a)); if (two) this.hook.visible = false;
-    this.rope.visible = this.mode !== 'down' && !inside && game.rig !== 'saw' && !two; // it would run straight into the lens
+    this.rope.visible = (this.mode !== 'down' || !!game.walk) && !inside && game.rig !== 'saw' && !two; // it would run straight into the lens
 
     const low = game.carry ?? game.hook, lg = Math.max(WATER, floorAt(game, low.x, low.z, low.y));
     this.under.position.set(low.x, lg + 0.25, low.z);
@@ -454,12 +459,12 @@ export class View {
     if (this.map === 'valley') { this.sawView.update(game, dt, this.chips); this.linemanView.update(game, dt); } this.chips.update(dt, 9.8);
     this.blowMotes(game, dt);
     this.blowDust(h, dt);
-    this.moveCamera(game, h, dt);
+    this.moveCamera(game, h, dt); this.rigging.update(game, dt, this.cam, this.foot.inside);
     this.sun.target.position.set(h.x, lg, h.z);
     this.sun.position.copy(this.sun.target.position).add(new THREE.Vector3(-62, 95, -40));
     this.dome.position.copy(this.cam.position);
     const off = h.yaw - this.camYaw - this.orbit.yaw, apart = Math.abs(Math.atan2(Math.sin(off), Math.cos(off)));
-    const show = this.noseCue && this.mode === 'chase' && !game.crashed ? Math.min(1, Math.max(0, (apart - 0.4) / 0.5)) : 0;
+    const show = this.noseCue && this.mode === 'chase' && !game.crashed && !game.walk ? Math.min(1, Math.max(0, (apart - 0.4) / 0.5)) : 0;
     this.nose.visible = show > 0; this.noseMat.opacity = 0.9 * show; this.nose.position.set(h.x, h.y, h.z); this.nose.rotation.y = h.yaw; this.nose.scale.setScalar(AIRCRAFT[h.craft].look.scale);
     this.r.render(this.s, this.cam);
     if (this.inset) this.renderInset(game, h);
@@ -627,6 +632,10 @@ export class View {
 
   /** look: { x, y } in -1..1, right and up positive. */
   turnCamera(look, speed, dt) {
+    if (this.walking) {
+      this.foot.yaw -= look.x * speed * dt; this.foot.pitch = Math.min(0.6, Math.max(-1.2, this.foot.pitch + look.y * speed * 0.62 * dt));
+      return;
+    }
     if (this.mode === 'cockpit') {
       this.head.yaw = Math.min(2.5, Math.max(-2.5, this.head.yaw - look.x * speed * dt));
       this.head.pitch = Math.min(0.7, Math.max(-1.3, this.head.pitch + look.y * speed * 0.62 * dt));
@@ -639,7 +648,26 @@ export class View {
   // Puts the camera straight behind the helicopter, only when asked.
   recentre(yaw) { this.camYaw = yaw; this.orbit = { yaw: 0, pitch: 0 }; this.head = { yaw: 0, pitch: 0 }; }
 
+  /** Behind the pilot's shoulder, or through their eyes. Only the player turns it, except for the first look at the load. */
+  walkCamera(game) {
+    const w = game.walk, f = this.foot, c = game.cargo[0];
+    if (this.walking !== w) { this.walking = w; f.yaw = Math.atan2(w.x - c.x, w.z - c.z); f.pitch = -0.25; }
+    const flat = Math.cos(f.pitch), d = { x: -Math.sin(f.yaw) * flat, y: Math.sin(f.pitch), z: -Math.cos(f.yaw) * flat }, eye = { x: w.x, y: w.y + (f.inside ? 1.65 : 1.9), z: w.z };
+    this.heli.cabin.visible = false; for (const m of this.heli.shell) m.visible = true;
+    const fov = innerWidth < innerHeight ? 74 : 60; if (this.cam.fov !== fov) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
+    this.cam.up.set(0, 1, 0); this.eye = null;
+    if (f.inside) this.cam.position.set(eye.x, eye.y, eye.z);
+    else {
+      const back = new THREE.Vector3(eye.x - d.x * 5.5, eye.y - d.y * 5.5, eye.z - d.z * 5.5); back.lerp(new THREE.Vector3(eye.x, eye.y, eye.z), 1 - Math.max(0.2, clearTo(eye, back) * 0.95));
+      back.y = Math.max(back.y, groundHeight(back.x, back.z, back.y + 1) + 0.6); this.cam.position.copy(back);
+    }
+    this.cam.lookAt(this.cam.position.x + d.x, this.cam.position.y + d.y, this.cam.position.z + d.z);
+    this.cam.updateMatrixWorld();
+  }
+
   moveCamera(game, h, dt) {
+    if (game.walk) return this.walkCamera(game);
+    this.walking = null;
     const k = 1 - Math.exp(-3.2 * dt), v = new THREE.Vector3();
     let turn = h.yaw - this.camYaw; turn = Math.atan2(Math.sin(turn), Math.cos(turn));
     if (this.follows) this.camYaw += turn * k;

@@ -20,6 +20,11 @@ export const YARD = { x: BRIDGE.x - 108, z: BRIDGE_Z + 6, y: RIM }; // the pad b
 export const CHUTE = { x: YARD.x + 27, z: YARD.z - 20, y: RIM, r: 3 };
 export const FORMS = [-46, 0, 46].map((x, i) => ({ x: BRIDGE.x + x, z: BRIDGE_Z, top: RIM + 6, w: 5, name: ['the near pier', 'the middle pier', 'the far pier'][i] }));
 
+/** A clearing in the forest where nobody lives, the stone jaguar that lies there, and where it goes. */
+export const CLEARING = { x: -60, z: -230, y: 26, clear: 27 };
+export const IDOL = { x: CLEARING.x + 5, z: CLEARING.z - 6, yaw: 0.7 };
+export const PLINTH = { x: POST.x - 4, z: POST.z + 34, y: POST.y, r: 6 };
+
 // Each village has an open place in the middle. `r` is the ring for a load or a landing.
 export const VILLAGES = {
   fishers: { name: 'the fishing village', x: 570, z: riverZ(570) + 98, y: 8, r: 8, clear: 40 },
@@ -37,7 +42,7 @@ export const PLOTS = [[-12, -3, 0.4], [13, 7, -0.7]].map(([x, z, yaw], i) => ({ 
 // Steep-sided hills of bare rock with trees on top: x, z, radius, height.
 const DOMES = [[-690, -120, 120, 150], [-640, -610, 150, 175], [-180, -690, 120, 140], [40, -520, 95, 105], [620, -640, 150, 180], [930, -560, 130, 150], [1040, -60, 135, 165], [1010, 420, 110, 120], [130, 620, 120, 125], [-720, 330, 115, 120], [800, 690, 130, 135]];
 const level = (p, inner, outer) => ({ x: p.x, z: p.z, y: p.y, inner, outer });
-const flats = [level(POST, 52, 96), level(TEMPLE, 36, 100), level(DIG, 18, 60), level(YARD, 44, 78), level({ ...BRIDGE, x: BRIDGE.x + 62 }, 26, 60), level(fishers, 42, 80), level(school, 36, 72), level(hills, 34, 74), level({ ...CROSSING, y: CROSSING.y - 0.5 }, 48, 80), level(NEWTOWN, 36, 62)];
+const flats = [level(POST, 52, 96), level(TEMPLE, 36, 100), level(DIG, 18, 60), level(YARD, 44, 78), level(CLEARING, 24, 60), level({ ...BRIDGE, x: BRIDGE.x + 62 }, 26, 60), level(fishers, 42, 80), level(school, 36, 72), level(hills, 34, 74), level({ ...CROSSING, y: CROSSING.y - 0.5 }, 48, 80), level(NEWTOWN, 36, 62)];
 
 function raw(x, z) {
   const north = smooth(40, 420, -z);
@@ -80,7 +85,7 @@ export const JUNGLE = makeWorld({ cols: 215, rows: 170, shape, solids: [...post,
 // Trees here are [x, z, height, ground, crown]: bare trunks under wide crowns (see treeReach).
 useWorld(JUNGLE);
 const near = (p, x, z) => Math.hypot(p.x - x, p.z - z);
-const clearings = [[CROSSING, 40], [NEWTOWN, 42], [POST, 58], [{ x: POST.x + 10, z: POST.z + 70 }, 50], [YARD, 48], [{ x: CHUTE.x + 14, z: CHUTE.z }, 30], ...Object.values(VILLAGES).map(v => [v, v.clear])];
+const clearings = [[CLEARING, CLEARING.clear], [CROSSING, 40], [NEWTOWN, 42], [POST, 58], [{ x: POST.x + 10, z: POST.z + 70 }, 50], [YARD, 48], [{ x: CHUTE.x + 14, z: CHUTE.z }, 30], ...Object.values(VILLAGES).map(v => [v, v.clear])];
 const grow = (x, z, h, crown) => JUNGLE.trees.push([x, z, h, landHeight(x, z), crown]);
 const slope = (x, z) => Math.hypot(landHeight(x + 5, z) - landHeight(x - 5, z), landHeight(x, z + 5) - landHeight(x, z - 5)) / 10;
 // A ring of tall trees leaves just enough room over the dig.
