@@ -10,8 +10,8 @@ export const AIRCRAFT = {
     look: { scale: 0.8, body: 0xe0a526, blades: 2 },
   },
   medium: {
-    name: 'Mule', kind: 'Utility', after: 6, seats: 6, lift: 900, hoist: true, loud: 1.35, blow: 1, beam: { wide: 2, far: 0.85 },
-    about: 'The all-rounder. Lifts lumber, fuel, a full water bucket and the rescue basket. Louder than the Wren. Its light is a wide flood for open water and winch work.', arrives: 'You have earned a bigger helicopter: the sawmill crew in the autumn valley lends you their Mule. Land on the sawmill pad to fly it.',
+    name: 'Mule', kind: 'Utility', after: 6, seats: 6, lift: 900, hoist: true, loud: 1.35, blow: 1, beam: { wide: 2, far: 0.85 }, floats: true,
+    about: 'The all-rounder. Lifts lumber, fuel, a full water bucket and the rescue basket. Louder than the Wren. Its light is a wide flood for open water and winch work. It can wear floats, to land on water.', arrives: 'You have earned a bigger helicopter: the sawmill crew in the autumn valley lends you their Mule. Land on the sawmill pad to fly it.',
     k: {}, look: { scale: 1, body: 0xd9412b, blades: 3 },
   },
   heavy: {

@@ -8,6 +8,7 @@ import { WATER, hash } from './world.js';
 import { TOURS } from './tours.js';
 import { LostView } from './heavyview.js';
 import { CityJobsView } from './cityjobsview.js';
+import { CoastView, Sea } from './coastview.js';
 
 const GROUND = HELIPORT.y;
 const paint = c => new THREE.Color(c);
@@ -71,8 +72,8 @@ export class CityView {
       c.offsetHSL(0, 0, (n - 0.5) * 0.03);
     }));
     g.add(forest(CITY.trees, [0x55794a, 0x638a50, 0x47693f, 0x7d9a4d, 0x8fa655]));
-    const sea = new THREE.Mesh(new THREE.PlaneGeometry(7000, 7000), mat(0x2f7f95, { transparent: true, opacity: 0.93 })); sea.rotation.x = -Math.PI / 2; sea.position.set(3690, WATER, 0); g.add(sea);
     // Behind the last hill and past the ends of the shore there is only haze, so the sea covers the east alone.
+    this.sea = new Sea(g); this.coast = new CoastView(g);
     this.streets(); const { walls, roofs } = buildings(); this.walls = walls; g.add(walls, roofs);
     this.dock(); this.rig(); this.heliport(); this.lights();
     const mark = new THREE.Mesh(new THREE.RingGeometry(7.4, 8.2, 40), mat(C.cream, { polygonOffset: true, polygonOffsetFactor: -2 })); mark.rotation.x = -Math.PI / 2; put(g, mark, HIGHRISE.x + 5, HIGHRISE.y + 0.06, HIGHRISE.z + 6);
@@ -175,6 +176,7 @@ export class CityView {
     this.walls.material.emissiveIntensity = dark * 0.9; for (const p of this.night) { p.visible = dark > 0.05; p.material.opacity = dark; }
     this.ship.visible = this.wake.visible = !!f;
     if (f) { this.ship.position.set(f.x, f.y, f.z); this.ship.rotation.z = Math.sin(t * 0.6) * 0.008; this.wake.position.set(f.x, WATER + 0.15, f.z + 62); this.wake.visible = f.speed > 0.5; this.pilot.visible = f.phase === 'clear'; }
+    this.sea.update(game); this.coast.update(game, dt, dark);
     this.jobs.update(game, dt); this.lost.update(game); this.diver.update(game);
     this.guest.visible = f?.phase === 'board';
     const tour = job?.tour === 'rig'; this.shift.visible = tour && game.tour ? game.out : false; const party = tour && !game.tour ? TOURS.rig.people : 0; this.waiting.children.forEach((p, i) => { p.visible = i < party; });

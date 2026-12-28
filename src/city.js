@@ -1,5 +1,5 @@
 // The harbor city: a street grid, the loading dock on its quay, and an oil rig out at sea.
-import { makeWorld, smooth, hash, noise } from './world.js';
+import { makeWorld, smooth, hash, noise, WATER } from './world.js';
 
 export const HELIPORT = { x: 130, z: 250, y: 4 };
 export const CITY_SHOP = { x: HELIPORT.x, z: HELIPORT.z + 31, y: HELIPORT.y };
@@ -7,7 +7,8 @@ export const CITY_SHOP = { x: HELIPORT.x, z: HELIPORT.z + 31, y: HELIPORT.y };
 export const STANDS = [[-14, 8, 0.5, 'the plane’s cradle'], [18, -14, -0.4, 'the helicopter stand']].map(([x, z, yaw, name]) => ({ name, x: HELIPORT.x + 12 + x, z: HELIPORT.z + 95 + z, y: HELIPORT.y, r: 3, yaw }));
 export const DITCHED = { x: 480, z: 130, yaw: 0.9 };
 export const DOCK = { x: 135, z: 25, y: 4 };
-const STREET = 4, SEABED = -14, SHORE = 190; // the quay runs north to south, the sea lies east of it
+export const SHORE = 190;
+const STREET = 4, SEABED = -14; // the quay runs north to south, the sea lies east of it
 
 // Streets every 80 m both ways, numbered from the northwest corner.
 export const GRID = { x: -560, z: -400, gap: 80, cols: 8, rows: 10, width: 18 };
@@ -75,6 +76,10 @@ const light = [{ x: LIGHTHOUSE.x, z: LIGHTHOUSE.z, w: 7, d: 7, top: LIGHTHOUSE.t
 // A bare rock in the open sea with a flat top.
 export const STACK = { x: 640, z: -560, w: 13, d: 13, top: 24, kind: 'stack', name: 'the rock' };
 
+// A floating pontoon beside the heliport, and the sheltered water in front of it where a helicopter on floats can slide in.
+export const PONTOON = { x: 214, z: 250, w: 9, d: 34, top: WATER + 0.6, kind: 'pontoon', name: 'the pontoon' };
+export const SLIP = { x: 285, z: 250, r: 45 };
+
 function shape(x, z) {
   // Hills rise behind the town; everything the player works on is level.
   let h = STREET + smooth(620, 850, -x) * 150 + smooth(560, 850, Math.abs(z)) * 90 * (1 - smooth(-100, 150, x));
@@ -99,7 +104,7 @@ function breeze(x, z, y) {
   }
   return { faster: (1 + 0.3 * sea) * (1 - 0.35 * streets) * (1 + 0.15 * edge), rough: 0.45 * streets + 0.25 * edge - 0.1 * sea };
 }
-export const CITY = makeWorld({ cols: 215, rows: 170, shape, solids: [...towers, ...dock, ...rig, ...light, STACK], breeze });
+export const CITY = makeWorld({ cols: 215, rows: 170, shape, solids: [...towers, ...dock, ...rig, ...light, STACK, PONTOON], breeze });
 
 const plant = (x, z, tall, y) => CITY.trees.push([x, z, tall, y]);
 for (const [n, p] of parks.entries()) for (let k = 0; k < 14; k++) plant(p.x + (hash(k, n) - 0.5) * 56, p.z + (hash(n, k + 20) - 0.5) * 56, 6 + hash(k, k) * 4, STREET);

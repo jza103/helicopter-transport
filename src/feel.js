@@ -167,6 +167,18 @@ export const GROUPS = [
     p('roofHolds', 'Hospital roofs carry', 1000, 5000, 100, 'kg', 'The most weight a hospital roof in the city can take. A heavier helicopter has to hold up the rest with its rotor.'),
     p('steadyShot', 'Camera forgives', 0.15, 0.8, 0.05, 'rad', 'How far you can lean before the news picture counts as shaky. Turning quickly shakes it too.'),
   ] },
+  { id: 'floats', set: 'flight', name: 'Floats and rescues at sea', items: [
+    p('floatFast', 'Safe speed on the water', 2, 20, 0.5, 'knots', 'Any faster, and floats that carry weight start to dig in. Keep the power on and the nose a little up until you are slower than this.', 1.944),
+    p('floatDig', 'Floats dig in', 0, 3, 0.1, '×', 'How quickly too much speed, sliding sideways or a wave from the side pushes the floats under. Zero makes them safe at any speed.'),
+    p('floatRights', 'Floats come back up', 0.05, 1, 0.05, '/s', 'How quickly floats that were digging in recover.'),
+    p('floatPlow', 'Water slows you down', 0.1, 2, 0.05, '/s', 'How hard the water brakes the helicopter once its weight is on the floats.'),
+    p('floatMass', 'Floats weigh', 0, 300, 5, 'kg', 'Weight of the floats. It comes off what the Mule can lift.'),
+    p('floatDrag', 'Floats drag in the air', 0, 4, 0.1, 'm²', 'How much the floats slow the Mule down in flight.'),
+    p('swellHeight', 'Height of the waves', 0, 2, 0.1, '×', 'How high the sea runs on the coast guard jobs. Zero makes it flat.'),
+    p('seaChill', 'People in the sea get cold', 0, 1, 0.02, '%/s', 'How fast warmth is lost while everybody is still in the water. It slows down with each person you pick up.'),
+    p('seaBoard', 'Climbing aboard', 0.5, 10, 0.5, 's', 'How long each person needs to climb from the water onto the floats.'),
+    p('saltLoss', 'Salt takes engine power', 0, 0.45, 0.01, '%', 'How much power the engine loses on the flight where it swallows sea spray. Below about 25% you can hover again.', 100),
+  ] },
   { id: 'snow', set: 'flight', name: 'Snow, ice and reindeer', items: [
     p('herdShy', 'Reindeer notice you at', 30, 150, 5, 'm', 'How close you have to come before the herd walks away from you. Height counts too.'),
     p('herdPanic', 'Reindeer panic at', 10, 60, 2, 'm', 'Closer than this, the herd panics, scatters and loses calm.'),

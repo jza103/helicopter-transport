@@ -27,6 +27,7 @@ import { RiggingView, jaguar } from './riggingview.js';
 import { CrewView } from './crewview.js';
 import { EmbersView } from './followupsview.js';
 import { ValleyJobsView } from './valleyjobsview.js';
+import { DRAFT, floatsModel, Spray } from './coastview.js';
 import { TwinHooks, bison, longLoad } from './heavyview.js';
 
 /** A helicopter's name, to put on its side. */
@@ -68,6 +69,7 @@ function helicopter(craft) {
     put(arm, box(0.27, 0.05, 0.5, cream), 0, 0, R - 0.4);
     rotor.add(arm);
   }
+  const floats = AIRCRAFT[craft].floats ? put(g, floatsModel()) : null;
   cast(g);
   const blur = new THREE.Mesh(new THREE.CircleGeometry(R, 40), new THREE.MeshBasicMaterial({ color: C.dark, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false }));
   blur.rotation.x = -Math.PI / 2; put(g, blur, 0, 3.32, 0);
@@ -75,7 +77,7 @@ function helicopter(craft) {
   tail.add(box(0.04, 1.7, 0.14, dark), box(0.04, 0.14, 1.7, dark));
   cabin.visible = false;
   g.scale.setScalar(scale);
-  return { g, rotor, tail, band, cabin, shell: [hull, nose, band, engine] };
+  return { g, rotor, tail, band, cabin, floats, shell: [hull, nose, band, engine] };
 }
 
 function cargoModel(kind) {
@@ -237,6 +239,7 @@ export class View {
     this.nose = new THREE.Group(); this.noseMat = new THREE.MeshBasicMaterial({ color: 0xffc861, transparent: true, side: THREE.DoubleSide, depthTest: false, depthWrite: false, fog: false });
     for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(new THREE.ShapeGeometry(tri), this.noseMat); m.rotation.x = -Math.PI / 2; m.renderOrder = 6; m.scale.setScalar(1 - i * 0.14); put(this.nose, m, 0, 1.4, -4.2 - i * 2.1); const up = m.clone(); up.rotation.set(-Math.PI / 2, Math.PI / 2, 0); this.nose.add(up); }
     this.s.add(this.nose); this.noseCue = true; this.small = new THREE.PerspectiveCamera(40, 1, 0.3, 1500);
+    this.spray = new Spray(this.s);
     this.motes = new Puffs(this.s, 110, 0xfff6e6, 0.42, 0.55);
     this.cargo = []; this.camYaw = 0; this.orbit = { yaw: 0, pitch: 0 }; this.head = { yaw: 0, pitch: 0 }; this.level = false; this.follows = true; this.mode = 'chase'; this.eye = null; this.shown = {};
     this.resize();
@@ -415,7 +418,7 @@ export class View {
     // A gold medal on any passenger flight earns the operator a gold stripe.
     band.material.color.set(['scenic', 'peaks', 'canyon'].some(id => game.medals[id] === 3) ? 0xffc02e : C.cream);
     g.visible = !game.crashed || Math.floor(t * 8) % 2 === 0;
-    g.position.set(h.x, h.y, h.z); g.rotation.set(h.pitch, h.yaw, h.roll, 'YXZ');
+    g.position.set(h.x, h.y - (h.afloat ? DRAFT : 0), h.z); if (this.heli.floats) this.heli.floats.visible = h.floats; g.rotation.set(h.pitch, h.yaw, h.roll, 'YXZ');
     if (game.crashed) g.rotation.z += 0.9;
     rotor.rotation.y += dt * 34 * h.rpm; tail.rotation.x += dt * 50; if (this.heli.aft) this.heli.aft.rotation.y -= dt * 34 * h.rpm;
     const door = g.userData.ramp; if (door) door.rotation.x += ((game.current?.kind === 'ramp' && (game.field.high < 6 || game.field.held > 0) ? 0.3 : -0.75) - door.rotation.x) * Math.min(1, dt * 2);
@@ -464,7 +467,7 @@ export class View {
 
     const zone = game.zone;
     this.zone.visible = !!zone;
-    if (zone) { this.zone.position.set(zone.x, (zone.y !== undefined && game.movers.length ? floorAt(game, zone.x, zone.z, zone.y + 1) : groundHeight(zone.x, zone.z)) + 0.3, zone.z); this.zoneRing.scale.setScalar(zone.r); this.beam.scale.set(zone.r, 1, zone.r); }
+    if (zone) { this.zone.position.set(zone.x, (zone.y !== undefined && game.movers.length ? floorAt(game, zone.x, zone.z, zone.y + 1) : Math.max(WATER, groundHeight(zone.x, zone.z))) + 0.3, zone.z); this.zoneRing.scale.setScalar(zone.r); this.beam.scale.set(zone.r, 1, zone.r); }
     this.before.visible = !game.did('lumber'); this.built.visible = game.did('lumber'); this.depot.visible = game.did('fuel') && game.current?.id !== 'fuel'; this.sick.visible = game.current?.tour === 'patient' && !game.tour; this.lights.visible = game.did('power') && game.current?.id !== 'power';
     const party = game.tour || TOURS[game.current?.tour]?.from ? 0 : TOURS[game.current?.tour]?.people ?? 0;
     this.waiting.children.forEach((p, i) => { p.visible = i < party; });
@@ -481,7 +484,7 @@ export class View {
     this.field.update(game, dt, this.dark, this.ir, this.foot); this.finds.update(game, dt);
     if (this.map === 'valley') { this.sawView.update(game, dt, this.chips); this.linemanView.update(game, dt); this.embers.update(game, dt); this.valleyJobs.update(game, dt); } this.chips.update(dt, 9.8);
     this.blowMotes(game, dt);
-    this.blowDust(h, dt);
+    this.blowDust(h, dt); this.spray.update(game, dt, groundHeight(h.x, h.z));
     this.moveCamera(game, h, dt); this.rigging.update(game, dt, this.cam, this.foot.inside); this.marshals.update(game, dt);
     this.sun.target.position.set(h.x, lg, h.z);
     this.sun.position.copy(this.sun.target.position).add(new THREE.Vector3(-62, 95, -40));

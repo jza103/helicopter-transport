@@ -7,11 +7,12 @@ import { Game } from './game.js';
 import { BRANCHES, JOBS } from './jobs.js';
 import { fit, needsNoLine, rigLine } from './missions.js';
 import { BUS, CAMP, SEEDS, TANK_SPOT, HIGHFIRE, FRONT, BURNT, BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, CUT, LOG_YARD, POWER, powerAt, wireY, riverX, canyonZ, groundHeight } from './terrain.js';
-import { DITCHED, STANDS, WRECK, LIGHTHOUSE, HIGHRISE, ROOFS, BLAZE, RIG, RIG_DROP, LANE, streetX, streetZ } from './city.js';
+import { DITCHED, STANDS, WRECK, LIGHTHOUSE, HIGHRISE, ROOFS, BLAZE, RIG, RIG_DROP, LANE, SLIP, streetX, streetZ } from './city.js';
 import { VILLAGE, STATION_DROP, FOOTINGS, LIFT, ROPE_START, WHEELS, SKI_TOP, SKI_END, CORNICES, DEBRIS, HERD, PEN, THIN, REFUGE, RIB, FALLEN, STATION } from './arctic.js';
 import { DIG, VILLAGES, FORMS, SCAN, YARD, CROSSING, PLOTS, CLEARING, IDOL, PLINTH } from './jungle.js';
 import { lineZ } from './junglejobs.js';
 import { DRIFT } from './overboard.js';
+import { MAYDAY, SAILBOAT, SUNK } from './coastguard.js';
 import { SKIP, stepRain } from './rain.js';
 import { floorAt } from './maps.js';
 import { LINEMAN, facing } from './lineman.js';
@@ -213,6 +214,21 @@ const JOB_FLIGHTS = {
     { id: 'bendsea', name: 'Low over the sea with the diver', craft: 'small', cabin: 175, set: { phase: 'home' }, face: ROOFS[2], speed: 20, at: { x: RIG.x - 80, z: RIG.z + 10, up: 30, over: WATER } },
     { id: 'bendstown', name: 'Between the buildings to the chamber', craft: 'small', cabin: 175, set: { phase: 'home' }, turn: Math.PI / 2, at: { x: 205, z: streetZ(7), up: 24, over: WATER } },
   ],
+  capsized: [
+    { id: 'capsized', name: 'From the heliport' },
+    { id: 'capsizeland', name: 'Land on the water beside them', rig: 'hoist', set: { begun: true }, face: SAILBOAT, at: { x: SAILBOAT.x - 75, z: SAILBOAT.z + 20, up: 22, over: WATER } },
+    { id: 'capsizewinch', name: 'The same with the winch', rig: 'hoist', set: { begun: true }, face: SAILBOAT, at: { x: SAILBOAT.x - 17, z: SAILBOAT.z + 9, up: 20, over: WATER } },
+  ],
+  liferaft: [
+    { id: 'liferaft', name: 'From the heliport' },
+    { id: 'raftsearch', name: 'Search the dark sea', rig: 'hoist', set: { begun: true }, face: MAYDAY, at: { x: MAYDAY.x - 170, z: MAYDAY.z + 30, up: 50, over: WATER } },
+    { id: 'raftswell', name: 'Land in the swell beside the raft', rig: 'hoist', raft: true, turn: -Math.PI / 2 + 0.1, at: { x: MAYDAY.x - 40, z: MAYDAY.z, up: 16, over: WATER } },
+  ],
+  saltspray: [
+    { id: 'saltspray', name: 'From the heliport' },
+    { id: 'salttakeoff', name: 'Take off along the water, too weak to hover', salted: true, landed: true, turn: Math.PI / 2, at: { x: SUNK.x, z: SUNK.z, up: 0, over: WATER } },
+    { id: 'saltlanding', name: 'Slide onto the water with a weak engine', salted: true, speed: 22, turn: Math.PI / 2, at: { x: SLIP.x + 400, z: SLIP.z, up: 24, over: WATER } },
+  ],
   gullies: [
     { id: 'gullies', name: 'From the village' },
     { id: 'gulliesup', name: 'Clear the two loaded slopes', rig: 'hoist', set: { begun: true }, face: CORNICES[1], at: { x: 75, z: CORNICES[1].z + 60, up: 60, over: crestY } },
@@ -307,6 +323,8 @@ const SKILLS = [
   { id: 'longbeam', name: 'Night flight with the Wren’s long, narrow beam', job: 'end', craft: 'small', night: true, rig: 'none', turn: 0, at: { x: BASE.x + 60, z: BASE.z - 90, up: 60 } },
   { id: 'floodlight', name: 'Night flight with the Mule’s wide floodlight, over the harbor', job: 'end', map: 'city', night: true, rig: 'none', turn: -Math.PI / 2, at: { x: 270, z: 150, up: 45, over: WATER } },
   { id: 'nightload', name: 'The light follows a load at night', job: 'fuel', night: true, carry: true, at: { ...back(75), up: 45, over: RIDGE.y }, fuel: 0.6 },
+  { id: 'floatland', name: 'Land on calm water with floats, and taxi', job: 'end', map: 'city', floats: true, rig: 'none', turn: Math.PI / 2, at: { x: 330, z: 250, up: 12, over: WATER } },
+  { id: 'floatslide', name: 'Touch down on the water with speed, nose up', job: 'end', map: 'city', floats: true, rig: 'none', speed: 14, turn: Math.PI / 2, at: { x: 520, z: 250, up: 10, over: WATER } },
 ];
 
 // One flight for each hidden thing, starting some way off. Where: meters east and south of it, and up from the ground there.
@@ -351,12 +369,14 @@ export function startScenario(id, options) {
   const s = SCENARIOS.find(s => s.id === id), g = new Game();
   g.test = id; g.options = { ...options, night: !!s.night, ...(s.wind && { wind: s.wind }) }; g.light = !!s.night; g.hunt = s.hunt ? id : null;
   g.skipTo(s.job); if (s.map) g.travel(s.map); if (needsNoLine(g)) g.rig = 'none';
-  g.craft = s.craft ?? 'medium'; g.flown = 30; g.placeAtPad(s.pad ?? 'base');
+  g.craft = s.craft ?? 'medium'; g.flown = 30; if (s.floats) g.floats = true; g.placeAtPad(s.pad ?? 'base');
   if (s.wings) { g.medals[s.job] = Math.max(...Object.values(s.wings)); g.wings[s.job] = { ...s.wings }; if (!g.did(s.job)) g.done.push(s.job); }
-  const h = g.heli, T = specOf(g.craft);
+  const h = g.heli, K = specOf(g.craft);
   if (!s.at) return g;
   h.x = s.at.x; h.z = s.at.z; h.y = (s.at.over ?? groundHeight(h.x, h.z)) + s.at.up; h.yaw = s.turn ?? (s.face ? Math.atan2(h.x - s.face.x, h.z - s.face.z) : facingRidge);
-  h.fuel = T.fuelMax * (s.fuel ?? 1);
+  h.fuel = K.fuelMax * (s.fuel ?? 1);
+  if (s.raft) { const f = g.field, raft = f.groups[0]; Object.assign(raft, { x: h.x + 32, z: h.z - 6 }); Object.assign(f, { phase: 'lift', begun: true, hold: raft, left: 85 }); }
+  if (s.salted) { const f = g.field; f.groups[0].n = 0; Object.assign(f, { phase: 'home', safe: 6, begun: true, left: 90 }); h.cabin = 510; h.salt = T.saltLoss; h.fuel *= 0.8; }
   if (s.landed) { Object.assign(g.hook, { x: h.x + 3, z: h.z - 1, y: groundHeight(h.x + 3, h.z - 1) }); if (s.set) Object.assign(g.field, s.set); if (s.cabin) h.cabin = s.cabin; return g; }
   h.grounded = false;
   const v = s.speed ?? 0;

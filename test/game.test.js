@@ -31,6 +31,9 @@ import { crewSays } from '../src/marshal.js';
 import { MAPS, floorAt } from '../src/maps.js';
 import { POINTS, atPoint, hangs, onLoad, pullStrap, strapsOn, strip, tie } from '../src/rigging.js';
 import { shot } from '../src/cityjobs.js';
+import { PONTOON, SLIP } from '../src/city.js';
+import { fitFloats, offSwell, surfaceAt, swellOf } from '../src/floats.js';
+import { MAYDAY } from '../src/coastguard.js';
 import { blind, drySpot, lineZ } from '../src/junglejobs.js';
 import { HIGHRISE, ROOFS, BLAZE, towers, HELIPORT, streetZ, RIG, RIG_DROP, LANE, DITCHED, STANDS } from '../src/city.js';
 import { VILLAGE, STATION, STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, CLINIC, HERD, PEN, THIN, REFUGE, ROPE_START, ROPE_END, RIB, FALLEN } from '../src/arctic.js';
@@ -1045,7 +1048,7 @@ test('maps: free to pick when everything is open for testing; medals, progress a
   const g = new Game(); assert.equal(g.map, 'valley'); assert.equal(g.current.id, 'survey'); assert.equal(g.travel('city'), false);
   g.openAll = true; g.medals.chase = 2; g.done.push('chase'); g.heli.fuel = 50;
   assert.ok(g.travel('city')); assert.ok(g.choosing && !g.current); assert.ok(Math.abs(g.heli.x - HELIPORT.x) < 1 && Math.round(g.heli.fuel) === 50);
-  assert.deepEqual(openJobs(g).map(j => j.id), ['courier', 'news', 'rooftop', 'shuttle', 'pump', 'ship', 'overboard', 'recover', 'bends']); settle(g, 0.5); assert.ok(g.switchTo('heavy'));
+  assert.deepEqual(openJobs(g).map(j => j.id), ['courier', 'news', 'rooftop', 'shuttle', 'pump', 'ship', 'overboard', 'recover', 'bends', 'capsized', 'liferaft', 'saltspray']); settle(g, 0.5); assert.ok(g.switchTo('heavy'));
   let n = new Game(JSON.parse(JSON.stringify(g.save()))); assert.deepEqual([n.map, n.medals.chase, n.craft], ['city', 2, 'heavy']);
   assert.ok(n.travel('valley')); assert.equal(n.craft, 'heavy', 'it comes along');
   assert.ok(n.pick('ship')); assert.equal(n.map, 'city'); assert.ok(n.pick('liftoff')); assert.equal(n.map, 'valley');
@@ -1926,11 +1929,11 @@ test('the satellite: the Wren rests on the ice for the straps, the Atlas lifts i
 // Jason's test plan and notes use these numbers. Add new ones at the end of a line, and never change one.
 const FIXED = {
   1: 'survey scenic rescue search lumber fuel fire frost harvest inspect canyon transport peaks evacuate saw lineman logging power firetank wildfire hotspots seeding',
-  2: 'courier news chase rooftop shuttle ship overboard pump bends recover',
+  2: 'courier news chase rooftop shuttle ship overboard pump bends recover capsized liferaft saltspray',
   3: 'herd ice icebase heliski beacon blast gullies towers haulrope satellite refuge',
   4: 'scan tapir canopy jaguar medicine relief bridge flood homes doctor',
   5: 'liftoff spots takeoff level landing quick tactical calm ring glide',
-  6: 'byhand signals hover slingview fin vrs lee lowfuel worn whiteout downpour engine longbeam floodlight nightload',
+  6: 'byhand signals hover slingview fin vrs lee lowfuel worn whiteout downpour engine longbeam floodlight nightload floatland floatslide',
   7: 'free freeCity freeArctic freeJungle',
   8: 'bear handprints needle prospector whale rowboat bees stack owl mammoth cairn sledge idol face mailplane tabletop',
 };
@@ -1969,7 +1972,7 @@ test('jumping to the target leaves a calm hover near it, with the load still on 
   for (const s of SCENARIOS) {
     const g = startScenario(s.id, { ...all, wind: 'light' }), t = !g.inLesson && (g.target() ?? findTarget(g, quarry(g))), had = g.carry;
     assert.equal(jump(g), !!t, s.id); if (!t) continue;
-    const h = g.heli, y = h.y, off = Math.hypot(h.x - t.x, h.z - t.z); assert.ok(off < 45 && g.held, `${s.id} ${off}`);
+    const h = g.heli, y = h.y, off = Math.hypot(h.x - t.x, h.z - t.z); if (h.salt) { assert.ok(Math.hypot(h.vx, h.vz) > 15 && off < 320, `${s.id} is too weak to hover, so it arrives with speed`); continue; } assert.ok(off < 45 && g.held, `${s.id} ${off}`);
     for (let i = 0; i < 2; i += STEP) g.step({ ...centred, lever: h.lever });
     assert.ok(!g.crashed && g.carry === had && Math.abs(h.y - y) < 9, `${s.id} moved ${h.y - y} m`);
   }
@@ -1978,7 +1981,7 @@ test('jumping to the target leaves a calm hover near it, with the load still on 
 test('test results lead to the next untested mission and read well as text', () => {
   const r = { 101: { ok: true, note: '', v: '0.41', code: '101a', craft: 'small' }, 102: { ok: false, note: 'Too\n bumpy ', v: '0.41', code: '102b', craft: 'medium' }, 103: { ok: null, note: 'Later', v: '0.41', code: '103', craft: 'small' } };
   assert.equal(nextUntested(r, 'survey').job, 'rescue'); assert.equal(nextUntested(r, 'glide').id, 'bear'); assert.equal(nextUntested(r, 'tabletop').job, 'rescue'); assert.equal(codeOf(nextFlight('lumber', 'lumber') ?? 'job1'), '105a'); assert.equal(codeOf(nextFlight('job1', 'lumber')), '105b');
-  assert.equal(report(r, '0.41'), 'Helicopter Transport test results, v0.41, 3 of 79 missions and finds\n101 Get the sawmill running: Works. (101a, Wren, v0.41)\n102 Fly a scenic tour: Needs work. (102b, Mule, v0.41) Too bumpy\n103 Rescue the injured hiker: Has a note. (103, Wren, v0.41) Later');
+  assert.equal(report(r, '0.41'), 'Helicopter Transport test results, v0.41, 3 of 82 missions and finds\n101 Get the sawmill running: Works. (101a, Wren, v0.41)\n102 Fly a scenic tour: Needs work. (102b, Mule, v0.41) Too bumpy\n103 Rescue the injured hiker: Has a note. (103, Wren, v0.41) Later');
 });
 
 // Things to find, and the helicopters' own light.
@@ -2030,4 +2033,80 @@ test('the light: narrow and far in the Wren, wide and short in the Mule, on a sw
   const g = startScenario('longbeam', all); assert.ok(darkness(g) === 1 && g.aiming); toggleLight(g); assert.ok(!g.light && !g.aiming); g.options.night = false; assert.ok(!canLight(g)); toggleLight(g); assert.match(g.events.at(-1).text, /daylight/);
   const n = startScenario('nightload', all); n.sight = { x: 0, z: 0 }; const l = lamp(n); assert.ok(far2(l, n.carry) < 0.1 && !n.aiming, 'the light is on the load');
   assert.equal(darkness(startScenario('job2', { ...all, night: true })), 0, 'other test flights keep their daylight'); const j = startScenario('search', all); assert.ok(!canLight(j)); toggleLight(j); assert.match(j.events.at(-1).text, /main button/);
+});
+
+// Floats and the coast guard.
+const waterRun = (set, control, secs = 25, id = 'floatland') => { const g = startScenario(id, calmAir), h = g.heli; g.held = false; set(g, h); g.top = 0; for (let t = 0; t < secs && !g.crashed; t += STEP) { g.step(control(h, t)); g.top = Math.max(g.top, g.tuck); } return g; };
+const sliding = (v, pitch) => (g, h) => { Object.assign(h, { x: 500, y: WATER + 0.1, vx: -v, vy: -0.5, pitch }); h.lever = h.blade = 0.5; };
+const letGo = () => ({ ...centred, lever: 0 }), eased = h => ({ ...centred, lever: Math.hypot(h.vx, h.vz) > 2.5 ? 0.5 : 0, fwd: h.pitch > 0.05 ? -0.12 : 0 });
+/** Taxis over the water to a point and stops beside it. */
+function taxi(g, p, until, lever = 0.38, limit = 120) {
+  const h = g.heli;
+  for (let t = 0; t < limit; t += STEP) {
+    const d = far2(h, p), near = d < 4.2, want = Math.atan2(h.x - p.x, h.z - p.z), off = Math.atan2(Math.sin(want - h.yaw), Math.cos(want - h.yaw)), s = Math.sin(h.yaw), c = Math.cos(h.yaw), ahead = -h.vx * s - h.vz * c, side = h.vx * c - h.vz * s;
+    g.step({ fwd: near || Math.abs(off) > 0.6 ? clamp1(-ahead * 0.4, 0.4) : Math.max(-0.4, Math.min(0.6, (Math.min(2, d * 0.2) - ahead) * 0.5)), right: clamp1(-side * 0.4, 0.4), yaw: near ? 0 : clamp1(-off * 1.2 + h.yawV * 0.5, 0.7), lever: near ? 0.2 : lever });
+    assert.equal(g.crashed, 0, g.events.at(-1)?.text); if (until()) return;
+  }
+  assert.fail(`taxi ended ${far2(h, p)} m away: ${g.brief}`);
+}
+const clamp1 = (v, a) => Math.max(-a, Math.min(a, v));
+const splash = (g, p) => {
+  const h = g.heli; flyTo(g, p, () => WATER + 8, () => far2(h, p) < 4 && Math.hypot(h.vx, h.vz) < 1); flyTo(g, p, () => h.y - 1.4, () => h.afloat);
+  for (let l = h.lever; l > 0.35; l -= 0.3 * STEP) g.step({ ...pilot(g, h, 0, 1), lever: l });
+};
+const flyHome = g => { const h = g.heli, up = { x: h.x, z: h.z }; flyTo(g, up, () => 30, () => h.y > 15); g.face = undefined; flyTo(g, HELIPORT, () => 30, () => far2(h, HELIPORT) < 2.5 && Math.hypot(h.vx, h.vz) < 1, 200, 32); flyTo(g, HELIPORT, () => HELIPORT.y - 5, () => h.grounded); settle(g, 4); };
+const closest = g => g.field.groups.filter(o => o.n).sort((a, b) => far2(a, g.heli) - far2(b, g.heli))[0];
+
+test('floats: the Mule can wear them from the Hangar, a sea job lends them, and nothing else floats', () => {
+  const g = new Game(); g.openAll = true; assert.ok(g.travel('city')); settle(g, 0.5); assert.ok(g.craft === 'small' && !fitFloats(g)); assert.ok(g.switchTo('medium'));
+  const lifts = g.canLift(); assert.ok(fitFloats(g) && g.heli.floats); assert.ok(g.canLift() < lifts - 50, 'they are heavy'); assert.ok(new Game(JSON.parse(JSON.stringify(g.save()))).heli.floats);
+  assert.ok(fitFloats(g) && !g.heli.floats);
+  g.pick('capsized'); assert.ok(g.floats && g.lent); g.pick('news'); assert.ok(!g.floats, 'they come off after the job');
+  const dry = waterRun((g, h) => { g.floats = h.floats = false; h.y = WATER + 2; }, letGo, 5); assert.ok(dry.crashes === 1, 'skids alone do not float');
+});
+test('floats: a gentle landing holds, idling and taxiing are safe, and full stick with power digs them in', () => {
+  const soft = waterRun((g, h) => { h.y = WATER + 0.4; h.vy = -0.3; h.lever = h.blade = 0.4; }, letGo, 10); assert.ok(soft.heli.afloat && soft.heli.health === 100 && Math.abs(soft.heli.y - WATER) < 0.3); assert.ok(!canGetOut(soft));
+  const slow = waterRun((g, h) => { h.y = WATER; h.lever = h.blade = 0.3; }, () => ({ ...centred, fwd: 0.3, lever: 0.4 }), 12); assert.ok(!slow.crashed && Math.hypot(slow.heli.vx, slow.heli.vz) > 0.8 && slow.top < 0.3);
+  assert.equal(waterRun((g, h) => { h.y = WATER; h.lever = h.blade = 0.3; }, () => ({ ...centred, fwd: 1, lever: 0.5 }), 14).crashes, 1);
+});
+test('floats: landing with speed works with the nose up and the power on, and tips over when the lever drops', () => {
+  for (const v of [10, 14]) {
+    const good = waterRun(sliding(v, 0.08), eased); assert.ok(!good.crashes && good.heli.afloat && Math.hypot(good.heli.vx, good.heli.vz) < 1, `${v} m/s`);
+    const bad = waterRun(sliding(v, 0), letGo); assert.equal(bad.crashes, 1); assert.ok(bad.events.some(e => /dug in at speed/.test(e.text)));
+  }
+  assert.ok(!waterRun(sliding(2, 0), letGo).crashes, 'at walking pace nothing digs in');
+});
+test('floats: a big swell from the side rolls the helicopter over, and from ahead it only rocks', () => {
+  const lie = (high, off) => waterRun((g, h) => { g.sea = { high, from: -1.57 }; Object.assign(h, { x: 600, y: WATER, vy: 0, yaw: -1.57 + off * Math.PI / 180 }); h.lever = h.blade = 0.2; }, letGo, 40);
+  assert.ok(!lie(1.3, 0).crashes && !lie(1.3, 40).crashes); const side = lie(1.3, 90); assert.equal(side.crashes, 1); assert.ok(side.events.some(e => /wave from the side/.test(e.text))); assert.ok(!lie(0.5, 90).crashes);
+  const g = startScenario('raftswell', calmAir); assert.ok(offSwell(g) >= 0); g.heli.yaw = swellOf(g).from; assert.ok(offSwell(g) < 1);
+  let top = -9; for (let i = 0; i < 200; i++) { g.time += 0.1; top = Math.max(top, surfaceAt(g, 700, 300).y); assert.equal(surfaceAt(g, 214, 250).y, WATER, 'the harbor is calm'); } assert.ok(top > WATER + 0.4 && top < WATER + 0.7);
+});
+test('a capsized crew: land beside them on floats and taxi over, or use the winch', () => {
+  const g = startScenario('capsized', calmAir), h = g.heli; fit(g, 'hoist'); g.held = false; const pad = { x: h.x, z: h.z }; flyTo(g, pad, () => 40, () => h.y > 30);
+  while (g.field.phase !== 'home') { const o = closest(g); if (!h.afloat) splash(g, { x: o.x - 20, z: o.z }); taxi(g, o, () => !o.n); }
+  assert.equal(h.cabin, 3 * 85); flyHome(g); assert.equal(g.medals.capsized, 3); assert.equal(h.cabin, 0);
+  const w = startScenario('capsizewinch', calmAir), o = closest(w); w.held = false; flyTo(w, o, () => WATER + 20, () => far2(w.heli, o) < 3 && Math.hypot(w.heli.vx, w.heli.vz) < 0.8, 60); w.toggleHook(); flyTo(w, o, () => WATER + 17, () => w.aboard, 60);
+  w.toggleHook(); if (w.winchDir > 0) w.toggleHook(); flyTo(w, { x: w.heli.x - 900, z: w.heli.z }, () => WATER + 24, () => w.field.safe === 1, 90, 8); assert.equal(o.n, 0); assert.ok(w.field.left > 90);
+});
+test('a low hover blows people in the water away, and running into them costs warmth', () => {
+  const g = startScenario('capsizeland', calmAir), h = g.heli; g.held = false; const o = closest(g), was = { x: o.x, z: o.z }; Object.assign(h, { x: o.x + 5, z: o.z, y: WATER + 5 }); flyTo(g, { x: h.x, z: h.z }, () => WATER + 5, () => g.field.blown && far2(o, was) > 1.5, 20); assert.match(g.brief, /downwash/);
+  const r = startScenario('capsizeland', calmAir), p = closest(r); r.held = false; Object.assign(r.heli, { x: p.x + 4, z: p.z, y: WATER, vx: -4, yaw: Math.PI / 2, grounded: true, afloat: true }); const left = r.field.left; for (let t = 0; t < 1.5; t += STEP) r.step({ ...centred, lever: 0.3 }); assert.ok(r.field.left < left - 10); assert.ok(r.events.some(e => /ran into/.test(e.text)));
+});
+test('a life raft at night: flares show the way, the light finds it, and four people come aboard in the swell', () => {
+  const g = startScenario('liferaft', calmAir), h = g.heli, raft = g.field.groups[0]; fit(g, 'hoist'); g.held = false; assert.ok(far2(raft, MAYDAY) < MAYDAY.r); assert.equal(darkness(g), 1);
+  const pad = { x: h.x, z: h.z }; flyTo(g, pad, () => 45, () => h.y > 35);
+  g.toggleHook(); assert.equal(g.field.flares, 4); assert.ok(g.field.flare); assert.ok(g.events.some(e => /Red flare to the/.test(e.text))); g.toggleHook(); assert.equal(g.field.flares, 4, 'one at a time');
+  flyTo(g, raft, () => 40, () => { g.sight = { x: raft.x, z: raft.z }; return g.field.phase === 'lift'; }, 200, 32); g.face = swellOf(g).from + 0.6; splash(g, { x: raft.x - 20, z: raft.z });
+  taxi(g, raft, () => !raft.n); assert.equal(h.cabin, 4 * 85); flyHome(g); assert.ok(g.medals.liferaft >= 2, `medal ${g.medals.liferaft}`);
+});
+test('too weak to hover: the helicopter cannot lift straight off, runs along the water, slides onto it and taxis home', () => {
+  const s = startScenario('salttakeoff', calmAir); s.held = false; let top = -9; for (let t = 0; t < 10; t += STEP) { s.step(pilot(s, s.heli, WATER + 12)); top = Math.max(top, s.heli.y); } assert.ok(top < WATER + 1.5, `rose to ${top}`);
+  const g = startScenario('salttakeoff', calmAir), h = g.heli; g.held = false; g.cap = 0.8; const run = { x: SLIP.x + 40, z: SLIP.z };
+  for (let t = 0; t < 120 && h.x > SLIP.x + 240; t += STEP) { const c = pilot(g, run, h.y < WATER + 1 ? WATER + 2 : Math.max(WATER + 14, Math.min(20, h.y + 1)), 26); g.cap = Math.max(0.3, Math.min(1, g.cap + (h.rpm < 0.985 ? -0.3 : 0.15) * STEP)); g.face = Math.PI / 2; g.step(c); assert.equal(g.crashed, 0, g.events.at(-1)?.text); }
+  assert.ok(!h.afloat && h.airspeed > 14); g.cap = 1;
+  for (let t = 0; t < 90 && !h.afloat; t += STEP) { const up = h.y - WATER, want = up > 3 ? Math.max(9, Math.min(16, 9 + up * 0.25)) : 7, sink = up > 8 ? -1.6 : up > 2 ? -1 : -0.6; g.step(steer(g, h, clamp1((want + h.vx) * -0.06, 0.3) + (up < 2 ? 0.12 : 0), clamp1((SLIP.z - h.z) * 0.004 - h.vz * 0.06, 0.3), h.y + sink / 0.4)); assert.equal(g.crashed, 0, g.events.at(-1)?.text); }
+  assert.ok(h.afloat && Math.hypot(h.vx, h.vz) > 5, 'it touches down with speed'); const lever = h.lever;
+  while (Math.hypot(h.vx, h.vz) > 2.4) { g.step({ ...steer(g, h, 0.2, clamp1(-h.vz * 0.06, 0.2), 0), lever }); assert.equal(g.crashed, 0, g.events.at(-1)?.text); }
+  taxi(g, { x: PONTOON.x + 12, z: PONTOON.z }, () => g.did('saltspray'), 0.38, 200); assert.equal(g.medals.saltspray, 3); assert.equal(h.salt, 0);
 });

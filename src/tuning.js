@@ -174,6 +174,18 @@ export const TUNE = {
   pourRate: 95, // kg of concrete per second, in and out of the skip
   concreteSets: 110, // s until a skip of concrete has set
 
+  // Floats and rescues at sea
+  floatMass: 70, // kg
+  floatDrag: 0.9, // m2 of extra drag in flight
+  floatFast: 5 / 1.944, // m/s through the water, 5 knots; any faster, and floats with weight on them start to dig in
+  floatPlow: 0.6, // per second the water slows floats that carry all of the weight
+  floatDig: 1, // how quickly they dig in
+  floatRights: 0.25, // per second they come up again
+  swellHeight: 1, // height of the waves, next to what each job has
+  seaChill: 0.16, // % per second everyone in the sea loses together
+  seaBoard: 2.5, // s one person needs to climb onto the floats
+  saltLoss: 0.38, // share of the power a salted engine loses
+
   // On foot
   walkPace: 4, // m/s
   crewSees: 140, // m from which the ground crew waves you in

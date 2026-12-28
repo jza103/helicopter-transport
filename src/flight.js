@@ -12,12 +12,14 @@ export function newHeli(x, y, z, yaw = 0, craft = 'medium') {
     craft, x, y, z, vx: 0, vy: 0, vz: 0,
     yaw, pitch: 0, roll: 0, yawV: 0, pitchV: 0, rollV: 0, stickF: 0, stickR: 0,
     cabin: 0, // kg of passengers
+    floats: false, afloat: false, // floats fitted, and resting on water with them
+    salt: 0, // share of the engine's power that sea spray has taken
     air: 1, // density next to a mild day
     lever: 0, blade: 0, pull: 0, rpm: 1, vrs: 0, fuel: s.fuelMax, health: 100, wear: 0, grounded: true, engineOut: false,
     power: 0, powerLimit: s.enginePower, torque: 0, thrust: 0, airspeed: 0, lift: 0, agl: 0, sinkRatio: 0, hot: 0, tailSlip: 0,
   };
 }
-export const massOf = h => specOf(h.craft).emptyMass + h.fuel + h.cabin;
+export const massOf = h => specOf(h.craft).emptyMass + h.fuel + h.cabin + (h.floats ? TUNE.floatMass : 0);
 /** Kilograms the helicopter rests on whatever it stands on. The rotor holds up the rest. */
 export const weightOn = h => (h.grounded ? Math.max(0, massOf(h) - h.thrust / TUNE.gravity) : 0);
 
@@ -44,8 +46,8 @@ export function powerNeeded(thrust, horizontal, climb, agl, s = specOf('medium')
 }
 
 /** The heaviest total weight this helicopter can hover with, clear of the ground, at height y. */
-export function hoverMass(y, s = specOf('medium'), wear = 0, air = 1) {
-  const limit = engineLimit(y, 1, s, wear) * air;
+export function hoverMass(y, s = specOf('medium'), wear = 0, air = 1, salt = 0) {
+  const limit = engineLimit(y, 1, s, wear) * air * (1 - salt);
   let lo = 0, hi = s.fullThrust * air / s.gravity;
   for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (powerNeeded(m * s.gravity, 0, 0, 20, s, air) < limit) lo = m; else hi = m; }
   return lo;
@@ -56,7 +58,7 @@ export function hoverMass(y, s = specOf('medium'), wear = 0, air = 1) {
  * pull: line force on the hook point. wind: { x, y, z }.
  */
 export function stepHeli(h, c, dt, ground, pull, wind, time) {
-  const T = specOf(h.craft), twin = !!AIRCRAFT[h.craft].rotors, mass = T.emptyMass + h.fuel + h.cabin;
+  const T = specOf(h.craft), twin = !!AIRCRAFT[h.craft].rotors, mass = massOf(h), plate = T.flatPlateArea + (h.floats ? T.floatDrag : 0);
   h.agl = Math.max(0, h.y - ground);
   const ax = h.vx - wind.x, ay = h.vy - wind.y, az = h.vz - wind.z;
   const flat = Math.hypot(ax, az);
@@ -73,7 +75,8 @@ export function stepHeli(h, c, dt, ground, pull, wind, time) {
   const jerk = T.pullDroop * Math.max(0, h.pull - T.pullFree);
 
   // How much of the weight is off the skids, 0 to 1.
-  const light = h.grounded ? smooth(0.6, 1, h.thrust / (T.gravity * mass)) : 1;
+  // Floats on water let it lean and turn much sooner than skids on the ground.
+  const light = h.grounded ? smooth(h.afloat ? 0.1 : 0.6, 1, h.thrust / (T.gravity * mass)) : 1;
 
   // Translational lift arrives with airspeed. The machine shudders as it passes
   // through, the nose rides up and it rolls to the right.
@@ -118,7 +121,7 @@ export function stepHeli(h, c, dt, ground, pull, wind, time) {
   // straight without the pilot, so the assist does not soften it.
   const fin = T.tailFin * cruise * clamp(slip * flat / 400, -2.5, 2.5);
   // On the ground the skids grip, so the nose only turns once they carry almost no weight.
-  const free = h.grounded ? smooth(0.65, 0.95, h.thrust / (T.gravity * mass)) : 1;
+  const free = h.grounded ? smooth(h.afloat ? 0 : 0.65, h.afloat ? 0.5 : 0.95, h.thrust / (T.gravity * mass)) : 1;
   h.loose = free;
   const swing = T.torqueYaw * (steady + 1.3 * jerk) * (1 - 0.65 * cruise) + hands * (vane + h.tailSlip) + fin;
   // The tail rotor always pushes against the main rotor's torque. Left pedal asks for
@@ -149,7 +152,7 @@ export function stepHeli(h, c, dt, ground, pull, wind, time) {
   const groundLift = 1 + T.groundCushion * Math.exp(-(h.agl + T.rotorHeight) / (0.75 * T.rotorRadius)) * (1 - cruise);
   const raw = Math.max(0, h.blade * T.fullThrust * h.air * groundLift * (1 + T.translationalLift * lift));
   const damping = T.heaveDamping * axial * (1 - 0.75 * h.vrs);
-  h.powerLimit = engineLimit(h.y, h.fuel, T, h.wear) * h.air;
+  h.powerLimit = engineLimit(h.y, h.fuel, T, h.wear) * h.air * (1 - h.salt);
   let needed;
   if (h.engineOut || h.fuel <= 0) {
     // Autorotation: air coming up through the rotor drives it, pulling collective spends it.
@@ -184,7 +187,7 @@ export function stepHeli(h, c, dt, ground, pull, wind, time) {
   h.thrust = Math.max(0, raw * h.rpm ** 2 * (1 - loss) - damping * h.rpm);
 
   // Fuselage drag, plus side force that makes banked turns carve instead of skid.
-  const drag = T.linearDrag + 0.5 * T.airDensity * T.flatPlateArea * flat;
+  const drag = T.linearDrag + 0.5 * T.airDensity * plate * flat;
   const side = (ax * cy - az * sy) * 0.55 * mass * cruise;
   // The tail rotor that stops the spin also pushes the whole machine to the right.
   const drift = (T.translatingDrift * clamp(h.tail / Math.max(0.3, T.torqueYaw), -0.5, 1.5) * light * (1 - cruise) + (h.escaping && !twin ? 2.5 : 0)) * mass;
