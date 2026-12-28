@@ -37,6 +37,9 @@ const LIST = {
   208: ['pump', 'Two heavy, fragile loads. Is there enough room between the tower and the crane? Is losing a load at sea fair?'],
   209: ['bends', 'Is staying low over the waves and between buildings tense or annoying?'],
   210: ['recover', 'Do you notice the plane getting lighter as the water runs out? Is the 80 km/h limit clear before it starts to swing?'],
+  211: ['capsized', 'Which do you prefer, landing on the water or the winch? Is taxiing over to people clear and fun, or fiddly?'],
+  212: ['liferaft', 'Do the flares make the search exciting? Does the swell push you around in a good way when you land in it?'],
+  213: ['saltspray', 'Do you feel the helicopter come alive as it gains speed over the water? Is the sliding landing tense but fair?'],
   301: ['herd', 'Do you understand how the herd moves away from you? Can you steer it on purpose?'],
   302: ['ice', 'Can you hold part of the weight on the skids, or is the collective too touchy for it?'],
   303: ['icebase', 'Is the long flight over the ice calm in a good way, or empty?'],
@@ -69,7 +72,7 @@ const LIST = {
   509: ['ring', 'Is the sideways escape clear from the instructions? Is it too easy?'],
   510: ['glide', 'Do you have enough time to flare and cushion the landing?'],
   // Test flights that belong to no mission, by the id of the flight.
-  601: ['byhand'], 602: ['signals'], 603: ['hover'], 604: ['slingview'], 605: ['fin'], 606: ['vrs'], 607: ['lee'], 608: ['lowfuel'], 609: ['worn'], 610: ['whiteout'], 611: ['downpour'], 612: ['engine'], 613: ['longbeam'], 614: ['floodlight'], 615: ['nightload'],
+  601: ['byhand'], 602: ['signals'], 603: ['hover'], 604: ['slingview'], 605: ['fin'], 606: ['vrs'], 607: ['lee'], 608: ['lowfuel'], 609: ['worn'], 610: ['whiteout'], 611: ['downpour'], 612: ['engine'], 613: ['longbeam'], 614: ['floodlight'], 615: ['nightload'], 616: ['floatland'], 617: ['floatslide'],
   701: ['free'], 702: ['freeCity'], 703: ['freeArctic'], 704: ['freeJungle'],
   // Things to find (findlist.js), all maps in one row.
   801: ['bear', 'Did you spot it by yourself? Do the shining eyes help enough, or too much?'],

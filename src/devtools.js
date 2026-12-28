@@ -91,6 +91,8 @@ export function jump(g) {
   const low = Math.min(...spots.map(s => s.y)), at = spots.find(s => s.y < low + 12);
   Object.assign(h, { x: at.x, y: at.y, z: at.z, yaw: Math.atan2(at.x - t.x, at.z - t.z), vx: 0, vy: 0, vz: 0, grounded: false });
   hangStill(g);
+  // An engine too weak to hover needs a run-up instead.
+  if (h.salt) Object.assign(h, { x: t.x + 300, z: t.z, yaw: Math.PI / 2, y: WATER + 25, vx: -22 });
   return true;
 }
 

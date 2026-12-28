@@ -16,6 +16,7 @@ import { newRain, stepRain, digBrief } from './rain.js';
 import { newSnow, stepSnow, stepBolts, boltBrief } from './snow.js';
 import { stepLogs, canPump, pump, pumpLabel, drain, fuelNote, logBrief, logTarget, logsLeft } from './logging.js';
 import { hooksMiss, partsOf, turnLoad } from './heavyjobs.js';
+import { lendFloats, onFloats, stepFloats, surfaceAt } from './floats.js';
 import { besideRig, strip, tie } from './rigging.js';
 import { canGetOut, footBrief, footButton, footLabel, footReady, footTarget, getOut, holdHook, stepWalk } from './foot.js';
 import { stepMarshals } from './marshal.js';
@@ -32,6 +33,7 @@ export class Game {
   constructor(saved) {
     this.options = { fuel: true, damage: true, wind: 'light', night: false };
     this.finds = []; this.seek = null; // hidden things found so far, and the one the marker leads to
+    this.floats = false; this.lent = false; // floats for the helicopter that takes them, and whether they came with a job
     this.light = false; // the helicopter's own light, for when it is dark
     this.map = 'valley'; this.movers = []; this.snow = newSnow(); this.rain = newRain(); useWorld(this.place.world);
     this.time = 0; this.job = 0; this.crashes = 0; this.flown = 0; this.lastPad = 'base'; this.rig = 'hook'; this.hook = {}; this.fires = newFires();
@@ -45,6 +47,7 @@ export class Game {
     this.openAll = !!saved?.openAll; // for play-testing: every job, helicopter and attachment
     if (saved) {
       this.finds = [...saved.finds ?? []];
+      this.floats = !!saved.floats; this.lent = !!saved.lent;
       this.kept = saved.kept; this.fault = saved.fault ?? null;
       this.done = JOBS.map(j => j.id).filter(id => saved.done?.includes(id)); this.medals = { ...saved.medals }; this.wings = readWings(saved); this.best = { ...saved.best };
       const j = jobOf(saved.job);
@@ -108,7 +111,7 @@ export class Game {
   /** Starts a job from the top, whether it is new or a replay for a better medal. */
   begin(id) {
     if (jobOf(id).kind === 'lesson' && !this.loan) borrow(this);
-    this.job = jobIndex(id); this.run = newRun(); this.schooled = false;
+    this.job = jobIndex(id); this.run = newRun(); this.schooled = false; lendFloats(this);
     if (this.loan && !this.inLesson) giveBack(this);
     if (!this.inLesson && this.current && this.current.map !== this.map) this.moveTo(this.current.map); else this.loadCargo();
     if (this.inLesson) return this.placeAtPad();
@@ -143,7 +146,7 @@ export class Game {
     const own = this.loan ?? this;
     if (!this.loan) this.stable();
     return {
-      v: 4, map: own.map, kept: this.kept, fault: this.fault, openAll: this.openAll, craft: own.craft, fleet: own.fleet, done: this.done, medals: this.medals, wings: this.wings, best: this.best, finds: this.finds, run: this.loan ? {} : this.run, job: this.loan ? this.loan.job : this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: own.lastPad, rig: own.rig, fires: this.fires.map(f => f.heat), cut: this.field?.trees?.map(t => +t.cut),
+      v: 4, map: own.map, kept: this.kept, fault: this.fault, openAll: this.openAll, craft: own.craft, fleet: own.fleet, done: this.done, medals: this.medals, wings: this.wings, best: this.best, finds: this.finds, floats: this.floats, lent: this.lent, run: this.loan ? {} : this.run, job: this.loan ? this.loan.job : this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: own.lastPad, rig: own.rig, fires: this.fires.map(f => f.heat), cut: this.field?.trees?.map(t => +t.cut),
       cargo: (this.loan ? [] : this.cargo).map(({ x, y, z, yaw, delivered, health, straps }) => ({ x, y, z, yaw, delivered, health, straps })),
     };
   }
@@ -156,7 +159,7 @@ export class Game {
     this.cargo = (this.current?.cargo ?? []).map(c => ({
       ...c, ...(c.kind === 'logs' && { tall: 1.2 }), ...LOADS[c.grade ?? 'normal'], home: { x: c.x, z: c.z, yaw: c.yaw }, yawV: 0, y: groundHeight(c.x, c.z), vx: 0, vy: 0, vz: 0, delivered: false, health: 100, lost: 0,
     }));
-    this.crew = newCrew(this.current); this.walk = null;
+    this.crew = newCrew(this.current); this.walk = null; if (this.heli) this.heli.salt = 0;
     this.movers = []; this.snow = newSnow(); this.rain = { ...newRain(), here: this.rain.here }; this.field = fieldOf(this)?.start(this) ?? null; this.ir = false;
   }
 
@@ -179,7 +182,7 @@ export class Game {
     if (c) Object.assign(c, { y: groundHeight(c.x, c.z), vx: 0, vy: 0, vz: 0 }); // set down where it was, not dropped
     this.carry = null; this.walk = null;
     // Crews fill the tank and patch a wreck up enough to fly. Wear stays until the workshop sees it.
-    this.heli = Object.assign(newHeli(p.x, y, p.z, 0, this.craft), { health: Math.max(60, health), wear });
+    this.heli = Object.assign(newHeli(p.x, y, p.z, 0, this.craft), { health: Math.max(60, health), wear, floats: onFloats(this) }); this.tuck = 0;
     this.held = false;
     if (this.tour) endTour(this);
     this.hook = { x: p.x + 3, y, z: p.z - 1, vx: 0, vy: 0, vz: 0 };
@@ -246,7 +249,7 @@ export class Game {
     this.stable();
     const { x, z, yaw } = this.heli;
     this.craft = craft;
-    this.heli = Object.assign(newHeli(x, groundHeight(x, z), z, yaw, craft), this.fleet[craft]);
+    this.heli = Object.assign(newHeli(x, groundHeight(x, z), z, yaw, craft), this.fleet[craft], { floats: onFloats(this) });
     if (!rigsFor(this).includes(this.rig)) this.rig = 'hook';
     Object.assign(this.hook, { x: x + 3, y: groundHeight(x + 3, z - 1), z: z - 1, vx: 0, vy: 0, vz: 0 });
     resetRig(this);
@@ -287,7 +290,7 @@ export class Game {
   get slungMass() { return this.rig === 'hook' ? T.hookMass + (this.carry?.mass ?? 0) : rigLoad(this).mass; }
 
   /** Kilograms of load this helicopter can hover with at height y, after its own weight, the fuel and people aboard, and the hook. */
-  canLift(y = this.heli.y) { return Math.max(0, hoverMass(y, this.spec, this.heli.wear, this.place.air) - massOf(this.heli) - (RIGS[this.rig].mass ?? T.hookMass)); }
+  canLift(y = this.heli.y) { return Math.max(0, hoverMass(y, this.spec, this.heli.wear, this.place.air, this.heli.salt) - massOf(this.heli) - (RIGS[this.rig].mass ?? T.hookMass)); }
   /** What hangs below right now, without the hook or bucket itself. */
   get payload() { return this.rig === 'hook' ? this.carry?.mass ?? 0 : Math.max(0, rigLoad(this).mass - RIGS[this.rig].mass); }
   /** Tied to a load that will not leave the ground. */
@@ -442,7 +445,7 @@ export class Game {
       if (this.crashed <= 0) { this.placeAtPad(); this.emit('respawn', this.inLesson ? 'Mistakes are free here. From the top.' : 'Back at the pad. Your cargo is where it fell.'); }
       return;
     }
-    h.air = this.place.air ?? 1;
+    h.air = this.place.air ?? 1; h.floats = onFloats(this) && !this.loan;
     this.wind = windAt(h.x, h.y, h.z, t, this.options.wind);
 
     if (this.walk) input = stepWalk(this, input, dt);
@@ -453,7 +456,7 @@ export class Game {
     const fuelBefore = h.fuel, wearBefore = h.wear, pull = this.stepLine(dt); holdHook(this);
     const ground = floorAt(this, h.x, h.z, h.y);
     const wasV = { x: h.vx, y: h.vy, z: h.vz };
-    stepHeli(h, input, dt, Math.max(ground, WATER), pull, this.wind, t);
+    stepHeli(h, input, dt, Math.max(ground, h.floats ? surfaceAt(this, h.x, h.z).y : WATER), pull, this.wind, t);
     if (!this.options.fuel || this.walk) h.fuel = Math.max(h.fuel, fuelBefore);
     if (!this.options.damage) h.wear = wearBefore;
     if (h.wear > wearBefore && (this.wearTold ?? -99) < t - 8) { this.wearTold = t; this.emit('wear', 'Over-torque is wearing the gearbox. Ease off the collective.'); }
@@ -490,10 +493,11 @@ export class Game {
   }
 
   contact(v, dt) {
-    const h = this.heli, g = floorAt(this, h.x, h.z, h.y);
-    if (g < WATER && h.y < WATER + 0.3) return this.crash(`You went into ${this.place.water}.`);
+    const h = this.heli, wet = stepFloats(this, v, dt), g = floorAt(this, h.x, h.z, h.y);
+    if (this.crashed) return;
+    if (!wet && g < WATER && h.y < WATER + 0.3) return this.crash(`You went into ${this.place.water}.`);
     const was = h.grounded;
-    h.grounded = h.y <= g + 0.02;
+    if (!wet) h.grounded = h.y <= g + 0.02;
     if (h.y < g) {
       const s = groundSlope(h.x, h.z, h.y), on = this.movers.length ? deckUnder(this, h.x, h.z, h.y) : null, ax = on?.vx ?? 0, az = on?.vz ?? 0;
       const flat = Math.hypot(v.x - ax, v.z - az);

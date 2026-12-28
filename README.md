@@ -16,6 +16,8 @@ Every mission has a fixed number, listed in `src/numbers.js` and used on screen,
 
 Pause, then Time of day, turns day into night. At night every helicopter can switch on its light (H, the Light button, or hold the right stick button): the Wren has a narrow, long beam, the Mule a wide floodlight. Sixteen hidden things are scattered over the maps, some found with the light, some on foot, some by landing on top. The world map keeps count.
 
+The Mule can wear floats, fitted in the Hangar, and land on water with them. Coast guard jobs lend them.
+
 Pause, then Tune the feel, has presets and a slider for almost everything, plus an export. Flight numbers live in `src/tuning.js`; the sliders, control defaults and presets are in `src/feel.js`. To make an export the new default, copy its `tune.flight` values into `tuning.js`, `tune.feel` into `FEEL_DEFAULTS`, and the rest into `defaults()` in `controls.js`.
 
 | File | What it holds |
@@ -30,6 +32,8 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | `src/jobs.js` | The jobs, their branches, medals and old saves |
 | `src/cityjobs.js` | Organ courier between roofs, and the news camera; drawn by `src/cityjobsview.js` |
 | `src/overboard.js` | Finding and lifting a sailor out of the sea at night; drawn by `src/cityjobsview.js` |
+| `src/floats.js` | Floats on the Mule's skids: the swell, landing and sliding on water, floats that dig in |
+| `src/coastguard.js` | Coast guard rescues: a capsized crew, a life raft at night, and a flight home too weak to hover; drawn, with the sea and its swell, by `src/coastview.js` |
 | `src/northjobs.js` | Herding reindeer, and resting on thin ice; drawn by `src/northjobsview.js` |
 | `src/junglejobs.js` | Scanning for ruins, the sleeping tapir, the flood; drawn by `src/junglejobsview.js` |
 | `src/heavyjobs.js` | Jobs only the Bison can do: long loads on two hooks, lost aircraft, the rear ramp on a ledge, and the wildfire |

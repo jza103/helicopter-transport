@@ -15,6 +15,7 @@ import { atPoint, pullStrap } from './rigging.js';
 import { door } from './foot.js';
 import { canLight } from './field.js';
 import { findBrief, quarry, toggleLight } from './finds.js';
+import { canFloat, fitFloats, floatWarning } from './floats.js';
 import { FINDS, findOf } from './findlist.js';
 import { crewSays } from './marshal.js';
 import { Input } from './input.js';
@@ -291,6 +292,8 @@ function openHangar(from) {
     card(`${a.name}, ${a.kind.toLowerCase()}`, [...(says ? [says] : []), a.about, `Lifts ${rated(id, BASE.y)} kg near base with a full tank, ${rated(id, RIDGE.y)} kg up at the ridge, and more as fuel burns off. ${a.seats} seats.${a.hoist ? '' : ' No winch, so a rescued patient flies on a rope below.'}`, ...(own ? [wonBy(id)] : []), ...(worn ? [`Needs the workshop: ${worn}.`] : [])],
       here ? 'Flying now' : own ? (!near ? 'At the sawmill' : ready ? 'Switch' : 'Parked') : `Arrives ${craftWait(game, id)}`,
       own && near && !here && ready ? () => { if (game.switchTo(id)) { input.setLever(0); input.clearTrim(); saveGame(); closeHangar(true); } } : null);
+    if (here && canFloat(id) && !game.loan) card('Floats for the ' + a.name, [`Long air-filled floats on the skids. With them you can land on the sea and on rivers. They weigh ${Math.round(T.floatMass)} kg and slow you down in the air.`, 'Touch down slowly. If you have to land with speed, hold the nose a little up and the power on until you are slower than 9 km/h, or the floats dig in.', ...(game.current?.floats ? ['This job comes with floats.'] : [])],
+      !ready ? (game.floats ? 'Fitted' : 'On a pad') : game.floats ? 'Take off' : 'Fit', ready ? () => { fitFloats(game); saveGame(); openHangar(hangarFrom); } : null);
   }
 }
 function closeHangar(flyNow) { $('hangar').hidden = true; if (flyNow || !hangarFrom) pause(false); else $(hangarFrom).hidden = false; }
@@ -547,7 +550,8 @@ function hud(dt) {
   if (h.vrs > 0.3) { warn = 'vrs'; text = h.escaping ? 'Sliding out. Keep the power up' : input.assist ? 'Vortex ring: lean right with power, or forward with less' : 'Vortex ring: right cyclic and left pedal with power, or forward with less'; }
   else if (h.engineOut && !h.grounded) { text = h.agl > 40 ? `Engine out. Collective low, glide near 80 km/h. Rotor ${Math.round(h.rpm * 100)}%` : `Nose up to slow, then pull collective just above the ground. Rotor ${Math.round(h.rpm * 100)}%`; }
   else if (heavy) text = `Too heavy to lift: ${game.carry.mass} kg, and the ${AIRCRAFT[game.craft].name} can lift ${hud.can} kg. Release it`;
-  else if (h.rpm < 0.94 && !h.grounded) { warn = 'rpm'; text = 'Rotor slowing: lower the collective'; }
+  else if (floatWarning(game)) { warn = 'rpm'; text = floatWarning(game); }
+  else if (h.rpm < 0.94 && (!h.grounded || h.afloat)) { warn = 'rpm'; text = 'Rotor slowing: lower the collective'; }
   else if (h.hot > T.torqueGrace * 0.5) text = 'Over-torque: ease off the collective';
   else if (h.tailSlip > T.tailSlip * 0.5) text = 'Tail rotor losing grip: left pedal and gain speed';
   else if (h.fuel < game.spec.fuelMax * 0.1 && !h.grounded) text = 'Fuel low: land at a pad';

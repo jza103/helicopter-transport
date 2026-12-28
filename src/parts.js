@@ -16,7 +16,7 @@ export function person(coat) {
 
 let blob;
 /** A round puff that fades out towards its edge. */
-function softBlob() {
+export function softBlob() {
   if (blob) return blob;
   const cv = document.createElement('canvas'); cv.width = cv.height = 64;
   const c = cv.getContext('2d'), g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,0.7)'); g.addColorStop(1, 'rgba(255,255,255,0)');
