@@ -14,7 +14,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), wrap = a => Math.atan2(M
 const COATS = {
   tourist: [0x2f7e94, 0xf2c230], camper: [0xd9412b, 0x6b8f5a, 0xe0a526, 0x2f7e94, 0xb98c3f], worker: [0xe8782a, 0xe8782a, 0xf2c230], skier: [0x7fd0e8, 0xd9412b, 0xf2c230, 0x8a5fa8, 0x4f9d6a],
   medic: [0xd9412b], firefighter: [0xe0a526], scientist: [0xd9412b, 0x2f7e94], engineer: [0xf2c230], doctor: [0xf4f1ea], mother: [0x8a5fa8], villager: [0xe8782a, 0x2f7e94, 0xf7ecd8, 0x4f9d6a, 0xd9412b], hiker: [0x4f9d6a, 0xd9412b, 0x2f7e94, 0xf2c230],
-  seaman: [0x23405a], survivor: [0xc9cfd2, 0xe8782a], teacher: [0x35503f], student: [0xe0a526],
+  seaman: [0x23405a], survivor: [0xc9cfd2, 0xe8782a], teacher: [0x35503f], modeler: [0x8a5fa8], student: [0xe0a526],
 };
 const SKIN = [0xd9a27a, 0x8d5a3c, 0xe8bc98, 0xb57a52], HAIR = [0x3a2a20, 0x1f1b1a, 0xb98c4a, 0x7a4d2c, 0xa9a9a6], TROUSERS = [0x3b454d, 0x5b4a3a, 0x2b3f58, 0x6b6a5c];
 
@@ -102,6 +102,7 @@ export class CabinView {
     if (p.kind === 'teacher') return { ...calm, yaw: Math.sin(t * 0.4) > 0.6 ? -1.2 : glance * 0.3, pitch: -0.1 };
     // A student looks at whoever they talk to, and otherwise out of the front.
     if (p.kind === 'student') return { ...calm, does: 'fly', yaw: t - (game.field.spoke ?? -9) < 2.5 ? Math.atan2(seat.x, seat.z) : glance * 0.25, pitch: -0.1 };
+    if (p.kind === 'modeler' && game.field?.phase === 'reach') { const e = game.field.reach, close = e && e.d < 14; return { ...calm, does: close ? 'reach' : 'rest', yaw: e ? Math.atan2(-e.right, e.ahead) : window, pitch: close ? -0.5 : -0.15, lean: close ? 1.6 : 0.3 }; }
     // Whoever has had enough holds on tight and looks at the pilot.
     if (cross) return { ...calm, does: 'brace', yaw: Math.atan2(seat.x, seat.z), pitch: 0 };
     if (p.kind !== 'tourist') return calm;
@@ -152,6 +153,9 @@ export class CabinView {
       }
     }
     if (p.kind === 'mother') { B.add(chest, 0, 0.24, -0.2, 0.32, 0.15, 0.17, 0xf7ecd8); this.balls.add(chest, -0.13, 0.3, -0.21, 0.06, 0.06, 0.06, skin); hand[0].set(-0.12, 0.2, -0.3).applyMatrix4(chest); hand[1].set(0.12, 0.2, -0.3).applyMatrix4(chest); }
+    // Both arms out of the door, towards the model in the tree. What has been fetched lies in the lap.
+    if (w.does === 'reach') { const e = game.field.reach, far = Math.max(1, e.d / 0.55), l = clamp(-e.right / far, 0.25, 0.55); hand.forEach((o, n) => o.set(chest.elements[12] - l, HIP + 0.28 + clamp(e.up / far, -0.25, 0.3), chest.elements[14] - 0.18 + n * 0.16 - clamp(e.ahead / far, -0.25, 0.25))); }
+    if (p.kind === 'modeler' && game.field?.toys?.some(o => o.got)) { B.add(body, 0, 0.21, -0.25, 0.14, 0.15, 0.26, 0xe0342a); B.add(body, 0.2, 0.22, -0.25, 0.34, 0.03, 0.03, C.cream); B.add(body, 0, 0.32, -0.25, 0.62, 0.012, 0.04, C.cream); }
     // A hand of the student is on every control they have, and off it when the player takes that control.
     if (w.does === 'fly') {
       const { fwd, right, lever } = game.field.hands ?? { fwd: 0, right: 0, lever: 0 }, m = this.gear;

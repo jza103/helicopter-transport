@@ -24,6 +24,8 @@ import { GARDEN } from './followups.js';
 import { FIELD } from './field.js';
 import { PLACES } from './calls.js';
 import { ERRANDS } from './errands.js';
+import { PARKED } from './truckjobs.js';
+import { STUCK } from './treetop.js';
 import { FINDS, stepsOf } from './findlist.js';
 import { numberOf } from './numbers.js';
 
@@ -49,6 +51,24 @@ const JOB_FLIGHTS = {
   watch: [
     { id: 'watch', name: 'From the pad: the battery is by the hangar', craft: 'small' },
     { id: 'watchLand', name: 'Choose where to land at the tower', craft: 'small', set: LOADED(30), face: TOWER_AT, at: { x: TOWER_AT.x - 70, z: TOWER_AT.z + 60, up: 30 }, cabin: 30 },
+  ],
+  flatbed: [
+    { id: 'flatbed', name: 'From the pad, in the Wren', craft: 'small' },
+    { id: 'bedland', name: 'Land on the parked truck', craft: 'small', turn: Math.PI, at: { x: PARKED.flat.x, z: 243, up: 14 } },
+    { id: 'bedspray', name: 'Spray the orchard', craft: 'small', cabin: 55, set: { phase: 'spray', mix: 55, begun: true, marks: [90] }, turn: 0, speed: 8, at: { x: ORCHARD.x + 35, z: ORCHARD.z + 70, up: 14 } },
+    { id: 'beddrive', name: 'Land on the truck while it drives', craft: 'small', set: { phase: 'drive', begun: true, marks: [90, 90] }, turn: Math.PI, speed: 7, at: { x: 176, z: 248, up: 12 } },
+    { id: 'beddriveMule', name: 'The same in the wider Mule', set: { phase: 'drive', begun: true, marks: [90, 90] }, turn: Math.PI, speed: 7, at: { x: 176, z: 248, up: 12 } },
+  ],
+  loading: [
+    { id: 'loading', name: 'From the pad' },
+    { id: 'bedload', name: 'Set the first load on the flatbed', carry: true, fuel: 0.7, turn: -Math.PI / 2, at: { x: PARKED.flat.x - 22, z: PARKED.flat.z - 3, up: 24 } },
+    { id: 'logload', name: 'Logs between the stakes', carry: true, sent: 3, load: 3, fuel: 0.7, turn: -Math.PI / 2, at: { x: PARKED.logs.x - 22, z: PARKED.logs.z, up: 24 } },
+  ],
+  treetop: [
+    { id: 'treetop', name: 'From the pad', craft: 'small' },
+    { id: 'treegrab', name: 'Beside the first tree', craft: 'small', cabin: 80, set: { phase: 'reach' }, turn: 0, at: { x: STUCK[0].x + 8, z: STUCK[0].z + 6, up: 1.5, over: STUCK[0].y } },
+    { id: 'treeglider', name: 'The glider on the hill', craft: 'small', cabin: 80, set: { phase: 'reach', at: 1 }, turn: 0, at: { x: STUCK[1].x + 14, z: STUCK[1].z + 16, up: 5, over: STUCK[1].y } },
+    { id: 'treegrabMule', name: 'The first tree with the windier Mule', cabin: 80, set: { phase: 'reach' }, turn: 0, at: { x: STUCK[0].x + 9, z: STUCK[0].z + 6, up: 1.5, over: STUCK[0].y } },
   ],
   lumber: [
     { id: 'job1', name: 'From the sawmill pad', pad: 'mill' },
@@ -462,7 +482,7 @@ export function startScenario(id, options) {
   if (s.cleared) { g.field.phase = 'lift'; for (const o of g.field.slabs) Object.assign(o, { gone: true, t: 99 }); }
   if (s.fallen) { const p = { ...FALLEN[0], y: groundHeight(FALLEN[0].x, FALLEN[0].z) }; g.field.site = p; Object.assign(g.cargo[0], p, { home: { x: p.x, z: p.z } }); h.yaw = Math.atan2(s.fallen.x, s.fallen.z); }
   if (s.lineman) { g.field.phase = 'fly'; h.cabin = LINEMAN; }
-  if (s.set?.mix) g.carry.mass = 90 + s.set.mix;
+  if (s.set?.mix && g.carry) g.carry.mass = 90 + s.set.mix;
   if (s.mix) { g.field.mix = s.mix; g.field.age = 10; }
   if (s.squall) g.time = s.squall; // a downpour is right ahead
   if (s.dug) Object.assign(g.field, { phase: 'lift', left: 75, begun: true });

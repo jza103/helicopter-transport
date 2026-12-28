@@ -26,6 +26,7 @@ const PARTY = {
   mopup: () => many(2, 'firefighter'), ice: () => many(2, 'scientist'), satellite: () => ['engineer'],
   housecall: g => (g.field.phase === 'home' ? ['doctor', 'mother'] : ['doctor']),
   evacuate: g => many(g.field.aboard, 'camper'), flood: g => many(g.field.aboard, 'villager'), ramp: g => many(g.field.aboard, 'hiker'),
+  flatbed: () => [], treetop: () => ['modeler'],
   lineman: () => [], medicine: () => [], bends: () => [], // on the platform outside, boxes, and a patient
 };
 /**

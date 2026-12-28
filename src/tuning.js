@@ -209,6 +209,15 @@ export const TUNE = {
   sawPole: 18, // m
   sawSnag: 6, // m/s of the blades through a branch where they stick
 
+  // Trucks and treetops
+  truckPace: 7, // m/s of the truck you land on while it drives
+  sprayFlow: 4, // kg/s
+  tagTurn: 0.45, // rad/s the ground crew turns a load with tag lines
+  tagCalm: 1.6, // m/s a load may move while they hold the lines
+  grabReach: 0.8, // m from the hand to a model in a tree
+  grabTime: 2.5, // s to free it from the twigs
+  treeShake: 1.6, // % per second the rotor wind works it loose
+
   // Live power line
   lineReach: 1.2, // m from the lineman's hands to the wire where they can work
   bondLength: 2.4, // m where the bonding clamp tears off

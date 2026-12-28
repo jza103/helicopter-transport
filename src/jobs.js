@@ -8,6 +8,7 @@ import { LEVEL } from './rigging.js';
 import { BAR, LOADS as YARD_LOADS } from './yard.js';
 import { PEOPLE, STUDENT } from './story.js';
 import { AIRCRAFT } from './aircraft.js';
+import { PARKED } from './truckjobs.js';
 
 const called = who => PEOPLE[who].name;
 const beside = z => ({ x: BASE.x + 26, z: BASE.z + z });
@@ -84,6 +85,11 @@ export const JOBS = [
     tips: ['The battery weighs 30 kg. Your arms tire quickly, so set it down for a moment before they give up. A dropped battery counts.', 'You choose: a tight landing close to the tower and a short walk, or an easy landing further out and a long one.'],
   },
   { id: 'chase', map: 'city', branch: 'city', needs: ['search', 'news'], kind: 'chase', title: 'Light up a police chase', about: 'Keep the searchlight on a car fleeing through the streets, then on the driver, until the officers catch up. Buildings block the light.', done: 'Suspect in custody.', medal: comfort(50, 70, 'light on the suspect') },
+  {
+    id: 'treetop', branch: 'start', needs: ['scenic'], found: true, kind: 'treetop', title: 'Pick a model helicopter out of a tree', about: `${called('modeler')} has flown a model helicopter into the top of a tree. Take them along, hold a hover beside the treetop, and they lean out of the left door and grab it. A model glider is stuck in another one.`,
+    done: `${called('modeler')} flies again. Look out for a very small helicopter over the clearing.`, medal: comfort(60, 85, 'models'),
+    tips: ['Your passenger sits on your left. Come in slowly with the treetop on your left side, a little below the cabin floor.', 'Your rotor wind shakes the tree and works the model loose. Get your bearings a little way off, then go in and hold still.', 'Stay above the treetops. The rotor reaches further than the arm.'],
+  },
   {
     id: 'lumber', branch: 'lift', needs: ['survey'], craft: 'medium', title: 'Build the ridge helipad', brief: 'Land at the sawmill and take the Mule, because the lumber is too heavy for the Wren. Then sling it up to the ridge.', medal: SLING,
     done: 'The ridge helipad is built. You can land and restart there.',
@@ -232,6 +238,19 @@ export const JOBS = [
   {
     id: 'seeding', branch: 'fire', needs: ['hotspots'], kind: 'seeding', rig: 'hook', title: 'Seed the burnt hillside', about: 'Spread grass seed over the ash before the rain washes the soil away. Too slow and it lands in heaps, too fast and it lands thin, and the wind carries it off. The truck has 960 kg, enough if little is wasted.', medal: comfort(65, 85, 'hillside seeded'),
     done: 'Green shoots by spring.', cargo: [{ kind: 'spreader', name: 'seed spreader', mass: 90, tall: 1.7, area: 1.5, grade: 'sturdy', x: SEEDS.x, z: SEEDS.z }], crew: around(SEEDS, [-10, -4], [-9, 6]),
+  },
+  // Trucks on the valley road (truckjobs.js).
+  {
+    id: 'flatbed', branch: 'fire', needs: ['frost'], kind: 'flatbed', title: 'Land on a flatbed truck', about: `${called('grower')} sprays the orchard from the air, with a truck as landing pad and filling station. Land on its bed, take on a load, spray the rows, and come back. For the last landing the truck does not stop.`,
+    done: 'The orchard is safe from bugs, and the truck stands ready beside the road.', medal: comfort(60, 80, 'landings'),
+    tips: ['The bed is only a little wider than your skids. Come down with your skids along it, one on each side of the yellow line.', 'Each landing is graded: near the middle line, soft, and not over the edge.', 'Spray the rows from north to south and back. West of the trees a hill is in the way.', 'For the moving truck, first fly beside or behind it at the same speed. Only then move over it and come down.'],
+  },
+  {
+    id: 'loading', branch: 'lift', needs: ['harvest'], craft: 'medium', kind: 'loading', rig: 'hook', guided: true, title: 'Load two trucks across the river', about: 'The old bridge is gone. Set three loads on a flatbed, then three bundles of logs between the stakes of a logging truck. The ground crew turns each load with tag lines while you hold it still. A load that lies badly slides off.', medal: comfort(70, 88, 'loading'),
+    done: 'Both trucks are on the road, and nothing rattles.',
+    cargo: [...[['roofing', 'roof panels', 520, 262], ['aircon', 'heat pump', 430, 271], ['roofing', 'floor boards', 560, 280]].map(([kind, name, mass, z], i) => ({ kind, name, mass, x: 99, z, yaw: 1.2 - i * 0.5 })), ...[[540, 312], [600, 320], [480, 328]].map(([mass, z]) => ({ kind: 'bundle', name: 'bundle of logs', mass, tall: 1.05, grade: 'sturdy', x: 97, z, yaw: 1.5 }))],
+    spots: [PARKED.flat, PARKED.flat, PARKED.flat, PARKED.logs, PARKED.logs, PARKED.logs].map(({ x, z }) => ({ x, z, r: 6, name: 'the trucks' })), crew: [PARKED.flat, PARKED.logs].flatMap(p => around(p, [4.6, -3], [5, 3])),
+    tips: ['Bring each load over its truck, low and slow. When it hangs still, the crew takes the tag lines and turns it lengthwise.', 'Then set it down on its mark and press Release. The nearer to the mark, the better.', 'The logs go between steel stakes. Come from above, not from the side.'],
   },
   // Two kinds of work in one job (joinedjobs.js).
   { id: 'bends', map: 'city', branch: 'city', needs: ['shuttle', 'transport'], kind: 'bends', title: 'Fly a diver low', about: 'A diver on the oil rig has the bends: bubbles in the blood that grow as the air gets thinner. Fly them to a pressure chamber in town, low over the waves and then between the buildings. Every meter above 20 m makes it worse.', done: 'Six hours in the chamber, and the diver walks out.', medal: comfort(65, 82, 'diver’s condition') },
