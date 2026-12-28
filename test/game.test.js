@@ -6,7 +6,7 @@ import { TUNE as T } from '../src/tuning.js';
 import { newHeli, stepHeli, massOf, powerNeeded, engineLimit } from '../src/flight.js';
 import { AIRCRAFT, specOf } from '../src/aircraft.js';
 import { windAt } from '../src/wind.js';
-import { fireLeft } from '../src/missions.js';
+import { fireLeft, fit, stowed } from '../src/missions.js';
 import { stepCrew } from '../src/crew.js';
 import { fieldOf, airTemp } from '../src/field.js';
 import { hands, facing, touching, newFaults, LINEMAN } from '../src/lineman.js';
@@ -17,7 +17,7 @@ import { Game, STEP } from '../src/game.js';
 import { JOBS, judge, newRun, isOpen, openJobs, allOpen, mapOpen, mapLockedBy, lockedBy, leadsText, jobOf, standing } from '../src/jobs.js';
 import { SCENARIOS, SCENARIO_GROUPS, startScenario } from '../src/scenarios.js';
 import { shot } from '../src/cityjobs.js';
-import { blind, lineZ } from '../src/junglejobs.js';
+import { blind, drySpot, lineZ } from '../src/junglejobs.js';
 import { HIGHRISE, ROOFS, BLAZE, towers, HELIPORT, RIG, RIG_DROP, LANE } from '../src/city.js';
 import { VILLAGE, STATION, STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, CLINIC, HERD, PEN, THIN } from '../src/arctic.js';
 import { JUNGLE, POST, DIG, VILLAGES, FORMS, CHUTE, YARD, SCAN } from '../src/jungle.js';
@@ -624,7 +624,7 @@ test('bronze is enough to open everything, whichever job is flown first, and eve
     assert.ok(new Set(trips).size === 4 && trips.filter((m, i) => m !== trips[i - 1]).length > 4, 'maps are not played one after another');
   }
   for (const map of ['valley', 'city', 'arctic', 'jungle']) assert.ok(JOBS.some(j => j.map === map && j.needs.some(n => jobOf(n).map !== map)), map);
-  assert.ok(JOBS.filter(j => j.craft === 'heavy').every(j => j.cargo.some(c => c.mass > AIRCRAFT.medium.lift)), 'only the Atlas can lift these');
+  assert.ok(JOBS.filter(j => j.craft === 'heavy').every(j => j.id === 'flood' || j.cargo.some(c => c.mass > AIRCRAFT.medium.lift)), 'only the Atlas can lift these');
 });
 test('when a map has nothing left to do, the button opens the world map', () => {
   const g = finish(new Game(), 'survey'); assert.equal(g.buttonLabel, 'Pick a job'); finish(g, 'courier', 'news'); assert.ok(g.awayNext); assert.equal(g.buttonLabel, 'World map');
@@ -794,6 +794,45 @@ test('ruin scan: five level lines in the Wren; too high, too fast or in the rain
   assert.ok(g.medals.scan >= 2, `medal ${g.medals.scan}, gaps ${g.field?.gaps}, left ${g.field?.cells?.filter(c => !c.done).length}, ${g.events.at(-1)?.text}`);
   const bad = (o, rain = 0) => { const b = startScenario('laser', { ...all, wind: 'off' }); Object.assign(b.heli, o); b.rain.here = rain; return blind(b); };
   assert.deepEqual([bad({ agl: 80 }), bad({ agl: 130 }), bad({ agl: 80, vx: 30 }), bad({ agl: 80, roll: 0.4 }), bad({ agl: 80 }, 0.8)], ['', 'high', 'fast', 'lean', 'rain']);
+});
+
+test('man overboard: found with infrared and the light, lifted from the water, landed on the hospital roof', () => {
+  for (const craft of ['medium', 'small']) {
+    const rope = craft === 'small', g = startScenario('infrared2', { ...all, wind: 'light' }); if (rope) { g.craft = 'small'; g.placeAtPad('base'); fit(g, 'rope'); g.held = false; }
+    const h = g.heli, f = g.field, s = f.sailor, roof = ROOFS[1]; g.held = false; g.sight = { x: s.x, z: s.z }; g.ir = false;
+    if (rope) flyTo(g, HELIPORT, () => 90, () => h.y > 80);
+    flyTo(g, s, () => WATER + 45, () => { look(g, s); return f.phase === 'lift'; }, 240, 20); assert.ok(f.hold === s && !g.lampOn);
+    const over = rope ? WATER + 26 : WATER + 14; flyTo(g, s, () => over + 6, () => Math.hypot(h.x - s.x, h.z - s.z) < 2.5 && Math.hypot(h.vx, h.vz) < 0.8, 120, 12);
+    if (!rope) g.toggleHook(); flyTo(g, s, () => over - (rope ? 1.5 : 0), () => g.aboard, 90); assert.ok(g.hook.y > WATER - 0.6);
+    if (rope) { flyTo(g, s, () => 125, () => h.y > 118); flyTo(g, roof, () => 125, () => Math.hypot(h.x - roof.x, h.z - roof.z) < 2.5 && Math.hypot(h.vx, h.vz) < 0.8, 200, 14); flyTo(g, roof, () => h.y - (g.hook.y - roof.y > 6 ? 5 : 1.5), () => g.hook.onGround, 120); const y = h.y - 1; flyTo(g, roof, () => y, () => g.did('overboard'), 30); }
+    else {
+      flyTo(g, s, () => over + 12, () => h.y > over + 8); g.toggleHook(); flyTo(g, { x: s.x - 900, z: s.z - 200 }, () => 100, () => stowed(g), 90, 9);
+      flyTo(g, roof, () => 100, () => Math.hypot(h.x - roof.x, h.z - roof.z) < 3 && Math.hypot(h.vx, h.vz) < 1, 200, 24); flyTo(g, roof, () => h.y - (h.y - roof.y > 6 ? 4 : 1.8), () => h.grounded, 90); settle(g, 1);
+    }
+    assert.ok(g.did('overboard') && g.medals.overboard >= 2, `${craft} ${f.phase} ${f.left.toFixed(0)} ${g.events.at(-1).text}`);
+  }
+});
+test('man overboard: a seal is not a sailor, and the cold ends the attempt', () => {
+  const g = startScenario('infrared2', { ...all, wind: 'off' }), f = g.field, o = f.hot[1]; Object.assign(g.heli, { x: o.x, z: o.z + 30, y: 40 }); g.held = false; g.ir = false;
+  for (let t = 0; t < 3 && f.hot.includes(o); t += STEP) { g.sight = { x: o.x, z: o.z }; const p = pilot(g, { x: o.x, z: o.z + 30 }, 40); g.step(p); } assert.ok(!f.hot.includes(o) && f.phase === 'search');
+  f.left = 0.0001; g.step(centred); assert.ok(g.events.some(e => e.type === 'job-failed') && g.field.left > 99 && g.heli.grounded !== false);
+});
+test('the sleeping tapir: a calm flight in the Wren earns silver, wild swinging wakes it', () => {
+  const g = startScenario('tapir', { ...all, wind: 'light' }), h = g.heli, c = g.cargo[0], to = VILLAGES.hills, over = (p, r) => Math.hypot(p.x - g.hook.x, p.z - g.hook.z) < r && Math.hypot(h.vx, h.vz) < 1;
+  const high = () => Math.max(120, floor(h) + 60); flyTo(g, h, () => 120, () => h.y > 80);
+  flyTo(g, c, high, () => over(c, 2), 300, 22); flyTo(g, c, () => c.y + 15.4, () => g.hookable()); g.toggleHook(); assert.equal(g.carry, c); g.step(pilot(g, c, h.y)); assert.match(g.gauge.text, /100|99/);
+  flyTo(g, { ...c }, () => 120, () => h.y > 100); flyTo(g, to, high, () => over(to, 3), 300, 15); flyTo(g, to, () => h.y - (g.carry.y - to.y > 8 ? 4 : 1.2), () => c.onGround, 120); g.toggleHook(); settle(g, 0.2);
+  assert.ok(g.did('tapir') && g.medals.tapir >= 2, `${g.field?.sleep} ${g.events.at(-1).text}`);
+  const wild = startScenario('tapirfly', { ...all, wind: 'off' }); wild.held = false; let kicked = false;
+  for (let t = 0; t < 150 && !wild.events.some(e => e.type === 'job-failed'); t += STEP) { const p = { x: wild.heli.x + 70 * Math.sign(Math.sin(t * 0.9)), z: wild.heli.z }; wild.step(pilot(wild, p, 150)); kicked ||= wild.field.sleep < 40; assert.equal(wild.crashed, 0); }
+  assert.ok(kicked && !wild.carry && wild.field.sleep === 100 && Math.hypot(wild.cargo[0].x - VILLAGES.school.x, wild.cargo[0].z - VILLAGES.school.z) < 1);
+});
+test('the flood: 33 people in three trips of the Atlas, and the dry spot shrinks', () => {
+  const g = startScenario('flood', { ...all, wind: 'breezy' }), h = g.heli, a = VILLAGES.fishers, b = VILLAGES.hills, first = drySpot(g.field).r; assert.equal(g.craft, 'heavy');
+  const hop = p => { const from = { x: h.x, z: h.z }, up = () => Math.max(groundHeight(from.x, from.z), p.y) + 50; flyTo(g, from, up, () => h.y > up() - 8, 120); flyTo(g, p, () => Math.max(up(), floor(h) + 45), () => Math.hypot(h.x - p.x, h.z - p.z) < 2 && Math.hypot(h.vx, h.vz) < 1, 300, 30); flyTo(g, p, () => h.y - (h.agl > 8 ? 4.5 : 1.8), () => h.grounded, 120); };
+  for (let trip = 1; trip <= 3; trip++) { hop(a); settle(g, 9); assert.equal(g.field.aboard, 11, `trip ${trip}`); hop(b); settle(g, 6); if (trip < 3) assert.equal(g.field.safe, trip * 11); }
+  assert.ok(g.did('flood') && g.medals.flood >= 2, g.events.at(-1).text); assert.equal(g.heli.cabin, 0);
+  const late = startScenario('floodland', all); assert.ok(drySpot(late.field).r < first - 2); late.field.dry = 0.0001; late.held = false; late.step(centred); assert.equal(late.field.waiting, 33);
 });
 
 // The harbor city.
@@ -992,7 +1031,7 @@ test('maps: free to pick when everything is open for testing; medals, progress a
   const g = new Game(); assert.equal(g.map, 'valley'); assert.equal(g.current.id, 'survey'); assert.equal(g.travel('city'), false);
   g.openAll = true; g.medals.chase = 2; g.done.push('chase'); g.heli.fuel = 50;
   assert.ok(g.travel('city')); assert.ok(g.choosing && !g.current); assert.ok(Math.abs(g.heli.x - HELIPORT.x) < 1 && Math.round(g.heli.fuel) === 50);
-  assert.deepEqual(openJobs(g).map(j => j.id), ['courier', 'news', 'rooftop', 'shuttle', 'pump', 'ship']); settle(g, 0.5); assert.ok(g.switchTo('heavy'));
+  assert.deepEqual(openJobs(g).map(j => j.id), ['courier', 'news', 'rooftop', 'shuttle', 'pump', 'ship', 'overboard']); settle(g, 0.5); assert.ok(g.switchTo('heavy'));
   let n = new Game(JSON.parse(JSON.stringify(g.save()))); assert.deepEqual([n.map, n.medals.chase, n.craft], ['city', 2, 'heavy']);
   assert.ok(n.travel('valley')); assert.equal(n.craft, 'heavy', 'it comes along');
   assert.ok(n.pick('ship')); assert.equal(n.map, 'city'); assert.ok(n.pick('liftoff')); assert.equal(n.map, 'valley');

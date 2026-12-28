@@ -22,7 +22,7 @@ function speedboat() {
 
 export class CityJobsView {
   constructor(g) {
-    const list = [];
+    this.group = g; const list = [];
     this.nurses = ROOFS.map(r => {
       put(g, cross(), r.x, r.y, r.z);
       // The stair house, with a lit door and a sign.
@@ -42,8 +42,18 @@ export class CityJobsView {
     this.jets = new Puffs(g, 120, 0xdff1f5, 0.8, 0.8);
   }
 
+  /** Whoever is in the dark sea: the sailor in an orange vest, and seals that only look like one from far away. */
+  sea(game, f) {
+    this.sailor ??= (() => { const g = new THREE.Group(), vest = mat(0xff7a1f, { emissive: 0x3a1600 }), skin = mat(0xd9a679); put(g, box(0.7, 0.5, 0.45, vest), 0, 0.1, 0); put(g, box(0.34, 0.36, 0.34, skin), 0, 0.55, 0); const arm = put(g, new THREE.Group(), 0.4, 0.25, 0); put(arm, box(0.16, 0.85, 0.16, vest), 0, 0.4, 0); g.userData.arm = arm; return put(this.group, g); })();
+    this.seals ??= [0, 1, 2].map(() => { const g = new THREE.Group(), fur = mat(0x4a4f55); put(g, box(0.55, 0.35, 1.5, fur), 0, 0, 0.3); put(g, box(0.36, 0.4, 0.42, fur), 0, 0.25, -0.6); return put(this.group, g); });
+    const t = game.time, float = (o, p, i = 0) => { o.visible = !!p; if (p) { o.position.set(p.x, WATER + 0.15 + 0.12 * Math.sin(t * 1.7 + i), p.z); o.rotation.set(0.1 * Math.sin(t * 1.3 + i), p.dir + Math.PI, 0); } };
+    float(this.sailor, f && f.phase !== 'home' && f.sailor); this.sailor.userData.arm.rotation.z = -0.5 + 0.6 * Math.sin(t * 5);
+    const seals = f ? f.hot.filter(o => o.kind === 'seal') : []; this.seals.forEach((o, i) => float(o, seals[i], i + 1));
+  }
+
   update(game, dt) {
-    const t = game.time, kind = game.current?.kind, f = game.field, film = kind === 'news' ? f : null, organs = kind === 'courier' ? f : null;
+    this.sea(game, game.current?.kind === 'overboard' ? game.field : null);
+    const t = game.time, kind = game.current?.kind, f = game.field, film = kind === 'news' ? f : null, organs = kind === 'courier' ? f : kind === 'overboard' && f.phase === 'home' ? { stop: 1, held: f.held } : null;
     this.nurses.forEach((n, i) => {
       n.visible = !!organs && organs.stop === i; if (!n.visible) return;
       // They wait by the door and come over once the rotor is quiet.

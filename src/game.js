@@ -3,7 +3,7 @@ import { TUNE as T } from './tuning.js';
 import { AIRCRAFT, specOf } from './aircraft.js';
 import { newHeli, stepHeli, massOf, hoverMass } from './flight.js';
 import { windAt } from './wind.js';
-import { fieldOf } from './field.js';
+import { aimsLamp, fieldOf } from './field.js';
 import { newCrew, stepCrew } from './crew.js';
 import { stepWires } from './saw.js';
 import { setUp, borrow, giveBack } from './school.js';
@@ -206,7 +206,7 @@ export class Game {
   }
 
   /** On night jobs the hook button switches between searchlight and infrared. */
-  get lampOn() { return !!fieldOf(this)?.lamp && !this.heli.grounded; }
+  get lampOn() { return aimsLamp(this) && !this.heli.grounded; }
   /** The middle of the view aims something: a searchlight or a camera. */
   get aiming() { return this.lampOn || (!!fieldOf(this)?.camera && !this.heli.grounded); }
   /** The hook button works a lamp, a saw or something else the job needs. */
@@ -341,7 +341,7 @@ export class Game {
     const d = 0.6 * area * Math.hypot(rx, b.vy, rz) + mass * T.swingDrag;
     fx -= d * rx; fy -= d * b.vy; fz -= d * rz;
     b.vx += fx / mass * dt; b.vy += fy / mass * dt; b.vz += fz / mass * dt;
-    this.moveBody(b, dt, this.rig === 'bucket');
+    this.moveBody(b, dt, !!load);
     if (this.carry) Object.assign(this.hook, { x: b.x, y: b.y + (b.tall ?? 1.2), z: b.z, vx: b.vx, vy: b.vy, vz: b.vz });
     return pull;
   }

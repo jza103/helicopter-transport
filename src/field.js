@@ -12,7 +12,8 @@ import { ski, blast, beacon } from './snow.js';
 import { medicine, pour } from './rain.js';
 import { courier, news } from './cityjobs.js';
 import { herd, ice } from './northjobs.js';
-import { scan } from './junglejobs.js';
+import { scan, tapir, flood } from './junglejobs.js';
+import { overboard } from './overboard.js';
 import { lesson } from './school.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -27,11 +28,11 @@ const towards = (a, b) => COMPASS[(Math.round(Math.atan2(b.x - a.x, a.z - b.z) /
  * (g.sight). Close in it is small and bright, far away wide and weak.
  */
 export function lamp(g) {
-  const h = g.heli, s = g.sight ?? at(h.x - Math.sin(h.yaw) * 40, h.z - Math.cos(h.yaw) * 40);
+  const h = g.heli, s = g.field?.hold ?? g.sight ?? at(h.x - Math.sin(h.yaw) * 40, h.z - Math.cos(h.yaw) * 40);
   let { x, z } = s;
   // With no way to steer the light by thumb, a crew member at the lamp helps out.
-  if (g.crewLight && !g.ir) { const near = (g.field?.hot ?? []).filter(o => far(o, s) < 45).sort((a, b) => far(a, s) - far(b, s))[0]; if (near) ({ x, z } = near); }
-  const y = groundHeight(x, z), d = Math.hypot(x - h.x, y - h.y, z - h.z);
+  if (g.crewLight && !g.ir) { const near = (g.field?.hold ? [] : g.field?.hot ?? []).filter(o => far(o, s) < 45).sort((a, b) => far(a, s) - far(b, s))[0]; if (near) ({ x, z } = near); }
+  const y = Math.max(WATER, groundHeight(x, z)), d = Math.hypot(x - h.x, y - h.y, z - h.z);
   return { x, y, z, d, r: 2 + d * Math.tan(T.lampWidth * Math.PI / 360), power: clamp(1.25 - d / T.lampRange, 0, 1) };
 }
 // A building in between keeps the light off, even when the beam is wide.
@@ -244,8 +245,12 @@ const frost = {
   gauge: (g, f) => (f.begun ? { name: 'Blossom', text: Math.round(saved(f)) + '%', bad: f.blocks.some(b => b.temp < FROST), extra: ['Sunrise', Math.max(0, Math.ceil(T.frostTime - f.time)) + ' s'], air: airNow(g, f) } : null),
 };
 
-export const FIELD = { search, chase, frost, saw, lineman, ship, ski, blast, beacon, medicine, pour, courier, news, herd, ice, scan, lesson };
+export const FIELD = { search, chase, frost, saw, lineman, ship, ski, blast, beacon, medicine, pour, courier, news, overboard, herd, ice, scan, tapir, flood, lesson };
 /** The rules of the current job, when it is one of these. */
 export const fieldOf = g => FIELD[g.current?.kind] ?? null;
 /** 0 in daylight, 1 at night. */
+/** True while the player aims the searchlight with the view. Once someone is found, the crew can hold it. */
+export const aimsLamp = g => { const o = fieldOf(g); return !!o?.lamp && (o.searching?.(g.field) ?? true); };
+/** The searchlight is lit: aimed by the player, or held on someone. */
+export const lampLit = g => aimsLamp(g) || !!g.field?.hold;
 export const darkness = g => fieldOf(g)?.dark(g, g.field) ?? 0;

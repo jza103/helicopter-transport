@@ -115,6 +115,7 @@ export const GROUPS = [
   ] },
   { id: 'city', set: 'flight', name: 'Organ courier and news camera', items: [
     p('organDrain', 'Organs lose freshness', 0, 1, 0.02, '%/s', 'How fast a donor organ gets worse in its cold box. Rough flying adds to it.'),
+    p('coldWater', 'Sailor gets cold', 0, 1, 0.02, '%/s', 'How fast someone in the sea loses body warmth. Once they are out of the water it is a quarter of that.'),
     p('steadyShot', 'Camera forgives', 0.15, 0.8, 0.05, 'rad', 'How far you can lean before the news picture counts as shaky. Turning quickly shakes it too.'),
   ] },
   { id: 'snow', set: 'flight', name: 'Snow, ice and reindeer', items: [
@@ -134,6 +135,9 @@ export const GROUPS = [
     p('scanLow', 'Scanner works from', 30, 80, 5, 'm', 'The lowest height above the ground at which the laser scanner sees through the leaves.'),
     p('scanHigh', 'Scanner works up to', 80, 150, 5, 'm', 'The highest height above the ground at which the scanner still gets a clean picture.'),
     p('scanFast', 'Scanner’s top speed', 10, 40, 1, 'm/s', 'Fly faster than this and the scan has gaps.'),
+    p('tapirWakes', 'Tapir wakes by itself', 0, 0.5, 0.02, '%/s', 'How fast the sleeping tapir wakes up even when the net hangs perfectly still.'),
+    p('tapirRock', 'Swinging wakes the tapir', 0, 3, 0.1, '×', 'How much a swinging net, bumps and rough flying wake it.'),
+    p('floodTime', 'Flood takes the village in', 300, 1800, 30, 's', 'How long the people have until the last dry ground is gone. Three trips have to fit.'),
     p('iceMelt', 'Ice melts', 0, 1, 0.05, '%/s', 'How fast the ice around the medicine melts in the heat by the river. It melts slower higher up and in the rain.'),
     p('pourRate', 'Concrete pours', 30, 300, 5, 'kg/s', 'How fast the skip fills under the mixer and empties over a pier. Slower means a longer steady hover.'),
     p('concreteSets', 'Concrete sets in', 40, 300, 10, 's', 'How long you have from the mixer until the concrete in the skip is hard and wasted.'),

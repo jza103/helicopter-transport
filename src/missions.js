@@ -49,8 +49,8 @@ export function fit(g, rig) {
 /** The body on the end of the line for these rigs. */
 export const rigLoad = g => ({ ...RIGS[g.rig], mass: RIGS[g.rig].mass + (g.rig === 'bucket' ? g.water : g.aboard ? PATIENT : 0) });
 export const rigLine = g => (g.rig === 'none' ? 0 : g.rig === 'hoist' ? g.winch : g.rig === 'rope' ? T.rescueRope : g.rig === 'saw' ? T.sawPole : g.current?.logs ? T.logLine : g.current?.line ?? T.lineLength);
-// The bucket floats just under the surface instead of sinking to the river bed.
-export const rigFloor = (g, ground) => (ground < WATER ? Math.max(ground, WATER - 1.3) : ground);
+// The bucket floats just under the surface, and the basket on it, instead of sinking to the bed.
+export const rigFloor = (g, ground) => (ground < WATER && g.rig !== 'saw' ? Math.max(ground, WATER - (g.rig === 'bucket' ? 1.3 : 0.25)) : ground);
 
 export function rigButton(g) {
   if (g.rig === 'bucket') { if (g.water < 5) return g.emit('miss', 'The bucket is empty. Dip it in the river.'); g.open = !g.open; if (g.open) g.emit('release', ''); return; }

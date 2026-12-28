@@ -9,7 +9,7 @@ import { LinemanView } from './linemanview.js';
 import { LogView, logModel, poseLogs } from './logview.js';
 import { BLADES } from './saw.js';
 import { gameCamera, mirrorCamera, sideCamera } from './slingview.js';
-import { darkness, fieldOf, lamp } from './field.js';
+import { aimsLamp, darkness, fieldOf, lamp } from './field.js';
 import { shot } from './cityjobs.js';
 import { C, mat, box, cyl, put, cast, person, Puffs } from './parts.js';
 import { dropPoint } from './snow.js';
@@ -101,6 +101,13 @@ function cargoModel(kind) {
     const sack = [mat(0xe6d3a8), mat(0xd4bd8b), mat(C.cream)], cord = mat(0xe8782a);
     for (let i = 0; i < 9; i++) { const s = box(0.8, 0.42, 1, sack[i % 3]); s.rotation.y = (i % 2) * 0.12; put(g, s, (i % 3 - 1) * 0.72 * (i > 5 ? 0.7 : 1), 0.22 + Math.floor(i / 3) * 0.4, (i % 2 - 0.5) * 0.3); }
     for (const x of [-0.85, 0, 0.85]) put(g, box(0.06, 1.24, 1.5, cord), x, 0.6, 0); for (const y of [0.35, 0.8]) put(g, box(2.3, 0.06, 1.5, cord), 0, y, 0);
+  } else if (kind === 'tapir') {
+    // Asleep on a mat, black in front and behind with a white saddle, in a net gathered above it.
+    const black = mat(0x2b2a2e), white = mat(0xe9e6df), cord = mat(0xe8782a), part = (w, h, d, m, x, y, z) => put(g, box(w, h, d, m), x, y, z);
+    part(1.6, 0.12, 2.9, mat(0x6b8f5a), 0, 0.06, 0); part(0.95, 0.62, 0.75, black, 0, 0.45, 0.75); part(1, 0.66, 0.95, white, 0, 0.47, -0.05); part(0.9, 0.6, 0.55, black, 0, 0.44, -0.72);
+    part(0.46, 0.42, 0.6, black, 0.08, 0.35, 1.3); part(0.2, 0.18, 0.34, black, 0.08, 0.24, 1.68); for (const s of [-1, 1]) part(0.14, 0.16, 0.08, white, 0.08 + s * 0.2, 0.62, 1.16);
+    for (const z of [-0.75, 0.75]) part(0.75, 0.2, 0.22, black, 0.62, 0.22, z);
+    for (const s of [-1, 1]) for (const z of [-1.3, 0, 1.3]) { const l = cyl(0.03, 0.03, 1.55, cord, 4); l.position.set(s * 0.4, 0.75, z / 2); l.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-s * 0.8, 1.25, -z).normalize()); g.add(l); }
   } else if (kind === 'skip') {
     const steel = mat(0xe0a526), dark = mat(C.dark);
     put(g, cyl(0.85, 0.85, 0.75, steel, 10), 0, 1.25, 0); put(g, cyl(0.85, 0.3, 0.7, steel, 10), 0, 0.53, 0); put(g, cyl(0.28, 0.28, 0.2, dark, 8), 0, 0.12, 0);
@@ -450,7 +457,7 @@ export class View {
   /** The small second view right now: its name on the button and its title, or why there is none. */
   insetFor(game) {
     if (game.crashed || game.heli.grounded) return { none: 'The second view opens once you are in the air' };
-    if (fieldOf(game)?.lamp) return { name: 'Zoom view', title: game.ir ? 'Infrared, zoomed' : 'Spotlight, zoomed' };
+    if (aimsLamp(game)) return { name: 'Zoom view', title: game.ir ? 'Infrared, zoomed' : 'Spotlight, zoomed' };
     if (fieldOf(game)?.camera) return { name: 'Camera view', title: game.field.live ? (game.field.on ? 'Live' : 'Live, bad picture') : 'Camera' };
     if (this.lineman(game)) return { name: 'Lineman view', title: 'Lineman, at the wire' };
     if (stowed(game)) return { none: 'Nothing hangs below you, so there is no sling view' };
@@ -465,7 +472,7 @@ export class View {
     let hidden = [this.heli.g, this.nose, this.zone];
     if (this.insetFor(game).mirror) return this.renderMirror(game, h, place);
     if (this.lineman(game)) { place(sideCamera(h, AIRCRAFT[h.craft].look.scale)); hidden = [this.nose, this.zone]; }
-    else if (fieldOf(game)?.lamp) {
+    else if (aimsLamp(game)) {
       const l = lamp(game); c.up.set(0, 1, 0); c.position.set(h.x, h.y - 0.5, h.z); c.lookAt(l.x, l.y + 0.8, l.z);
       c.fov = Math.min(60, Math.max(3, 2 * Math.atan(l.r * 1.15 / l.d) * 180 / Math.PI)); hidden = [this.heli.g, this.nose];
     } else if (fieldOf(game)?.camera) {
@@ -596,7 +603,7 @@ export class View {
   sight(h) {
     const d = this.cam.getWorldDirection(new THREE.Vector3()), p = this.cam.position, from = Math.hypot(h.x - p.x, h.y - p.y, h.z - p.z);
     let t = from;
-    for (; t < from + 420; t += 3) if (p.y + d.y * t < groundHeight(p.x + d.x * t, p.z + d.z * t)) break;
+    for (; t < from + 420; t += 3) if (p.y + d.y * t < Math.max(WATER, groundHeight(p.x + d.x * t, p.z + d.z * t))) break;
     return { x: p.x + d.x * t, z: p.z + d.z * t };
   }
 
@@ -655,7 +662,7 @@ export class View {
       this.cam.position.copy(this.eye);
       if (h.shake > 0.05) this.cam.position.y += Math.sin(game.time * 43) * 0.22 * h.shake;
       // When the view aims the searchlight, the helicopter always sits above the middle, never in the way.
-      if (fieldOf(game)?.lamp || fieldOf(game)?.camera) this.cam.lookAt(h.x + s * 10 * Math.sin(rise), h.y + 1.5 - 10 * Math.cos(rise), h.z + c * 10 * Math.sin(rise));
+      if (aimsLamp(game) || fieldOf(game)?.camera) this.cam.lookAt(h.x + s * 10 * Math.sin(rise), h.y + 1.5 - 10 * Math.cos(rise), h.z + c * 10 * Math.sin(rise));
       else this.cam.lookAt(h.x - s * 5, h.y + 1.5 - 9.5 * out, h.z - c * 5);
     }
     this.cam.updateMatrixWorld();
