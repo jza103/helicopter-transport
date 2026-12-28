@@ -53,7 +53,7 @@ export class CityJobsView {
 
   update(game, dt) {
     this.sea(game, game.current?.kind === 'overboard' ? game.field : null);
-    const t = game.time, kind = game.current?.kind, f = game.field, film = kind === 'news' ? f : null, organs = kind === 'courier' ? f : kind === 'overboard' && f.phase === 'home' ? { stop: 1, held: f.held } : null;
+    const t = game.time, kind = game.current?.kind, f = game.field, film = kind === 'news' ? f : null, organs = kind === 'courier' ? f : kind === 'overboard' && f.phase === 'home' ? { stop: 1, held: f.held } : kind === 'bends' && f.phase === 'home' ? { stop: 2, held: f.held } : null;
     this.nurses.forEach((n, i) => {
       n.visible = !!organs && organs.stop === i; if (!n.visible) return;
       // They wait by the door and come over once the rotor is quiet.

@@ -1,4 +1,5 @@
 // Draws the frozen north: village, lift, ridge, ice station, avalanches and the blowing snow.
+import { RibView, FallenView } from './joinedjobsview.js';
 import * as THREE from '../vendor/three.min.js';
 import { C, mat, box, cyl, put, cast, person, pile, beam, gables, Puffs } from './parts.js';
 import { landMesh, forest, padDecal, shopDecal, windsock, ribbon, overlay } from './landview.js';
@@ -41,7 +42,7 @@ export class ArcticView {
     }));
     g.add(forest(ARCTIC.trees, [0x5d7d78, 0x4d6b68, 0x6d8d88, 0xc8d6de, 0xdde7ee]));
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(7000, 7000), mat(0x1f4a5c, { transparent: true, opacity: 0.94 })); sea.rotation.x = -Math.PI / 2; sea.position.set(3750, WATER, 0); g.add(sea);
-    this.village(); this.lift(); this.station(); this.slides(); this.people(); this.jobs = new NorthJobsView(g); this.refuge = new RefugeView(g);
+    this.village(); this.lift(); this.station(); this.slides(); this.people(); this.jobs = new NorthJobsView(g); this.refuge = new RefugeView(g); this.rib = new RibView(g); this.fallen = new FallenView(g);
     this.cloud = new Puffs(g, 340, 0xf6f9fc, 11, 0.5, true); this.powder = new Puffs(g, 420, 0xf4f8fb, 24, 0.75, true); this.flakes = new Puffs(g, 200, 0xffffff, 0.45, 0.75);
   }
 
@@ -140,7 +141,7 @@ export class ArcticView {
 
   update(game, dt) {
     const t = game.time, kind = game.current?.kind, f = game.field, h = game.heli, stand = (o, x, z, face = 0) => { o.position.set(x, groundHeight(x, z), z); o.rotation.y = face; };
-    this.jobs.update(game, dt); this.refuge.update(game);
+    this.jobs.update(game, dt); this.refuge.update(game); this.rib.update(game); this.fallen.update(game);
     const lift = game.current?.id === 'towers'; const rope = game.current?.kind === 'haul'; this.built.visible = rope || (game.did('towers') && !lift); this.cable.visible = game.did('haulrope') && !rope && !lift; if (this.cable.visible) this.ride(t); this.rope.update(game, dt); this.rack.visible = lift;
 
     // Skiers: by the pad, on the ridge, on their way down, and waiting at the bottom.
@@ -154,9 +155,9 @@ export class ArcticView {
     });
 
     // Loaded slopes, charges, and the slides they set off.
-    const b = kind === 'blast' ? f : null;
+    const b = kind === 'blast' || kind === 'gullies' ? f : null;
     this.slabs.forEach((m, i) => {
-      const s = b?.slabs[i], gone = !!s?.gone; m.visible = !!b && !gone; this.scars[i].visible = gone; this.rubble[i].visible = gone && s.t > 8.5; if (!gone) return;
+      const s = b?.slabs[i], gone = !!s?.gone && !s.skip; m.visible = !!b && !s.gone; this.scars[i].visible = gone; this.rubble[i].visible = gone && s.t > 8.5; if (!gone) return;
       const k = Math.min(1, s.t * 34 / 330); this.scars[i].geometry.setDrawRange(0, Math.floor(this.scars[i].userData.count * k / 24) * 24);
       if (dt && k < 1) for (let n = 0; n < 4; n++) { const x = s.x + rnd(40), z = s.z + 330 * k - Math.random() * 25; this.powder.add({ life: 2.2 + Math.random() * 2, x, y: landHeight(x, z) + 2 + Math.random() * 5, z, vx: rnd(8), vy: 3 + Math.random() * 5, vz: 14 * Math.random() }); }
     });

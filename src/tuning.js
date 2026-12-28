@@ -121,6 +121,12 @@ export const TUNE = {
   seedNeed: 6, // kg for one square of 12 by 12 m
   lineScan: 45 / 3.6, // m/s; any faster and the infrared picture smears
 
+  // Jobs that join two kinds of work
+  coldDrain: 0.11, // % per second for the skier between the gullies
+  bendsDrain: 0.3, // % per second 15 m above the harmless height; a quarter of that down low
+  strapWork: 9, // s the engineer needs beside the satellite
+  icePress: 7, // % of the ice per second under a low, big rotor
+
   // Night jobs and the orchard
   lampWidth: 12, // degrees across
   lampRange: 230, // m

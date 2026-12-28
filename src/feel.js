@@ -127,6 +127,12 @@ export const GROUPS = [
     p('seedNeed', 'Seed needed', 2, 14, 0.5, 'kg', 'How much each 12 m square of hillside takes. The truck always holds 960 kg.'),
     p('lineScan', 'Line inspection speed', 15, 120, 5, 'km/h', 'Any faster than this and the infrared picture smears.', 3.6),
   ] },
+  { id: 'joinedjobs', set: 'flight', name: 'Avalanche rescue, low flight and satellite', items: [
+    p('coldDrain', 'Skier gets cold', 0, 1, 0.01, '%/s', 'How fast the skier between the two gullies gets worse until they are on board.'),
+    p('bendsDrain', 'Bends get worse', 0, 1.5, 0.02, '%/s', 'How fast the diver suffers. This is the rate about 15 m above the harmless height; it grows with every meter.'),
+    p('strapWork', 'Tying the straps', 2, 40, 1, 's', 'How long you balance on the ice while the engineer works on the satellite.'),
+    p('icePress', 'Downwash breaks ice', 0, 40, 1, '%/s', 'How fast the ice around the satellite breaks when a big helicopter hovers too low.'),
+  ] },
   { id: 'foot', set: 'flight', name: 'On foot, ground crew and rigging', items: [
     p('walkPace', 'Walking speed', 1, 10, 0.5, 'm/s', 'How fast you walk when you are out of the helicopter.'),
     p('crewSees', 'Ground crew waves from', 40, 400, 10, 'm', 'How close you have to be before the ground crew at a load starts to signal.'),

@@ -56,12 +56,16 @@ const SUITS = {
   evacuate: { best: ['medium'], small: 'Three seats and a small bucket. That is five trips against a fire that will not wait.', medium: 'Six seats, a good bucket, and nimble enough to land close behind the flames.', heavy: 'Two trips and a lot of water, but its downwash fans the fire from high up, between narrow walls.', tandem: 'Everyone at once, but its storm fans the fire, and there is little room to land.' },
   firetank: { best: ['medium', 'heavy'], small: 'Can lift the empty tank, but its small bucket hardly slows this fire.', medium: 'Its bucket goes into the tank easily, and it can work fairly low.', heavy: 'Empties the tank in two dips, and its bucket hardly fits the opening.', tandem: 'One dip empties the tank, and then it waits for the hose.' },
   seeding: { best: ['medium'], small: 'Takes only half a load at a time, but turns quickly at the end of each line.', medium: 'Carries a full spreader and holds a steady line.', heavy: 'Steady, but slow to turn at the end of each line.', tandem: 'Slow to turn on a hillside this small.' },
+  gullies: { best: ['medium'], small: 'Quick to leave a burning fuse behind, but it has a rope and no winch.', medium: 'Quick enough to get clear of a blast, and it has a winch.', heavy: 'Has a winch, but it is slow to get clear, and its downwash spins the basket.', tandem: 'Slow to get clear of a blast, and its downwash spins the basket like a top.' },
+  bends: { best: ['small', 'medium'], small: 'Slips between the buildings, so it can stay lowest.', medium: 'Fits the streets, and rides smoothly over the waves.', heavy: 'Wide for the streets, and too heavy to rest on the roof with all of its weight.', tandem: 'Its rotors barely fit the streets, so it has to fly over the buildings.' },
+  satellite: { best: ['small', 'heavy'], small: 'Does the first half: light enough to rest on the ice while the engineer works. It cannot lift the satellite.', medium: 'Cannot lift the satellite, and it is heavy for the ice.', heavy: 'Does the second half: lifts the satellite with ease. Too heavy for the ice.', tandem: 'Could lift it, but its downwash breaks the ice from higher up.' },
   refuge: { best: ['tandem'], tandem: 'The only one with a ramp at the back.' },
 };
 
 /** Why this helicopter cannot do the job at all, or nothing. */
 function barred(j, craft) {
   const a = AIRCRAFT[craft], people = j.kind === 'ski' ? SKIERS : TOURS[j.tour]?.people ?? 0;
+  if (j.relay && craft === 'small') return ''; // it does the first half
   if (j.craft && ALL.indexOf(craft) < ALL.indexOf(j.craft)) return `Cannot do it. This job needs the ${AIRCRAFT[j.craft].name}.`;
   if (people > a.seats) return `Cannot do it. It has ${a.seats} seats, and ${people} people are waiting.`;
   if (j.kind === 'saw' && craft === 'small') return 'Cannot do it. The saw is too heavy for it.';

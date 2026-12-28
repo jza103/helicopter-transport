@@ -30,6 +30,7 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | `src/followups.js` | Follow-up jobs for the Wren: hot spots, the ski lift rope and a doctor's visit; drawn by `src/followupsview.js` |
 | `src/heavyview.js` | The Bison, its hooks and loads, the rebuilt village, the lost aircraft and the mountain refuge |
 | `src/valleyjobs.js` | More valley jobs: campers cut off by a fire, a water tank for a mountain fire, seeding, and infrared along the power line; drawn by `src/valleyjobsview.js` |
+| `src/joinedjobs.js` | Two kinds of work in one: avalanche charges then a rescue, a diver flown low, and a satellite scouted by one helicopter and lifted by another; drawn by `src/joinedjobsview.js` |
 | `src/foot.js` | Getting out of the helicopter anywhere, walking, and hooking a load up by hand |
 | `src/marshal.js` | The ground crew at each load: signals to the pilot and what they say; drawn by `src/crewview.js` |
 | `src/rigging.js` | Rigging a load with straps by hand: how they decide the way it hangs; drawn by `src/riggingview.js` |

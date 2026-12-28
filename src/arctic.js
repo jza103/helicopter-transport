@@ -93,6 +93,10 @@ export const HERD = { x: 235, z: 60, r: 22 };
 export const PEN = { x: 62, z: 318, r: 17 };
 // Young ice over old leads. `bears` is the share of a helicopter's weight each place can carry.
 /** `bears` is how many kilograms the ice carries. */
+// A hurt skier on a rib of rock, with loaded snow above the gullies on both sides.
+export const RIB = { x: 78, z: -375 };
+// Where a satellite may have come down. The ice there carries only part of any helicopter.
+export const FALLEN = [{ x: 700, z: -262 }, { x: 762, z: -62 }, { x: 684, z: -152 }];
 export const THIN = [{ x: 460, z: 300, bears: 440 }, { x: 685, z: 50, bears: 350 }, { x: 465, z: -255, bears: 270 }].map(p => ({ ...p, r: 6 }));
 
 /** The open ice has nothing to slow the wind down. */
