@@ -121,6 +121,11 @@ export const TUNE = {
   sawPole: 18, // m
   sawSnag: 6, // m/s of the blades through a branch where they stick
 
+  // Live power line
+  lineReach: 1.2, // m from the lineman's hands to the wire where they can work
+  bondLength: 2.4, // m where the bonding clamp tears off
+  lineWork: 10, // s of work on an average spot
+
   // Logging
   logLine: 30, // m, about 100 feet, as real crews use
   logFuel: 0.2, // share of a full tank the crew leaves in when it pumps fuel out

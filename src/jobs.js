@@ -81,6 +81,10 @@ export const JOBS = [
     done: 'The lines are clear for another year.',
   },
   {
+    id: 'lineman', branch: 'lift', needs: ['saw'], kind: 'lineman', title: 'Repair a live power line', about: 'Hover beside a live wire while a lineman on your skids mends it in four places. Drift too far and the bond to the wire breaks. Any helicopter will do.',
+    medal: { silver: 'no wire touched, bond broken once at most', gold: 'bond never broken, wire within the lineman’s reach 80% of the time' }, done: 'The lights never even flickered.',
+  },
+  {
     id: 'logging', branch: 'lift', needs: ['canopy'], logs: true, title: 'Fly logs off a steep slope', brief: 'Sling logs from the slope above the sawmill down to the trucks.', about: 'Six loads of heavy logs on a 30 m line, against the clock. Fuel is weight, so choose how much to carry and which logs to take first. Needs the Mule or larger.', medal: par(900, 600),
     crew: [...[[6, -8], [-10, 6], [-18, 24]].map(p => Object.values(onCut(...p))), ...around(LOG_YARD, [-11, 3], [3, -13])], cargo: TURNS, drop: LOG_YARD, done: 'The trucks are loaded, and the slope never needed a road.',
   },
@@ -148,8 +152,8 @@ for (const j of JOBS) j.map ??= 'valley';
 export const jobIndex = id => { const i = JOBS.findIndex(j => j.id === id); return i < 0 ? JOBS.length : i; };
 export const jobOf = id => JOBS.find(j => j.id === id);
 
-/** Open to fly: everything it builds on is finished. What was finished once, or was open before the maps were linked, stays open. */
-export const isOpen = (g, j) => g.openAll || g.did(j.id) || g.kept.jobs.includes(j.id) || j.needs.every(n => g.did(n)) && (!j.craft || g.owns(j.craft));
+/** Open to fly: everything it builds on is finished. What was finished once, or was open before the maps were linked, stays open. A saw that cuts into the power line opens its repair. */
+export const isOpen = (g, j) => g.openAll || g.did(j.id) || g.kept.jobs.includes(j.id) || (j.id === 'lineman' && !!g.fault) || j.needs.every(n => g.did(n)) && (!j.craft || g.owns(j.craft));
 export const placeName = id => `the ${MAPS[id].name.toLowerCase()}`;
 const quoted = (id, from) => `“${jobOf(id).title}”${jobOf(id).map === from ? '' : ` in ${placeName(jobOf(id).map)}`}`;
 const listed = (all, word) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} ${word} ${all.at(-1)}`);
@@ -186,7 +190,7 @@ export function mapLockedBy(g, id) {
 
 export const MEDALS = ['', 'Bronze', 'Silver', 'Gold'];
 /** What is remembered about one attempt at a job. */
-export const newRun = () => ({ time: 0, crashes: 0, worst: 100, inside: true, missed: 0, fanned: 0, hurt: 0, wires: 0, close: 0, lost: 0, snags: 0, healthy: 0, risk: 0, calm: false, work: 0, spilt: 0 });
+export const newRun = () => ({ time: 0, crashes: 0, worst: 100, inside: true, missed: 0, fanned: 0, hurt: 0, wires: 0, close: 0, lost: 0, snags: 0, healthy: 0, risk: 0, bonds: 0, calm: false, work: 0, spilt: 0 });
 /** 1 bronze, 2 silver, 3 gold. Finishing is always worth bronze. */
 function targets(j, run, care) {
   let silver, gold;
@@ -194,6 +198,7 @@ function targets(j, run, care) {
   else if (j.kind === 'pour') { silver = run.spilt < 200; gold = run.spilt < 50 && run.worst >= 99.5; }
   else if (j.cargo) { silver = run.worst >= 90; gold = run.worst >= 99.5 && run.inside; }
   else if (j.kind === 'saw') { silver = !run.wires && !run.lost && run.snags <= 1; gold = !run.snags && !run.healthy && !run.risk; }
+  else if (j.kind === 'lineman') { silver = !run.wires && run.bonds <= 1; gold = !run.bonds && care >= 80; }
   else if (j.kind === 'fire') { silver = run.missed <= 1; gold = !run.missed && run.fanned < 1; }
   else if (j.kind === 'blast') { silver = run.missed <= 1; gold = !run.missed && !run.close; }
   else { silver = care >= j.medal.care[0]; gold = care >= j.medal.care[1]; }
@@ -210,7 +215,7 @@ export function standing(g) {
   const j = g.current, run = g.run;
   if (!j) return null;
   const care = g.care ?? 100, t = targets(j, run, care), medal = t.gold ? 3 : t.silver ? 2 : 1;
-  const now = j.medal.par ? (run.work ? clock(run.work) : '') : j.kind === 'pour' ? `${Math.round(run.spilt)} kg spilled` : j.cargo ? `load ${Math.floor(run.worst)}%` : j.kind === 'fire' ? `${run.missed} missed` : j.kind === 'blast' ? `${run.missed} wasted${run.close ? `, ${run.close} too close` : ''}` : j.kind === 'saw' ? (run.snags ? `${run.snags} ${run.snags > 1 ? 'snags' : 'snag'}` : '') : g.care === null ? '' : j.kind === 'lesson' ? `score ${Math.floor(care)}` : `${Math.floor(care)}%`;
+  const now = j.medal.par ? (run.work ? clock(run.work) : '') : j.kind === 'pour' ? `${Math.round(run.spilt)} kg spilled` : j.cargo ? `load ${Math.floor(run.worst)}%` : j.kind === 'fire' ? `${run.missed} missed` : j.kind === 'blast' ? `${run.missed} wasted${run.close ? `, ${run.close} too close` : ''}` : j.kind === 'saw' ? (run.snags ? `${run.snags} ${run.snags > 1 ? 'snags' : 'snag'}` : '') : j.kind === 'lineman' && (run.bonds || run.wires) ? (run.wires ? 'wire touched' : `bond broken ${run.bonds > 1 ? `${run.bonds} times` : 'once'}`) : g.care === null ? '' : j.kind === 'lesson' ? `score ${Math.floor(care)}` : `${Math.floor(care)}%`;
   const out = j.kind === 'lesson' ? '' : run.hurt ? 'bronze at best after someone was hurt' : run.crashes ? 'no gold after a crash' : run.calm ? 'no gold with the wind off' : '';
   return { medal, now, out, rows: medalRows(j).map(([m, text]) => ({ medal: m, text, met: m <= medal })) };
 }

@@ -77,6 +77,11 @@ export const GROUPS = [
     p('sawPole', 'Saw pole length', 12, 28, 1, 'm', 'From the belly to the tip of the saw. The lowest 6 m cut. A longer pole keeps the rotor further from the wires but swings more slowly.'),
     p('sawSnag', 'Speed that jams the saw', 2, 15, 0.5, 'm/s', 'Pushing the blades through a branch faster than this jams them. Two thirds of it or slower cuts fastest.'),
   ] },
+  { id: 'lineman', set: 'flight', name: 'Live power line', items: [
+    p('lineReach', 'Lineman’s reach', 0.5, 3, 0.1, 'm', 'How far the wire can be from the lineman’s hands while they work. Longer forgives more drifting. On a touch screen it is a third longer.'),
+    p('bondLength', 'Bonding wire length', 0.8, 6, 0.1, 'm', 'Drift further from the wire than this and the bond breaks, which counts against your medal.'),
+    p('lineWork', 'Time to mend a spot', 3, 40, 1, 's', 'How long you hold the lineman within reach at each damaged spot. Some take a fifth more or less.'),
+  ] },
   { id: 'missions', set: 'flight', name: 'Fire, rescue and tours', items: [
     p('bucketSize', 'Bucket size', 200, 1000, 20, 'kg', 'Water in a full bucket. More puts out more fire but is harder to lift.'),
     p('fillRate', 'Fill speed', 40, 500, 10, 'kg/s', 'How quickly the bucket fills. Slower means a longer low hover.'),

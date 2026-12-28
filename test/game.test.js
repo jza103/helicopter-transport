@@ -9,6 +9,7 @@ import { windAt } from '../src/wind.js';
 import { fireLeft } from '../src/missions.js';
 import { stepCrew } from '../src/crew.js';
 import { fieldOf, airTemp } from '../src/field.js';
+import { hands, facing, touching, newFaults, LINEMAN } from '../src/lineman.js';
 import { LOG, nextLogs, liftAtCut } from '../src/logging.js';
 import { LESSONS } from '../src/school.js';
 import { TOURS } from '../src/tours.js';
@@ -1080,6 +1081,70 @@ test('the saw: too fast jams, climbing frees it, wires take it, and cut trees st
   assert.equal(w.run.wires, 1); assert.equal(w.run.lost, 1); assert.equal(judge(w.current, w.run), 1); assert.equal(w.crashes, 0);
   settle(w, 0.1); w.placeAtPad('base'); settle(w, 0.5); assert.equal(w.buttonLabel, 'Fit saw'); w.toggleHook(); assert.equal(w.rig, 'saw');
   const s = startScenario('trim', { ...all, wind: 'off' }); Object.assign(s.heli, powerAt(20, 0), { y: wireY(20) + 0.2 }); s.step({ ...centred, lever: 0.6 }); assert.equal(s.crashes, 1);
+});
+// Holds the lineman's hands at the wire, spot by spot, watching only what the player can see.
+function mendAll(g, off = 0) {
+  const h = g.heli, f = g.field, I = { x: 0, z: 0 }, at = { x: h.x, z: h.z, y: h.y }; g.held = false; let side = f.at.side; const order = [];
+  const go = (goal, speed, until, limit = 120) => {
+    for (let t = 0; t < limit; t += STEP) {
+      const to = goal(), d = Math.hypot(to.x - at.x, to.z - at.z), v = Math.min(speed, d * 0.8), ux = d > 0.01 ? (to.x - at.x) / d : 0, uz = d > 0.01 ? (to.z - at.z) / d : 0;
+      at.x += ux * v * STEP; at.z += uz * v * STEP; at.y += clamp(to.y - at.y, -1.5 * STEP, 1.5 * STEP);
+      const ex = clamp(at.x - h.x, -3, 3), ez = clamp(at.z - h.z, -3, 3);
+      I.x = clamp(I.x + ex * 0.03 * STEP, -0.3, 0.3); I.z = clamp(I.z + ez * 0.03 * STEP, -0.3, 0.3);
+      g.face = facing(side);
+      g.step(steer(g, h, clamp(ex * 0.09 + (ux * v - h.vx) * 0.16 + I.x, -0.5, 0.5), clamp(ez * 0.09 + (uz * v - h.vz) * 0.16 + I.z, -0.5, 0.5), at.y));
+      assert.equal(g.crashed, 0, g.events.findLast(e => e.type === 'crash')?.text);
+      if (until(d)) return true;
+    }
+    return false;
+  };
+  const arrived = d => d < 0.3 && Math.hypot(at.x - h.x, at.z - h.z) < 0.8 && Math.abs(at.y - h.y) < 0.8 && Math.abs(Math.sin(h.yaw - facing(side))) < 0.1;
+  const beside = (o, out) => { const p = powerAt(o.s, o.side * (1.5 + out)); return { ...p, y: o.y - 1 * AIRCRAFT[g.craft].look.scale }; };
+  while (f.phase === 'fly') {
+    const o = f.at, n = f.spots.filter(s => !s.done).length; order.push(o.s);
+    if (o.side !== side) { const p = powerAt(o.s + 20, side * 15), q = powerAt(o.s + 20, o.side * 15), y = o.y + 18; go(() => ({ ...p, y }), 6, arrived); side = o.side; go(() => ({ ...q, y }), 6, arrived); }
+    assert.ok(go(() => beside(o, 12), 6, arrived), 'never got beside the spot');
+    // Leave the lineman's hands on the wire, by what the readout says is left.
+    const seat = () => { const p = hands(g); return { x: h.x + (o.x - p.x), z: h.z + (o.z - p.z), y: h.y + (o.y - p.y) }; };
+    go(() => { const s = seat(), p = powerAt(0, o.side * off), q = powerAt(0, 0); return { x: s.x + p.x - q.x, z: s.z + p.z - q.z, y: s.y }; }, 0.8, () => f.spots.filter(s => !s.done).length < n, 90);
+    assert.ok(o.done, `spot at ${o.s} not mended: ${JSON.stringify(f.reach)} ${o.work}`);
+    go(() => beside(o, 12), 3, arrived);
+  }
+  go(() => ({ ...powerAt(f.at.s, side * 20), y: f.at.y + 4 }), 5, () => g.current?.id !== 'lineman');
+  return order;
+}
+test('the live line: a steady pilot mends all four spots in the Mule and in the Wren', () => {
+  for (const id of ['bond', 'bondWren']) {
+    const g = startScenario(id, { ...all, wind: 'light' }), order = mendAll(g, 0.4);
+    assert.ok(g.did('lineman'), id); assert.ok(g.medals.lineman >= 2, `${id} ${g.medals.lineman} ${g.events.findLast(e => e.type === 'job').text}`); assert.equal(g.heli.cabin, 0); assert.equal(g.run.wires, 0); assert.deepEqual(order, [35, 118, 288, 206]);
+  }
+});
+test('the live line: the bond tears off when you drift, unclipping first costs nothing', () => {
+  const g = startScenario('bond', { ...all, wind: 'off' }), h = g.heli, f = g.field, o = f.at;
+  const hold = (out, secs) => { for (let t = 0; t < secs; t += STEP) { const p = powerAt(o.s, -1.5 - 2.4 - out); Object.assign(h, p, { y: o.y - 1, vx: 0, vy: 0, vz: 0, pitch: 0, roll: 0, yaw: facing(-1) }); g.step({ ...centred, lever: h.lever }); } };
+  hold(5, 1); assert.ok(!f.near && !f.clipped); assert.match(g.brief, /5 m right/);
+  hold(0.3, 2.5); assert.ok(f.clipped && f.near); assert.equal(g.buttonLabel, 'Unclip');
+  const work = o.work; assert.ok(work > 0.3); hold(1.9, 1); assert.ok(f.clipped && !f.near); assert.match(g.brief, /Out of reach! 2 m right/); assert.ok(o.work - work < 0.1); assert.equal(g.gauge.bad, true);
+  g.toggleHook(); assert.ok(!f.clipped); hold(0.3, 3); assert.ok(!f.clipped); assert.equal(g.buttonLabel, 'Clip on'); assert.equal(g.run.bonds, 0);
+  g.toggleHook(); hold(0.3, 3); assert.ok(f.clipped); hold(3, 0.5); assert.ok(!f.clipped); assert.equal(g.run.bonds, 1); assert.equal(judge(g.current, g.run, 100), 2);
+  g.run.bonds = 2; assert.equal(judge(g.current, g.run, 100), 1); assert.match(standing(g).now, /2 times/);
+  // A crash: the lineman boards again, and finished spots stay finished.
+  o.done = true; g.crash('Test'); settle(g, 2.65); assert.equal(f.phase, 'board'); f.held = 0; assert.match(g.brief, /storm/); settle(g, 4); assert.equal(f.phase, 'fly'); assert.equal(h === g.heli, false); assert.equal(g.heli.cabin, LINEMAN); assert.ok(f.spots[0].done && f.at !== o);
+});
+test('the live line: rotor and tail never touch a wire twice, the skids may bump one', () => {
+  const g = startScenario('bond', { ...all, wind: 'off' }), h = g.heli, y = wireY(35), put = (out, up, yaw = facing(1)) => { Object.assign(h, powerAt(35, 1.5 + out), { y: y + up, yaw, vx: 0, vy: 0, vz: 0, pitch: 0, roll: 0 }); return touching(g); };
+  assert.equal(put(2.4, -1), null); assert.equal(put(2.4, -3.3), 'rotor'); assert.equal(put(1, -1), 'body'); assert.equal(put(3, -2, facing(1) + 1.2), 'tail'); assert.equal(put(12, -3.3), null);
+  put(1, -1); g.step({ ...centred, lever: h.lever }); assert.ok(!g.crashed && g.run.wires === 1 && h.health < 100);
+  g.zap = 0; put(2.4, -3.3); g.step({ ...centred, lever: h.lever }); assert.ok(g.crashed);
+});
+test('a saw that hits the wire opens the repair at that very spot, and finishing the saw job opens it too', () => {
+  const g = new Game(); g.skipTo('saw'); g.options.wind = 'off'; g.craft = 'medium'; g.placeAtPad('base'); assert.ok(!isOpen(g, jobOf('lineman')));
+  Object.assign(g, startScenario('trim', { ...all, wind: 'off' }), { test: undefined }); flyTo(g, powerAt(60, -3), () => 44.5 + 26, () => g.rig === 'none', 60, 5);
+  assert.match(g.events.findLast(e => e.type === 'saw-lost').text, /new job: Repair a live power line/); assert.ok(isOpen(g, jobOf('lineman')) && !g.did('saw'));
+  const { s, side } = g.fault, n = new Game(JSON.parse(JSON.stringify(g.save()))); assert.deepEqual(n.fault, g.fault); assert.ok(n.pick('lineman'));
+  const cut = n.field.spots.filter(o => o.saw); assert.equal(cut.length, 1); assert.ok(cut[0].side === side && Math.abs(cut[0].s - s) <= 6); assert.match(n.brief, /Your saw/);
+  for (let s = 0; s < POWER.length; s += 3) for (const side of [1, -1]) { const all = newFaults({ s, side }); for (const a of all) for (const b of all) assert.ok(a === b || a.side !== b.side || Math.abs(a.s - b.s) > 25, `${s}`); }
+  const c = new Game(); c.skipTo('saw'); c.finishJob('', 0); assert.ok(isOpen(c, jobOf('lineman'))); assert.match(c.events.at(-1).text, /Repair a live power line/);
 });
 test('the saw takes the Mule: the Wren is told so', () => {
   const g = onPad('saw', 'small'); assert.match(g.target().label, /Mule/); assert.ok(!/saw/.test(g.buttonLabel));

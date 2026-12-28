@@ -6,12 +6,13 @@ import { board } from './tours.js';
 import { Game } from './game.js';
 import { BRANCHES, JOBS } from './jobs.js';
 import { fit, needsNoLine, rigLine } from './missions.js';
-import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, CUT, LOG_YARD, POWER, powerAt, riverX, canyonZ, groundHeight } from './terrain.js';
+import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, CUT, LOG_YARD, POWER, powerAt, wireY, riverX, canyonZ, groundHeight } from './terrain.js';
 import { HIGHRISE, RIG, RIG_DROP, LANE, streetX, streetZ } from './city.js';
 import { STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS } from './arctic.js';
 import { DIG, VILLAGES, FORMS } from './jungle.js';
 import { SKIP, stepRain } from './rain.js';
 import { floorAt } from './maps.js';
+import { LINEMAN, facing } from './lineman.js';
 import { LOG } from './logging.js';
 
 const facingRidge = Math.atan2(BASE.x - RIDGE.x, BASE.z - RIDGE.z);
@@ -120,6 +121,12 @@ const JOB_FLIGHTS = {
     { id: 'trim', name: 'Beside the power line with the blades running', rig: 'saw', blades: true, turn: Math.atan2(-POWER.ux, -POWER.uz), at: { ...powerAt(-14, 4.3), up: 25 } },
     { id: 'jammed', name: 'Free a saw that is stuck in a branch', rig: 'saw', blades: true, jam: true, turn: Math.atan2(-POWER.ux, -POWER.uz), at: { ...powerAt(14, 4.3), up: 24.5 } },
   ],
+  lineman: [
+    { id: 'lineman', name: 'From the pad' },
+    { id: 'bond', name: 'Move in on the wire with the lineman', lineman: true, turn: facing(-1), at: { ...powerAt(35, -11), up: 2, over: wireY(35) } },
+    { id: 'bondWren', name: 'The same in the Wren', craft: 'small', lineman: true, turn: facing(-1), at: { ...powerAt(35, -11), up: 2, over: wireY(35) } },
+    { id: 'bondWind', name: 'The same in a strong wind', wind: 'strong', lineman: true, turn: facing(-1), at: { ...powerAt(35, -11), up: 2, over: wireY(35) } },
+  ],
   logging: [
     { id: 'logging', name: 'From the sawmill pad', pad: 'mill' },
     { id: 'logs', name: 'Hook up logs between the trees', fuel: 0.4, face: CUT, at: { x: CUT.x + 45, z: CUT.z - 20, up: 60, over: CUT.y } },
@@ -200,6 +207,7 @@ export function startScenario(id, options) {
   if (s.tour) { board(g, s.tour); g.mood = s.mood ?? 100; g.stop = s.stop ?? 0; g.events = []; }
   if (s.ski) { g.field.phase = s.ski; if (s.ski === 'up') h.cabin = 475; else g.field.run = 0.7; }
   if (s.ice) { Object.assign(g.field, { phase: 'fly', stop: 1, ice: s.ice }); h.cabin = 35; }
+  if (s.lineman) { g.field.phase = 'fly'; h.cabin = LINEMAN; }
   if (s.mix) { g.field.mix = s.mix; g.field.age = 10; }
   if (s.squall) g.time = s.squall; // a downpour is right ahead
   if (s.dug) Object.assign(g.field, { phase: 'lift', left: 75, begun: true });
