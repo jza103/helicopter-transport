@@ -113,7 +113,14 @@ export const GROUPS = [
     p('layerThick', 'Warm layer thickness', 4, 25, 1, 'm', 'How far above or below its middle you can be before the air is too cold to help. Thicker is easier.'),
     p('layerDrift', 'Warm layer movement', 0, 1.5, 0.05, 'm/s', 'How fast the layer rises or sinks when it moves. Zero keeps it still.'),
   ] },
-  { id: 'snow', set: 'flight', name: 'Snow and avalanches', items: [
+  { id: 'city', set: 'flight', name: 'Organ courier and news camera', items: [
+    p('organDrain', 'Organs lose freshness', 0, 1, 0.02, '%/s', 'How fast a donor organ gets worse in its cold box. Rough flying adds to it.'),
+    p('steadyShot', 'Camera forgives', 0.15, 0.8, 0.05, 'rad', 'How far you can lean before the news picture counts as shaky. Turning quickly shakes it too.'),
+  ] },
+  { id: 'snow', set: 'flight', name: 'Snow, ice and reindeer', items: [
+    p('herdShy', 'Reindeer notice you at', 30, 150, 5, 'm', 'How close you have to come before the herd walks away from you. Height counts too.'),
+    p('herdPanic', 'Reindeer panic at', 10, 60, 2, 'm', 'Closer than this, the herd panics, scatters and loses calm.'),
+    p('iceWork', 'Drilling through the ice', 3, 30, 1, 's', 'How long you hold the skids lightly on the ice while the scientists drill.'),
     p('whiteout', 'Whiteout', 0, 2, 0.1, '×', 'How thick the snow is that your rotor blows up near the ground. Zero switches whiteouts off.'),
     p('snowClear', 'Snow blows clear in', 3, 40, 1, 's', 'How long a low hover takes to blow the loose snow off one spot. After that you can see the ground again.'),
     p('boltTime', 'Bolting a lift tower', 1, 12, 0.5, 's', 'How long you hold a tower on its footing while the crew bolts it down.'),
@@ -124,6 +131,9 @@ export const GROUPS = [
   { id: 'jungle', set: 'flight', name: 'Jungle', items: [
     p('rainThick', 'Rain blocks the view', 0, 1.5, 0.1, '×', 'How little you can see in a downpour. Zero leaves the view clear.'),
     p('rainSink', 'Rain pushes down', 0, 5, 0.1, 'm/s', 'How fast the air sinks in the middle of a downpour. It has no effect with the wind switched off.'),
+    p('scanLow', 'Scanner works from', 30, 80, 5, 'm', 'The lowest height above the ground at which the laser scanner sees through the leaves.'),
+    p('scanHigh', 'Scanner works up to', 80, 150, 5, 'm', 'The highest height above the ground at which the scanner still gets a clean picture.'),
+    p('scanFast', 'Scanner’s top speed', 10, 40, 1, 'm/s', 'Fly faster than this and the scan has gaps.'),
     p('iceMelt', 'Ice melts', 0, 1, 0.05, '%/s', 'How fast the ice around the medicine melts in the heat by the river. It melts slower higher up and in the rain.'),
     p('pourRate', 'Concrete pours', 30, 300, 5, 'kg/s', 'How fast the skip fills under the mixer and empties over a pier. Slower means a longer steady hover.'),
     p('concreteSets', 'Concrete sets in', 40, 300, 10, 's', 'How long you have from the mixer until the concrete in the skip is hard and wasted.'),

@@ -75,6 +75,12 @@ const station = [at(-30, -8, 11, 26, 7.5, 'lab', 1.6), at(-30, 18, 11, 12, 7.5, 
 export const BREAKER = { x: leadX(-20), z: -20, y: 6 };
 const ship = [{ x: BREAKER.x, z: BREAKER.z, w: 20, d: 84, top: BREAKER.y }, { x: BREAKER.x, z: BREAKER.z + 14, w: 17, d: 18, top: BREAKER.y + 15 }].map(s => ({ ...s, kind: 'ship', name: 'the icebreaker' }));
 
+// The reindeer graze east of the road; their winter pen is by the village.
+export const HERD = { x: 235, z: 60, r: 22 };
+export const PEN = { x: 62, z: 318, r: 17 };
+// Young ice over old leads. `bears` is the share of a helicopter's weight each place can carry.
+export const THIN = [{ x: 460, z: 300, bears: 0.45 }, { x: 685, z: 50, bears: 0.36 }, { x: 465, z: -255, bears: 0.28 }].map(p => ({ ...p, r: 6 }));
+
 /** The open ice has nothing to slow the wind down. */
 const breeze = (x, z) => { const sea = smooth(0, 160, x - shoreX(z)); return { faster: 1 + 0.2 * sea, rough: -0.08 * sea }; };
 export const ARCTIC = makeWorld({ cols: 215, rows: 170, shape, solids: [...houses, ...church, ...farms, ...stops, ...station, ...ship], breeze });
@@ -97,6 +103,6 @@ for (let n = 0; n < 4200 && ARCTIC.trees.length < 900; n++) {
   // The faces below the ridge are swept clean by slides, and the runs are kept open.
   if (X > -230 && X < 290 && Z < -150 && Z > -700) continue;
   const t = Math.min(1, Math.max(0, ((X - LIFT.from.x) * (LIFT.to.x - LIFT.from.x) + (Z - LIFT.from.z) * (LIFT.to.z - LIFT.from.z)) / 118400)), line = along(t);
-  if (near(p, line, 34) || near(p, VILLAGE, 88) || near(p, HAMLET, 58) || ARCTIC.trees.some(o => o[0] === X && o[1] === Z)) continue;
+  if (near(p, line, 34) || near(p, VILLAGE, 88) || near(p, HAMLET, 58) || near(p, PEN, 40) || ARCTIC.trees.some(o => o[0] === X && o[1] === Z)) continue;
   ARCTIC.trees.push([X, Z, 7 + hash(n, 3) * 7, y]);
 }

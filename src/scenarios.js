@@ -7,9 +7,10 @@ import { Game } from './game.js';
 import { BRANCHES, JOBS } from './jobs.js';
 import { fit, needsNoLine, rigLine } from './missions.js';
 import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, CUT, LOG_YARD, POWER, powerAt, wireY, riverX, canyonZ, groundHeight } from './terrain.js';
-import { HIGHRISE, RIG, RIG_DROP, LANE, streetX, streetZ } from './city.js';
-import { STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS } from './arctic.js';
-import { DIG, VILLAGES, FORMS } from './jungle.js';
+import { HIGHRISE, ROOFS, BLAZE, RIG, RIG_DROP, LANE, streetX, streetZ } from './city.js';
+import { STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, HERD, PEN, THIN } from './arctic.js';
+import { DIG, VILLAGES, FORMS, SCAN } from './jungle.js';
+import { lineZ } from './junglejobs.js';
 import { SKIP, stepRain } from './rain.js';
 import { floorAt } from './maps.js';
 import { LINEMAN, facing } from './lineman.js';
@@ -52,6 +53,27 @@ const JOB_FLIGHTS = {
   search: [
     { id: 'search', name: 'From the pad' },
     { id: 'infrared', name: 'Search the hills with infrared', face: SEARCH, ir: true, at: { x: SEARCH.x - 95, z: SEARCH.z + 60, up: 70 } },
+  ],
+  courier: [
+    { id: 'courier', name: 'From the heliport, in the Wren', craft: 'small' },
+    { id: 'roofpad', name: 'Land on the roof of the city hospital', craft: 'small', set: { stop: 1, box: 'blood' }, speed: 10, face: ROOFS[1], at: { x: ROOFS[1].x + 110, z: ROOFS[1].z + 60, up: 35, over: ROOFS[1].y } },
+  ],
+  news: [
+    { id: 'news', name: 'From the heliport, in the Wren', craft: 'small' },
+    { id: 'blaze', name: 'Circle the warehouse fire', craft: 'small', face: BLAZE, at: { x: BLAZE.x + 80, z: BLAZE.z + 40, up: 45, over: BLAZE.y } },
+    { id: 'boat', name: 'Film the speedboat', craft: 'small', set: { story: 'boat' }, speed: 10, turn: Math.PI, at: { x: 480, z: 90, up: 40, over: WATER } },
+  ],
+  herd: [
+    { id: 'herd', name: 'From the village, in the Wren', craft: 'small' },
+    { id: 'drive', name: 'Behind the reindeer', craft: 'small', face: PEN, at: { x: HERD.x + 58, z: HERD.z - 86, up: 30 } },
+  ],
+  ice: [
+    { id: 'ice', name: 'From the village, in the Wren', craft: 'small' },
+    { id: 'thin', name: 'Touch down on the thin ice', craft: 'small', set: { phase: 'fly' }, cabin: 180, face: THIN[0], at: { x: THIN[0].x - 40, z: THIN[0].z + 25, up: 16 } },
+  ],
+  scan: [
+    { id: 'scan', name: 'From the trading post, in the Wren', craft: 'small' },
+    { id: 'laser', name: 'At the start of the first line', craft: 'small', turn: -Math.PI / 2, speed: 14, at: { x: SCAN.x - SCAN.long / 2 - 50, z: lineZ(0), up: 78 } },
   ],
   rooftop: [
     { id: 'rooftop', name: 'From the heliport' },
@@ -176,7 +198,7 @@ const SKILLS = [
 
 /** The list on the Test flights screen: every job in order, then things that belong to no job. */
 export const SCENARIO_GROUPS = [
-  ...JOBS.map((j, i) => ({ job: j.id, name: j.branch === 'start' ? `Job ${i + 1}: ${j.title}` : `${BRANCHES[j.branch]}: ${j.title}`, items: JOB_FLIGHTS[j.id].map(s => ({ ...s, job: j.id })) })),
+  ...JOBS.map(j => ({ job: j.id, name: j.branch === 'start' ? `First job: ${j.title}` : `${BRANCHES[j.branch]}: ${j.title}`, items: JOB_FLIGHTS[j.id].map(s => ({ ...s, job: j.id })) })),
   { name: 'Flying skills', items: SKILLS },
   { name: 'Free flight', items: [{ id: 'free', name: 'Autumn valley, everything unlocked', job: 'end' }, { id: 'freeCity', name: 'Harbor city, everything unlocked', job: 'end', map: 'city' }, { id: 'freeArctic', name: 'Frozen north, everything unlocked', job: 'end', map: 'arctic' }, { id: 'freeJungle', name: 'Deep jungle, everything unlocked', job: 'end', map: 'jungle' }] },
 ];
@@ -207,6 +229,8 @@ export function startScenario(id, options) {
   if (s.tour) { board(g, s.tour); g.mood = s.mood ?? 100; g.stop = s.stop ?? 0; g.events = []; }
   if (s.ski) { g.field.phase = s.ski; if (s.ski === 'up') h.cabin = 475; else g.field.run = 0.7; }
   if (s.ice) { Object.assign(g.field, { phase: 'fly', stop: 1, ice: s.ice }); h.cabin = 35; }
+  if (s.set) Object.assign(g.field, s.set);
+  if (s.cabin) h.cabin = s.cabin;
   if (s.lineman) { g.field.phase = 'fly'; h.cabin = LINEMAN; }
   if (s.mix) { g.field.mix = s.mix; g.field.age = 10; }
   if (s.squall) g.time = s.squall; // a downpour is right ahead

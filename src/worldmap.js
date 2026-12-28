@@ -1,7 +1,7 @@
 // The world map screen: every map in one picture, the medals won there, and what opens the rest.
 import { AIRCRAFT } from './aircraft.js';
 import { MAPS, MAP_IDS } from './maps.js';
-import { MEDALS, isOpen, jobOf, jobsOn, leadsText, lockedBy, mapLockedBy, mapOpen, placeName } from './jobs.js';
+import { MEDALS, craftWait, isOpen, jobsOn, leadsText, lockedBy, mapLockedBy, mapOpen } from './jobs.js';
 
 const W = 600, H = 470;
 // Where each map's name stands, and where the helicopter waits when you are there.
@@ -67,6 +67,6 @@ export function drawWorld({ picture, detail, game, at, can, act }) {
 
 /** The next helicopter and how to get it, or nothing when all are here. */
 export function nextCraft(game) {
-  const a = Object.entries(AIRCRAFT).find(([id]) => !game.owns(id))?.[1], j = a && jobOf(a.after);
-  return a ? `Next helicopter: the ${a.name}, after “${j.title}” in ${placeName(j.map)}.` : '';
+  const next = Object.keys(AIRCRAFT).find(id => !game.owns(id));
+  return next ? `Next helicopter: the ${AIRCRAFT[next].name}, ${craftWait(game, next)}.` : '';
 }

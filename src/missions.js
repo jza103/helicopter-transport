@@ -11,12 +11,12 @@ const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t
 
 export const RIGS = {
   saw: { name: 'tree saw', after: 'harvest', mass: 380, top: 0, area: 1 },
-  none: { name: 'nothing', after: 'fuel', mass: 0, top: 0, area: 0 },
+  none: { name: 'nothing', after: 'survey', mass: 0, top: 0, area: 0 },
   hook: { name: 'cargo hook' },
   bucket: { name: 'water bucket', after: 'fuel', mass: 60, top: 0.9, area: 1.4 },
-  hoist: { name: 'rescue basket', after: 'fuel', mass: 45, top: 0.7, area: 0.9 },
+  hoist: { name: 'rescue basket', after: 'survey', mass: 45, top: 0.7, area: 0.9 },
   // For helicopters without a winch: the patient flies below, on a fixed rope.
-  rope: { name: 'rescue rope', after: 'fuel', mass: 45, top: 0.7, area: 0.9 },
+  rope: { name: 'rescue rope', after: 'survey', mass: 45, top: 0.7, area: 0.9 },
 };
 export const PATIENT = 160; // kg, the hiker and a paramedic
 const WINCH = { stowed: 1.4, door: 3, longest: 26, loading: 4 };

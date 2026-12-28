@@ -4,6 +4,7 @@ import { C, mat, box, cyl, put, cast, person, pile, beam, gables, Puffs } from '
 import { landMesh, forest, padDecal, shopDecal, windsock, ribbon, overlay } from './landview.js';
 import { freighter } from './cityview.js';
 import { ARCTIC, VILLAGE, SNOW_SHOP, CLINIC, STATION, STATION_DROP, LIFT, FOOTINGS, SKI_TOP, SKI_END, CORNICES, HAMLET, DEBRIS, CHURCH, BREAKER, crestZ, leadX } from './arctic.js';
+import { NorthJobsView } from './northjobsview.js';
 import { landHeight, groundHeight, hash, noise, WATER } from './world.js';
 
 const TONES = [0xb5493a, 0x3f6f86, 0xd9a441, 0x6d7f5c], SNOW = 0xe6eef5;
@@ -38,7 +39,7 @@ export class ArcticView {
     }));
     g.add(forest(ARCTIC.trees, [0x5d7d78, 0x4d6b68, 0x6d8d88, 0xc8d6de, 0xdde7ee]));
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(7000, 7000), mat(0x1f4a5c, { transparent: true, opacity: 0.94 })); sea.rotation.x = -Math.PI / 2; sea.position.set(3750, WATER, 0); g.add(sea);
-    this.village(); this.lift(); this.station(); this.slides(); this.people();
+    this.village(); this.lift(); this.station(); this.slides(); this.people(); this.jobs = new NorthJobsView(g);
     this.cloud = new Puffs(g, 340, 0xf6f9fc, 11, 0.5, true); this.powder = new Puffs(g, 420, 0xf4f8fb, 24, 0.75, true); this.flakes = new Puffs(g, 200, 0xffffff, 0.45, 0.75);
   }
 
@@ -137,6 +138,7 @@ export class ArcticView {
 
   update(game, dt) {
     const t = game.time, kind = game.current?.kind, f = game.field, h = game.heli, stand = (o, x, z, face = 0) => { o.position.set(x, groundHeight(x, z), z); o.rotation.y = face; };
+    this.jobs.update(game, dt);
     const lift = game.current?.id === 'towers'; this.built.visible = game.did('towers') && !lift; if (this.built.visible) this.ride(t); this.rack.visible = lift;
 
     // Skiers: by the pad, on the ridge, on their way down, and waiting at the bottom.

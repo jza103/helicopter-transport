@@ -25,6 +25,12 @@ const rig = [
 
 // The tallest roof in town is where the air units go.
 export const HIGHRISE = { x: -200, z: -40, y: 72, w: 42 };
+// Roofs with a landing pad, a little off the middle of town and each at its own height.
+export const ROOFS = [
+  { name: 'the blood bank', x: 40, z: 120 }, { name: 'the city hospital', x: -120, z: -120 }, { name: 'the heart clinic', x: -360, z: 200 }, { name: 'the children’s hospital', x: 40, z: 360 },
+].map(r => ({ ...r, r: 7 }));
+/** The warehouse on the dock that burns on the evening news. */
+export const BLAZE = { x: 108, z: -70, y: 14 };
 const PARKS = ['1,2', '5,7', '6,1', '3,6'];
 const blockAt = (i, j) => ({ x: streetX(i) + GRID.gap / 2, z: streetZ(j) + GRID.gap / 2 });
 export const parks = PARKS.map(p => blockAt(...p.split(',').map(Number)));
@@ -72,6 +78,7 @@ function shape(x, z) {
 }
 
 export const towers = buildings();
+for (const r of ROOFS) r.y = towers.find(s => s.x === r.x && s.z === r.z).top;
 const TALL = towers.filter(s => s.top > 34);
 /** What the sea and the buildings do to the wind here: how much faster, and how much rougher. */
 function breeze(x, z, y) {

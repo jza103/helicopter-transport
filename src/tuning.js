@@ -102,7 +102,14 @@ export const TUNE = {
   layerThick: 11, // m from the middle to where it stops helping
   layerDrift: 0.4, // m/s when it moves
 
+  // City
+  organDrain: 0.18, // % per second a donor organ loses
+  steadyShot: 0.4, // rad of lean, or twice that in rad/s of turning, before the picture shakes
+
   // Snow
+  herdShy: 75, // m, where reindeer start to walk away from the helicopter
+  herdPanic: 30, // m, where they panic
+  iceWork: 9, // s of drilling at each place on the thin ice
   whiteout: 1, // how thick the snow is that the rotor blows up
   snowClear: 13, // s of downwash until a spot is blown clean
   boltTime: 4, // s the crew needs to bolt a lift tower down
@@ -111,6 +118,9 @@ export const TUNE = {
   airDrain: 0.25, // % per second someone under the snow loses
 
   // Jungle
+  scanLow: 60, // m above the ground, and
+  scanHigh: 95, // m where the laser scanner works
+  scanFast: 20, // m/s it can keep up with
   rainThick: 1, // how much a downpour hides
   rainSink: 2.2, // m/s the falling rain pushes the air down
   iceMelt: 0.3, // % per second at the river, where it is hottest

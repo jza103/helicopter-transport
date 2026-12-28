@@ -14,7 +14,8 @@ const SLING = { silver: 'cargo at 90% or better', gold: 'not a scratch, set down
 // Bundles wait in two rows across the cut part of the farm.
 const BUNDLES = Array.from({ length: 8 }, (_, i) => ({ kind: 'trees', name: 'tree bundle', mass: 270, grade: 'sturdy', x: FARM.x - 30 + (i % 4) * 11, z: FARM.z - 16 + Math.floor(i / 4) * 30 }));
 const UNITS = [[-8, -14], [0, -14], [8, -14]].map(([x, z]) => ({ kind: 'aircon', name: 'air unit', mass: 430, x: DOCK.x + x, z: DOCK.z + z }));
-const TOWERS = [[24, -8], [31, -8], [38, -8]].map(([x, z]) => ({ kind: 'tower', name: 'lift tower', mass: 1400, grade: 'sturdy', tall: 10, x: VILLAGE.x + x, z: VILLAGE.z + z }));
+// The higher the footing, the heavier its tower.
+const TOWERS = [[24, -8, 1600], [31, -8, 1750], [38, -8, 1900]].map(([x, z, mass]) => ({ kind: 'tower', name: 'lift tower', mass, grade: 'sturdy', tall: 10, x: VILLAGE.x + x, z: VILLAGE.z + z }));
 const inYard = (x, z) => ({ x: POST.x + x, z: POST.z + z });
 // Uneven on purpose: with a full tank the Mule struggles with the heaviest, so fuel and order matter.
 // A real crew moves up to 40 loads an hour. Gold asks for nearly that.
@@ -26,27 +27,44 @@ export const BRANCHES = { start: 'First jobs', fire: 'Land and fire', rescue: 'R
 // `marks` is what earns full marks, shown with the medals.
 const lesson = (id, title, about, marks, done, more) => ({ id, branch: 'school', needs: [], kind: 'lesson', title, about, marks, done, medal: { care: [60, 85], silver: 'score 60 or better', gold: `score 85 or better. Full marks: ${marks}` }, ...more });
 
-// The first three run in order, because each builds what the next one needs. After
-// those, any job whose `needs` are done can be picked. Needs reach across maps on purpose:
+// Any job whose `needs` are done can be picked. Needs reach across maps on purpose:
 // a job on one map opens jobs on others, so there is always a reason to go back. A map is
 // open as soon as one of its jobs is. `craft` is a helicopter the job cannot be done without.
+// It goes in three parts: jobs the Wren can fly on every map, then the Mule and everything that
+// builds on its first load (`lumber`), and at the end the Atlas. Helicopters come after a number
+// of finished jobs (`after` in aircraft.js), so the player chooses which.
 // A job flies in the valley unless it names another map. Medals belong to the job's id, so
 // a job can move between maps.
 export const JOBS = [
   {
     id: 'survey', branch: 'start', needs: [], title: 'Get the sawmill running', brief: 'Sling the new saw blade to the sawmill on the hillside. It is light enough for the Wren.', medal: SLING,
-    done: 'The saw is turning again, and the crew will lend you their Mule. Land on the sawmill pad to fly it.',
+    done: 'The saw is turning again, and word gets around. People on other maps want you too.',
     cargo: [{ kind: 'crate', name: 'saw blade', mass: 170, ...beside(-12) }],
     drop: { x: MILL.x + 4, z: MILL.z + 27, r: 8 },
   },
+  { id: 'scenic', branch: 'passengers', needs: ['survey'], kind: 'tour', tour: 'river', title: 'Fly a scenic tour', about: 'Two tourists, smooth flying and photo stops.', done: 'Tourists are talking about you.', medal: comfort(60, 85) },
+  { id: 'courier', map: 'city', branch: 'city', needs: ['survey'], kind: 'courier', title: 'Rush organs between rooftops', about: 'Blood and donor organs for four hospital roofs. The cold box keeps them fresh for minutes only, and hard landings shake them.', done: 'Somebody has a new heart tonight.', medal: comfort(45, 60, 'freshness') },
+  { id: 'news', map: 'city', branch: 'city', needs: ['courier'], kind: 'news', title: 'Film the breaking news', about: 'You carry the camera for the evening news. Circle a warehouse fire, then keep up with a runaway speedboat, with a steady picture.', done: 'Your pictures led the evening news.', medal: comfort(60, 80, 'good footage') },
   {
-    id: 'lumber', branch: 'start', needs: ['survey'], title: 'Build the ridge helipad', brief: 'Land at the sawmill and take the Mule, because the lumber is too heavy for the Wren. Then sling it up to the ridge.', medal: SLING,
+    id: 'rescue', branch: 'rescue', needs: ['scenic'], kind: 'rescue', rig: 'hoist', title: 'Rescue the injured hiker', about: 'Lift a hiker off a ledge, on a long rope below the Wren, or by winch once you have the Mule.',
+    done: 'The hiker is safe.', drop: { x: HIKER.x, z: HIKER.z, r: 4 }, medal: comfort(60, 85),
+  },
+  { id: 'herd', map: 'arctic', branch: 'arctic', needs: ['scenic'], kind: 'herd', title: 'Bring the reindeer home', about: 'Reindeer walk away from the noise. Drive the herd to its winter pen from behind, close enough to move it, far enough to keep it calm.', done: 'Every animal is in the pen.', medal: comfort(60, 85, 'herd calm') },
+  { id: 'ice', map: 'arctic', branch: 'arctic', needs: ['herd'], kind: 'ice', title: 'Measure the thin ice', about: 'Two scientists drill at three places where the ice cannot carry you. Rest the skids on it, and hold up most of the weight with the rotor.', done: 'Now the ships know where it is safe.', medal: comfort(60, 85, 'ice unbroken') },
+  { id: 'scan', map: 'jungle', branch: 'jungle', needs: ['news'], kind: 'scan', title: 'Find ruins under the trees', about: 'A laser scanner sees through the leaves. Fly five straight lines at an even height and speed, and wait out the rain.', done: 'There is a whole city under those trees.', medal: comfort(75, 90, 'clean scans') },
+  {
+    id: 'search', branch: 'rescue', needs: ['rescue'], kind: 'search', title: 'Find the lost hiker at night', about: 'Infrared finds warm shapes in the dark. The searchlight, aimed with the camera, shows the ground team the way.',
+    done: 'The ground team has the hiker.', medal: comfort(60, 80, 'light on the hiker'),
+  },
+  { id: 'chase', map: 'city', branch: 'city', needs: ['search', 'news'], kind: 'chase', title: 'Light up a police chase', about: 'Keep the searchlight on a car fleeing through the streets, then on the driver, until the officers catch up. Buildings block the light.', done: 'Suspect in custody.', medal: comfort(50, 70, 'light on the suspect') },
+  {
+    id: 'lumber', branch: 'lift', needs: ['survey'], craft: 'medium', title: 'Build the ridge helipad', brief: 'Land at the sawmill and take the Mule, because the lumber is too heavy for the Wren. Then sling it up to the ridge.', medal: SLING,
     done: 'The ridge helipad is built. You can land and restart there.',
     cargo: [{ kind: 'lumber', name: 'lumber', mass: 620, grade: 'sturdy', x: MILL.x + 26, z: MILL.z - 6 }],
     drop: { x: RIDGE.x, z: RIDGE.z, r: 9 },
   },
   {
-    id: 'fuel', branch: 'start', needs: ['lumber'], title: 'Stock the ridge with fuel', brief: 'The fuel drums are waiting back at base. Sling them to the marked spot by the ridge helipad. They are heavy, so keep some speed in the climb.', medal: SLING,
+    id: 'fuel', branch: 'lift', needs: ['lumber'], title: 'Stock the ridge with fuel', brief: 'The fuel drums are waiting back at base. Sling them to the marked spot by the ridge helipad. They are heavy, so keep some speed in the climb.', medal: SLING,
     done: 'The ridge is now a refuel stop. You can switch helicopters there too.',
     cargo: [{ kind: 'drums', name: 'fuel drums', mass: 760, grade: 'fragile', ...beside(-12) }],
     drop: { x: RIDGE.x + 15, z: RIDGE.z + 6, r: 6 }, guided: true, crew: around(RIDGE, [23, 3], [21, 13]),
@@ -59,16 +77,7 @@ export const JOBS = [
     id: 'frost', branch: 'fire', needs: ['fire'], kind: 'frost', title: 'Save the orchard from frost', about: 'Before sunrise, use the thermometer to find the layer of warm air above the trees, then push it down onto the blossom.',
     done: 'There will be fruit this year.', medal: comfort(70, 90, 'blossom saved'),
   },
-  {
-    id: 'rescue', branch: 'rescue', needs: ['fuel'], kind: 'rescue', rig: 'hoist', title: 'Rescue the injured hiker', about: 'Lift a hiker off a ledge, by winch or on a long rope.',
-    done: 'The hiker is safe.', drop: { x: HIKER.x, z: HIKER.z, r: 4 }, medal: comfort(60, 85),
-  },
-  {
-    id: 'search', branch: 'rescue', needs: ['rescue'], kind: 'search', title: 'Find the lost hiker at night', about: 'Infrared finds warm shapes in the dark. The searchlight, aimed with the camera, shows the ground team the way.',
-    done: 'The ground team has the hiker.', medal: comfort(60, 80, 'light on the hiker'),
-  },
   { id: 'transport', branch: 'rescue', needs: ['rescue', 'canyon', 'medicine'], kind: 'tour', tour: 'patient', title: 'Rush a patient to the hospital', about: 'From the canyon camp to the hospital. The patient worsens with time, and faster if the ride is rough.', done: 'The patient is in good hands.', medal: comfort(35, 60, 'patient') },
-  { id: 'scenic', branch: 'passengers', needs: ['fuel'], kind: 'tour', tour: 'river', title: 'Fly a scenic tour', about: 'Two tourists, smooth flying and photo stops.', done: 'Tourists are talking about you.', medal: comfort(60, 85) },
   { id: 'peaks', branch: 'passengers', needs: ['scenic', 'heliski'], kind: 'tour', tour: 'peaks', title: 'Fly the ridge and rim tour', about: 'A high tour. The wind is stronger up there.', done: 'What a view.', medal: comfort(60, 85) },
   { id: 'canyon', branch: 'passengers', needs: ['scenic', 'shuttle'], kind: 'tour', tour: 'canyon', title: 'Take campers up the canyon', about: 'Five campers, a full cabin and shifting wind. Needs the Mule or larger.', done: 'You can land at the canyon camp now.', medal: comfort(60, 85) },
   {
@@ -89,40 +98,39 @@ export const JOBS = [
     crew: [...[[6, -8], [-10, 6], [-18, 24]].map(p => Object.values(onCut(...p))), ...around(LOG_YARD, [-11, 3], [3, -13])], cargo: TURNS, drop: LOG_YARD, done: 'The trucks are loaded, and the slope never needed a road.',
   },
   {
-    id: 'power', branch: 'lift', needs: ['fuel'], craft: 'heavy', title: 'Power the canyon camp', brief: 'Sling the generator up the canyon. Only the Atlas can lift it.', about: 'A 1,700 kg generator. Only the Atlas can lift it.', medal: SLING,
+    id: 'power', branch: 'lift', needs: ['canyon'], craft: 'heavy', title: 'Power the canyon camp', brief: 'Sling the generator and its transformer up the canyon. Only the Atlas can lift them.', about: 'A 1,800 kg generator and a 1,500 kg transformer, both fragile, for a small ring deep in the canyon. Only the Atlas can lift them.', medal: SLING,
     done: 'The camp has power, so you can land and refuel there.',
-    cargo: [{ kind: 'generator', name: 'generator', mass: 1700, grade: 'fragile', ...beside(-12) }],
-    drop: { x: CAMP.x - 17, z: CAMP.z + 4, r: 7 }, guided: true, crew: around(CAMP, [-26, 0], [-25, 9]),
+    cargo: [{ kind: 'generator', name: 'generator', mass: 1800, grade: 'fragile', ...beside(-12) }, { kind: 'generator', name: 'transformer', mass: 1500, grade: 'fragile', ...beside(2) }],
+    drop: { x: CAMP.x - 17, z: CAMP.z + 4, r: 6 }, guided: true, crew: around(CAMP, [-26, 0], [-25, 9]),
   },
   {
     id: 'rooftop', map: 'city', branch: 'city', needs: ['harvest'], title: 'Air units onto a high-rise', brief: 'Sling three air units from the loading dock to the tallest roof in town. The wind tumbles around the towers.', about: 'Three air units for the tallest roof in town. Needs the Mule or larger.', medal: SLING,
     done: 'The whole tower is cool again.', cargo: UNITS, drop: { x: HIGHRISE.x + 5, z: HIGHRISE.z + 6, r: 8 }, guided: true, crew: around(HIGHRISE, [-9, 2], [-8, 12]),
   },
-  { id: 'chase', map: 'city', branch: 'city', needs: ['search'], kind: 'chase', title: 'Light up a police chase', about: 'Keep the searchlight on a car fleeing through the streets, then on the driver, until the officers catch up. Buildings block the light.', done: 'Suspect in custody.', medal: comfort(50, 70, 'light on the suspect') },
-  { id: 'shuttle', map: 'city', branch: 'city', needs: ['scenic'], kind: 'tour', tour: 'rig', title: 'Change the crew on the oil rig', about: 'Five workers out to the rig and the tired shift home. The landing deck is small, high and windy. Needs the Mule or larger.', done: 'Both shifts are where they should be.', medal: comfort(60, 85) },
+  { id: 'shuttle', map: 'city', branch: 'city', needs: ['scenic', 'fuel'], kind: 'tour', tour: 'rig', title: 'Change the crew on the oil rig', about: 'Five workers out to the rig and the tired shift home. The landing deck is small, high and windy. Needs the Mule or larger.', done: 'Both shifts are where they should be.', medal: comfort(60, 85) },
   {
-    id: 'pump', map: 'city', branch: 'city', needs: ['rooftop'], craft: 'heavy', title: 'Keep the oil rig running', brief: 'Sling a new pump from the loading dock out to the rig. Only the Atlas can lift it, and anything dropped at sea is gone.', about: 'A fragile 1,500 kg pump from the loading dock to the rig’s work deck, past the crane and the drilling tower. Only the Atlas can lift it.', medal: SLING,
-    done: 'The rig is pumping again.', cargo: [{ kind: 'pump', name: 'pump', mass: 1500, grade: 'fragile', x: DOCK.x, z: DOCK.z + 4 }], drop: RIG_DROP, guided: true, crew: around(RIG_DROP, [9, 4], [10, -5]),
+    id: 'pump', map: 'city', branch: 'city', needs: ['rooftop', 'shuttle'], craft: 'heavy', title: 'Keep the oil rig running', brief: 'Sling a new pump and its motor from the loading dock out to the rig. Only the Atlas can lift them, and anything dropped at sea is gone.', about: 'A fragile 1,900 kg pump and its 1,650 kg motor, from the loading dock to the rig’s work deck, past the crane and the drilling tower. Only the Atlas can lift them.', medal: SLING,
+    done: 'The rig is pumping again.', cargo: [{ kind: 'pump', name: 'pump', mass: 1900, grade: 'fragile', x: DOCK.x, z: DOCK.z + 4 }, { kind: 'pump', name: 'pump motor', mass: 1650, grade: 'fragile', x: DOCK.x, z: DOCK.z - 10 }], drop: RIG_DROP, guided: true, crew: around(RIG_DROP, [9, 4], [10, -5]),
   },
   { id: 'ship', map: 'city', branch: 'city', needs: ['rescue', 'shuttle'], kind: 'ship', rig: 'hoist', title: 'Put a harbor pilot on a moving ship', about: 'Match speed with a freighter that will not stop, and lower the pilot onto a deck that rises and falls.', done: 'The pilot has the ship.', medal: comfort(60, 85, 'pilot’s comfort') },
   {
-    id: 'icebase', map: 'arctic', branch: 'arctic', needs: ['rooftop'], title: 'Stock the ice station', brief: 'Sling food and fuel from the village to the station, far out on the sea ice. Anything dropped in open water is gone.', about: 'Two loads across the pack ice, where nothing slows the wind. Needs the Mule or larger.', medal: SLING,
+    id: 'icebase', map: 'arctic', branch: 'arctic', needs: ['rooftop', 'ice'], title: 'Stock the ice station', brief: 'Sling food and fuel from the village to the station, far out on the sea ice. Anything dropped in open water is gone.', about: 'Two loads across the pack ice, where nothing slows the wind. Needs the Mule or larger.', medal: SLING,
     done: 'The station can sit out the winter.', drop: STATION_DROP, guided: true, crew: around(STATION_DROP, [10, 3], [9, -5]),
     cargo: [{ kind: 'crate', name: 'food crate', mass: 420, x: VILLAGE.x + 26, z: VILLAGE.z - 14 }, { kind: 'drums', name: 'fuel drums', mass: 700, grade: 'fragile', x: VILLAGE.x + 26, z: VILLAGE.z - 4 }],
   },
   {
-    id: 'towers', map: 'arctic', branch: 'arctic', needs: ['icebase'], craft: 'heavy', title: 'Build a ski lift', brief: 'Fly three lift towers up the mountain with the Atlas and stand each one on its footing. The crew talks you in.', about: 'Three tall towers of 1,400 kg, each held still on a small footing until the crew has bolted it down. Only the Atlas can lift them.',
+    id: 'towers', map: 'arctic', branch: 'arctic', needs: ['icebase', 'heliski'], craft: 'heavy', title: 'Build a ski lift', brief: 'Fly three lift towers up the mountain with the Atlas and stand each one on its footing. The crew talks you in.', about: 'Three tall towers, the last one 1,900 kg, each held still on a small footing until the crew has bolted it down. Only the Atlas can lift them.',
     medal: { silver: 'no tower dropped or knocked, all at 90% or better', gold: 'not a scratch, every tower within a meter of its mark' },
     done: 'The lift is running.', cargo: TOWERS, spots: FOOTINGS, bolted: true, guided: true, crew: FOOTINGS.flatMap(f => around(f, [5, 2], [-5, -2])),
   },
-  { id: 'heliski', map: 'arctic', branch: 'arctic', needs: ['shuttle'], kind: 'ski', title: 'Drop skiers on the ridge', about: 'Too steep to land: touch the slope with the skid tips and hold it while five people step out. Then land in deep snow to pick them up. Needs the Mule or larger.', done: 'Best run of the season.', medal: comfort(60, 85) },
+  { id: 'heliski', map: 'arctic', branch: 'arctic', needs: ['shuttle', 'herd'], kind: 'ski', title: 'Drop skiers on the ridge', about: 'Too steep to land: touch the slope with the skid tips and hold it while five people step out. Then land in deep snow to pick them up. Needs the Mule or larger.', done: 'Best run of the season.', medal: comfort(60, 85) },
   {
     id: 'blast', map: 'arctic', branch: 'arctic', needs: ['fire', 'icebase'], kind: 'blast', title: 'Set off the avalanches', about: 'Drop charges on four loaded slopes above the road, and be well clear before each one goes off.', done: 'The road is safe to open.',
     medal: { silver: 'no more than one charge wasted', gold: 'no charge wasted, and never too close to a blast' },
   },
   { id: 'beacon', map: 'arctic', branch: 'arctic', needs: ['ship'], kind: 'beacon', rig: 'hoist', title: 'Find a skier under the snow', about: 'Follow a beacon over an avalanche, flag the spot for the diggers, then lift the skier out. Time counts.', done: 'The skier will be fine.', medal: comfort(45, 65, 'skier’s condition') },
   {
-    id: 'canopy', map: 'jungle', branch: 'jungle', needs: ['saw'], title: 'Supplies through the canopy', brief: 'Researchers are digging at a temple under the trees. Sling their supplies over on a 45 m line.', about: 'Three loads on a 45 m line, down through a hole in the treetops. The line swings slowly, so every correction takes time.', medal: SLING,
+    id: 'canopy', map: 'jungle', branch: 'jungle', needs: ['scan', 'harvest'], title: 'Supplies through the canopy', brief: 'Researchers are digging at a temple under the trees. Sling their supplies over on a 45 m line.', about: 'Three loads on a 45 m line, down through a hole in the treetops. The line swings slowly, so every correction takes time.', medal: SLING,
     line: 45, guided: true, crew: around(DIG, [5, 3], [-4, 4.5]), drop: DIG, done: 'The dig can go on until the rains end.',
     cargo: [{ kind: 'crate', name: 'food crate', mass: 260, ...inYard(22, 2) }, { kind: 'tent', name: 'tent bundle', mass: 200, grade: 'sturdy', ...inYard(30, 2) }, { kind: 'crate', name: 'instrument crate', mass: 230, grade: 'fragile', ...inYard(26, 10) }],
   },
@@ -154,37 +162,45 @@ export const jobOf = id => JOBS.find(j => j.id === id);
 
 /** Open to fly: everything it builds on is finished. What was finished once, or was open before the maps were linked, stays open. A saw that cuts into the power line opens its repair. */
 export const isOpen = (g, j) => g.openAll || g.did(j.id) || g.kept.jobs.includes(j.id) || (j.id === 'lineman' && !!g.fault) || j.needs.every(n => g.did(n)) && (!j.craft || g.owns(j.craft));
+/** How many more jobs, on any map, until this helicopter arrives. */
+export const jobsUntil = (g, craft) => (g.owns(craft) ? 0 : Math.max(1, AIRCRAFT[craft].after - g.flownJobs));
+const more = n => `${n} more ${n > 1 ? 'jobs' : 'job'}`;
+/** The same in words. */
+export const craftWait = (g, craft) => `after ${more(jobsUntil(g, craft))} on any map`;
 export const placeName = id => `the ${MAPS[id].name.toLowerCase()}`;
 const quoted = (id, from) => `“${jobOf(id).title}”${jobOf(id).map === from ? '' : ` in ${placeName(jobOf(id).map)}`}`;
 const listed = (all, word) => (all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} ${word} ${all.at(-1)}`);
 /** What still has to be finished before a job opens, as ids. */
-export const missing = (g, j) => [...new Set([...j.needs, ...(j.craft && !g.owns(j.craft) ? [AIRCRAFT[j.craft].after] : [])])].filter(n => !g.did(n));
+export const missing = (g, j) => j.needs.filter(n => !g.did(n));
 /** Why a job is still locked, in words. */
 export function lockedBy(g, j) {
-  const craft = j.craft && !g.owns(j.craft) ? ` That also brings the ${AIRCRAFT[j.craft].name}, which this job needs.` : '';
-  return `First finish ${listed(missing(g, j).map(n => quoted(n, j.map)), 'and')}.${craft}`;
+  const jobs = missing(g, j), craft = j.craft && !g.owns(j.craft) ? AIRCRAFT[j.craft].name : '';
+  return [jobs.length && `First finish ${listed(jobs.map(n => quoted(n, j.map)), 'and')}.`, craft && `This needs the ${craft}, which arrives ${craftWait(g, j.craft)}.`].filter(Boolean).join(' ');
 }
-/** Everything that finishing this job helps to open: jobs on any map, and a helicopter. */
+/** Everything that finishing this job helps to open: jobs on any map, and a helicopter if this is the last job it takes. */
 export function leadsTo(g, j) {
-  const jobs = JOBS.filter(o => !isOpen(g, o) && missing(g, o).includes(j.id)), craft = Object.entries(AIRCRAFT).find(([id, a]) => a.after === j.id && !g.owns(id));
-  return { jobs, craft: craft?.[1] ?? null };
+  const craft = g.did(j.id) ? null : Object.keys(AIRCRAFT).find(id => jobsUntil(g, id) === 1) ?? null;
+  const jobs = JOBS.filter(o => !isOpen(g, o) && (missing(g, o).includes(j.id) ? !o.craft || o.craft === craft || g.owns(o.craft) : o !== j && craft && o.craft === craft && !missing(g, o).length));
+  return { jobs, craft: AIRCRAFT[craft] ?? null };
 }
 /** The same in words, or nothing when it opens nothing new. */
 export function leadsText(g, j) {
   const { jobs, craft } = leadsTo(g, j), all = [...(craft ? [`the ${craft.name}`] : []), ...jobs.map(o => quoted(o.id, j.map))];
   return all.length ? `Leads to ${listed(all, 'and')}.` : '';
 }
-const flying = j => j.kind !== 'lesson';
+export const flying = j => j.kind !== 'lesson';
 /** Unfinished jobs that can be started now, on every map. Lessons are always there, so they do not count. */
 export const allOpen = g => JOBS.filter(j => flying(j) && !g.did(j.id) && isOpen(g, j));
 export const openJobs = g => allOpen(g).filter(j => j.map === g.map);
 export const jobsOn = id => JOBS.filter(j => j.map === id && flying(j));
 /** A map can be flown to once one of its jobs can. */
 export const mapOpen = (g, id) => id === 'valley' || jobsOn(id).some(j => isOpen(g, j));
-/** What opens a map, in words: the jobs elsewhere that its first jobs wait for. */
+/** A job and every unfinished job before it. */
+const wayTo = (g, id, all = new Set()) => { if (!g.did(id) && !all.has(id)) { all.add(id); jobOf(id).needs.forEach(n => wayTo(g, n, all)); } return all; };
+/** What opens a map, in words: the jobs elsewhere that its first jobs wait for, by the shortest way. */
 export function mapLockedBy(g, id) {
-  const ways = jobsOn(id).filter(j => !j.craft && j.needs.every(n => jobOf(n).map !== id)).map(j => missing(g, j)), least = Math.min(...ways.map(w => w.length));
-  const jobs = [...new Set(ways.filter(w => w.length === least).flat())], from = new Set(jobs.map(n => jobOf(n).map));
+  const ways = jobsOn(id).filter(j => !j.craft && j.needs.every(n => jobOf(n).map !== id)).map(j => ({ jobs: missing(g, j), long: wayTo(g, j.id).size })), least = Math.min(...ways.map(w => w.long));
+  const jobs = [...new Set(ways.filter(w => w.long === least).flatMap(w => w.jobs))], from = new Set(jobs.map(n => jobOf(n).map));
   return `Finish ${listed(jobs.map(n => (from.size > 1 ? quoted(n, id) : `“${jobOf(n).title}”`)), 'or')}${from.size > 1 ? '' : ` in ${placeName([...from][0])}`}.`;
 }
 
@@ -225,11 +241,21 @@ const OLD_ORDER = ['survey', 'lumber', 'fuel', 'fire', 'rescue', 'scenic', 'cany
 const OLD_NEEDS = { survey: [], lumber: ['survey'], fuel: ['lumber'], fire: ['fuel'], frost: ['fire'], rescue: ['fuel'], search: ['rescue'], transport: ['rescue', 'canyon'], scenic: ['fuel'], peaks: ['scenic'], canyon: ['scenic'], harvest: ['fuel'], saw: ['harvest'] };
 /** What an older save had already opened in the valley, and the helicopters it had earned. */
 function keep(s) {
-  const done = s.done ?? [], atlas = done.filter(id => jobOf(id) && !['start', 'school'].includes(jobOf(id).branch)).length >= 3;
+  const done = s.done ?? [], atlas = done.filter(id => jobOf(id) && !['survey', 'lumber', 'fuel'].includes(id) && flying(jobOf(id))).length >= 3;
   const jobs = Object.keys(OLD_NEEDS).filter(id => OLD_NEEDS[id].every(n => done.includes(n)));
   if (atlas && done.includes('fuel')) jobs.push('power');
   if (jobOf(s.job) && !jobs.includes(s.job)) jobs.push(s.job); // the job it was in the middle of
   return { jobs, craft: atlas ? ['heavy'] : [] };
+}
+// What each job needed from v0.26 to v0.28, when the first job brought the Mule and the ice station the Atlas.
+const NEEDS_28 = { survey: [], lumber: ['survey'], fuel: ['lumber'], fire: ['fuel'], frost: ['fire'], rescue: ['fuel'], search: ['rescue'], transport: ['rescue', 'canyon', 'medicine'], scenic: ['fuel'], peaks: ['scenic', 'heliski'], canyon: ['scenic', 'shuttle'], harvest: ['fuel'], saw: ['harvest', 'rooftop'], lineman: ['saw'], logging: ['canopy'], power: ['fuel', 'heavy'], rooftop: ['harvest'], chase: ['search'], shuttle: ['scenic'], pump: ['rooftop', 'heavy'], ship: ['rescue', 'shuttle'], icebase: ['rooftop'], towers: ['icebase'], heliski: ['shuttle'], blast: ['fire', 'icebase'], beacon: ['ship'], canopy: ['saw'], medicine: ['canyon'], relief: ['canopy'], bridge: ['canopy', 'towers'] };
+/** Everything a v0.28 save had open stays open, and its helicopters stay. */
+function keep28(s) {
+  const done = s.done ?? [], craft = new Set(s.kept.craft), jobs = new Set(s.kept.jobs);
+  if (done.includes('survey')) craft.add('medium');
+  if (done.includes('icebase')) craft.add('heavy');
+  for (const [id, needs] of Object.entries(NEEDS_28)) if (needs.every(n => (n === 'heavy' ? craft.has(n) : done.includes(n)))) jobs.add(id);
+  return { jobs: [...jobs], craft: [...craft] };
 }
 /** Brings older saves up to date, or returns null for one that cannot be read. */
 export function upgrade(s) {
@@ -243,6 +269,9 @@ export function upgrade(s) {
     for (const [tour, id] of [['river', 'scenic'], ['canyon', 'canyon'], ['peaks', 'peaks']]) if (stars[tour]) { medals[id] = stars[tour]; if (!done.includes(id)) done.push(id); }
     s = { ...s, v: 3, done, medals, job: OLD_ORDER[s.job] ?? null };
   }
-  if (s.v !== 3) return null;
-  return s.kept ? s : { ...s, kept: keep(s) };
+  if (s.v === 3) {
+    if (!s.kept) s = { ...s, kept: keep(s) };
+    s = { ...s, v: 4, kept: keep28(s) };
+  }
+  return s.v === 4 ? s : null;
 }

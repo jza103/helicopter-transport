@@ -7,7 +7,7 @@ The README above has the commands and the file map. Use the map to open only the
 ## How the code fits together
 
 - Plain JavaScript modules, no framework. three.js is the only library.
-- Rules never draw and drawing never decides rules. `flight.js`, `game.js`, `field.js`, `saw.js`, `lineman.js`, `logging.js`, `school.js`, `crew.js`, `ship.js`, `snow.js`, `rain.js`, `missions.js` and `tours.js` run without a browser, which is how the tests fly whole jobs.
+- Rules never draw and drawing never decides rules. `flight.js`, `game.js`, `field.js`, `saw.js`, `lineman.js`, `logging.js`, `school.js`, `crew.js`, `ship.js`, `snow.js`, `rain.js`, `missions.js`, `cityjobs.js`, `northjobs.js`, `junglejobs.js` and `tours.js` run without a browser, which is how the tests fly whole jobs.
 - `Game` in `game.js` holds all state. The other rule files are functions that take a `Game`.
 - Jobs flown with nothing on the hook, or with their own state, are entries in `FIELD` in `field.js`.
 - Units are SI. Every flight number belongs in `tuning.js`.
@@ -22,9 +22,10 @@ The README above has the commands and the file map. Use the map to open only the
 - `rain: true` on a map sends downpours across it; `storm: true` on a job keeps it raining.
 - A tree with a fifth value is a jungle tree: a bare trunk under a crown that wide (`treeReach` in `world.js`).
 - A sling job can have its own `line` length, `spots` (one drop place per load) and `bolted` (each load is held until the crew has fixed it).
-- Progression is the `needs` of each job in `jobs.js`, and they cross maps on purpose: jobs on one map open jobs on others. A map opens with the first of its jobs. The Mule and the Atlas come from a job (`after` in `aircraft.js`), and `craft` on a job names a helicopter it cannot be done without. Medals never block anything.
+- Progression is the `needs` of each job in `jobs.js`, and they cross maps on purpose: jobs on one map open jobs on others. A map opens with the first of its jobs. The Mule and the Atlas arrive after a number of finished jobs on any map (`after` in `aircraft.js`), so there must be enough jobs that the Wren can fly before the Mule; a test counts them. `craft` on a job names a helicopter it cannot be done without. Medals never block anything.
 - `openAll` opens everything for play-testing. Jason uses it, so it must keep working beside the real progression.
-- When `needs` change, players keep what they had: `kept` in the save holds what an older build had opened.
+- When `needs` or `after` change, players keep what they had: `kept` in the save holds what an older build had opened, and the save's version number (`v`) says which build's rules to use (`keep28` in `jobs.js`).
+- A field job with `camera: true` films the middle of the view, and `restart: true` starts over after a crash.
 - Jason loves how the autumn valley looks. Leave its look alone.
 
 ## When you add something
