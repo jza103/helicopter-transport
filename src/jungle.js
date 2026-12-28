@@ -10,6 +10,8 @@ const BRIDGE_Z = -260, RIM = 30;
 export const POST = { x: -110, z: 55, y: 9 };
 export const JUNGLE_SHOP = { x: POST.x - 36, z: POST.z + 4, y: POST.y };
 export const TEMPLE = { x: -440, z: -390, y: 38, wide: 46, steps: 6, rise: 5.6 };
+/** Where the scanner looks for ruins: five lines from west to east, over the forest beside the temple. */
+export const SCAN = { x: -255, z: -350, long: 280, gap: 45, lines: 5 };
 /** The hole in the canopy, at the foot of the temple stairs. */
 export const DIG = { x: TEMPLE.x + 2, z: TEMPLE.z + 48, y: TEMPLE.y, r: 6, hole: 12 };
 

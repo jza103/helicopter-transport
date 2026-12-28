@@ -1,6 +1,6 @@
 import { TUNE as T } from './tuning.js';
 import { Game, JOBS, STEP } from './game.js';
-import { BRANCHES, MEDALS, isOpen, jobOf, leadsText, lockedBy, mapLockedBy, mapOpen, medalRows, placeName, standing } from './jobs.js';
+import { BRANCHES, MEDALS, craftWait, isOpen, jobOf, leadsText, lockedBy, mapLockedBy, mapOpen, medalRows, placeName, standing } from './jobs.js';
 import { drawWorld, nextCraft } from './worldmap.js';
 import { AIRCRAFT, specOf } from './aircraft.js';
 import { hoverMass } from './flight.js';
@@ -158,13 +158,12 @@ function openJobs(from, school = game.schooled || game.inLesson, map = school ? 
   $('jobsNote').textContent = game.test ? 'This is a test flight. Go back to your saved game to pick a job.' : can ? `Medals: ${won(3)} gold, ${won(2)} silver, ${won(1)} bronze. Outside flight school, gold also needs wind switched on and no crash.` : 'Put down your load or passengers before you pick another job.';
   $('jobsMaps').replaceChildren(...MAP_IDS.map(id => { const b = document.createElement('button'); b.textContent = MAPS[id].name; b.setAttribute('aria-pressed', id === jobsMap); b.classList.toggle('closed', !game.openAll && !mapOpen(game, id)); b.onclick = () => openJobs(jobsFrom, false, id); return b; }));
   if (jobsMap !== game.map && can) $('jobsNote').textContent = game.openAll || mapOpen(game, jobsMap) ? `Picking a job here takes you to ${placeName(jobsMap)}. Your helicopters and medals come along.` : `${upper(placeName(jobsMap))} is still locked. ${mapLockedBy(game, jobsMap)}`;
-  // Finished starter jobs move to the end, so the open branches come first.
+  // What can be flown next stands first, then what is locked, then what is done.
   // Flight school leads when that is where the player came from.
-  const { start, school: lessons, ...rest } = BRANCHES, order = { ...(schoolFirst && { school: lessons }), ...(isOpen(game, jobOf('fire')) ? { ...rest, start, school: lessons } : { start, school: lessons, ...rest }) };
-  for (const [branch, name] of Object.entries(order)) {
-    if (!JOBS.some(j => j.branch === branch && j.map === jobsMap)) continue;
+  const rank = j => (j.kind === 'lesson' ? 0 : game.did(j.id) ? 2 : isOpen(game, j) ? 0 : 1), sorted = b => JOBS.filter(j => j.branch === b && j.map === jobsMap).sort((x, y) => rank(x) - rank(y)), first = b => (b === 'school' ? (schoolFirst ? -1 : 3) : rank(sorted(b)[0]));
+  for (const [branch, name] of Object.entries(BRANCHES).filter(([b]) => sorted(b).length).sort(([x], [y]) => first(x) - first(y))) {
     const h = document.createElement('h3'); h.textContent = name; list.append(h);
-    for (const j of JOBS.filter(j => j.branch === branch)) {
+    for (const j of sorted(branch)) {
       const medal = game.medals[j.id] ?? 0, open = isOpen(game, j), here = game.current === j, best = game.best[j.id];
       const lines = !open ? [lockedBy(game, j)] : medal ? [`${MEDALS[medal]} medal${!best ? '' : j.kind === 'lesson' ? `, best score ${best}` : `, ${clock(best)} in the air`}.`] : [j.about ?? j.brief];
       if (j.cargo && open) { const kinds = j.cargo.filter((c, i) => j.cargo.findIndex(o => o.name === c.name) === i), count = c => j.cargo.filter(o => o.name === c.name).length; lines.push(`Load: ${kinds.map(c => `${count(c) > 1 ? `${count(c)} × ` : ''}${c.name}, ${c.mass} kg${c.grade ? `, ${c.grade}` : ''}`).join('; ')}.${j.crew ? ' People on the ground.' : ''}`); }
@@ -221,7 +220,7 @@ function openHangar(from) {
   for (const [id, a] of Object.entries(AIRCRAFT)) {
     const own = game.owns(id), near = game.isHere(id), here = game.craft === id, s = game.fleet[id], worn = s && [s.health < 99.5 && `condition ${Math.ceil(s.health)}%`, s.wear >= 1 && `gearbox ${Math.round(100 - s.wear)}%`].filter(Boolean).join(', ');
     card(`${a.name}, ${a.kind.toLowerCase()}`, [a.about, `Lifts ${rated(id, BASE.y)} kg near base with a full tank, ${rated(id, RIDGE.y)} kg up at the ridge, and more as fuel burns off. ${a.seats} seats.${a.hoist ? '' : ' No winch, so a rescued patient flies on a rope below.'}`, ...(worn ? [`Needs the workshop: ${worn}.`] : [])],
-      here ? 'Flying now' : own ? (!near ? 'At the sawmill' : ready ? 'Switch' : 'Parked') : `Locked: finish “${jobOf(a.after).title}” in ${placeName(jobOf(a.after).map)}`,
+      here ? 'Flying now' : own ? (!near ? 'At the sawmill' : ready ? 'Switch' : 'Parked') : `Arrives ${craftWait(game, id)}`,
       own && near && !here && ready ? () => { if (game.switchTo(id)) { input.setLever(0); input.clearTrim(); saveGame(); closeHangar(true); } } : null);
   }
 }
@@ -306,6 +305,7 @@ function handleEvents() {
     if (e.type === 'blades-on' || e.type === 'blades-off') sound.tone(e.type === 'blades-on' ? 160 : 420, 0.5, 0.12, 'sawtooth', e.type === 'blades-on' ? 420 : 120);
     if (e.type === 'hurt') { input.rumble(0.9, 300); sound.tone(200, 0.4, 0.3, 'sawtooth', 70); }
     if (e.type === 'boom') { const near = 1 / (1 + Math.hypot(e.x - game.heli.x, e.y - game.heli.y, e.z - game.heli.z) / 120); sound.tone(75, 1.1, 0.9 * near, 'sawtooth', 22); sound.rumble(near); input.rumble(near, 400); }
+    if (e.type === 'crack') { sound.tone(1400, 0.18, 0.3, 'sawtooth', 120); input.rumble(0.6, 140); }
     if (e.type === 'click-off') { sound.tone(500, 0.08, 0.12, 'triangle', 380); input.rumble(0.25, 80); }
     if (e.type === 'crash') { input.rumble(1, 600); sound.tone(120, 0.7, 0.6, 'sawtooth', 28); }
     if (e.type === 'respawn' && game.test) { fly(startScenario(game.test, options)); toast('Test flight restarted'); return; }
@@ -450,7 +450,7 @@ function hud(dt) {
   const air = gauge?.air; $('airNow').parentNode.hidden = !air;
   if (air) { num('airNow', air.text); $('airNow').parentNode.classList.toggle('good', air.good); }
   if (more) { num('fieldBName', more[0]); num('fieldB', more[1]); }
-  $('sight').hidden = !game.lampOn; $('sight').classList.toggle('on', !!game.field?.on);
+  $('sight').hidden = !game.aiming; $('sight').classList.toggle('on', !!game.field?.on);
   $('fireNow').parentNode.hidden = j?.kind !== 'fire';
   if (j?.kind === 'fire') num('fireNow', Math.ceil(fireLeft(game)) + '%');
   extra.classList.toggle('bad', comfort && mood < 40);

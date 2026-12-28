@@ -24,7 +24,7 @@ export const massOf = h => specOf(h.craft).emptyMass + h.fuel + h.cabin;
 export function inducedVelocity(thrust, horizontal, s = specOf('medium'), air = 1) {
   const k = Math.max(0, thrust) / (2 * s.airDensity * air * discArea(s));
   const h2 = horizontal ** 2;
-  return Math.sqrt((-h2 + Math.sqrt(h2 * h2 + 4 * k * k)) / 2);
+  return Math.sqrt(Math.max(0, -h2 + Math.sqrt(h2 * h2 + 4 * k * k)) / 2); // never below zero: tiny speeds round that way
 }
 
 // A worn gearbox gives up to a quarter of the power away.

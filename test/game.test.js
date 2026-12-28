@@ -16,9 +16,11 @@ import { TOURS } from '../src/tours.js';
 import { Game, STEP } from '../src/game.js';
 import { JOBS, judge, newRun, isOpen, openJobs, allOpen, mapOpen, mapLockedBy, lockedBy, leadsText, jobOf, standing } from '../src/jobs.js';
 import { SCENARIOS, SCENARIO_GROUPS, startScenario } from '../src/scenarios.js';
-import { HIGHRISE, HELIPORT, RIG, RIG_DROP, LANE } from '../src/city.js';
-import { VILLAGE, STATION, STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, CLINIC } from '../src/arctic.js';
-import { JUNGLE, POST, DIG, VILLAGES, FORMS, CHUTE, YARD } from '../src/jungle.js';
+import { shot } from '../src/cityjobs.js';
+import { blind, lineZ } from '../src/junglejobs.js';
+import { HIGHRISE, ROOFS, BLAZE, towers, HELIPORT, RIG, RIG_DROP, LANE } from '../src/city.js';
+import { VILLAGE, STATION, STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, CLINIC, HERD, PEN, THIN } from '../src/arctic.js';
+import { JUNGLE, POST, DIG, VILLAGES, FORMS, CHUTE, YARD, SCAN } from '../src/jungle.js';
 import { treeReach } from '../src/world.js';
 import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, MILL, POWER, LOG_YARD, powerAt, alongPower, wireY, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
 
@@ -155,11 +157,13 @@ function flyTo(g, goal, height, until, limit = 200, speed) {
 }
 
 test('the sling jobs can be flown from start to finish and unlock in order', () => {
-  const g = new Game();
+  const g = new Game(); 
   const ground = p => groundHeight(p.x, p.z);
   let trips = 0;
-  while (g.current) {
-    if (g.did('survey') && g.craft === 'small') { assert.match(g.target().label, /Mule/); settle(g, 0.5); g.placeAtPad('base'); settle(g, 0.5); assert.equal(g.switchTo('medium'), false); g.placeAtPad('mill'); settle(g, 0.5); assert.equal(g.buttonLabel, 'Fly the Mule'); g.toggleHook(); assert.equal(g.craft, 'medium'); }
+  while (g.current || !g.did('fuel')) {
+    // The Mule comes after a few jobs in the Wren.
+    if (!g.current) { if (!g.did('lumber')) assert.equal(g.pick('lumber'), false); if (!g.owns('medium')) finish(g, 'scenic', 'courier', 'news', 'herd', 'scan'); g.pick(g.did('lumber') ? 'fuel' : 'lumber'); if (!g.did('lumber')) g.placeAtPad('base'); }
+    if (g.did('survey') && g.craft === 'small') { settle(g, 0.5); assert.match(g.target().label, /Mule/); settle(g, 0.5); g.placeAtPad('base'); settle(g, 0.5); assert.equal(g.switchTo('medium'), false); g.placeAtPad('mill'); settle(g, 0.5); assert.equal(g.buttonLabel, 'Fly the Mule'); g.toggleHook(); assert.equal(g.craft, 'medium'); }
     const c = g.cargo.find(c => !c.delivered), drop = g.current.drop, h = g.heli;
     const near = p => Math.hypot(p.x - g.hook.x, p.z - g.hook.z);
     const high = () => Math.hypot(h.x - c.x, h.z - c.z) < 60 ? ground(c) + 45 : 165;
@@ -177,7 +181,7 @@ test('the sling jobs can be flown from start to finish and unlock in order', () 
     trips++;
   }
   assert.equal(trips, 3);
-  assert.deepEqual(openJobs(g).map(j => j.id), ['fire', 'rescue', 'scenic', 'harvest']); assert.ok(g.choosing);
+  assert.deepEqual(openJobs(g).map(j => j.id), ['rescue', 'fire', 'harvest']); assert.ok(g.choosing);
   assert.equal(g.heli.health, 100);
 });
 
@@ -250,7 +254,7 @@ const settle = (g, secs, lever = 0) => { for (let t = 0; t < secs; t += STEP) g.
 function onPad(job, craft = 'medium') { const g = new Game(); g.skipTo(job); g.craft = craft; g.placeAtPad('base'); settle(g, 0.5); return g; }
 
 test('attachments are swapped on a pad, and only once they are unlocked', () => {
-  const g = onPad('lumber'); assert.equal(g.canRefit, false);
+  const g = onPad('survey'); assert.equal(g.canRefit, false);
   const f = onPad('fire'); assert.equal(f.buttonLabel, 'Fit bucket');
   f.toggleHook(); assert.equal(f.rig, 'bucket');
   f.heli.y += 30; f.heli.grounded = false; f.step({ ...centred, lever: 0.6 });
@@ -486,11 +490,13 @@ test('rough flying ends the tour', () => {
   assert.equal(g.tour, null); assert.equal(g.medals.scenic, undefined);
 });
 test('the heavy helicopter carries the generator to the camp', () => {
-  const g = onPad('power', 'heavy'), h = g.heli, c = g.cargo[0], drop = g.current.drop, over = (p, r = 2) => Math.hypot(p.x - g.hook.x, p.z - g.hook.z) < r && Math.hypot(h.vx, h.vz) < 1.5;
-  flyTo(g, c, () => 45, () => over(c)); flyTo(g, c, () => BASE.y + 15.6, () => g.hookable()); g.toggleHook();
-  flyTo(g, { ...c }, () => 290, () => h.y > 270); flyTo(g, drop, () => 290, () => over(drop, 3), 300);
+  const g = onPad('power', 'heavy'), h = g.heli, drop = g.current.drop, over = (p, r = 2) => Math.hypot(p.x - g.hook.x, p.z - g.hook.z) < r && Math.hypot(h.vx, h.vz) < 1.5;
+  for (const c of g.cargo) {
+  flyTo(g, h, () => h.y + 20, () => h.y > 40); flyTo(g, c, () => (Math.hypot(h.x - c.x, h.z - c.z) > 40 && h.y > 200 ? 290 : 45), () => over(c), 300); flyTo(g, c, () => BASE.y + 15.6, () => g.hookable()); g.toggleHook();
+  flyTo(g, { ...c }, () => 290, () => h.y > 270, 300); flyTo(g, drop, () => 290, () => over(drop, 3), 300);
   flyTo(g, drop, () => CAMP.y + 14, () => g.carry.onGround && over(drop, 5)); g.toggleHook(); settle(g, 0);
-  flyTo(g, drop, () => CAMP.y + 40, () => g.did('power'));
+  h.fuel = g.spec.fuelMax; if (c === g.cargo[0]) flyTo(g, drop, () => 290, () => h.y > 270); else flyTo(g, drop, () => CAMP.y + 40, () => g.did('power'));
+  }
 });
 
 function dropFrom(dx, craft = 'medium') {
@@ -588,17 +594,27 @@ test('medals: care decides, a crash or no wind rules out gold, and a replay only
 });
 // Finishes a job on the spot, the way a barely good enough flight would.
 const finish = (g, ...ids) => { for (const id of ids) { assert.ok(g.pick(id), `${id} is still locked: ${lockedBy(g, jobOf(id))}`); g.run.hurt = 1; g.finishJob('', 0); } return g; };
-test('branches: any order, and jobs on one map open jobs on another', () => {
-  const g = finish(new Game(), 'survey', 'lumber', 'fuel'); assert.deepEqual(['city', 'arctic', 'jungle'].map(id => mapOpen(g, id)), [false, false, false]);
-  assert.equal(g.pick('canyon'), false); assert.match(lockedBy(g, jobOf('canyon')), /oil rig” in the harbor city/); assert.match(mapLockedBy(g, 'city'), /Christmas trees.*scenic tour” in the autumn valley/); assert.equal(g.travel('city'), false);
-  assert.match(leadsText(g, jobOf('scenic')), /oil rig” in the harbor city/);
-  g.pick('scenic'); g.events = []; g.finishJob('', 90); assert.match(g.events.at(-1).text, /now fly to the harbor city.*Change the crew on the oil rig \(Harbor city\)/);
-  assert.ok(mapOpen(g, 'city') && !g.pick('canyon')); finish(g, 'shuttle'); assert.equal(g.map, 'city'); assert.ok(mapOpen(g, 'arctic'));
-  finish(g, 'canyon', 'medicine', 'rescue', 'transport'); assert.equal(g.map, 'valley');
-  assert.ok(!g.owns('heavy') && !isOpen(g, jobOf('power'))); assert.match(lockedBy(g, jobOf('power')), /ice station” in the frozen north\. That also brings the Atlas/);
-  finish(g, 'harvest', 'rooftop'); assert.match(leadsText(g, jobOf('icebase')), /the Atlas/); finish(g, 'icebase'); assert.ok(g.owns('heavy')); finish(g, 'power', 'pump', 'towers');
+test('the order: jobs in the Wren on every map, then the Mule, and the Atlas near the end', () => {
+  const g = finish(new Game(), 'survey'); assert.deepEqual(['city', 'arctic', 'jungle'].map(id => mapOpen(g, id)), [true, false, false]);
+  assert.match(mapLockedBy(g, 'arctic'), /^Finish “Fly a scenic tour” in the autumn valley\.$/); assert.equal(g.travel('arctic'), false);
+  assert.equal(g.pick('lumber'), false); assert.match(lockedBy(g, jobOf('lumber')), /^This needs the Mule, which arrives after 5 more jobs on any map\.$/);
+  assert.match(leadsText(g, jobOf('scenic')), /reindeer home” in the frozen north/);
+  g.pick('scenic'); g.events = []; g.finishJob('', 90); assert.match(g.events.at(-1).text, /now fly to the frozen north.*Bring the reindeer home \(Frozen north\)/);
+  finish(g, 'courier', 'news', 'herd'); assert.equal(g.map, 'arctic'); assert.ok(mapOpen(g, 'jungle') && !g.owns('medium')); assert.match(leadsText(g, jobOf('scan')), /the Mule.*ridge helipad/);
+  g.pick('scan'); g.events = []; g.finishJob('', 90); assert.ok(g.owns('medium')); assert.match(g.events.at(-1).text, /lends you their Mule/);
+  assert.equal(g.pick('canyon'), false); assert.match(lockedBy(g, jobOf('canyon')), /oil rig” in the harbor city/);
+  finish(g, 'lumber', 'fuel', 'harvest', 'rooftop', 'shuttle', 'canyon', 'medicine', 'rescue', 'transport', 'ice', 'icebase', 'heliski');
+  assert.equal(g.flownJobs, 18); assert.ok(!isOpen(g, jobOf('power'))); assert.match(lockedBy(g, jobOf('power')), /^This needs the Atlas, which arrives after 2 more jobs/);
+  finish(g, 'peaks', 'canopy'); assert.ok(g.owns('heavy')); finish(g, 'power', 'pump', 'towers', 'bridge');
   assert.ok(g.pick('beacon') === false && g.pick('fire')); const n = new Game(JSON.parse(JSON.stringify(g.save())));
   assert.equal(n.current.id, 'fire'); assert.deepEqual([n.medals, [...n.done].sort()], [g.medals, [...g.done].sort()]);
+});
+test('nothing before the Mule needs it, wherever the player goes first', () => {
+  const heavy = new Set(['lumber']); let size;
+  do { size = heavy.size; for (const j of JOBS) if (j.needs.some(n => heavy.has(n))) heavy.add(j.id); } while (heavy.size > size);
+  const light = JOBS.filter(j => j.kind !== 'lesson' && !heavy.has(j.id)); assert.ok(light.length >= AIRCRAFT.medium.after + 3, light.length);
+  assert.equal(new Set(light.map(j => j.map)).size, 4);
+  for (const j of light) if (j.kind === 'tour') assert.ok(TOURS[j.tour].people <= AIRCRAFT.small.seats, j.id); else for (const c of j.cargo ?? []) assert.ok(c.mass <= AIRCRAFT.small.lift, j.id);
 });
 test('bronze is enough to open everything, whichever job is flown first, and every map calls the player back', () => {
   for (const order of [a => a[0], a => a.at(-1)]) {
@@ -607,11 +623,11 @@ test('bronze is enough to open everything, whichever job is flown first, and eve
     assert.ok(JOBS.every(j => j.kind === 'lesson' || g.medals[j.id] === 1)); assert.ok(!g.choosing);
     assert.ok(new Set(trips).size === 4 && trips.filter((m, i) => m !== trips[i - 1]).length > 4, 'maps are not played one after another');
   }
-  for (const map of ['valley', 'city', 'arctic', 'jungle']) assert.ok(JOBS.some(j => j.map === map && j.branch !== 'start' && j.needs.some(n => jobOf(n).map !== map)), map);
+  for (const map of ['valley', 'city', 'arctic', 'jungle']) assert.ok(JOBS.some(j => j.map === map && j.needs.some(n => jobOf(n).map !== map)), map);
   assert.ok(JOBS.filter(j => j.craft === 'heavy').every(j => j.cargo.some(c => c.mass > AIRCRAFT.medium.lift)), 'only the Atlas can lift these');
 });
 test('when a map has nothing left to do, the button opens the world map', () => {
-  const g = finish(new Game(), 'survey', 'lumber', 'fuel', 'harvest'); assert.equal(g.buttonLabel, 'Pick a job'); finish(g, 'rooftop'); assert.ok(g.awayNext); assert.equal(g.buttonLabel, 'World map');
+  const g = finish(new Game(), 'survey'); assert.equal(g.buttonLabel, 'Pick a job'); finish(g, 'courier', 'news'); assert.ok(g.awayNext); assert.equal(g.buttonLabel, 'World map');
   assert.ok(g.travel('valley')); assert.equal(g.awayNext, false);
 });
 test('a save from before the maps were linked keeps its jobs, medals and Atlas', () => {
@@ -620,10 +636,17 @@ test('a save from before the maps were linked keeps its jobs, medals and Atlas',
   for (let i = 0; i < 2; i++) {
     assert.deepEqual([g.map, g.current.id, g.craft, Math.round(g.fleet.heavy.wear), g.medals.bridge], ['jungle', 'relief', 'heavy', 5, 1]);
     for (const id of ['canyon', 'peaks', 'power', 'chase', 'bridge', 'relief']) assert.ok(isOpen(g, jobOf(id)), id);
-    for (const id of ['icebase', 'canopy', 'saw', 'transport']) assert.ok(!isOpen(g, jobOf(id)), id);
+    for (const id of ['icebase', 'canopy', 'saw', 'transport', 'ice']) assert.ok(!isOpen(g, jobOf(id)), id);
     g = new Game(JSON.parse(JSON.stringify(g.save())));
   }
-  assert.ok(g.travel('city') && g.travel('valley')); assert.equal(g.travel('arctic'), false); assert.ok(g.owns('heavy'));
+  assert.ok(g.travel('city') && g.travel('valley')); assert.ok(g.owns('heavy'));
+});
+test('a save from v0.28 keeps its helicopters and everything that was open', () => {
+  const old = { v: 3, map: 'city', kept: { jobs: [], craft: [] }, craft: 'medium', fleet: {}, done: ['survey', 'lumber', 'fuel', 'harvest'], medals: { survey: 3, lumber: 2, fuel: 1, harvest: 1 }, best: {}, run: {}, job: 'rooftop', crashes: 0, flown: 99, lastPad: 'base', rig: 'hook', cargo: [] };
+  let g = new Game(old);
+  for (let i = 0; i < 2; i++) { assert.deepEqual([g.current.id, g.craft, g.medals.survey], ['rooftop', 'medium', 3]); for (const id of ['fire', 'rescue', 'scenic', 'rooftop', 'courier']) assert.ok(isOpen(g, jobOf(id)), id); assert.ok(!g.owns('heavy')); g = new Game(JSON.parse(JSON.stringify(g.save()))); }
+  assert.ok(new Game({ ...old, done: [...old.done, 'rooftop', 'icebase'], job: null }).owns('heavy'));
+  const first = new Game({ ...old, map: 'valley', craft: 'small', done: ['survey'], job: 'lumber' }); assert.equal(first.current.id, 'lumber'); assert.ok(first.owns('medium'));
 });
 test('a save from the old single line of jobs keeps its jobs, stars and helicopters', () => {
   const g = new Game({ v: 2, job: 7, craft: 'heavy', fleet: {}, stars: { river: 3, peaks: 2, canyon: 1 }, crashes: 0, flown: 99, lastPad: 'camp', rig: 'hook' });
@@ -697,6 +720,80 @@ test('a chase through the streets can be flown to the arrest', () => {
 test('a building between the light and the car hides it', () => {
   const g = inField('chase'), h = g.heli, c = g.field.car, hold = (x, y, z) => { Object.assign(h, { x, y, z, vx: 0, vy: 0, vz: 0 }); g.sight = { x: c.x, z: c.z }; g.step({ ...centred, lever: 0.6 }); return g.field.on; };
   assert.ok(hold(c.x, 60, c.z)); assert.equal(hold(c.x, 25, c.z + 85), false);
+});
+
+// The light jobs for the Wren.
+test('waiting on the ground for minutes with the wind off leaves the helicopter whole', () => {
+  const g = new Game(); g.options = { ...all, wind: 'off' }; settle(g, 150); const h = g.heli;
+  assert.ok([h.x, h.y, h.fuel, h.rpm].every(Number.isFinite) && h.grounded);
+});
+test('organ courier: four roofs in the Wren, brisk and soft is silver or better, and waiting spoils the box', () => {
+  for (const wind of ['light', 'breezy']) {
+    const g = startScenario('courier', { ...all, wind }), h = g.heli; flyTo(g, HELIPORT, () => 70, () => h.y > 55); g.face = undefined;
+    for (const r of ROOFS) {
+      const n = g.field.stop, from = { x: h.x, z: h.z }, long = Math.hypot(r.x - from.x, r.z - from.z), aside = s => { const k = clamp(((s.x - from.x) * (r.x - from.x) + (s.z - from.z) * (r.z - from.z)) / long ** 2, 0, 1); return Math.hypot(s.x - from.x - k * (r.x - from.x), s.z - from.z - k * (r.z - from.z)); };
+      const clear = Math.max(r.y, ...towers.filter(s => aside(s) < 45).map(s => s.top)) + 16; flyTo(g, from, () => clear, () => h.y > clear - 3);
+      flyTo(g, r, () => clear, () => Math.hypot(h.x - r.x, h.z - r.z) < 4 && Math.hypot(h.vx, h.vz) < 1.5, 120, 26);
+      flyTo(g, r, () => h.y - (h.y - r.y > 6 ? 5 : 2.2), () => h.grounded); for (let t = 0; t < 4 && g.did('courier') === false && g.field.stop === n; t += STEP) g.step({ ...centred, lever: 0 });
+      if (!g.did('courier')) { assert.equal(g.field.stop, n + 1, r.name); flyTo(g, { x: r.x, z: r.z }, () => 70, () => h.y > r.y + 12); }
+    }
+    assert.ok(g.did('courier') && g.medals.courier >= 2, `${wind}: ${g.events.at(-1).text}`);
+  }
+  const slow = startScenario('roofpad', { ...all, wind: 'off' }); slow.held = false; Object.assign(slow.heli, { x: HELIPORT.x, z: HELIPORT.z, y: groundHeight(HELIPORT.x, HELIPORT.z), vx: 0, vz: 0, grounded: true }); settle(slow, 100); assert.ok(slow.field.left < 90 && slow.field.left > 70, slow.field.left);
+});
+/** The ground at the middle of the view when it points at `o`. */
+const middleOf = (h, o) => { const k = (h.y - 2) / Math.max(1, h.y - o.y); return { x: h.x + (o.x - h.x) * k, z: h.z + (o.z - h.z) * k }; };
+test('breaking news: circling the fire and following the boat with the story in the middle earns a medal', () => {
+  const g = startScenario('blaze', { ...all, wind: 'breezy' }), h = g.heli; g.held = false; g.sight = { ...BLAZE }; let a = Math.atan2(h.x - BLAZE.x, h.z - BLAZE.z), t = 0;
+  for (; t < 400 && !g.did('news'); t += STEP) {
+    const f = g.field, b = f.boat; look(g, f.story === 'boat' ? b : BLAZE, 0.4);
+    if (f.story === 'fire') { a = Math.atan2(h.x - BLAZE.x, h.z - BLAZE.z) + 0.55; g.step(pilot(g, { x: BLAZE.x + Math.sin(a) * 88, z: BLAZE.z + Math.cos(a) * 88 }, 62, 11)); }
+    else g.step(pilot(g, { x: b.x - Math.sin(b.yaw) * 70, z: b.z - Math.cos(b.yaw) * 70 }, 40, 24));
+    assert.equal(g.crashed, 0);
+  }
+  assert.ok(g.medals.news >= 2, `medal ${g.medals.news} after ${t.toFixed(0)} s, ${g.events.at(-1)?.text}`);
+});
+test('breaking news: looking away, a building in between or a wild turn is not good footage; a camera operator helps thumbs', () => {
+  const g = startScenario('blaze', { ...all, wind: 'off' }), h = g.heli, wrong = (o, s = BLAZE) => { Object.assign(h, { x: BLAZE.x + 80, z: BLAZE.z, y: 60, pitch: 0, roll: 0, yawV: 0, vrs: 0, ...o }); g.sight = middleOf(h, { y: BLAZE.y + 3, ...s }); return shot(g).wrong; };
+  assert.deepEqual([wrong({}), wrong({ roll: 0.6 }), wrong({ x: BLAZE.x + 200, y: 160 }), wrong({ y: 48, x: BLAZE.x + 15 }), wrong({ y: 5, x: BLAZE.x - 110, z: 40 })], ['', 'shaky', 'far', 'near', 'hidden']);
+  const side = { x: BLAZE.x, z: BLAZE.z + 40 }; assert.equal(wrong({}, side), 'frame'); g.crewLight = true; assert.equal(wrong({}, side), '');
+});
+test('reindeer: driven home from behind in the Wren, and they panic when the helicopter comes too close', () => {
+  const g = startScenario('herd', { ...all, wind: 'breezy' }), h = g.heli; let t = 0;
+  flyTo(g, h, () => 60, () => h.y > 50); flyTo(g, { x: HERD.x + 70, z: HERD.z - 100 }, () => 75, () => Math.hypot(h.x - HERD.x - 70, h.z - HERD.z + 100) < 15);
+  for (; t < 400 && !g.did('herd'); t += STEP) {
+    // Behind whichever animal is furthest from the pen, a little to its side of the herd.
+    const loose = g.field.deer.filter(o => !o.home), mid = { x: loose.reduce((n, o) => n + o.x, 0) / loose.length, z: loose.reduce((n, o) => n + o.z, 0) / loose.length }, d = Math.hypot(mid.x - PEN.x, mid.z - PEN.z) || 1;
+    g.step(pilot(g, { x: mid.x + (mid.x - PEN.x) / d * 38, z: mid.z + (mid.z - PEN.z) / d * 38 }, groundHeight(h.x, h.z) + 34, 12)); assert.equal(g.crashed, 0);
+  }
+  assert.ok(g.medals.herd >= 2, `medal ${g.medals.herd} after ${t.toFixed(0)} s, home ${g.field?.deer?.filter(o => o.home).length}`); assert.ok(t > 25);
+  const low = startScenario('drive', all); low.held = false; for (let t = 0; t < 60 && low.field.calm >= 70; t += STEP) { const o = low.field.deer.reduce((a, b) => (Math.hypot(a.x - low.heli.x, a.z - low.heli.z) < Math.hypot(b.x - low.heli.x, b.z - low.heli.z) ? a : b)); const d = Math.hypot(o.x - low.heli.x, o.z - low.heli.z) || 1; low.step(pilot(low, { x: o.x + (o.x - low.heli.x) / d * 80, z: o.z + (o.z - low.heli.z) / d * 80 }, groundHeight(low.heli.x, low.heli.z) + 14, 14)); }
+  assert.ok(low.field.calm < 70, low.field.calm);
+});
+test('thin ice: a light touch drills all three places; full weight cracks it and goes through', () => {
+  const g = startScenario('ice', { ...all, wind: 'light' }), h = g.heli; settle(g, 4); assert.equal(g.field.phase, 'fly');
+  flyTo(g, VILLAGE, () => 50, () => h.y > 45);
+  for (const s of g.field.spots) {
+    flyTo(g, s, () => 40, () => Math.hypot(h.x - s.x, h.z - s.z) < 2 && Math.hypot(h.vx, h.vz) < 1, 200, 26); flyTo(g, s, () => h.y - 1.6, () => h.grounded, 90);
+    let lever = h.lever; for (let t = 0; t < 40 && !s.done; t += STEP) { lever = clamp(lever + ((g.field.load - s.bears * 0.6) > 0 ? 0.06 : -0.06) * Math.min(1, Math.abs(g.field.load - s.bears * 0.6) * 8) * STEP, 0, 1); const p = pilot(g, s, h.y); g.step({ ...p, lever }); }
+    assert.ok(s.done, `load ${g.field.load.toFixed(2)}, worked ${s.work.toFixed(1)}`); flyTo(g, s, () => 40, () => h.y > 32);
+  }
+  flyTo(g, VILLAGE, () => 50, () => near(g, VILLAGE), 200, 26); landAt(g, VILLAGE); assert.ok(g.medals.ice >= 2, g.events.at(-1).text); assert.equal(h.cabin, 0);
+  const heavy = startScenario('thin', { ...all, wind: 'off' }), s = THIN[0]; Object.assign(heavy.heli, { x: s.x, z: s.z, y: groundHeight(s.x, s.z) + 0.1, vy: 0 }); heavy.held = false; settle(heavy, 9); assert.equal(heavy.crashes, 1); assert.ok(heavy.events.some(e => /ice broke/.test(e.text)));
+});
+test('ruin scan: five level lines in the Wren; too high, too fast or in the rain leaves gaps', () => {
+  const g = startScenario('laser', { ...all, wind: 'light' }), h = g.heli; g.held = false; let way = 1;
+  const steady = () => (groundHeight(h.x + way * 10, h.z) + groundHeight(h.x + way * 45, h.z)) / 2 + 78;
+  // Rain blinds the laser for a while, so whatever is left gets another pass.
+  for (let n = 0, i = 0; n < 15 && !g.did('scan'); n++, way = -way, i = (i + 1) % SCAN.lines) {
+    if (!g.field.cells.some(c => c.line === i && !c.done)) { way = -way; continue; }
+    const end = { x: SCAN.x + way * (SCAN.long / 2 + 60), z: lineZ(i) };
+    flyTo(g, { x: SCAN.x - way * (SCAN.long / 2 + 45), z: lineZ(i) }, steady, () => Math.abs(h.z - lineZ(i)) < 3 && Math.hypot(h.vz) < 1.5, 120, 14);
+    for (let t = 0; t < 120 && !g.did('scan') && (end.x - h.x) * way > 25; t += STEP) { g.step(pilot(g, { x: h.x + way * 100, z: lineZ(i) + (lineZ(i) - h.z) * 5 }, steady(), 13)); assert.equal(g.crashed, 0); }
+  }
+  assert.ok(g.medals.scan >= 2, `medal ${g.medals.scan}, gaps ${g.field?.gaps}, left ${g.field?.cells?.filter(c => !c.done).length}, ${g.events.at(-1)?.text}`);
+  const bad = (o, rain = 0) => { const b = startScenario('laser', { ...all, wind: 'off' }); Object.assign(b.heli, o); b.rain.here = rain; return blind(b); };
+  assert.deepEqual([bad({ agl: 80 }), bad({ agl: 130 }), bad({ agl: 80, vx: 30 }), bad({ agl: 80, roll: 0.4 }), bad({ agl: 80 }, 0.8)], ['', 'high', 'fast', 'lean', 'rain']);
 });
 
 // The harbor city.
@@ -895,7 +992,7 @@ test('maps: free to pick when everything is open for testing; medals, progress a
   const g = new Game(); assert.equal(g.map, 'valley'); assert.equal(g.current.id, 'survey'); assert.equal(g.travel('city'), false);
   g.openAll = true; g.medals.chase = 2; g.done.push('chase'); g.heli.fuel = 50;
   assert.ok(g.travel('city')); assert.ok(g.choosing && !g.current); assert.ok(Math.abs(g.heli.x - HELIPORT.x) < 1 && Math.round(g.heli.fuel) === 50);
-  assert.deepEqual(openJobs(g).map(j => j.id), ['rooftop', 'shuttle', 'pump', 'ship']); settle(g, 0.5); assert.ok(g.switchTo('heavy'));
+  assert.deepEqual(openJobs(g).map(j => j.id), ['courier', 'news', 'rooftop', 'shuttle', 'pump', 'ship']); settle(g, 0.5); assert.ok(g.switchTo('heavy'));
   let n = new Game(JSON.parse(JSON.stringify(g.save()))); assert.deepEqual([n.map, n.medals.chase, n.craft], ['city', 2, 'heavy']);
   assert.ok(n.travel('valley')); assert.equal(n.craft, 'heavy', 'it comes along');
   assert.ok(n.pick('ship')); assert.equal(n.map, 'city'); assert.ok(n.pick('liftoff')); assert.equal(n.map, 'valley');

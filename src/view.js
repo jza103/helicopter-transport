@@ -10,6 +10,7 @@ import { LogView, logModel, poseLogs } from './logview.js';
 import { BLADES } from './saw.js';
 import { gameCamera, mirrorCamera, sideCamera } from './slingview.js';
 import { darkness, fieldOf, lamp } from './field.js';
+import { shot } from './cityjobs.js';
 import { C, mat, box, cyl, put, cast, person, Puffs } from './parts.js';
 import { dropPoint } from './snow.js';
 import { aim, onTarget, stowed, rigLine } from './missions.js';
@@ -450,6 +451,7 @@ export class View {
   insetFor(game) {
     if (game.crashed || game.heli.grounded) return { none: 'The second view opens once you are in the air' };
     if (fieldOf(game)?.lamp) return { name: 'Zoom view', title: game.ir ? 'Infrared, zoomed' : 'Spotlight, zoomed' };
+    if (fieldOf(game)?.camera) return { name: 'Camera view', title: game.field.live ? (game.field.on ? 'Live' : 'Live, bad picture') : 'Camera' };
     if (this.lineman(game)) return { name: 'Lineman view', title: 'Lineman, at the wire' };
     if (stowed(game)) return { none: 'Nothing hangs below you, so there is no sling view' };
     if (this.mode === 'down') return { none: 'You are already looking down. Change the view to use the sling view' };
@@ -466,6 +468,10 @@ export class View {
     else if (fieldOf(game)?.lamp) {
       const l = lamp(game); c.up.set(0, 1, 0); c.position.set(h.x, h.y - 0.5, h.z); c.lookAt(l.x, l.y + 0.8, l.z);
       c.fov = Math.min(60, Math.max(3, 2 * Math.atan(l.r * 1.15 / l.d) * 180 / Math.PI)); hidden = [this.heli.g, this.nose];
+    } else if (fieldOf(game)?.camera) {
+      // The operator holds the story in the frame once it is close to the middle.
+      const o = shot(game), s = o.wrong === 'frame' ? { ...game.sight, y: Math.max(WATER, groundHeight(game.sight.x, game.sight.z)) } : o;
+      c.up.set(0, 1, 0); c.position.set(h.x, h.y - 0.5, h.z); c.lookAt(s.x, s.y, s.z); c.fov = Math.min(60, Math.max(8, 2 * Math.atan(o.r * 1.3 / o.d) * 180 / Math.PI)); hidden = [this.heli.g, this.nose];
     } else {
       const b = game.carry ?? (this.basket.visible ? this.basket.position : game.hook), saw = game.rig === 'saw';
       place(gameCamera(h, { x: b.x, y: b.y + (saw ? BLADES / 2 : 0), z: b.z }, this.feel, saw, (x, z) => Math.max(WATER, groundHeight(x, z))));
@@ -649,7 +655,7 @@ export class View {
       this.cam.position.copy(this.eye);
       if (h.shake > 0.05) this.cam.position.y += Math.sin(game.time * 43) * 0.22 * h.shake;
       // When the view aims the searchlight, the helicopter always sits above the middle, never in the way.
-      if (fieldOf(game)?.lamp) this.cam.lookAt(h.x + s * 10 * Math.sin(rise), h.y + 1.5 - 10 * Math.cos(rise), h.z + c * 10 * Math.sin(rise));
+      if (fieldOf(game)?.lamp || fieldOf(game)?.camera) this.cam.lookAt(h.x + s * 10 * Math.sin(rise), h.y + 1.5 - 10 * Math.cos(rise), h.z + c * 10 * Math.sin(rise));
       else this.cam.lookAt(h.x - s * 5, h.y + 1.5 - 9.5 * out, h.z - c * 5);
     }
     this.cam.updateMatrixWorld();
