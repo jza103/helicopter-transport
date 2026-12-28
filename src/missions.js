@@ -26,7 +26,7 @@ export const newFires = () => [[0, 0], [16, -9], [-15, 7], [5, 18], [21, 13], [-
   x: FIRE.x + x, z: FIRE.z + z, y: groundHeight(FIRE.x + x, FIRE.z + z), heat: 100,
 }));
 
-export const rigsFor = g => Object.keys(RIGS).filter(k => (!RIGS[k].after || g.openHere || g.did(RIGS[k].after)) && (k !== 'hoist' || AIRCRAFT[g.craft].hoist) && (k !== 'saw' || g.craft !== 'small'));
+export const rigsFor = g => Object.keys(RIGS).filter(k => (!RIGS[k].after || g.openAll || g.did(RIGS[k].after)) && (k !== 'hoist' || AIRCRAFT[g.craft].hoist) && (k !== 'saw' || g.craft !== 'small'));
 /** What the current job needs on this helicopter. A rope does the work of a winch. */
 export const rigFor = g => { const r = g.current?.rig ?? (needsNoLine(g) ? 'none' : 'hook'); return r === 'hoist' && !AIRCRAFT[g.craft].hoist ? 'rope' : r; };
 /** Passenger flights, night jobs and the orchard are flown with nothing underneath. */

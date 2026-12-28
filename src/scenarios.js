@@ -64,8 +64,8 @@ const JOB_FLIGHTS = {
     { id: 'rigland', name: 'Land on the rig with the crew', tour: 'rig', speed: 12, face: RIG, at: { x: RIG.x - 220, z: RIG.z + 60, up: 30, over: RIG.y } },
   ],
   pump: [
-    { id: 'pump', name: 'From the heliport' },
-    { id: 'rigdrop', name: 'Set the pump down on the rig', carry: true, fuel: 0.6, face: RIG_DROP, at: { x: RIG_DROP.x + 60, z: RIG_DROP.z + 70, up: 40, over: RIG_DROP.y } },
+    { id: 'pump', name: 'From the heliport, in the Atlas', craft: 'heavy' },
+    { id: 'rigdrop', name: 'Set the pump down on the rig', craft: 'heavy', carry: true, fuel: 0.6, face: RIG_DROP, at: { x: RIG_DROP.x + 60, z: RIG_DROP.z + 70, up: 40, over: RIG_DROP.y } },
   ],
   ship: [
     { id: 'ship', name: 'From the heliport' },
@@ -76,8 +76,8 @@ const JOB_FLIGHTS = {
     { id: 'icedrop', name: 'Set a load down at the station', carry: true, fuel: 0.7, face: STATION_DROP, at: { x: STATION_DROP.x - 120, z: STATION_DROP.z + 60, up: 45 } },
   ],
   towers: [
-    { id: 'towers', name: 'From the village' },
-    { id: 'footing', name: 'Stand a tower on its footing', carry: true, fuel: 0.7, face: FOOTINGS[0], at: { x: FOOTINGS[0].x + 40, z: FOOTINGS[0].z + 45, up: 45, over: 54 } },
+    { id: 'towers', name: 'From the village, in the Atlas', craft: 'heavy' },
+    { id: 'footing', name: 'Stand a tower on its footing', craft: 'heavy', carry: true, fuel: 0.7, face: FOOTINGS[0], at: { x: FOOTINGS[0].x + 40, z: FOOTINGS[0].z + 45, up: 45, over: 54 } },
   ],
   heliski: [
     { id: 'heliski', name: 'From the village' },
