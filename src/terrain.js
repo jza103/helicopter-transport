@@ -40,6 +40,11 @@ export const LOADING = { x: FARM.x + 34, z: FARM.z + 8, r: 9 }; // beside the tr
 export const FRONT = Array.from({ length: 14 }, (_, i) => ({ x: 215 + i * 11 + 8 * Math.sin(i * 0.7), z: -275 + i * 10 }));
 // Level places on and below that hillside where a light helicopter can land afterwards.
 export const BURNT = [{ x: 211, z: -282 }, { x: 203, z: -250 }, { x: 285, z: -219 }, { x: 220, z: -180 }, { x: 246, z: -148 }];
+// The second round of fires: where campers are brought to, the fire below the summit with its water tank, and the seed truck.
+export const BUS = { x: 185, z: 125, r: 9 };
+export const HIGHFIRE = { x: -396, z: -330 };
+export const TANK_SPOT = { x: RIDGE.x + 4, z: RIDGE.z - 21, r: 5 };
+export const SEEDS = { x: 122, z: -200, r: 7 };
 export const ORCHARD = { x: 5, z: 250, y: 9 };
 
 // A power line on the slopes southwest of base, on ground cleared for it.

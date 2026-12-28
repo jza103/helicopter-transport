@@ -1,5 +1,5 @@
 // The jobs: what each needs first, which branch it belongs to, and how it earns medals.
-import { BASE, RIDGE, HIKER, CAMP, FARM, LOADING, MILL, LOGS, LOG_YARD, onCut, powerAt } from './terrain.js';
+import { BASE, RIDGE, HIKER, CAMP, FARM, LOADING, MILL, LOGS, LOG_YARD, SEEDS, TANK_SPOT, onCut, powerAt } from './terrain.js';
 import { DOCK, HIGHRISE, RIG_DROP, STANDS, DITCHED, WRECK } from './city.js';
 import { VILLAGE, STATION_DROP, FOOTINGS, ROPE_START } from './arctic.js';
 import { POST, DIG, VILLAGES, CHUTE, YARD, CROSSING, PLOTS, IDOL, PLINTH } from './jungle.js';
@@ -185,6 +185,17 @@ export const JOBS = [
     done: 'The cable is in, and the first chairs are going up.', cargo: [{ kind: 'ropeend', name: 'rope end', mass: 70, tall: 0.7, area: 0.4, grade: 'sturdy', ...ROPE_START }],
   },
   { id: 'doctor', map: 'jungle', branch: 'jungle', needs: ['homes'], kind: 'housecall', title: 'A doctor for the new houses', about: 'A baby was born in the houses you brought. Land the doctor in the narrow yard between them, wait with the power off, and take the family to the clinic. Noise and dawdling wake the baby.', done: 'Mother and baby are doing fine. They named her Wren.', medal: comfort(55, 75, 'baby calm') },
+  // More work in the valley (valleyjobs.js).
+  { id: 'inspect', branch: 'lift', needs: ['search', 'scan'], kind: 'inspect', title: 'Check the power line for hot joints', about: 'Bad joints in a wire glow in infrared long before they break. Fly along the whole line at an even distance, keep the wires in the middle of the view, and find four of them.', done: 'Four joints to mend, and nobody lost their light.', medal: comfort(60, 80, 'clear picture') },
+  { id: 'evacuate', branch: 'fire', needs: ['fire', 'canyon'], kind: 'evacuate', rig: 'bucket', title: 'Get the campers out of the fire', about: 'A fire crawls up the canyon, and 14 campers are stuck at its dead end. Fly water in, land behind the flames, and fly campers out to the bus by the river. Each load of water buys time.', done: 'Everyone is on the bus, and the tents are still standing.', medal: comfort(40, 65, 'distance left') },
+  {
+    id: 'firetank', branch: 'fire', needs: ['evacuate', 'relief'], kind: 'firetank', rig: 'hook', title: 'Bring water up to a fire', about: 'A fire below the summit, far above the river. Sling an open water tank up to the ridge, change to the bucket there, and dip into the tank instead. The opening is small, so hover well.', medal: comfort(50, 70, 'forest left'),
+    done: 'The fire never reached the summit.', cargo: [{ kind: 'dip', name: 'water tank', mass: 240, tall: 1.6, area: 4.5, grade: 'sturdy', ...beside(-12) }], drop: TANK_SPOT, crew: around(TANK_SPOT, [-7, -2], [7, -3]),
+  },
+  {
+    id: 'seeding', branch: 'fire', needs: ['hotspots'], kind: 'seeding', rig: 'hook', title: 'Seed the burnt hillside', about: 'Spread grass seed over the ash before the rain washes the soil away. Too slow and it lands in heaps, too fast and it lands thin, and the wind carries it off. The truck has 960 kg, enough if little is wasted.', medal: comfort(65, 85, 'hillside seeded'),
+    done: 'Green shoots by spring.', cargo: [{ kind: 'spreader', name: 'seed spreader', mass: 90, tall: 1.7, area: 1.5, grade: 'sturdy', x: SEEDS.x, z: SEEDS.z }], crew: around(SEEDS, [-10, -4], [-9, 6]),
+  },
   // Flight school (school.js): always open, flown in a borrowed Mule, in this order.
   lesson('liftoff', 'Lift off to a hover', 'Rise gently to 5 m and hold it for 5 seconds.', 'within 2 m of the start, nose within 8°, climbing under 1.5 m/s', 'Small, early corrections beat big, late ones.'),
   lesson('spots', 'Hover over three spots', 'Slide sideways between three rings and hold 6 seconds over each, with the nose still.', 'under 1.5 m off center, height within 1 m, nose within 6°', 'Look far ahead, not straight down, and drift shows sooner.'),

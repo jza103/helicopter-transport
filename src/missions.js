@@ -24,7 +24,7 @@ const HANDOVER = 4; // s
 
 /** The fires of the current job, and whether it is about fire at all. */
 export const fires = g => g.field?.fires ?? g.fires;
-export const ablaze = g => ['fire', 'wildfire'].includes(g.current?.kind);
+export const ablaze = g => g.current?.kind === 'fire' || !!g.field?.fires;
 
 export const newFires = () => [[0, 0], [16, -9], [-15, 7], [5, 18], [21, 13], [-6, -19]].map(([x, z]) => ({
   x: FIRE.x + x, z: FIRE.z + z, y: groundHeight(FIRE.x + x, FIRE.z + z), heat: 100,
@@ -32,7 +32,7 @@ export const newFires = () => [[0, 0], [16, -9], [-15, 7], [5, 18], [21, 13], [-
 
 export const rigsFor = g => Object.keys(RIGS).filter(k => (!RIGS[k].after || g.openAll || g.did(RIGS[k].after)) && (k !== 'hoist' || AIRCRAFT[g.craft].hoist) && (k !== 'saw' || !['small', 'tandem'].includes(g.craft)));
 /** What the current job needs on this helicopter. A rope does the work of a winch. */
-export const rigFor = g => { const r = g.current?.rig ?? (needsNoLine(g) ? 'none' : 'hook'); return r === 'hoist' && !AIRCRAFT[g.craft].hoist ? 'rope' : r; };
+export const rigFor = g => { const r = fieldOf(g)?.wants?.(g) ?? g.current?.rig ?? (needsNoLine(g) ? 'none' : 'hook'); return r === 'hoist' && !AIRCRAFT[g.craft].hoist ? 'rope' : r; };
 /** Passenger flights, night jobs and the orchard are flown with nothing underneath. */
 export const needsNoLine = g => g.current?.kind === 'tour' || (!!fieldOf(g) && !g.current.rig);
 export const suits = g => (!!fieldOf(g) && !g.current.rig) || g.rig === rigFor(g) || (g.rig === 'rope' && g.current?.rig === 'hoist');
@@ -72,9 +72,11 @@ export function stepRig(g, dt) {
 
 function stepBucket(g, dt) {
   const b = g.hook;
-  g.dipped = b.y < WATER - 0.15 && groundHeight(b.x, b.z) < WATER;
+  // Some jobs have a tank to dip into as well.
+  const tank = fieldOf(g)?.source?.(g, g.field, b);
+  g.dipped = !!tank || b.y < WATER - 0.15 && groundHeight(b.x, b.z) < WATER;
   if (g.dipped) {
-    if (!g.open) g.water = Math.min(g.spec.bucketSize, g.water + g.spec.fillRate * dt);
+    if (!g.open) { const kg = Math.min(g.spec.bucketSize - g.water, g.spec.fillRate * dt, tank ? tank.water : Infinity); g.water += kg; if (tank) tank.water -= kg; }
     const f = Math.exp(-1.2 * dt); b.vx *= f; b.vz *= f;
   }
   // Water that is still falling lands a moment later, where the drop was aimed.
@@ -104,7 +106,7 @@ export const fireLeft = g => fires(g).reduce((n, f) => n + f.heat, 0) / fires(g)
 function land(g, s) {
   if (!ablaze(g)) return;
   // Over a wildfire, a smaller load mostly turns to steam on the way down.
-  const tough = g.field ? (g.spec.bucketSize < T.wildLoad ? 0.35 : 1) / T.wildDeep : 1;
+  const wild = g.current.kind === 'wildfire', tough = wild ? (g.spec.bucketSize < T.wildLoad ? 0.35 : 1) / T.wildDeep : 1 / (fieldOf(g)?.tough ?? 1);
   for (const f of fires(g)) {
     if (f.heat <= 0) continue;
     g.drop && (g.drop.miss = Math.min(g.drop.miss, Math.hypot(f.x - s.x, f.z - s.z)));
@@ -112,7 +114,7 @@ function land(g, s) {
     if (!out) continue;
     f.heat -= out; f.steam = 1.2;
     if (g.drop) g.drop.heat += out;
-    if (f.heat < 0.5) { f.heat = 0; const left = fires(g).filter(f => f.heat > 0).length; if (left && !g.field) g.emit('doused', `Flames out here. ${left} ${left > 1 ? 'spots' : 'spot'} left.`); }
+    if (f.heat < 0.5) { f.heat = 0; const left = fires(g).filter(f => f.heat > 0).length; if (left && !wild) g.emit('doused', `Flames out here. ${left} ${left > 1 ? 'spots' : 'spot'} left.`); }
   }
 }
 function report(g) {
@@ -121,8 +123,8 @@ function report(g) {
   if (!ablaze(g) || kg < 30) return;
   if (heat < 3) g.run.missed++;
   if (heat < 3) return g.emit('missed', `Missed. The water landed ${Math.round(miss)} m from the nearest flames.`);
-  if (g.field) return g.emit('doused', `${heat > kg * T.waterPower * 0.45 / T.wildDeep ? 'A good line of water' : 'Some of it hit'}. ${fires(g).filter(f => f.heat > 0).length} fires still burn.`);
-  g.emit('doused', `${heat > kg * T.waterPower * 0.45 ? 'Direct hit' : 'Partial hit'}. Fire down to ${Math.ceil(fireLeft(g))}%.`);
+  if (g.current.kind === 'wildfire') return g.emit('doused', `${heat > kg * T.waterPower * 0.45 / T.wildDeep ? 'A good line of water' : 'Some of it hit'}. ${fires(g).filter(f => f.heat > 0).length} fires still burn.`);
+  g.emit('doused', `${heat > kg * T.waterPower * 0.45 / (fieldOf(g)?.tough ?? 1) ? 'Direct hit' : 'Partial hit'}. Fire down to ${Math.ceil(fireLeft(g))}%.`);
 }
 
 /** Meters above the flames where the rotor wash of this helicopter starts to fan them. */

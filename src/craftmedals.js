@@ -20,12 +20,13 @@ export function tally(g, craft) {
 
 // Until one of these is over, nothing has been done yet, so changing helicopter is free.
 const WAITING = ['board', 'load', 'wait', 'up', 'search'];
-const CLOCKS = ['overboard', 'beacon', 'flood']; // here `begun` only means that time is running
+const CLOCKS = ['overboard', 'beacon', 'flood', 'evacuate', 'firetank']; // here `begun` only means that time is running
 /** Part of the job is done, or being done right now. */
 export function underway(g) {
   const j = g.current, f = g.field;
   if (g.carry || g.aboard || g.tour || g.heli.cabin || g.cargo.some(c => c.delivered || Math.hypot(c.x - c.home.x, c.z - c.home.z) > AWAY)) return true;
   if (j.kind === 'fire' || j.kind === 'wildfire') return g.splash.length > 0;
+  if (j.kind === 'evacuate' && g.splash.length) return true;
   if (!f) return false;
   return !!(f.found || f.stop || f.total || f.safe || f.mix || f.charges?.length || (f.begun && !CLOCKS.includes(j.kind)) || (f.phase && !WAITING.includes(f.phase))
     || f.spots?.some(o => o.done) || f.trees?.some(t => t.cut) || f.slabs?.some(s => s.gone) || f.forms?.some(o => o.fill));

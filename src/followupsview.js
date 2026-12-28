@@ -33,13 +33,14 @@ export class EmbersView {
     const list = [], logs = put(this.group, new THREE.Group()), char = mat(0x2b2623);
     for (let i = 0; i < 90; i++) { const p = [...BURNT, ...FRONT][i % 19], x = p.x + (hash(i, 4) - 0.5) * 46, z = p.z + (hash(4, i) - 0.5) * 46; if (BURNT.some(b => Math.hypot(b.x - x, b.z - z) < 10)) continue; const y = landHeight(x, z), high = 0.7 + 2.6 * hash(i, 11) ** 2; if (i % 5) list.push([x, y - 0.2, z, 0.45, high, 0.45, 0x2b2623]); else { const l = cyl(0.2, 0.3, 5, char, 6); l.rotation.set(Math.PI / 2, 0, i); put(logs, l, x, y + 0.35, z); } }
     this.group.add(pile(list));
-    this.embers = Array.from({ length: 4 }, () => { const e = put(this.group, new THREE.Group()); put(e, cyl(1, 1.5, 0.5, mat(0x3a322d), 9), 0, 0.2, 0); e.userData.core = put(e, cyl(0.6, 0.75, 0.2, glow(0xff5a1c), 8), 0, 0.42, 0); return e; });
-    const ring = new THREE.RingGeometry(0.96, 1, 48); ring.rotateX(-Math.PI / 2); this.close = put(this.group, new THREE.Mesh(ring, glow(0xff5a3c, { transparent: true, opacity: 0.85, depthTest: false, side: THREE.DoubleSide })));
-    this.people = [0xd9412b, 0xe0a526].map(c => { const p = put(this.group, cast(person(c))); put(p, new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 5, 0, 7, 0, 1.6), mat(0xf2c230)), 0, 1.72, 0); return p; });
-    this.smoke = new Puffs(this.group, 160, 0xb9b2aa, 5, 0.4, true); this.sparks = new Puffs(this.group, 90, 0xff9a3c, 0.5, 0.95);
+    this.crew = put(this.group, new THREE.Group()); // hidden while seed goes on the same ash
+    this.embers = Array.from({ length: 4 }, () => { const e = put(this.crew, new THREE.Group()); put(e, cyl(1, 1.5, 0.5, mat(0x3a322d), 9), 0, 0.2, 0); e.userData.core = put(e, cyl(0.6, 0.75, 0.2, glow(0xff5a1c), 8), 0, 0.42, 0); return e; });
+    const ring = new THREE.RingGeometry(0.96, 1, 48); ring.rotateX(-Math.PI / 2); this.close = put(this.crew, new THREE.Mesh(ring, glow(0xff5a3c, { transparent: true, opacity: 0.85, depthTest: false, side: THREE.DoubleSide })));
+    this.people = [0xd9412b, 0xe0a526].map(c => { const p = put(this.crew, cast(person(c))); put(p, new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 5, 0, 7, 0, 1.6), mat(0xf2c230)), 0, 1.72, 0); return p; });
+    this.smoke = new Puffs(this.crew, 160, 0xb9b2aa, 5, 0.4, true); this.sparks = new Puffs(this.crew, 90, 0xff9a3c, 0.5, 0.95);
   }
   update(game, dt, waiting) {
-    const f = game.current?.kind === 'mopup' ? game.field : null, h = game.heli; this.group.visible = !!f; if (!f) return;
+    const f = game.current?.kind === 'mopup' ? game.field : null, h = game.heli; this.group.visible = !!f || game.current?.kind === 'seeding'; this.crew.visible = !!f; if (!f) return;
     this.embers.forEach((e, i) => {
       const s = f.spots[i]; e.position.set(s.x, s.y, s.z); e.userData.core.visible = !s.done; e.userData.core.material.color.set(0x5a1c08).lerp(this.hot ??= new THREE.Color(0xff8a2c), s.heat / 100);
       // A thread of smoke gives a careful eye a hint. Fanned embers throw sparks.

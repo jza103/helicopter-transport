@@ -111,6 +111,16 @@ export const TUNE = {
   yardNoise: 0.9, // % of calm per second right over the yard, in the Wren
   visitTime: 12, // s the doctor needs
 
+  // More jobs in the valley
+  campFire: 0.15, // m per second, roughly, that an unbroken fire crawls towards the camp
+  campGrow: 0.2, // heat per second, out of 100
+  highGrow: 0.1, // the same for the fire below the summit
+  highBurn: 0.09, // % of the mountain forest per second with all of it alight
+  tankFill: 16, // kg per second out of the hose
+  seedFlow: 12, // kg per second out of the spreader
+  seedNeed: 6, // kg for one square of 12 by 12 m
+  lineScan: 45 / 3.6, // m/s; any faster and the infrared picture smears
+
   // Night jobs and the orchard
   lampWidth: 12, // degrees across
   lampRange: 230, // m

@@ -31,7 +31,7 @@ import { HIGHRISE, ROOFS, BLAZE, towers, HELIPORT, RIG, RIG_DROP, LANE, DITCHED,
 import { VILLAGE, STATION, STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, CLINIC, HERD, PEN, THIN, REFUGE, ROPE_START, ROPE_END } from '../src/arctic.js';
 import { JUNGLE, POST, DIG, VILLAGES, FORMS, CHUTE, YARD, SCAN, CROSSING, CLEARING, IDOL, PLINTH } from '../src/jungle.js';
 import { treeReach } from '../src/world.js';
-import { BASE, RIDGE, FIRE, FRONT, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, MILL, POWER, LOG_YARD, powerAt, alongPower, wireY, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
+import { BASE, RIDGE, FIRE, FRONT, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, MILL, POWER, LOG_YARD, BUS, SEEDS, TANK_SPOT, HIGHFIRE, powerAt, alongPower, wireY, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
 
 const still = { x: 0, y: 0, z: 0 };
 const centred = { fwd: 0, right: 0, yaw: 0 };
@@ -1790,4 +1790,92 @@ test('test flight: the Mule wins its own medal on a job the Atlas already has go
   g.step({ ...centred, lever: 0.6 }); assert.deepEqual(g.run.by, ['medium']);
   const c = g.carry, d = g.spot; g.carry = null; Object.assign(c, { x: d.x, z: d.z, y: groundHeight(d.x, d.z), vx: 0, vy: 0, vz: 0 }); for (let t = 0; t < 2 && !g.wings.fuel.medium; t += STEP) g.step({ ...centred, lever: 0.6 });
   assert.ok(g.wings.fuel.medium >= 1 && g.wings.fuel.heavy === 3, JSON.stringify(g.wings));
+});
+
+/* ---- More jobs in the valley ---- */
+const seats = g => AIRCRAFT[g.craft].seats, refill = g => { g.heli.fuel = g.spec.fuelMax; };
+test('the power line: every hot joint is found, with a clear picture, by flying beside it slowly', () => {
+  const g = seat('inspect', 'small'), h = g.heli, f = g.field;
+  let s = -5; g.sight = { ...powerAt(0, 0) };
+  flyTo(g, powerAt(s, -24), () => 95, () => far2(h, powerAt(s, -24)) < 6 && Math.hypot(h.vx, h.vz) < 4, 90);
+  flyTo(g, powerAt(s, -24), () => groundHeight(h.x, h.z) + 20, () => h.y < groundHeight(h.x, h.z) + 24, 60); g.toggleHook(); assert.ok(g.ir);
+  // Where the line of sight through the wire meets the ground.
+  const watch = at => { const o = { ...powerAt(at, 0), y: wireY(clamp(at, 0, POWER.length)) }; let k = 1; for (; k < 6; k += 0.02) if (h.y + (o.y - h.y) * k < groundHeight(h.x + (o.x - h.x) * k, h.z + (o.z - h.z) * k)) break; look(g, { x: h.x + (o.x - h.x) * k, z: h.z + (o.z - h.z) * k }, 0.1); };
+  const goal = powerAt(s, -24);
+  for (const way of [1, -1]) if (!g.did('inspect')) flyTo(g, goal, () => groundHeight(h.x, h.z) + 20, () => { s += (f.hot.some(o => !o.found && far2(o, powerAt(s, 0)) < 3) ? 0.4 : 6) * way * STEP; watch(s); Object.assign(goal, powerAt(s, -24)); return g.did('inspect') || (way < 0 ? s < 0 : s > POWER.length); }, 90, 9);
+  assert.ok(g.did('inspect') && g.medals.inspect >= 2, `medal ${g.medals.inspect}, seen ${f.line.filter(o => o.seen).length}, hot ${f.hot.filter(o => o.found).length}, ${g.result?.text}, wrong ${f.wrong}, near ${f.near}`);
+});
+/** Fills the bucket at a, drops it on the hottest fire from `up` meters above it. */
+function douse(g, up) {
+  const h = g.heli, o = g.field.fires.filter(o => o.heat > 0).sort((a, b) => b.heat - a.heat)[0]; if (!o) return;
+  flyTo(g, o, () => o.y + up, () => far2(g.hook, o) < 6 && Math.hypot(h.vx, h.vz) < 5, 120, 26); g.toggleHook();
+  flyTo(g, o, () => o.y + up, () => !g.open && !g.drop, 30);
+}
+/** Flies the camp job: water in, campers out. Without water it is a plain shuttle. */
+function clearCamp(g, water, limit = 1400) {
+  const h = g.heli, f = g.field, t0 = g.time, river = { x: riverX(BUS.z), z: BUS.z }, on = () => g.current?.kind === 'evacuate' && g.time - t0 < limit && !g.events.some(e => e.type === 'job-failed');
+  if (g.rig !== 'bucket') { settle(g, 0.5); g.toggleHook(); }
+  // Along the canyon, well above its floor.
+  const along = (to, until) => { const goal = { x: h.x, z: h.z }; flyTo(g, goal, () => 80 + Math.max(0, h.x - 250) * 0.045, () => { const way = Math.sign(to - h.x), x = h.x + way * 50, z = x > 300 ? canyonZ(x) : BUS.z + (canyonZ(300) - BUS.z) * clamp((x - BUS.x) / 115, 0, 1); goal.x = h.x + way * 250; goal.z = h.z + (z - h.z) * 5; return until() || !on(); }, 200, 30); };
+  flyTo(g, h, () => 60, () => h.y > 50); flyTo(g, BUS, () => 70, () => far2(h, BUS) < 60, 120, 40);
+  while (on()) {
+    if (water) { flyTo(g, river, () => (far2(h, river) > 40 ? 60 : 30), () => far2(g.hook, river) < 6 && Math.hypot(h.vx, h.vz) < 3, 120, 40); flyTo(g, river, () => WATER + 13, () => g.water >= g.spec.bucketSize, 60); flyTo(g, river, () => 90, () => h.y > 60); }
+    along(CAMP.x - 60, () => h.x > CAMP.x - 200); if (!on()) break;
+    if (water) douse(g, 50); if (!on()) break;
+    flyTo(g, CAMP, () => CAMP.y + 50, () => near(g, CAMP), 120, 20); flyTo(g, CAMP, () => CAMP.y - 5, () => h.grounded || !on(), 60); settle(g, seats(g) + 1); refill(g);
+    if (!on()) break; flyTo(g, CAMP, () => CAMP.y + 80, () => h.y > CAMP.y + 60, 90); along(BUS.x, () => h.x < BUS.x + 70);
+    flyTo(g, BUS, () => 25, () => near(g, BUS), 120, 48); flyTo(g, BUS, () => -2, () => h.grounded || !on(), 60);
+    for (let t = 0; t < 12 && on() && f.aboard; t += 1) settle(g, 1); refill(g); if (!on()) break; flyTo(g, BUS, () => 60, () => h.y > 40, 60);
+  }
+  return f;
+}
+test('the camp fire: water in, campers out, and the Mule has everyone on the bus in time', () => {
+  const g = seat('evacuate', 'medium'), f = clearCamp(g, true);
+  assert.ok(g.did('evacuate') && g.medals.evacuate >= 2, `medal ${g.medals.evacuate}, gap ${f.gap}, ${f.safe} safe, ${g.time} s`);
+});
+test('the camp fire: without a drop of water it comes much closer', () => {
+  const g = seat('evacuate', 'medium'), f = clearCamp(g, false);
+  assert.ok(!g.did('evacuate') && g.events.some(e => e.type === 'job-failed'));
+});
+test('the mountain fire: a tank on the ridge, then short trips with the bucket', () => {
+  const g = seat('firetank', 'medium'), h = g.heli, f = g.field, c = g.cargo[0];
+  flyTo(g, c, () => c.y + 25, () => far2(g.hook, c) < 1.5); flyTo(g, c, () => c.y + 16.5, () => g.hookable(), 40); g.toggleHook(); assert.equal(g.carry, c);
+  flyTo(g, c, () => 60, () => h.y > 50); // The wind pushes the wide tank out to one side, so steer the tank and not the helicopter.
+  const spot = { ...TANK_SPOT }, lead = () => { const near = far2(h, TANK_SPOT) < 20; spot.x = TANK_SPOT.x + (near ? h.x - c.x : 0); spot.z = TANK_SPOT.z + (near ? h.z - c.z : 0); return far2(c, TANK_SPOT); };
+  flyTo(g, spot, () => 165, () => lead() < 2.5 && Math.hypot(h.vx, h.vz) < 1.5, 150, 30);
+  flyTo(g, spot, () => groundHeight(TANK_SPOT.x, TANK_SPOT.z) + 12, () => lead() < 4 && c.onGround, 60); g.toggleHook(); for (let t = 0; t < 1; t += STEP) g.step(pilot(g, h, h.y + 5)); assert.ok(c.delivered, "tank stands" + far2(c, TANK_SPOT));
+  flyTo(g, RIDGE, () => RIDGE.y + 25, () => near(g, RIDGE)); flyTo(g, RIDGE, () => RIDGE.y - 5, () => h.grounded); settle(g, 1); assert.match(g.buttonLabel, /bucket/); g.toggleHook(); assert.equal(g.rig, 'bucket');
+  flyTo(g, RIDGE, () => RIDGE.y + 30, () => h.y > RIDGE.y + 25); let trips = 0;
+  while (!g.did('firetank') && trips < 25) { trips++; h.fuel = 180;
+    const t0 = g.time, dip = { x: c.x, z: c.z }, lead = () => { const near = far2(h, c) < 12; dip.x = c.x + (near ? h.x - g.hook.x : 0); dip.z = c.z + (near ? h.z - g.hook.z : 0); return far2(g.hook, c); };
+    flyTo(g, dip, () => c.y + 28, () => lead() < 2.2 && Math.hypot(h.vx, h.vz) < 1.6, 120, 30); const t1 = g.time; flyTo(g, dip, () => c.y + 14.3, () => { lead(); return g.water >= g.spec.bucketSize || /Lift out/.test(g.brief); }, 120);
+    const t2 = g.time; flyTo(g, c, () => c.y + 40, () => h.y > c.y + 32); douse(g, 50); }
+  assert.ok(g.did('firetank') && g.medals.firetank >= 2, `medal ${g.medals.firetank}, left ${f.left}, fire ${f.fires.map(o => o.heat | 0)}`);
+});
+test('seeding: three loads in straight lines cover the hillside', () => {
+    const g = seat('seeding', 'medium'), h = g.heli, f = g.field, c = g.cargo[0], cells = f.cells, rows = [];
+    // Lines across the slope, 15 m apart.
+    for (let k = -300; k < 460; k += 15) { const on = cells.filter(o => Math.abs(o.z - (o.x - 215) * 0.9 + 275 + k + 0) < 11).sort((a, b) => a.x - b.x); if (on.length) rows.push([on[0], on.at(-1)]); }
+    flyTo(g, h, () => 60, () => h.y > 50); const hold = secs => { for (let t = 0; t < secs; t += STEP) g.step(pilot(g, SEEDS, SEEDS_Y() + 15)); };
+    const SEEDS_Y = () => groundHeight(SEEDS.x, SEEDS.z);
+    flyTo(g, c, () => 28, () => far2(g.hook, c) < 1.5, 120, 40); flyTo(g, c, () => c.y + 16.6, () => g.hookable(), 40); g.toggleHook(); hold(5);
+    const go = (o, up, speed, until) => flyTo(g, o, () => Math.max(groundHeight(h.x, h.z), groundHeight(h.x + h.vx * 2, h.z + h.vz * 2)) + up, () => until() || !g.current || g.current.id !== 'seeding', 90, speed);
+    const load = () => { go(SEEDS, 45, 30, () => far2(c, SEEDS) < 2 && Math.hypot(h.vx, h.vz) < 1.5); go(SEEDS, 14, 3, () => c.onGround); hold(5); go(SEEDS, 45, 10, () => h.y > 35); };
+    let way = 0;
+    // Opens the spreader only where most of the ring lies on bare ash.
+    const sowing = () => { const r = f.at.r, bare = cells.filter(o => o.got < 0.65 && far2(o, f.at) < r).length * 144 > Math.PI * r * r * (way > rows.length ? 0.12 : 0.3); if (f.mix > 0 && bare !== f.open) g.toggleHook(); };
+    for (const row of [...rows, ...rows]) for (let part = 0; part < 4 && !g.did('seeding'); part++) {
+      if (f.mix < 5) load(); if (g.did('seeding')) break;
+      const [a, b] = way++ % 2 ? [row[1], row[0]] : row, n = far2(a, b), ux = n ? (b.x - a.x) / n : 0.74, uz = n ? (b.z - a.z) / n : 0.67;
+      go({ x: a.x - ux * 45, z: a.z - uz * 45 }, 38, 22, () => far2(h, { x: a.x - ux * 45, z: a.z - uz * 45 }) < 12);
+      go({ x: b.x + ux * 130, z: b.z + uz * 130 }, 34, 13, () => { sowing(); return (c.x - b.x) * ux + (c.z - b.z) * uz > 15 || f.mix <= 0; });
+      if (f.open) g.toggleHook(); refill(g); if (f.mix > 0) break;
+    }
+  const got = f.cells.filter(o => o.got >= 0.6).length / f.cells.length;
+  assert.ok(g.medals.seeding >= 2, `medal ${g.medals.seeding}, ${got}, ${f.wasted} kg wasted`);
+});
+test('seeding: heaps and wind waste seed, and only burnt ground counts', () => {
+  const sow = (pace, up, wind = 'off') => { const g = startScenario('seedline', { ...all, wind }), f = g.field, c = g.cargo[0]; for (let t = 0; t < 8; t += STEP) { c.x = 224 + 0.74 * (t * pace); c.z = -262 + 0.67 * (t * pace); c.y = groundHeight(c.x, c.z) + up; if (!f.open && f.mix > 0) f.open = true; FIELD.seeding.step(g, f, STEP); } return f.wasted / (320 - f.mix); };
+  assert.ok(sow(12, 18) < 0.5 && sow(3, 18) > sow(12, 18) + 0.2, `${sow(12, 18)}, ${sow(3, 18)}`);
+  const g = startScenario('seedline', all), f = g.field; f.open = true; Object.assign(g.cargo[0], { x: 60, z: 0, y: 40 }); FIELD.seeding.step(g, f, 1); assert.ok(f.wasted > 11 && !f.over && f.cells.every(o => !o.got));
 });
