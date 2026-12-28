@@ -1,4 +1,4 @@
-// All sound is synthesised: blade slap, turbine whine, warning tones.
+// All sound is synthesised: blade slap, wind, rain, warning tones. No steady tones: they grate after a minute.
 import { AIRCRAFT } from './aircraft.js';
 
 export class Sound {
@@ -24,8 +24,6 @@ export class Sound {
     this.rain = noise('highpass', 1800);
     this.lfo = c.createOscillator(); this.lfo.type = 'sawtooth'; this.lfo.frequency.value = 11;
     this.depth = c.createGain(); this.depth.gain.value = 0; this.lfo.connect(this.depth).connect(this.slap.g.gain); this.lfo.start();
-    this.whine = c.createOscillator(); this.whine.type = 'triangle';
-    this.whineGain = c.createGain(); this.whineGain.gain.value = 0; this.whine.connect(this.whineGain).connect(this.out); this.whine.start();
     this.beepAt = 0;
   }
 
@@ -66,7 +64,6 @@ export class Sound {
     set(this.lfo.frequency, 11 * h.rpm / Math.sqrt(AIRCRAFT[h.craft].look.scale) ** 3);
     set(this.slap.g.gain, on * load * 0.55); set(this.depth.gain, on * load * 0.5);
     set(this.slap.f.frequency, 180 + h.lever * 260 + h.vrs * 300);
-    set(this.whine.frequency, 620 * h.rpm); set(this.whineGain.gain, on * 0.018);
     set(this.wind.g.gain, on * Math.min(0.3, h.airspeed * 0.007));
     set(this.rain.g.gain, rain * 0.09);
     if (warn && t > this.beepAt) { this.beepAt = t + 0.34; this.tone(warn === 'vrs' ? 520 : 880, 0.14, 0.07); }

@@ -472,7 +472,7 @@ export class View {
 
   lineman(game) { return game.current?.kind === 'lineman' && game.field.phase === 'fly' && !!game.heli.cabin; }
   ramp(game) { return game.current?.kind === 'ramp' && game.field.phase === 'up' && !!AIRCRAFT[game.craft].ramp; }
-  /** The small second view right now: its name on the button and its title, or why there is none. */
+  /** The small second view right now: its name on the button, its title and whether it has a mirror (`sling`), or why there is none. */
   insetFor(game) {
     if (game.crashed || game.heli.grounded) return { none: 'The second view opens once you are in the air' };
     if (aimsLamp(game)) return { name: 'Zoom view', title: game.ir ? 'Infrared, zoomed' : 'Spotlight, zoomed' };
@@ -482,7 +482,7 @@ export class View {
     if (stowed(game)) return { none: 'Nothing hangs below you, so there is no sling view' };
     if (this.mode === 'down') return { none: 'You are already looking down. Change the view to use the sling view' };
     const name = game.rig === 'saw' ? 'Saw view' : 'Sling view';
-    return { name, title: this.mirror ? 'Mirror' : name, mirror: this.mirror };
+    return { name, title: this.mirror ? 'Mirror' : name, mirror: this.mirror, sling: true };
   }
   // A camera that follows the load, a mirror on the nose, or a camera beside the searchlight
   // that zooms in on what it lights.

@@ -5,7 +5,7 @@ export const TOGGLES = [
   ['dpadPedals', 'D-pad left and right nudge the tail rotor, not the cyclic'],
   ['medalList', 'Show every medal target while flying'],
   ['slingView', 'Sling view, or a zoomed spotlight at night'],
-  ['slingMirror', 'Sling view style', 'Mirror (realistic)', 'Game camera'],
+  ['slingMirror', 'Sling view style. The sling view button also switches it', 'Mirror (realistic)', 'Game camera'],
   ['noseCue', 'Arrows show the nose when the camera looks another way'],
   ['invertX', 'Invert camera left and right'],
   ['invertY', 'Invert camera up and down'],

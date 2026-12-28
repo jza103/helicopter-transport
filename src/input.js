@@ -59,7 +59,7 @@ export class Input {
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) surface.addEventListener(n, up);
 
     const trims = { KeyT: 'trim', KeyG: 'trimPedal', KeyF: 'trimCyclic' };
-    const once = { Space: 'hook', KeyC: 'view', KeyV: 'sling', KeyP: 'pause', Escape: 'pause', KeyR: 'recentre', KeyO: 'live', KeyQ: 'shorter', KeyE: 'longer' };
+    const once = { Space: 'hook', KeyC: 'view', KeyV: 'sling', KeyP: 'pause', Escape: 'pause', KeyR: 'recentre', KeyO: 'live', KeyM: 'messages', KeyQ: 'shorter', KeyE: 'longer' };
     const game = [...Object.keys(once), ...Object.keys(trims), 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
     addEventListener('keydown', e => {
       if (e.target.matches?.('input, textarea') || !game.includes(e.code) || e.metaKey || e.ctrlKey) return;

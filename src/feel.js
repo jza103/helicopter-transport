@@ -162,6 +162,9 @@ export const GROUPS = [
     p('pourRate', 'Concrete pours', 30, 300, 5, 'kg/s', 'How fast the skip fills under the mixer and empties over a pier. Slower means a longer steady hover.'),
     p('concreteSets', 'Concrete sets in', 40, 300, 10, 's', 'How long you have from the mixer until the concrete in the skip is hard and wasted.'),
   ] },
+  { id: 'messages', set: 'feel', name: 'Messages on screen', items: [
+    p('messageTime', 'Messages stay for', 0.5, 3, 0.1, '×', 'How long pop-up messages stay on screen. Every message is also kept under Pause, Messages.'),
+  ] },
   { id: 'slingview', set: 'feel', name: 'Sling view', items: [
     p('slingSize', 'Sling view size', 0.7, 1.6, 0.05, '%', 'How big the second view is on screen. Small screens limit it.', 100),
     p('slingWidth', 'Game camera: width of view', 3, 14, 0.5, 'm', 'How much shows to each side of the load. Lower zooms in on the load, higher shows more of what is around it.'),
@@ -215,7 +218,7 @@ const FEEL_DEFAULTS = {
   padCyclicSens: 1, padCyclicCurve: 1.5, padCyclicDead: 0.12, padPedalSens: 1, padPedalCurve: 2.2, padPedalDead: 0.02, padPedalRamp: 2.4, triggerForce: 0.7, triggerLink: 0.7,
   padLeverSens: 0.42, padLeverCurve: 1.5, padLeverDead: 0.05, padLeverStart: 0.1, padLeverRamp: 0.9, padSmooth: 0, padTrimStep: 0.3, padPedalStep: 0.16, lookSpeed: 2.4, lookCurve: 1.5,
   touchCyclicSens: 1, touchCyclicCurve: 1.5, touchCyclicDead: 0, touchReach: 74, touchLeverFine: 430, touchLeverFast: 190, touchPedalSens: 1, touchPedalCurve: 1.5, touchPedalDead: 0.3,
-  slingSize: 1, slingWidth: 6.5, slingAngle: 0, mirrorWide: 60, mirrorTilt: 22,
+  messageTime: 1, slingSize: 1, slingWidth: 6.5, slingAngle: 0, mirrorWide: 60, mirrorTilt: 22,
   keyCyclicSens: 1, keyCyclicRamp: 1.8, keyCyclicBack: 5, keyLeverSens: 0.26,
 };
 const items = GROUPS.flatMap(g => g.items.map(i => ({ ...i, set: g.set })));

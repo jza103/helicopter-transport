@@ -16,8 +16,9 @@ import { Sound } from './audio.js';
 import { View } from './view.js';
 import { SCENARIO_GROUPS, startScenario } from './scenarios.js';
 import { LivePanel, TuneMenu, switchesFor } from './tune.js';
+import { Messages, ago } from './messages.js';
 import { VERSION } from './version.js';
-import { load, save as packControls, tokenName } from './controls.js';
+import { load, save as packControls, slingNext, slingNow, tokenName, turnSling } from './controls.js';
 import { ControlsMenu, moveFocus, nudge } from './menu.js';
 
 const $ = id => document.getElementById(id);
@@ -39,7 +40,7 @@ try { view = new View($('scene')); } catch (e) {
   throw e;
 }
 
-let running = false, last = 0, bank = 0, saveIn = 5, toastFor = 0;
+let running = false, last = 0, bank = 0, saveIn = 5, toastFor = 0; // toastFor is for the middle of the screen
 const flying = () => running && !document.hidden;
 // Whenever the rules hand over another helicopter, or put it somewhere else, the controls start from its settings.
 let flown = game.heli, taught = false;
@@ -50,17 +51,34 @@ function takeOver() {
   if (school) { view.recentre(flown.yaw); view.eye = null; }
 }
 
-// Notices take over the task line at the top for a moment, so they never cover the view.
+// Notices have their own corner, clear of the objective and the view, and all of them go in the log.
 // Only a crash, when there is nothing left to fly, uses the middle of the screen.
-let notice = '';
-// Longer texts stay longer.
-function toast(text, long, middle = false) { notice = text; $('toast').textContent = text; $('toast').classList.toggle('on', middle); toastFor = Math.max(long ? 6 : 3, text.length / 13); }
+const messages = new Messages();
+const about = () => game.current?.title ?? game.place.name;
+function toast(text, long, middle = false) {
+  if (!middle) return messages.add(text, { long, about: about(), time: input.feel.messageTime });
+  messages.note(text, { about: about(), warning: true });
+  $('toast').textContent = text; $('toast').classList.add('on'); toastFor = Math.max(6, text.length / 13);
+}
+// Feedback on a button the player just pressed.
+const reply = text => messages.add(text, { quiet: true, time: input.feel.messageTime });
+function clearToasts() { messages.clear(); toastFor = 0; }
+let drawn = null;
+function drawNotes() {
+  if (drawn === messages.now) return;
+  drawn = messages.now;
+  // Kept elements stay in place, so only a new message is animated and read out.
+  const old = [...$('notes').children];
+  $('notes').replaceChildren(...drawn.map(m => old.find(e => e.message === m) ?? Object.assign(document.createElement('div'), { message: m, textContent: m.text })));
+}
+
 
 // How a finished job went. It stays until it is tapped, the next job is picked, or half a minute of flying.
 let resultFor = 0;
 function showResult(r) {
   resultFor = r ? 30 : 0; $('result').hidden = !r;
   if (!r) return;
+  messages.note(`${MEDALS[r.medal]} medal. ${[r.title, ...r.lines].map(l => l.replace(/\.?$/, '.')).join(' ')}`, { about: about() });
   const line = t => Object.assign(document.createElement('span'), { textContent: t }), head = document.createElement('strong');
   head.append(dot(r.medal), `${MEDALS[r.medal]} medal`);
   $('result').replaceChildren(head, line(r.title), ...r.lines.map(line));
@@ -73,9 +91,17 @@ function setView(mode) {
   if (mode !== 'down') lastView.set(mode);
 }
 function toggleSling() {
-  const s = input.settings, { none } = view.insetFor(game);
-  s.slingView = !s.slingView; menu.save();
-  if (none) toast(s.slingView ? none : 'Sling view off');
+  const look = view.insetFor(game), mirrored = !look.name || !!look.sling, to = turnSling(input.settings, mirrored);
+  menu.save();
+  reply(`${mirrored ? 'Sling view' : look.name}: ${mirrored ? SLING[to] : to === 'off' ? 'off' : 'on'}.${look.none && to !== 'off' ? ` ${look.none}.` : ''}`);
+}
+const SLING = { camera: 'game camera', mirror: 'mirror', off: 'off' };
+const showStyle = () => { $('slingStyle').textContent = `Sling view: ${SLING[slingNow(input.settings)]}`; };
+$('slingStyle').onclick = () => { turnSling(input.settings); menu.save(); };
+/** What works the sling view on the device in hand. */
+function slingKey() {
+  const b = input.settings.bind;
+  return { keyboard: 'V', touch: 'Tap' }[input.device] ?? (b.sling ? tokenName(b.sling) : `Hold ${tokenName(b.view)}`);
 }
 $('inset').onclick = toggleSling;
 $('sling').onclick = () => { $('sling').blur(); toggleSling(); };
@@ -97,7 +123,7 @@ $('go').onclick = () => { $('start').hidden = true; pause(false); };
 $('menu').onclick = () => pause(true);
 $('resume').onclick = () => pause(false);
 const menu = new ControlsMenu($('bindings'), input, () => { saveControls(); tuner?.save(); });
-function saveControls() { controls.set(packControls(input.settings)); thumbs(); }
+function saveControls() { controls.set(packControls(input.settings)); thumbs(); showStyle(); }
 let tuner = null;
 tuner = new TuneMenu($('tuneList'), input, () => { saveControls(); menu.show(); live?.refresh(); }, { triggers: () => menu.dualButton() });
 let live = null;
@@ -111,9 +137,22 @@ function thumbs() {
   $('leverThumb').textContent = s ? 'Right thumb' : 'Left thumb';
   $('stickThumb').textContent = s ? 'Left thumb' : 'Right thumb';
 }
-thumbs();
+thumbs(); showStyle();
 $('controls').onclick = () => { $('pause').hidden = true; $('controlsPanel').hidden = false; $('bindings').scrollTop = 0; menu.show(); };
 $('controlsDone').onclick = () => { menu.cancel(); $('controlsPanel').hidden = true; $('pause').hidden = false; };
+// The message log, newest first.
+let messagesFrom = null;
+function openMessages(from) {
+  messagesFrom = from; if (from) $(from).hidden = true; else { pause(true); $('pause').hidden = true; }
+  $('messagesPanel').hidden = false;
+  const list = $('messagesList'), now = Date.now(), piece = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+  $('messagesNote').textContent = messages.log.length ? 'Newest first. Red ones were warnings.' : 'Nothing yet. Tips, warnings and job news from this visit collect here.';
+  list.replaceChildren(...messages.log.map(m => { const d = document.createElement('div'); d.className = m.warning ? 'said warning' : 'said'; d.append(piece('small', `${ago(now - m.at)} · ${m.about}`), piece('span', m.text + (m.times > 1 ? ` (${m.times} times)` : ''))); return d; }));
+  list.scrollTop = 0; $('messagesDone').focus({ preventScroll: true });
+}
+function closeMessages(flyNow) { $('messagesPanel').hidden = true; if (flyNow || !messagesFrom) pause(false); else $(messagesFrom).hidden = false; }
+$('messagesBtn').onclick = () => openMessages('pause');
+$('messagesDone').onclick = () => closeMessages(false);
 // Test flights
 const options = { fuel: true, damage: true, wind: 'light' };
 const OPTION_NAMES = { fuel: 'Fuel burn', damage: 'Damage and wear' };
@@ -171,7 +210,7 @@ function openJobs(from, school = game.schooled || game.inLesson, map = school ? 
       lines.push(...medalRows(j).map(([m, text]) => ({ medal: m, text: upper(text) })));
       if (open && !game.did(j.id) && leadsText(game, j)) lines.splice(1, 0, leadsText(game, j));
       if (open && suitText(game, j)) lines.splice(1, 0, suitText(game, j));
-      card(j.title, lines, !open ? 'Locked' : here ? 'Start over' : medal ? 'Fly again' : 'Start', open && can ? () => { if (game.pick(j.id)) { showResult(null); saveGame(); closeJobs(true); toastFor = 0; if (!game.inLesson) toast(better(game, j) ? `${j.title}. The ${better(game, j)} suits this job better. Switch in the Hangar.` : j.title); } } : null, medal);
+      card(j.title, lines, !open ? 'Locked' : here ? 'Start over' : medal ? 'Fly again' : 'Start', open && can ? () => { if (game.pick(j.id)) { showResult(null); saveGame(); closeJobs(true); clearToasts(); if (!game.inLesson) toast(better(game, j) ? `${j.title}. The ${better(game, j)} suits this job better. Switch in the Hangar.` : j.title); } } : null, medal);
     }
   }
   // Coming from the world map with a job in mind, that one stands first.
@@ -194,7 +233,7 @@ function openMaps(from, at = game.map) {
     fly: id => {
       if (game.test) fly(new Game(store.get()));
       if (game.map !== id && !game.travel(id)) return openMaps(mapsFrom, id);
-      showResult(null); saveGame(); closeMaps(true); toastFor = 0; toast(MAPS[id].name);
+      showResult(null); saveGame(); closeMaps(true); clearToasts(); toast(MAPS[id].name);
     },
   } });
 }
@@ -232,7 +271,7 @@ $('hangarBtn').onclick = () => openHangar('pause');
 $('switch').onclick = () => openHangar(null);
 $('hangarDone').onclick = () => closeHangar(false);
 function fly(next) {
-  showResult(null); toastFor = 0; game = next; if (game.options !== options && !game.test) game.options.wind = options.wind; view.grow = null; view.eye = null; view.recentre(game.heli.yaw);
+  showResult(null); clearToasts(); game = next; if (game.options !== options && !game.test) game.options.wind = options.wind; view.grow = null; view.eye = null; view.recentre(game.heli.yaw);
   input.clearTrim(); input.setLever(game.heli.lever);
 }
 function showTests() {
@@ -350,8 +389,8 @@ function hud(dt) {
   else if (j && !h.grounded && game.hookable()) line = 'The hook is in reach. Hook up now.';
   else if (j && left < game.cargo.length) line = `${left} more ${left > 1 ? 'loads' : 'load'} to deliver.`;
   if (resultFor > 0 && (resultFor -= dt) <= 0) showResult(null);
-  num('brief', toastFor > 0 ? notice : line);
-  $('task').classList.toggle('notice', toastFor > 0);
+  num('brief', line);
+  messages.step(dt); drawNotes();
 
   num('height', Math.round(h.agl) + ' m');
   num('speed', Math.round(Math.hypot(h.vx, h.vz) * 3.6) + ' km/h');
@@ -436,6 +475,8 @@ function hud(dt) {
   else if (game.outside) text = game.place.leaving;
   else if (!input.assist && !h.grounded && h.pedalNeed < -0.97) text = 'Tail rotor at its limit: lower the collective';
   if (game.crashed) warn = text = '';
+  // A warning goes in the log when it comes up, not again while its numbers change.
+  const kind = text.replace(/[\d.]+/g, ''); if (kind !== hud.kind) { hud.kind = kind; if (text) messages.note(text, { about: about(), warning: true }); }
   num('warn', text); $('warn').classList.toggle('on', !!text);
   if (warn === 'vrs' && (hud.buzz = (hud.buzz ?? 0) - dt) < 0) { hud.buzz = 0.25; input.rumble(0.3 + 0.5 * h.vrs, 220); }
   sound.update(h, !game.crashed, warn, game.rain.here);
@@ -487,7 +528,7 @@ function hud(dt) {
 }
 
 function menus(actions, moves) {
-  const panel = ['start', 'pause', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel', 'mapsPanel'].map($).find(p => !p.hidden);
+  const panel = ['start', 'pause', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel', 'mapsPanel', 'messagesPanel'].map($).find(p => !p.hidden);
   if (panel?.id === 'tunePanel') {
     tuner.tick();
     if (actions.includes('pause')) return $('tuneFly').click();
@@ -499,15 +540,18 @@ function menus(actions, moves) {
   } else if (panel?.id === 'hangar' && actions.includes('pause')) return closeHangar(true);
   else if (panel?.id === 'jobsPanel' && actions.includes('pause')) return closeJobs(true);
   else if (panel?.id === 'mapsPanel' && actions.includes('pause')) return closeMaps(true);
+  else if (panel?.id === 'messagesPanel' && (actions.includes('pause') || actions.includes('messages'))) return closeMessages(true);
   else if (panel?.id === 'testPanel' && actions.includes('pause')) return $('testDone').click();
   else if (panel && actions.includes('pause')) return (panel.id === 'pause' ? $('resume') : $('go')).click();
   if (panel?.id === 'start' && actions.includes('hook') && !moves.includes('ok')) return $('go').click();
   for (const m of moves) {
+    // Nothing to pick in the log, so up and down scroll it.
+    if (panel?.id === 'messagesPanel' && (m === 'up' || m === 'down')) { $('messagesList').scrollTop += m === 'up' ? -120 : 120; continue; }
     if (m === 'up') moveFocus(panel, -1);
     if (m === 'down') moveFocus(panel, 1);
     if (m === 'left' || m === 'right') nudge(panel, m === 'right' ? 1 : -1);
     if (m === 'ok') { const b = document.activeElement; (panel.contains(b) && /BUTTON|SUMMARY/.test(b.tagName) ? b : panel.querySelector('.main')).click(); return; }
-    if (m === 'back') { if (panel.id === 'controlsPanel') $('controlsDone').click(); else if (panel.id === 'tunePanel') $('tuneBack').click(); else if (panel.id === 'testPanel') $('testDone').click(); else if (panel.id === 'hangar') $('hangarDone').click(); else if (panel.id === 'jobsPanel') $('jobsDone').click(); else if (panel.id === 'mapsPanel') $('mapsDone').click(); else if (panel.id === 'pause') $('resume').click(); return; }
+    if (m === 'back') { if (panel.id === 'controlsPanel') $('controlsDone').click(); else if (panel.id === 'tunePanel') $('tuneBack').click(); else if (panel.id === 'testPanel') $('testDone').click(); else if (panel.id === 'hangar') $('hangarDone').click(); else if (panel.id === 'jobsPanel') $('jobsDone').click(); else if (panel.id === 'mapsPanel') $('mapsDone').click(); else if (panel.id === 'messagesPanel') $('messagesDone').click(); else if (panel.id === 'pause') $('resume').click(); return; }
   }
 }
 
@@ -522,14 +566,15 @@ function frame(now) {
     for (const a of actions) {
       if (a === 'pause') { pause(true); break; }
       if (a === 'hook') game.toggleHook();
+      if (a === 'messages') { openMessages(null); break; }
       if (a === 'live') live.show();
       if (a === 'view') changeView();
       if (a === 'shorter' || a === 'longer') pullStrap(game, a === 'longer' ? 1 : -1);
       if (a === 'sling') toggleSling();
       if (a === 'recentre') { if (game.walk) view.foot.yaw = game.walk.face; else view.recentre(game.heli.yaw); }
-      if (a === 'trimmed') { toast({ trim: input.assist ? 'Trim set' : 'Cyclic and tail rotor trimmed', trimPedal: 'Tail rotor trimmed', trimCyclic: 'Cyclic trimmed' }[input.trimWhich]); sound.tone(700, 0.04, 0.08); }
-      if (a === 'assisted') toast('Tail rotor assist is on, so it needs no trim');
-      if (a === 'cleared') { toast({ trim: 'Trim cleared', trimPedal: 'Tail rotor trim cleared', trimCyclic: 'Cyclic trim cleared' }[input.trimWhich]); sound.tone(420, 0.06, 0.08); }
+      if (a === 'trimmed') { reply({ trim: input.assist ? 'Trim set' : 'Cyclic and tail rotor trimmed', trimPedal: 'Tail rotor trimmed', trimCyclic: 'Cyclic trimmed' }[input.trimWhich]); sound.tone(700, 0.04, 0.08); }
+      if (a === 'assisted') reply('Tail rotor assist is on, so it needs no trim');
+      if (a === 'cleared') { reply({ trim: 'Trim cleared', trimPedal: 'Tail rotor trim cleared', trimCyclic: 'Cyclic trim cleared' }[input.trimWhich]); sound.tone(420, 0.06, 0.08); }
     }
   } else menus(actions, moves);
   if (flying() && live.open) { for (const m of moves) live.move(m); tuner.tick(); $('live').style.setProperty('--under', $('top').getBoundingClientRect().bottom + 8 + 'px'); }
@@ -551,9 +596,12 @@ function frame(now) {
   if (input.drag.x || input.drag.y) { if (flying()) view.drag(input.drag.x, input.drag.y); input.drag = { x: 0, y: 0 }; }
   view.mirror = input.settings.slingMirror; view.feel = input.feel;
   const look = view.insetFor(game), box = $('inset'), on = input.settings.slingView;
-  $('sling').hidden = !look.name; if (look.name) num('sling', look.name); $('sling').setAttribute('aria-pressed', on);
+  $('sling').hidden = !look.name;
+  // Like the button under it, this one says what it does next.
+  const next = slingNext(input.settings, !!look.sling), does = next === 'camera' ? look.name : next === 'mirror' ? 'Mirror' : `Close ${look.mirror ? 'mirror' : 'view'}`;
+  if (look.name) num('sling', does); $('sling').classList.toggle('open', on);
   box.hidden = !(running && on && look.name); box.classList.toggle('mirror', !!look.mirror); box.style.setProperty('--size', input.feel.slingSize); view.noseCue = input.settings.noseCue; view.inset = null;
-  if (!box.hidden) { num('insetName', look.title); const r = box.getBoundingClientRect(); view.inset = { x: r.left + 2, y: r.top + 2, w: r.width - 4, h: r.height - 4 }; }
+  if (!box.hidden) { num('insetName', look.title); num('insetHint', `${slingKey()}: ${next === 'mirror' ? 'mirror' : 'close'}`); const r = box.getBoundingClientRect(); view.inset = { x: r.left + 2, y: r.top + 2, w: r.width - 4, h: r.height - 4 }; }
   view.update(game, flying() ? dt : 0);
   hud(flying() ? dt : 0);
 }

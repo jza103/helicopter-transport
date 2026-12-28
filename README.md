@@ -34,6 +34,7 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | `src/saw.js` | Tree saw and power line; drawn by `src/sawview.js` |
 | `src/lineman.js` | Live power line: the lineman, the bond to the wire, exact contact with the wires; drawn by `src/linemanview.js` |
 | `src/logging.js` | Heli-logging: logs that tip up, fuel pumped out for lift; drawn by `src/logview.js` |
+| `src/messages.js` | Pop-up messages: how long they stay, and the log |
 | `src/slingview.js` | Where the sling view looks from: game camera or mirror |
 | `src/crew.js` | People on the ground around a job |
 | `src/scenarios.js` | Test flights |
