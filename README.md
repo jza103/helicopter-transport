@@ -16,7 +16,9 @@ Every mission has a fixed number, listed in `src/numbers.js` and used on screen,
 
 Pause, then Codex, explains every kind of mission: how the work is done in the real world, a true example, what the game changes, and the sources.
 
-Pause, then Time of day, turns day into night. At night every helicopter can switch on its light (H, the Light button, or hold the right stick button): the Wren has a narrow, long beam, the Mule a wide floodlight. Sixteen hidden things are scattered over the maps, some found with the light, some on foot, some by landing on top. The world map keeps count.
+Pause, then Time of day, turns day into night. At night every helicopter can switch on its light (H, the Light button, or hold the right stick button): the Wren has a narrow, long beam, the Mule a wide floodlight. Twenty-four hidden things are scattered over the maps, some found with the light, some on foot, some by landing. Pause, then Free flight, leaves the job in hand to look for them: only there do odd things in the landscape get a message, and a few never do. In free flight the main button opens the Notebook, which keeps the clues.
+
+In the valley, Ada's notebook is a trail: each page leads to the next, and the last step is a ring in which three stones have to be flown into the right places.
 
 The Mule can wear floats, fitted in the Hangar, and land on water with them. Coast guard jobs lend them.
 
@@ -70,7 +72,8 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | `src/slingview.js` | Where the sling view looks from: game camera or mirror |
 | `src/crew.js` | People on the ground around a job |
 | `src/findlist.js` | The hidden things on every map: where they are, how they are found, clues and stories |
-| `src/finds.js` | Rules for finding them with a light, on foot or by landing, and the light switch; drawn by `src/findsview.js` |
+| `src/finds.js` | Rules for finding them with a light, on foot, by landing or from high above, hints in free flight, and the light switch; drawn by `src/findsview.js` |
+| `src/trail.js` | The ring at the end of Ada's trail: three stones to fly into a pattern |
 | `src/scenarios.js` | Test flights |
 | `src/numbers.js` | The fixed number of every mission and test flight, and what to look for when testing it |
 | `src/devtools.js`, `src/devpanel.js` | Developer tools: rules for setting progress, jumping, finishing and test results; their screens |

@@ -104,13 +104,18 @@ const breeze = (x, z) => { const sea = smooth(0, 160, x - shoreX(z)); return { f
 // Flat rock on the very top of the mountain, and a block of old, clear ice frozen into the pack.
 export const CAIRN = { x: -390, z: -120, w: 12, d: 12, top: raw(-390, -120) + 1.6, kind: 'cairn', name: 'the summit' };
 export const BERG = { x: 830, z: 320, w: 14, d: 9, top: ICE + 10, kind: 'berg', name: 'the ice block' };
-export const ARCTIC = makeWorld({ cols: 215, rows: 170, shape, solids: [...houses, ...church, ...farms, ...stops, ...station, ...ship, ...refuge, CAIRN, BERG], breeze });
+// A stranded iceberg with a cave in it, open to the south and just big enough to fly into.
+export const CAVE = { x: 1040, z: 480, y: ICE + 1.5, wide: 20, deep: 26, high: 14 };
+const berg = (x, z, w, d, top, bottom) => ({ x: CAVE.x + x, z: CAVE.z + z, w, d, top: CAVE.y + top, ...(bottom && { bottom: CAVE.y + bottom }), kind: 'cave', name: 'the iceberg' });
+export const CAVE_ICE = [berg(0, 0, CAVE.wide, CAVE.deep, 0), berg(-13, 0, 6, CAVE.deep, CAVE.high + 1), berg(13, 0, 6, CAVE.deep, CAVE.high + 1), berg(0, -16, 32, 6, CAVE.high + 1), berg(0, -3, 32, 32, CAVE.high + 8, CAVE.high)];
+export const ARCTIC = makeWorld({ cols: 215, rows: 170, shape, solids: [...houses, ...church, ...farms, ...stops, ...station, ...ship, ...refuge, CAIRN, BERG, ...CAVE_ICE], breeze });
 const near = (p, q, r) => Math.hypot(p.x - q.x, p.z - q.z) < r;
 
 const packed = [VILLAGE, SNOW_SHOP, STATION, CLINIC];
 /** How much loose snow lies here for a rotor to blow up, 0 to 1. */
 export function looseSnow(x, z) {
   const p = { x, z };
+  if (near(p, CAVE, 24)) return 0.08; // bare ice
   if (near(p, REFUGE, 30)) return 0.12; // the wind keeps the crest almost bare
   if (packed.some(o => near(p, o, 14))) return 0.15;
   if (near(p, VILLAGE, 60)) return 0.35;

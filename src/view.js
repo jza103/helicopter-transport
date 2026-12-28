@@ -10,7 +10,7 @@ import { LogView, logModel, poseLogs } from './logview.js';
 import { BLADES } from './saw.js';
 import { RAMP } from './heavyjobs.js';
 import { gameCamera, mirrorCamera, rampCamera, sideCamera } from './slingview.js';
-import { FindsView } from './findsview.js';
+import { FindsView, skyStone } from './findsview.js';
 import { aimsLamp, aimsLight, darkness, fieldOf, lamp } from './field.js';
 import { shot } from './cityjobs.js';
 import { C, mat, box, cyl, put, cast, person, Puffs } from './parts.js';
@@ -85,7 +85,8 @@ function helicopter(craft) {
   return { g, rotor, tail, band, cabin, floats, hoist, shell: [hull, nose, band, engine] };
 }
 
-function cargoModel(kind) {
+function cargoModel(kind, c) {
+  if (kind === 'skystone') return skyStone(c.mark);
   const g = new THREE.Group();
   if (kind === 'lumber') {
     const wood = [mat(C.wood), mat(0xc4873f), mat(0xe2ae6b)];
@@ -434,7 +435,7 @@ export class View {
     // Cargo
     if (this.cargoOf !== game.cargo) {
       this.cargo.forEach(m => this.s.remove(m, ...(m.userData.flag ? [m.userData.flag] : []))); this.cargoOf = game.cargo;
-      this.cargo = game.cargo.map(c => { const m = c.kind === 'logs' ? logModel(c) : c.long ? longLoad(c) : cargoModel(c.kind); this.s.add(m); if (m.userData.flag) this.s.add(m.userData.flag); return m; });
+      this.cargo = game.cargo.map(c => { const m = c.kind === 'logs' ? logModel(c) : c.long ? longLoad(c) : cargoModel(c.kind, c); this.s.add(m); if (m.userData.flag) this.s.add(m.userData.flag); return m; });
     }
     // Ground crews: a small bob when they walk, flat on the ground when they were hit.
     if (this.crewOf !== game.crew) { this.crew?.forEach(m => this.s.remove(m)); this.crewOf = game.crew; this.crew = game.crew.map((_, i) => { const m = cast(person(i % 2 ? 0xe8782a : 0xf2c230)); put(m, new THREE.Mesh(new THREE.SphereGeometry(0.23, 8, 5, 0, 7, 0, 1.6), mat(C.cream)), 0, 1.7, 0); this.s.add(m); return m; }); }
@@ -623,14 +624,14 @@ export class View {
     for (let i = 0; i <= 16; i++) {
       const u = i / 16, sag = Math.sin(u * Math.PI) * slack;
       const x = h.x + (k.x - h.x) * u, z = h.z + (k.z - h.z) * u;
-      const y = Math.max(groundHeight(x, z) + 0.06, h.y + 0.3 + (k.y + 0.6 - h.y - 0.3) * u - sag);
+      const y = Math.max(groundHeight(x, z, h.y + 0.5) + 0.06, h.y + 0.3 + (k.y + 0.6 - h.y - 0.3) * u - sag);
       p.setXYZ(i * 4, x - w, y, z); p.setXYZ(i * 4 + 1, x + w, y, z); p.setXYZ(i * 4 + 2, x, y, z - w); p.setXYZ(i * 4 + 3, x, y, z + w);
     }
     p.needsUpdate = true;
   }
 
   blowDust(h, dt) {
-    const p = this.dustPts.geometry.attributes.position, g = groundHeight(h.x, h.z), agl = h.y - g;
+    const p = this.dustPts.geometry.attributes.position, g = groundHeight(h.x, h.z, h.y + 0.5), agl = h.y - g;
     const high = 16 * downwash(h.craft), wide = Math.max(1, downwash(h.craft)), strength = agl < high && g > WATER ? h.lever * (1 - agl / high) : 0;
     this.dust.forEach((d, i) => {
       d.life -= dt;
@@ -740,7 +741,7 @@ export class View {
     } else {
       this.cam.up.set(0, 1, 0);
       // Backing off with height tilts the view, so a hand-held camera keeps one distance.
-      const out = this.follows ? Math.min(1, (h.y - groundHeight(h.x, h.z)) / 14) : 0.7, size = 0.6 + 0.4 * AIRCRAFT[h.craft].look.scale, r = Math.hypot(19 + 9 * out, 7 + 6 * out) * size;
+      const out = this.follows ? Math.min(1, Math.max(0, h.y - floorAt(game, h.x, h.z, h.y)) / 14) : 0.7, size = 0.6 + 0.4 * AIRCRAFT[h.craft].look.scale, r = Math.hypot(19 + 9 * out, 7 + 6 * out) * size;
       const rise = Math.atan2(7 + 6 * out, 19 + 9 * out) + this.orbit.pitch, back = r * Math.cos(rise), up = r * Math.sin(rise);
       v.set(h.x + s * back, h.y + up, h.z + c * back);
       // Between buildings and under wide crowns the camera comes closer instead of looking through a wall.

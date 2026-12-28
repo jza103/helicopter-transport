@@ -86,9 +86,15 @@ export const TABLETOP = { x: 33, z: -563, w: 14, d: 14, top: raw(33, -563) + 3, 
 /** The stone seat on top of it. It faces north, over the forest. */
 export const THRONE = { x: TABLETOP.x + 5.6, z: TABLETOP.z + 5.2, y: TABLETOP.top, find: 'tabletop', r: 1 };
 
+// The creek runs out over a lip of rock and falls clear of the cliff. Behind the water is a dry ledge with a roof.
+// The water covers the only opening from wall to wall, so nothing gives the room away.
+export const LEDGE = { x: creekX(FALLS.z), z: -595.5, y: 44, w: 19, d: 23, water: -583 };
+const rock = (x, z, w, d, top, bottom) => ({ x: LEDGE.x + x, z: LEDGE.z + z, w, d, top, ...(bottom && { bottom }) });
+export const FALLS_ROCK = [rock(0, 0, 66, LEDGE.d, LEDGE.y), rock(0, 0, 66, LEDGE.d, 71, LEDGE.y + 15), ...[-1, 1].map(s => rock(s * (LEDGE.w + 23.5) / 2, 0, 23.5, LEDGE.d, 70, LEDGE.y - 1)), rock(0, -11.5, 66, 2, 70, LEDGE.y - 1)].map(s => ({ ...s, kind: 'lip', name: 'the rock' }));
+
 /** The gorge funnels the wind a little. */
 const breeze = (x, z) => { const slot = z < 60 && z > FALLS.z ? 1 - smooth(25, 60, Math.abs(x - creekX(z))) : 0; return { faster: 1 + 0.15 * slot, rough: 0.1 * slot - 0.05 }; };
-export const JUNGLE = makeWorld({ cols: 215, rows: 170, shape, solids: [...post, ...huts, ...temple, ...site, ...piers, ...stubs, TABLETOP], breeze });
+export const JUNGLE = makeWorld({ cols: 215, rows: 170, shape, solids: [...post, ...huts, ...temple, ...site, ...piers, ...stubs, TABLETOP, ...FALLS_ROCK], breeze });
 
 // Trees here are [x, z, height, ground, crown]: bare trunks under wide crowns (see treeReach).
 useWorld(JUNGLE);

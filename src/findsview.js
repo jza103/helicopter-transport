@@ -2,12 +2,13 @@
 import * as THREE from '../vendor/three.min.js';
 import { C, mat, box, cyl, put, cast, pile } from './parts.js';
 import { findsOn } from './findlist.js';
-import { onWall, siteOf } from './finds.js';
+import { isFound, onWall, siteOf } from './finds.js';
 import { darkness, lamp, lampLit } from './field.js';
-import { NEEDLE } from './terrain.js';
-import { STACK } from './city.js';
-import { BERG, CAIRN } from './arctic.js';
-import { TABLETOP } from './jungle.js';
+import { HEADSTONE, HOLLOWS, NEEDLE, RING, SPLIT_ROCK } from './terrain.js';
+import { CRANE_TIP, STACK } from './city.js';
+import { BERG, CAIRN, CAVE, CAVE_ICE } from './arctic.js';
+import { FALLS_ROCK, LEDGE, TABLETOP } from './jungle.js';
+import { STONES, stonesAt } from './trail.js';
 import { landHeight, noise, WATER } from './world.js';
 
 const shine = (color, more) => new THREE.MeshBasicMaterial({ color, fog: false, ...more });
@@ -46,14 +47,52 @@ function picture(f, w, h, draw, faint) {
   return g;
 }
 
+/** A painted deer. */
+function deer(c, x, y, s, color) { c.save(); c.translate(x, y); c.scale(s, s); c.fillStyle = c.strokeStyle = color; c.lineWidth = 12; c.beginPath(); c.ellipse(0, 0, 78, 32, -0.06, 0, 7); c.fill(); for (const [a, b] of [[-55, -70], [-38, -30], [42, 34], [58, 72]]) { c.beginPath(); c.moveTo(a, 12); c.lineTo(b, 98); c.stroke(); } c.lineWidth = 24; c.beginPath(); c.moveTo(64, -10); c.lineTo(104, -66); c.stroke(); c.beginPath(); c.ellipse(120, -72, 27, 14, 0.25, 0, 7); c.fill(); c.lineWidth = 7; for (const k of [0, 22]) { c.beginPath(); c.moveTo(106 - k * 0.4, -82); c.quadraticCurveTo(84 - k, -120, 100 - k * 1.8, -156); c.moveTo(92 - k * 0.7, -116); c.lineTo(62 - k, -136); c.stroke(); } c.restore(); }
+/** The deer of the trail, with a ring of eight under its feet: a tall mark at the head and one hollow filled in. */
+function nightDeer(f) {
+  return (c, w, h) => {
+    const white = '#f6e7cd', ochre = '#e39a2d', x = w * 0.72, y = h * 0.55, r = h * 0.3;
+    deer(c, w * 0.26, h * 0.5, 1.9, white); c.lineWidth = 10; c.strokeStyle = c.fillStyle = ochre; c.fillRect(x - 11, y - r - 118, 22, 66);
+    for (let i = 0; i < 8; i++) { c.beginPath(); c.arc(x + Math.sin(i * Math.PI / 4) * r, y - Math.cos(i * Math.PI / 4) * r, 32, 0, 7); c.stroke(); if (i === f.ring) { c.fillStyle = white; c.fill(); } }
+  };
+}
+/** A carved stone of the ring: a round-shouldered block with its picture on all four sides and an iron eye on top. */
+export function skyStone(mark) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d'), ink = { sun: '#e9a51f', deer: '#f6e7cd', hand: '#b5361f' }[mark];
+  c.fillStyle = '#6f7277'; c.fillRect(0, 0, 256, 256); c.fillStyle = '#63666b'; for (let i = 0; i < 60; i++) c.fillRect((i * 97) % 256, (i * 53) % 256, 14, 5); c.fillStyle = c.strokeStyle = ink; c.lineCap = 'round';
+  if (mark === 'sun') { c.beginPath(); c.arc(128, 128, 44, 0, 7); c.fill(); c.lineWidth = 15; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; c.beginPath(); c.moveTo(128 + Math.cos(a) * 66, 128 + Math.sin(a) * 66); c.lineTo(128 + Math.cos(a) * 100, 128 + Math.sin(a) * 100); c.stroke(); } }
+  if (mark === 'deer') deer(c, 112, 150, 0.98, ink);
+  if (mark === 'hand') { c.beginPath(); c.ellipse(128, 160, 46, 50, 0, 0, 7); c.fill(); c.lineWidth = 23; for (const [a, l] of [[-0.95, 82], [-0.36, 122], [-0.08, 134], [0.2, 126], [0.5, 104]]) { c.beginPath(); c.moveTo(128, 158); c.lineTo(128 + Math.sin(a) * l, 160 - Math.cos(a) * l); c.stroke(); } }
+  const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace;
+  const side = new THREE.MeshLambertMaterial({ map }), top = mat(0x7d8086), g = new THREE.Group();
+  put(g, new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.35, 1.7), [side, side, top, top, side, side]), 0, 0.67, 0); put(g, box(1.35, 0.16, 1.35, top), 0, 1.4, 0);
+  put(g, new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.045, 6, 12), mat(C.dark)), 0, 1.62, 0);
+  return cast(g);
+}
+/** A block of rough rock around one solid box, in the colors given. */
+function rough(s, foot, colors, spread, cap) {
+  const g = pillar({ x: 0, z: 0, w: s.w, top: s.top }, foot, colors, spread, cap); g.position.set(s.x, 0, s.z); g.scale.z = s.d / s.w; return g;
+}
+/** Boxes of ice or stone with uneven faces, for places one can fly into: what is drawn never sticks out into the open side. */
+function slabs(list, material, bulge = 0.5) {
+  const g = new THREE.Group();
+  for (const s of list) {
+    const low = s.bottom ?? s.foot, geo = new THREE.BoxGeometry(s.w, s.top - low, s.d, 5, 4, 5), p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = noise((x + s.x) * 0.31 + y * 0.2 + 7, (z + s.z) * 0.31 + y * 0.27) * bulge; if (y < (s.top - low) / 2 - 0.01) p.setXYZ(i, x * (1 - k * 0.6 / s.w), y, z * (1 - k * 0.6 / s.d)); else if (s.crown) p.setY(i, y + k * s.crown); }
+    geo.computeVertexNormals(); put(g, new THREE.Mesh(geo, material), s.x, (s.top + low) / 2, s.z);
+  }
+  return cast(g);
+}
+const tin = () => { const g = new THREE.Group(); put(g, box(0.6, 0.32, 0.42, mat(0x2f7e94)), 0, 0.16, 0); put(g, box(0.64, 0.1, 0.46, mat(0xd9412b)), 0, 0.36, 0); for (const [x, z, r] of [[-0.55, 0.1, 0.24], [0.5, -0.25, 0.2], [0.15, 0.48, 0.17]]) oval(g, mat(0x8d8880), x, r * 0.4, z, r, r * 0.8, r); return cast(g); };
+
 function handprints(c, w, h) {
   const red = '#a8321c', ochre = '#e39a2d', white = '#f6e7cd';
   const hand = (x, y, s, turn, color) => { c.save(); c.translate(x, y); c.rotate(turn); c.fillStyle = c.strokeStyle = color; c.lineCap = 'round'; c.lineWidth = 15 * s; c.beginPath(); c.ellipse(0, 0, 30 * s, 34 * s, 0, 0, 7); c.fill(); for (const [a, l] of [[-0.95, 52], [-0.36, 78], [-0.1, 86], [0.16, 80], [0.42, 66]]) { c.beginPath(); c.moveTo(Math.sin(a) * 20 * s, -Math.cos(a) * 20 * s); c.lineTo(Math.sin(a) * l * s, -Math.cos(a) * l * s); c.stroke(); } c.restore(); };
   hand(130, h * 0.72, 1.3, -0.2, red); hand(270, h * 0.8, 1.05, 0.1, white); hand(395, h * 0.7, 1.15, 0.25, ochre); hand(900, h * 0.76, 1.3, 0.2, red); hand(770, h * 0.84, 0.9, -0.1, white);
   c.lineCap = 'round'; c.strokeStyle = ochre; c.fillStyle = ochre; c.lineWidth = 13; c.beginPath(); c.arc(860, h * 0.26, 52, 0, 7); c.stroke(); c.beginPath(); c.arc(860, h * 0.26, 20, 0, 7); c.fill();
   for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; c.beginPath(); c.moveTo(860 + Math.cos(a) * 72, h * 0.26 + Math.sin(a) * 72); c.lineTo(860 + Math.cos(a) * 104, h * 0.26 + Math.sin(a) * 104); c.stroke(); }
-  const deer = (x, y, s, color) => { c.save(); c.translate(x, y); c.scale(s, s); c.fillStyle = c.strokeStyle = color; c.lineWidth = 12; c.beginPath(); c.ellipse(0, 0, 78, 32, -0.06, 0, 7); c.fill(); for (const [a, b] of [[-55, -70], [-38, -30], [42, 34], [58, 72]]) { c.beginPath(); c.moveTo(a, 12); c.lineTo(b, 98); c.stroke(); } c.lineWidth = 24; c.beginPath(); c.moveTo(64, -10); c.lineTo(104, -66); c.stroke(); c.beginPath(); c.ellipse(120, -72, 27, 14, 0.25, 0, 7); c.fill(); c.lineWidth = 7; for (const k of [0, 22]) { c.beginPath(); c.moveTo(106 - k * 0.4, -82); c.quadraticCurveTo(84 - k, -120, 100 - k * 1.8, -156); c.moveTo(92 - k * 0.7, -116); c.lineTo(62 - k, -136); c.stroke(); } c.restore(); };
-  deer(190, h * 0.36, 1.05, red); deer(500, h * 0.42, 1.2, white); deer(610, h * 0.72, 0.72, red);
+  deer(c, 190, h * 0.36, 1.05, red); deer(c, 500, h * 0.42, 1.2, white); deer(c, 610, h * 0.72, 0.72, red);
 }
 function whale(c, w, h) {
   c.fillStyle = '#12506f'; c.fillRect(0, 0, w, h);
@@ -164,7 +203,59 @@ const MODELS = {
     g.add(pile([[x, y, z, 1.7, 0.6, 0.9, 0xb3ac94], [x, y + 0.6, z + 0.36, 1.7, 1, 0.2, 0xa59e88], [x - 0.75, y + 0.6, z, 0.2, 0.4, 0.8, 0xa59e88], [x + 0.75, y + 0.6, z, 0.2, 0.4, 0.8, 0xa59e88]])); return g;
   },
 };
-const PLACED = ['needle', 'stack', 'cairn', 'tabletop', 'handprints', 'whale', 'face']; // drawn where they stand, not around their own middle
+Object.assign(MODELS, {
+  tinbox: tin,
+  sunhill(f) {
+    // White stones laid out on the hill, each on its own bit of ground.
+    const list = [], white = [0xf4efe4, 0xe6dfd0, 0xfffaf0], red = [0xc8391f, 0xa82d18, 0xd9512f];
+    const lay = (dx, dz, tones, k, big = 1.25) => { const x = f.x + dx, z = f.z + dz, s = big * (0.8 + 0.45 * noise(k * 3.1, dx + dz)); list.push([x, landHeight(x, z) - 0.25, z, s, 0.75, s, tones[k % 3]]); };
+    const line = (ax, az, bx, bz, tones, gap = 1.35) => { const n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / gap)); for (let i = 0; i <= n; i++) lay(ax + (bx - ax) * i / n, az + (bz - az) * i / n, tones, i); };
+    const circle = (x, z, r, tones) => { const n = Math.round(r * 5); for (let i = 0; i < n; i++) lay(x + Math.sin(i / n * 6.283) * r, z - Math.cos(i / n * 6.283) * r, tones, i); };
+    circle(0, 0, 5, white); for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; line(Math.sin(a) * 7.2, -Math.cos(a) * 7.2, Math.sin(a) * 10.5, -Math.cos(a) * 10.5, white); }
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, x = Math.sin(a) * 17, z = -Math.cos(a) * 17, tones = i === f.ring ? red : white; circle(x, z, 2.3, tones); if (i === f.ring) { circle(x, z, 1.1, red); lay(x, z, red, 1); } }
+    for (const x of [-0.7, 0.7]) line(x, -22, x, -28, white);
+    const g = new THREE.Group(); g.add(pile(list)); return g;
+  },
+  deerwall: f => picture(f, 14, 9, nightDeer(f), 0.17),
+  splitrock(f) {
+    const g = new THREE.Group(), tones = [0x94755f, 0x8d6e5b, 0x9b7c65], [floor, ...halves] = SPLIT_ROCK, foot = landHeight(floor.x, floor.z) - 7;
+    g.add(rough(floor, foot, tones, 1.25, 0xa88d74)); for (const s of halves) g.add(rough(s, foot, tones, 1.3, 0xb89a7c));
+    const p = siteOf(null, f); put(g, tin(), p.x, p.y, p.z); return g;
+  },
+  skyring() {
+    const g = new THREE.Group(), rock = mat(0x7d8086), dark = mat(0x3f3a35), list = [], ground = (x, z) => landHeight(x, z);
+    for (const p of HOLLOWS) { const d = put(g, new THREE.Mesh(new THREE.CircleGeometry(1.55, 18), dark), p.x, ground(p.x, p.z) + 0.07, p.z); d.rotation.x = -Math.PI / 2; for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, x = p.x + Math.cos(a) * 1.85, z = p.z + Math.sin(a) * 1.85; list.push([x, ground(x, z) - 0.15, z, 0.6, 0.42, 0.6, i % 2 ? 0x8d8f94 : 0x75787d]); } }
+    g.add(pile(list)); const top = ground(HEADSTONE.x, HEADSTONE.z), head = put(g, cyl(0.55, 1, HEADSTONE.h + 0.6, rock, 6), HEADSTONE.x, top + HEADSTONE.h / 2 - 0.3, HEADSTONE.z); head.rotation.y = 0.4;
+    // The middle: petals of rock that lie closed over a golden sun.
+    const mid = put(g, new THREE.Group(), RING.x, ground(RING.x, RING.z), RING.z), petals = [];
+    put(mid, cyl(1.9, 2.2, 0.5, rock, 12), 0, 0.15, 0);
+    for (let i = 0; i < 6; i++) { const arm = new THREE.Group(), leaf = new THREE.Mesh(new THREE.ConeGeometry(1.05, 2.9, 4), rock); leaf.scale.z = 0.42; put(arm, leaf, 0, 1.4, 0); const turn = new THREE.Group(); turn.rotation.y = i * Math.PI / 3; put(turn, arm, 0, 0.3, 1.15); mid.add(turn); petals.push(arm); }
+    const sun = put(mid, new THREE.Group(), 0, 0, 0), gold = new THREE.MeshPhongMaterial({ color: 0xffc23c, emissive: 0xe08a10, emissiveIntensity: 0.55, shininess: 90, specular: 0xfff0c0 });
+    const disc = cyl(0.85, 0.85, 0.16, gold, 24); disc.rotation.x = Math.PI / 2; put(sun, disc, 0, 0, 0); for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, ray = put(sun, new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.6, 4), gold), Math.sin(a) * 1.2, Math.cos(a) * 1.2, 0); ray.rotation.z = -a; }
+    const pole = put(mid, cyl(0.07, 0.1, 3.4, mat(0x9a6a20), 8), 0, 1.6, 0);
+    const stones = STONES.map(s => put(g, skyStone(s.mark), 0, 0, 0));
+    g.userData = { petals, sun, pole, stones, open: 0 }; return cast(g);
+  },
+  cranetip() {
+    const { x, z, y } = CRANE_TIP, list = [];
+    for (const s of [-1, 1]) for (const p of [31, 25, 9]) list.push([x - 27 + p, y - 0.05, z + s * 2.4, 0.12, 0.12, 5, 0xf2c230]);
+    list.push([x + 7.5, y, z, 0.65, 0.08, 0.6, 0x2f7e94], [x + 7.82, y + 0.45, z, 0.08, 0.7, 0.6, 0x2f7e94], [x + 7.5, y + 0.42, z, 0.65, 0.06, 0.6, 0x2f7e94]); for (const a of [-0.28, 0.28]) for (const b of [-0.26, 0.26]) list.push([x + 7.5 + a, y, z + b, 0.05, 0.42, 0.05, C.dark]);
+    list.push([x + 7.4, y, z + 0.75, 0.16, 0.42, 0.16, 0xd9412b], [x + 8.7, y, z - 1.8, 0.14, 1.6, 0.14, C.dark], [x + 8.7, y + 1.6, z - 1.8, 0.34, 0.34, 0.34, 0xd9412b]);
+    const g = new THREE.Group(); g.add(pile(list)); return g;
+  },
+  icecave() {
+    const ice = new THREE.MeshPhongMaterial({ color: 0xbfe6f5, flatShading: true, shininess: 70, specular: 0xffffff, emissive: 0x2a8fd0, emissiveIntensity: 0.28 });
+    const g = slabs(CAVE_ICE.map((s, i) => ({ ...s, foot: CAVE.y - 3, crown: i === 4 ? 9 : 0 })), ice, 1), fur = mat(0x6d747c), seal = new THREE.Group();
+    oval(seal, fur, 0, 0.36, 0, 0.42, 0.36, 1.05); oval(seal, fur, 0, 0.62, -0.95, 0.27, 0.27, 0.3); for (const s of [-1, 1]) { oval(seal, fur, s * 0.42, 0.14, -0.35, 0.3, 0.07, 0.16); oval(seal, fur, s * 0.16, 0.16, 1.15, 0.12, 0.06, 0.3); oval(seal, mat(0x15181b), s * 0.12, 0.7, -1.17, 0.045, 0.05, 0.045); }
+    put(g, seal, CAVE.x - 6, CAVE.y, CAVE.z - 9).rotation.y = 2.6; return g;
+  },
+  dryroom() {
+    const rock = new THREE.MeshLambertMaterial({ color: 0x7d7b69, flatShading: true }), g = slabs(FALLS_ROCK.map(s => ({ ...s, foot: WATER - 3 })), rock, 0.9), list = [];
+    for (let i = 0; i < 7; i++) { const x = LEDGE.x - 6 + i * 2, z = LEDGE.z - LEDGE.d / 2 + 2.6; list.push([x, LEDGE.y, z, 0.4, 0.22, 0.4, 0xb5633a]); put(g, ball(0.13, shine(0xffc861), 6), x, LEDGE.y + 0.34, z); }
+    list.push([LEDGE.x + 7, LEDGE.y, LEDGE.z - 6, 1.6, 0.4, 0.8, 0xa59e88]); g.add(pile(list)); return g;
+  },
+});
+const PLACED = ['sunhill', 'deerwall', 'splitrock', 'skyring', 'cranetip', 'icecave', 'dryroom', 'needle', 'stack', 'cairn', 'tabletop', 'handprints', 'whale', 'face']; // drawn where they stand, not around their own middle
 
 export class FindsView {
   constructor(scene) { this.s = scene; this.maps = {}; }
@@ -183,6 +274,13 @@ export class FindsView {
       if (!PLACED.includes(f.id)) { m.position.set(p.x, p.y - f.up || 0, p.z); if (f.sea) m.position.y = p.y - 0.2 + Math.sin(t * 1.1) * 0.12; }
       if (f.sea) { m.visible = dark; m.rotation.set(Math.sin(t * 0.9) * 0.05, -t * 0.05, Math.sin(t * 1.3) * 0.07); }
       if (u.swarm && dt) { const a = u.swarm.geometry.attributes.position; for (let i = 0; i < a.count; i++) a.setXYZ(i, Math.sin(t * (1.1 + i * 0.13) + i * 2) * 2.4, 1.5 + Math.sin(t * 2.3 + i) * 0.5, Math.cos(t * (0.9 + i * 0.17) + i) * 1.2); a.needsUpdate = true; }
+      if (u.petals) {
+        // The stones are drawn here while nobody can carry them, and the middle opens when the trail is done.
+        u.open += ((isFound(game, f.id) ? 1 : 0) - u.open) * Math.min(1, (dt || 0.016) * 0.9);
+        for (const a of u.petals) a.rotation.x = -0.36 + 1.45 * u.open;
+        u.sun.position.y = 0.9 + 3.6 * u.open; u.sun.visible = u.pole.visible = u.open > 0.04; u.pole.scale.y = 0.2 + 0.8 * u.open; u.pole.position.y = 0.3 + 1.4 * u.open; u.sun.rotation.y = t * 0.5;
+        const loose = game.cargo[0]?.kind === 'skystone'; stonesAt(game).forEach((s, i) => { u.stones[i].visible = !loose; u.stones[i].position.set(s.x, landHeight(s.x, s.z), s.z); });
+      }
       if (f.how !== 'light') continue;
       // How much of the beam reaches it. Its edge already draws an answer, so a sweep gives it away.
       const off = l ? Math.hypot(l.x - p.x, l.y - p.y, l.z - p.z) : 999, want = l ? Math.min(1, l.power * 1.6) * Math.min(1, Math.max(0, 1.9 - off / (l.r + f.size))) : 0;

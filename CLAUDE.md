@@ -7,7 +7,7 @@ The README above has the commands and the file map. Use the map to open only the
 ## How the code fits together
 
 - Plain JavaScript modules, no framework. three.js is the only library.
-- Rules never draw and drawing never decides rules. `flight.js`, `game.js`, `field.js`, `saw.js`, `lineman.js`, `logging.js`, `school.js`, `crew.js`, `ship.js`, `snow.js`, `rain.js`, `comfort.js`, `missions.js`, `cityjobs.js`, `overboard.js`, `floats.js`, `coastguard.js`, `northjobs.js`, `junglejobs.js`, `suits.js`, `heavyjobs.js`, `rigging.js`, `foot.js`, `marshal.js`, `finds.js`, `codex.js`, `cockpit.js` and `tours.js` run without a browser, which is how the tests fly whole jobs.
+- Rules never draw and drawing never decides rules. `flight.js`, `game.js`, `field.js`, `saw.js`, `lineman.js`, `logging.js`, `school.js`, `crew.js`, `ship.js`, `snow.js`, `rain.js`, `comfort.js`, `missions.js`, `cityjobs.js`, `overboard.js`, `floats.js`, `coastguard.js`, `northjobs.js`, `junglejobs.js`, `suits.js`, `heavyjobs.js`, `rigging.js`, `foot.js`, `marshal.js`, `finds.js`, `trail.js`, `codex.js`, `cockpit.js` and `tours.js` run without a browser, which is how the tests fly whole jobs.
 - `Game` in `game.js` holds all state. The other rule files are functions that take a `Game`.
 - Jobs flown with nothing on the hook, or with their own state, are entries in `FIELD` in `field.js`.
 - Units are SI. Every flight number belongs in `tuning.js`.
@@ -42,7 +42,9 @@ The README above has the commands and the file map. Use the map to open only the
 - `tips` on a job are shown once before it starts, and stay in the message log. Put what the player must know to succeed there.
 - A hook laid on the ground from the air is fetched by the ground crew (`marshal.js`). Loads with `tough` survive higher drops.
 - The view keeps one perspective in every job, also when its middle aims a light or a camera.
-- Hidden things give no hints while a job is in hand.
+- Hidden things give hints only in free flight (`g.free`, `startFree` in `game.js`), never during a job. `quiet` ones give none there either, and a `secret` one has no clue at all.
+- A trail (`TRAILS` in `findlist.js`) is a line of finds with the same `trail`: each `clue` is what the page before it says, and `ring` is the hollow a page marks. No marker ever leads to a step. Keep the last step unsolvable without the others. `nook` landing finds are no lookouts.
+- To draw or measure under a roof, pass a height to `groundHeight` or use `floorAt`; without it you get the roof.
 - Jason loves how the autumn valley looks. Leave its look alone.
 
 ## When you add something

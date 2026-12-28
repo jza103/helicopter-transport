@@ -56,6 +56,7 @@ function buildings() {
 const crane = z => [
   { x: 178, z, w: 7, d: 12, top: 40, kind: 'gantry' }, { x: 203, z, w: 74, d: 5, top: 44, bottom: 40, kind: 'boom' },
 ].map(s => ({ ...s, name: 'a dock crane' }));
+export const CRANE_TIP = { x: 230, z: 15, y: 44 }; // the end of a crane's arm, high over the water
 export const FREIGHTER = { x: 213, z: -20 };
 /** A freighter pointing north: a long flat deck, with the bridge near the stern. */
 export const shipBoxes = (x, z, y) => [

@@ -20,7 +20,8 @@ import { lendFloats, onFloats, stepFloats, surfaceAt } from './floats.js';
 import { besideRig, strip, tie } from './rigging.js';
 import { canGetOut, footBrief, footButton, footLabel, footReady, footTarget, getOut, holdHook, stepWalk } from './foot.js';
 import { stepMarshals } from './marshal.js';
-import { findTarget, stepFinds } from './finds.js';
+import { findTarget, stepFinds, welcome } from './finds.js';
+import { atHome, freeLoads, noStones } from './trail.js';
 import { award, noteCraft, readWings } from './craftmedals.js';
 import { MAPS, deckUnder, floorAt, walls } from './maps.js';
 
@@ -33,6 +34,7 @@ export class Game {
   constructor(saved) {
     this.options = { fuel: true, damage: true, wind: 'light', night: false };
     this.finds = []; this.seek = null; // hidden things found so far, and the one the marker leads to
+    this.free = false; this.stones = noStones(); // flying about without a job, and the stones of the ring (trail.js)
     this.floats = false; this.lent = false; // floats for the helicopter that takes them, and whether they came with a job
     this.light = false; // the helicopter's own light, for when it is dark
     this.map = 'valley'; this.movers = []; this.snow = newSnow(); this.rain = newRain(); useWorld(this.place.world);
@@ -47,6 +49,7 @@ export class Game {
     this.openAll = !!saved?.openAll; // for play-testing: every job, helicopter and attachment
     if (saved) {
       this.finds = [...saved.finds ?? []];
+      this.free = !!saved.free && !saved.job; if (saved.stones?.length === this.stones.length) this.stones = [...saved.stones];
       this.floats = !!saved.floats; this.lent = !!saved.lent;
       this.kept = saved.kept; this.fault = saved.fault ?? null;
       this.done = JOBS.map(j => j.id).filter(id => saved.done?.includes(id)); this.medals = { ...saved.medals }; this.wings = readWings(saved); this.best = { ...saved.best };
@@ -79,14 +82,23 @@ export class Game {
   owns(craft) { return this.openAll || this.flownJobs >= AIRCRAFT[craft].after || this.kept.craft.includes(craft); }
 
   // Between jobs, the player picks the next one unless only one is left.
-  get choosing() { return !this.current && !this.tour && (this.schooled || allOpen(this).length > 0); }
+  get choosing() { return !this.current && !this.free && !this.tour && (this.schooled || allOpen(this).length > 0); }
   /** Nothing is left to do on this map for now, but there is on another one. */
   get awayNext() { return this.choosing && !this.schooled && !openJobs(this).length; }
   get inLesson() { return this.current?.kind === 'lesson'; }
   get canPick() { return !this.walk && (!(this.carry || this.heli?.cabin) || this.inLesson) && !this.aboard && !this.tour && !this.crashed; }
   // With one job left to do, it starts by itself.
   moveOn(open = allOpen(this)) {
-    if (open.length === 1 && open[0].map === this.map) this.begin(open[0].id); else { this.job = JOBS.length; this.loadCargo(); }
+    if (!this.free && open.length === 1 && open[0].map === this.map) this.begin(open[0].id); else { this.job = JOBS.length; this.loadCargo(); }
+  }
+  /** Leaves the job in hand to fly about, on this map or another. Only here do hidden things give hints. */
+  startFree(id = this.map) {
+    if (!this.canPick || !(id in MAPS) || (id !== this.map && !mapOpen(this, id))) return false;
+    this.free = true; this.seek = null;
+    if (id !== this.map) this.travel(id); else { this.schooled = false; this.run = newRun(); this.job = JOBS.length; if (this.loan) giveBack(this); this.loadCargo(); }
+    if (this.rig !== 'hook' && rigsFor(this).includes('hook')) fit(this, 'hook');
+    this.told = {}; this.emit('free', welcome(this));
+    return true;
   }
   /** Moves to another map's first pad, helicopter and all, and leaves the current job. */
   travel(id) {
@@ -111,7 +123,7 @@ export class Game {
   /** Starts a job from the top, whether it is new or a replay for a better medal. */
   begin(id) {
     if (jobOf(id).kind === 'lesson' && !this.loan) borrow(this);
-    this.job = jobIndex(id); this.run = newRun(); this.schooled = false; lendFloats(this);
+    this.free = false; this.job = jobIndex(id); this.run = newRun(); this.schooled = false; lendFloats(this);
     if (this.loan && !this.inLesson) giveBack(this);
     if (!this.inLesson && this.current && this.current.map !== this.map) this.moveTo(this.current.map); else this.loadCargo();
     if (this.inLesson) return this.placeAtPad();
@@ -146,7 +158,7 @@ export class Game {
     const own = this.loan ?? this;
     if (!this.loan) this.stable();
     return {
-      v: 5, map: own.map, kept: this.kept, fault: this.fault, openAll: this.openAll, craft: own.craft, fleet: own.fleet, done: this.done, medals: this.medals, wings: this.wings, best: this.best, finds: this.finds, floats: this.floats, lent: this.lent, run: this.loan ? {} : this.run, job: this.loan ? this.loan.job : this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: own.lastPad, rig: own.rig, fires: this.fires.map(f => f.heat), cut: this.field?.trees?.map(t => +t.cut),
+      v: 5, map: own.map, kept: this.kept, fault: this.fault, openAll: this.openAll, craft: own.craft, fleet: own.fleet, done: this.done, medals: this.medals, wings: this.wings, best: this.best, finds: this.finds, free: this.free, stones: this.stones, floats: this.floats, lent: this.lent, run: this.loan ? {} : this.run, job: this.loan ? this.loan.job : this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: own.lastPad, rig: own.rig, fires: this.fires.map(f => f.heat), cut: this.field?.trees?.map(t => +t.cut),
       cargo: (this.loan ? [] : this.cargo).map(({ x, y, z, yaw, delivered, health, straps }) => ({ x, y, z, yaw, delivered, health, straps })),
     };
   }
@@ -156,9 +168,10 @@ export class Game {
 
   loadCargo() {
     useWorld(this.place.world);
-    this.cargo = (this.current?.cargo ?? []).map(c => ({
-      ...c, ...(c.kind === 'logs' && { tall: 1.2 }), ...LOADS[c.grade ?? 'normal'], home: { x: c.x, z: c.z, yaw: c.yaw }, yawV: 0, y: groundHeight(c.x, c.z), vx: 0, vy: 0, vz: 0, delivered: false, health: 100, lost: 0,
+    this.cargo = (this.current?.cargo ?? freeLoads(this)).map((c, i) => ({
+      ...c, ...atHome(this, c, i), ...(c.kind === 'logs' && { tall: 1.2 }), ...LOADS[c.grade ?? 'normal'], home: { x: c.x, z: c.z, yaw: c.yaw }, yawV: 0, vx: 0, vy: 0, vz: 0, delivered: false, health: 100, lost: 0,
     }));
+    for (const c of this.cargo) c.y = groundHeight(c.x, c.z);
     this.crew = newCrew(this.current); this.walk = null; if (this.heli) this.heli.salt = 0;
     this.movers = []; this.snow = newSnow(); this.rain = { ...newRain(), here: this.rain.here }; this.field = fieldOf(this)?.start(this) ?? null; this.ir = false;
   }
@@ -167,7 +180,10 @@ export class Game {
     this.carry = null;
     for (const c of this.cargo) if (!c.delivered) this.sendHome(c);
   }
-  sendHome(c) { Object.assign(c, { x: c.home.x, z: c.home.z, y: groundHeight(c.home.x, c.home.z), vx: 0, vy: 0, vz: 0, yaw: c.home.yaw, yawV: 0, health: 100, lost: 0 }); if (c.straps) strip(c); }
+  sendHome(c) {
+    if (c.kind === 'skystone') this.stones[this.cargo.indexOf(c)] = null;
+    Object.assign(c, { x: c.home.x, z: c.home.z, y: groundHeight(c.home.x, c.home.z), vx: 0, vy: 0, vz: 0, yaw: c.home.yaw, yawV: 0, health: 100, lost: 0 }); if (c.straps) strip(c);
+  }
   letGo() {
     const c = this.carry;
     this.carry = null; c.grace = 0;
@@ -264,6 +280,8 @@ export class Game {
   get mustRig() { return canGetOut(this) && besideRig(this); }
   /** Getting out is possible, but the main button has something else to do. */
   get canStepOut() { return canGetOut(this) && this.buttonLabel !== 'Get out'; }
+  /** A free flight with nothing to hook up anywhere near. */
+  get idle() { return this.free && this.rig === 'hook' && !this.carry && !this.cargo.some(c => Math.hypot(c.x - this.heli.x, c.z - this.heli.z) < 80); }
   get buttonLabel() {
     if (this.inLesson) return 'Start over';
     if (this.walk) return footLabel(this);
@@ -276,7 +294,8 @@ export class Game {
     if (this.canRefit) return this.nextRig === 'none' ? 'Take line off' : 'Fit ' + RIGS[this.nextRig].name.split(' ')[1];
     if (this.canDropLine) return 'Take line off';
     if (this.field && !this.current.rig) return canGetOut(this) ? 'Get out' : ''; // nothing to hook on these jobs
-    if (this.rig !== 'hook') return rigLabel(this) || (canGetOut(this) ? 'Get out' : '');
+    if (this.rig !== 'hook') return rigLabel(this) || (canGetOut(this) ? 'Get out' : this.free ? 'Notebook' : '');
+    if (this.idle) return canGetOut(this) ? 'Get out' : 'Notebook';
     return this.carry ? 'Release' : canGetOut(this) && !this.hookable() ? 'Get out' : 'Hook up';
   }
   get buttonReady() {
@@ -309,6 +328,7 @@ export class Game {
     if (this.walk) return footButton(this);
     if (this.buttonLabel === 'Get out') return getOut(this);
     if (this.choosing && !this.carry) return this.emit('pick', '');
+    if (this.buttonLabel === 'Notebook') return this.emit('notebook', '');
     const waiting = tourWaiting(this);
     if (waiting) return board(this, waiting);
     if (this.offered) return this.switchTo('medium');

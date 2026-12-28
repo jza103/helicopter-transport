@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.min.js';
 import { C, mat, box, cyl, put, cast, person, pile, beam, gables, Puffs } from './parts.js';
 import { landMesh, padDecal, shopDecal, windsock, ribbon, overlay } from './landview.js';
-import { JUNGLE, POST, JUNGLE_SHOP, TEMPLE, DIG, YARD, CHUTE, BRIDGE, FORMS, FALLS, VILLAGES, CLEARING, PALM, creekX, riverZ } from './jungle.js';
+import { JUNGLE, POST, JUNGLE_SHOP, TEMPLE, DIG, YARD, CHUTE, BRIDGE, FORMS, FALLS, VILLAGES, CLEARING, LEDGE, PALM, creekX, riverZ } from './jungle.js';
 import { CELL_R, POUR_NEED } from './rain.js';
 import { TUNE as T } from './tuning.js';
 import { JungleJobsView } from './junglejobsview.js';
@@ -88,11 +88,12 @@ export class JungleView {
 
   /** The creek crosses the high ground and drops into the gorge. */
   falls() {
-    const g = this.group, x = creekX(FALLS.z), top = landHeight(x, FALLS.z - 14), path = [];
+    const g = this.group, x = creekX(FALLS.z), top = 71, path = [];
     for (let z = -845; z <= FALLS.z - 6; z += 6) path.push({ x: creekX(z), z });
+    put(g, box(LEDGE.w, 0.3, LEDGE.water - FALLS.z + 8, mat(0x9a7b4c)), x, top + 0.35, (LEDGE.water + FALLS.z - 8) / 2);
     g.add(ribbon(path, 15, overlay(0x9a7b4c), 0.5));
-    this.sheet = new THREE.Mesh(new THREE.PlaneGeometry(15, top - WATER + 1), new THREE.MeshBasicMaterial({ color: 0xdde9e2, transparent: true, opacity: 0.9, side: THREE.DoubleSide })); put(g, this.sheet, x, (top + WATER) / 2 + 0.6, FALLS.z + 10);
-    this.mist = new Puffs(g, 60, 0xf3f7f2, 14, 0.4, true); this.foot = { x, z: FALLS.z + 14 };
+    this.sheet = new THREE.Mesh(new THREE.PlaneGeometry(LEDGE.w + 1.5, top - WATER + 1), new THREE.MeshBasicMaterial({ color: 0xdde9e2, transparent: true, opacity: 0.9, side: THREE.DoubleSide })); put(g, this.sheet, x, (top + WATER) / 2 + 0.6, LEDGE.water);
+    this.mist = new Puffs(g, 60, 0xf3f7f2, 14, 0.4, true); this.foot = { x, z: LEDGE.water + 4 };
   }
 
   temple() {
@@ -183,7 +184,8 @@ export class JungleView {
   update(game, dt) {
     const t = game.time, h = game.heli, f = game.field, rain = game.rain; this.canopy.update(h); this.jobs.update(game, dt); this.homes.update(game); this.yard.update(game); this.clearing.update(game);
     if (dt && Math.hypot(h.x - this.foot.x, h.z - this.foot.z) < 700 && Math.random() < dt * 14) this.mist.add({ life: 3 + Math.random() * 2, x: this.foot.x + rnd(18), y: WATER + 2, z: this.foot.z + rnd(6), vx: rnd(3), vy: 2.5 + Math.random() * 3, vz: 1 + Math.random() * 3 });
-    this.mist.update(dt, 0, game.wind); this.sheet.material.opacity = 0.82 + 0.1 * Math.sin(t * 9);
+    this.mist.update(dt, 0, game.wind); const behind = h.z < LEDGE.water + 3 && Math.abs(h.x - LEDGE.x) < 12 && h.y < 71 && h.y > LEDGE.y - 4; // from behind the water one looks out through it
+    this.clear = (this.clear ?? 1) + ((behind ? 0.3 : 1) - (this.clear ?? 1)) * Math.min(1, (dt || 0.016) * 3); this.sheet.material.opacity = (0.82 + 0.1 * Math.sin(t * 9)) * this.clear;
 
     // The bridge site.
     const pouring = game.current?.kind === 'pour', built = game.did('bridge') && !pouring; this.deck.visible = built; this.drum.rotation.y += dt * (pouring ? 1.6 : 0.3);

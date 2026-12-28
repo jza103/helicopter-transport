@@ -19,7 +19,8 @@ export function itemsOf(panel) {
     if (!shown(e)) return;
     const tag = e.tagName;
     if (/^H[12]$/.test(tag)) out.push({ kind: 'title', text: words(e) });
-    else if (tag === 'H3') out.push({ kind: 'head', text: words(e) });
+    else if (e.dataset.ring !== undefined) out.push({ kind: 'ring', text: '', at: Number(e.dataset.ring) });
+    else if (tag === 'H3' || tag === 'H4') out.push({ kind: 'head', text: words(e) });
     else if (tag === 'SUMMARY') out.push({ kind: 'button', el: e, text: words(e), value: e.parentNode.open ? '−' : '+' });
     else if (tag === 'BUTTON') {
       const main = e.querySelector('strong') ?? (e.querySelector('b') && e.querySelector(':scope > span')), value = e.querySelector(':scope > b');
@@ -28,7 +29,7 @@ export function itemsOf(panel) {
     } else if (tag === 'INPUT' && e.type === 'range') out.push({ kind: 'slider', el: e, text: e.getAttribute('aria-label') ?? '', value: e.parentNode.querySelector('output')?.textContent ?? '', at: (e.valueAsNumber - +e.min) / (+e.max - +e.min) });
     else if (tag === 'LABEL' || tag === 'OUTPUT' || tag === 'TEXTAREA' || tag === 'svg' || tag === 'FIGURE') return;
     else if (tag === 'DETAILS' && !e.open) walk(e.querySelector('summary'));
-    else if (e.children.length && e.querySelector('button, input, h3, p, summary')) [...e.children].forEach(walk);
+    else if (e.children.length && e.querySelector('button, input, h3, p, summary, [data-ring]')) [...e.children].forEach(walk);
     else { const t = words(e); if (t) out.push({ kind: 'text', text: t }); }
   };
   [...panel.children].forEach(walk);
@@ -65,7 +66,7 @@ export class Tablet {
   content(panel, extra) {
     if (panel) return itemsOf(panel);
     const say = (id, kind) => { const e = $(id), t = shown(e) ? words(e) : ''; return t ? [{ kind, text: t }] : []; };
-    const result = $('result').hidden ? [] : [...$('result').children].map((e, i) => ({ kind: i ? 'note' : 'good', text: words(e) }));
+    const result = $('result').hidden ? [] : [...$('result').children].map((e, i) => (e.dataset.ring !== undefined ? { kind: 'ring', text: '', at: Number(e.dataset.ring) } : { kind: i ? 'note' : 'good', text: words(e) }));
     return [...say('job', 'title'), ...say('brief', 'big'), ...result, ...[...$('notes').children].map(e => ({ kind: 'note', text: words(e) })), ...($('medals').hidden ? [] : [{ kind: 'text', text: words($('medalNow')) }, ...[...$('medalRows').children].map(e => ({ kind: 'text', text: words(e) }))]), ...extra.map(text => ({ kind: 'text', text }))];
   }
 
@@ -94,7 +95,11 @@ export class Tablet {
       if (i.kind === 'title') say(`700 46px ${FONT}`, 46, INK, 6);
       else if (i.kind === 'head') { y += 8; say(`700 32px ${FONT}`, 32, GOLD, 4); }
       else if (i.kind === 'big') say(`600 40px ${FONT}`, 40, INK, 12);
-      else if (i.kind === 'text') say(`500 31px ${FONT}`, 31, '#d8d2c4');
+      else if (i.kind === 'ring') {
+        const x = W / 2, at = y + 116; c.fillStyle = INK; c.fillRect(x - 8, y + 4, 16, 30);
+        for (let k = 0; k < 8; k++) { c.beginPath(); c.arc(x + 66 * Math.sin(k * Math.PI / 4), at - 66 * Math.cos(k * Math.PI / 4), 15, 0, 7); c.lineWidth = 4; c.strokeStyle = INK; c.stroke(); if (k === i.at) { c.fillStyle = GOLD; c.fill(); } }
+        y += 212;
+      } else if (i.kind === 'text') say(`500 31px ${FONT}`, 31, '#d8d2c4');
       else if (i.kind === 'note' || i.kind === 'good') {
         const font = `${i.kind === 'good' ? 700 : 600} 30px ${FONT}`, ls = this.lines(i.text, font, inner - 24), h = ls.length * 33 + 18;
         pane(PAD, y, inner, h, INK); ls.forEach((l, n) => text(l, PAD + 12, y + 26 + n * 33, font, '#23313a')); y += h + 8;
