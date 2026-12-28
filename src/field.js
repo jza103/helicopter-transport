@@ -16,6 +16,7 @@ import { herd, ice } from './northjobs.js';
 import { scan, tapir, flood } from './junglejobs.js';
 import { overboard } from './overboard.js';
 import { homes, ramp, recover, wildfire } from './heavyjobs.js';
+import { mopup, haul, housecall } from './followups.js';
 import { rigging } from './rigging.js';
 import { lesson } from './school.js';
 
@@ -248,12 +249,12 @@ const frost = {
   gauge: (g, f) => (f.begun ? { name: 'Blossom', text: Math.round(saved(f)) + '%', bad: f.blocks.some(b => b.temp < FROST), extra: ['Sunrise', Math.max(0, Math.ceil(T.frostTime - f.time)) + ' s'], air: airNow(g, f) } : null),
 };
 
-export const FIELD = { search, chase, frost, saw, lineman, ship, ski, blast, beacon, medicine, pour, courier, news, overboard, herd, ice, scan, tapir, flood, homes, ramp, recover, wildfire, rigging, lesson };
+export const FIELD = { search, chase, frost, saw, lineman, ship, ski, blast, beacon, medicine, pour, courier, news, overboard, herd, ice, scan, tapir, flood, homes, ramp, recover, wildfire, mopup, haul, housecall, rigging, lesson };
 /** The rules of the current job, when it is one of these. */
 export const fieldOf = g => FIELD[g.current?.kind] ?? null;
 /** 0 in daylight, 1 at night. */
 /** True while the player aims the searchlight with the view. Once someone is found, the crew can hold it. */
 export const aimsLamp = g => { const o = fieldOf(g); return !!o?.lamp && (o.searching?.(g.field) ?? true); };
 /** The searchlight is lit: aimed by the player, or held on someone. */
-export const lampLit = g => aimsLamp(g) || !!g.field?.hold;
+export const lampLit = g => (aimsLamp(g) && !fieldOf(g).noLight) || !!g.field?.hold;
 export const darkness = g => fieldOf(g)?.dark(g, g.field) ?? 0;

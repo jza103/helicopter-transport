@@ -5,6 +5,7 @@ import { landMesh, forest, padDecal, shopDecal, windsock, ribbon, overlay } from
 import { freighter } from './cityview.js';
 import { ARCTIC, VILLAGE, SNOW_SHOP, CLINIC, STATION, STATION_DROP, LIFT, FOOTINGS, SKI_TOP, SKI_END, CORNICES, HAMLET, DEBRIS, CHURCH, BREAKER, crestZ, leadX } from './arctic.js';
 import { NorthJobsView } from './northjobsview.js';
+import { RopeView } from './followupsview.js';
 import { RefugeView } from './heavyview.js';
 import { landHeight, groundHeight, hash, noise, WATER } from './world.js';
 
@@ -75,14 +76,14 @@ export class ArcticView {
     for (const f of FOOTINGS) { const y = landHeight(f.x, f.z); list.push([f.x, y - 0.4, f.z, 3.4, 0.5, 3.4, 0x8a8f93], [f.x, y + 0.08, f.z, 2, 0.05, 2, 0xe0a526]); }
     g.add(pile(list));
     // What the finished job leaves behind: towers, the cable and moving chairs.
-    this.built = new THREE.Group(); this.chairs = []; g.add(this.built);
+    this.built = new THREE.Group(); this.cable = new THREE.Group(); this.chairs = []; g.add(this.built, this.cable);
     const spots = [a, ...FOOTINGS, b].map((p, i) => ({ x: p.x, z: p.z, y: landHeight(p.x, p.z) + (i % 4 ? 9.5 : 5.6) })), l = Math.hypot(b.x - a.x, b.z - a.z), nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l, turn = Math.atan2(b.x - a.x, b.z - a.z), steelM = mat(steel), red = mat(C.red), dark = mat(C.dark);
     for (const f of spots.slice(1, 4)) { const t = put(this.built, new THREE.Group(), f.x, f.y - 9.5, f.z); t.rotation.y = turn; put(t, cyl(0.28, 0.45, 9, steelM, 8), 0, 4.6, 0); put(t, box(5.6, 0.35, 0.5, red), 0, 9.1, 0); }
     this.track = [];
-    for (const s of [1, -1]) { const side = spots.map(p => ({ x: p.x + nx * 2.6 * s, y: p.y, z: p.z + nz * 2.6 * s })); for (let i = 1; i < side.length; i++) beam(this.built, [side[i - 1].x, side[i - 1].y, side[i - 1].z], [side[i].x, side[i].y, side[i].z], 0.09, dark); this.track.push(...(s > 0 ? side : side.reverse())); }
+    for (const s of [1, -1]) { const side = spots.map(p => ({ x: p.x + nx * 2.6 * s, y: p.y, z: p.z + nz * 2.6 * s })); for (let i = 1; i < side.length; i++) beam(this.cable, [side[i - 1].x, side[i - 1].y, side[i - 1].z], [side[i].x, side[i].y, side[i].z], 0.09, dark); this.track.push(...(s > 0 ? side : side.reverse())); }
     this.track.push(this.track[0]);
-    for (let i = 0; i < 26; i++) { const c = put(this.built, new THREE.Group()); put(c, box(0.08, 2, 0.08, dark), 0, -1, 0); put(c, box(1.7, 0.1, 0.6, red), 0, -2, 0); put(c, box(1.7, 0.7, 0.08, red), 0, -1.7, -0.3); c.rotation.y = turn; this.chairs.push(c); }
-    cast(this.built);
+    for (let i = 0; i < 26; i++) { const c = put(this.cable, new THREE.Group()); put(c, box(0.08, 2, 0.08, dark), 0, -1, 0); put(c, box(1.7, 0.1, 0.6, red), 0, -2, 0); put(c, box(1.7, 0.7, 0.08, red), 0, -1.7, -0.3); c.rotation.y = turn; this.chairs.push(c); }
+    cast(this.built); cast(this.cable); this.rope = new RopeView(g);
   }
   /** Chairs ride up one side and down the other. */
   ride(t) {
@@ -140,7 +141,7 @@ export class ArcticView {
   update(game, dt) {
     const t = game.time, kind = game.current?.kind, f = game.field, h = game.heli, stand = (o, x, z, face = 0) => { o.position.set(x, groundHeight(x, z), z); o.rotation.y = face; };
     this.jobs.update(game, dt); this.refuge.update(game);
-    const lift = game.current?.id === 'towers'; this.built.visible = game.did('towers') && !lift; if (this.built.visible) this.ride(t); this.rack.visible = lift;
+    const lift = game.current?.id === 'towers'; const rope = game.current?.kind === 'haul'; this.built.visible = rope || (game.did('towers') && !lift); this.cable.visible = game.did('haulrope') && !rope && !lift; if (this.cable.visible) this.ride(t); this.rope.update(game, dt); this.rack.visible = lift;
 
     // Skiers: by the pad, on the ridge, on their way down, and waiting at the bottom.
     const ski = kind === 'ski' ? f : null;

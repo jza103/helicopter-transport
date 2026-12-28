@@ -33,6 +33,14 @@ export const LIFT = { from: { x: -105, z: 215 }, to: { x: -305, z: -65 } };
 const along = k => ({ x: LIFT.from.x + (LIFT.to.x - LIFT.from.x) * k, z: LIFT.from.z + (LIFT.to.z - LIFT.from.z) * k });
 export const FOOTINGS = [0.25, 0.5, 0.75].map(k => ({ ...along(k), r: 2 }));
 
+// The rope lies in one wheel on each tower, on the side where the chairs go up, and starts and ends beside the stations.
+const long = Math.hypot(LIFT.to.x - LIFT.from.x, LIFT.to.z - LIFT.from.z), ux = (LIFT.to.x - LIFT.from.x) / long, uz = (LIFT.to.z - LIFT.from.z) / long;
+const beside = p => ({ x: p.x - uz * 2.6, z: p.z + ux * 2.6 });
+export const WHEELS = FOOTINGS.map(p => ({ ...beside(p), pole: { x: p.x, z: p.z } }));
+export const ROPE_FROM = beside(LIFT.from);
+export const ROPE_START = { x: ROPE_FROM.x + ux * 10, z: ROPE_FROM.z + uz * 10 };
+export const ROPE_END = { x: LIFT.to.x - ux * 11, z: LIFT.to.z - uz * 11, r: 3 };
+
 // Skiers step off on the steep side of the ridge and are met on the snowfield below.
 export const SKI_TOP = { x: -170, z: crestZ(-170) + 13, r: 5 };
 export const SKI_END = { x: -150, z: -215, r: 9 };
