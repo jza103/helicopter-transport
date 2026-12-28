@@ -1,10 +1,11 @@
 // The Developer tools screens: rate the mission in hand, shortcuts, test switches and mission states.
 import { AIRCRAFT } from './aircraft.js';
 import { suited, wing } from './craftmedals.js';
+import { findOf, findsOn } from './findlist.js';
 import { JOBS, MEDALS, jobOf } from './jobs.js';
 import { MAPS, MAP_IDS } from './maps.js';
 import { byNumber, checkOf, numberOf } from './numbers.js';
-import { RESULT, nextFlight, nextUntested, report, setMedal, setWing } from './devtools.js';
+import { RESULT, TESTED, testedOf, nextFlight, nextUntested, report, setMedal, setWing } from './devtools.js';
 import { SCENARIOS, codeOf } from './scenarios.js';
 import { VERSION } from './version.js';
 
@@ -26,6 +27,7 @@ export class DevPanel {
   get mission() {
     const g = this.app.game, s = g.test && SCENARIOS.find(s => s.id === g.test);
     // A flying skill borrows a mission for its setting, so rating that mission would be wrong.
+    if (s && findOf(s.id)) return testedOf(s.id);
     if (s) return codeOf(s).startsWith(numberOf(s.job)) ? jobOf(s.job) : null;
     return g.current ?? jobOf(this.last) ?? null;
   }
@@ -47,7 +49,7 @@ export class DevPanel {
     const { app, list } = this, g = app.game, j = this.mission, top = keep ? list.scrollTop : 0, at = keep ? [...list.querySelectorAll('button')].indexOf(document.activeElement) : -1, again = () => this.show(true);
     list.replaceChildren();
     const add = (...all) => list.append(...all.filter(Boolean)), head = t => add(el('h3', { textContent: t }));
-    const next = nextUntested(this.results, j?.id), more = j && g.test ? nextFlight(g.test, j.id) : null, tested = JOBS.filter(j => this.results[numberOf(j.id)]?.ok != null).length;
+    const next = nextUntested(this.results, j?.id), more = j && g.test ? nextFlight(g.test, j.id) : null, tested = TESTED.filter(j => this.results[numberOf(j.id)]?.ok != null).length;
 
     if (j) {
       const r = this.results[numberOf(j.id)] ?? {}, choice = (text, ok) => { const b = el('button', { textContent: text, onclick: () => { this.rate({ ok: r.ok === ok ? null : ok }); again(); } }); b.setAttribute('aria-pressed', r.ok === ok); return b; };
@@ -56,16 +58,17 @@ export class DevPanel {
     }
     head('Test flights');
     if (more) add(row('Next part of this mission', codeOf(more), () => app.test(more.id)));
-    add(next && row(`Next untested: ${jobOf(next.job).title}`, String(numberOf(next.job)), () => app.test(next.id)));
+    add(next && row(`Next untested: ${testedOf(next.of).title}`, String(numberOf(next.of)), () => app.test(next.id)));
     add(row('All test flights', '', app.tests.open));
     this.told = el('p', { className: 'note' }); this.told.setAttribute('role', 'status');
-    add(row('Copy my results to send to Claude', `${tested} of ${JOBS.length} tested`, () => this.copy()), this.told);
+    add(row('Copy my results to send to Claude', `${tested} of ${TESTED.length} tested`, () => this.copy()), this.told);
 
     if (g.current) {
       head('This mission');
       add(g.target() && !g.inLesson && !g.walk && row('Jump to the target', '', app.jump), row('Start it over', '', app.again), row('Refuel and repair, load included', '', app.service));
       add(el('div', { className: 'choices' }, ...[1, 2, 3].map(m => el('button', { textContent: `Finish: ${MEDALS[m].toLowerCase()}`, onclick: () => app.finish(m) }))));
     }
+    if (j?.find && !g.finds.includes(j.id)) { head('This hidden thing'); add(row('Jump close to it', '', app.jump), row('Start it over', '', app.again)); }
     head('While you test');
     const flip = (label, on, change) => add(row(label, on ? 'On' : 'Off', () => { change(); again(); }));
     add(row('Game speed', `× ${this.speed}`, () => { this.speed = SPEEDS[(SPEEDS.indexOf(this.speed) + 1) % SPEEDS.length]; again(); }));
@@ -98,6 +101,9 @@ export class DevPanel {
       const medal = g.did(j.id) ? g.medals[j.id] ?? 1 : 0;
       return el('div', { className: 'state' }, el('strong', { textContent: `${numberOf(j.id)} · ${j.title}` }), chip(medal, MEDALS[medal] || 'Not passed', (g, m) => setMedal(g, j.id, m)),
         ...suited(j).map(c => chip(wing(g, j, c), AIRCRAFT[c].name, (g, m) => setWing(g, j.id, c, m), true)), ...(j.kind === 'lesson' ? [] : [el('button', { textContent: 'Play from here', onclick: () => app.from(j.id) })]));
+    }), ...(tab === 'school' ? [] : findsOn(tab)).map(f => {
+      const got = g.finds.includes(f.id), b = el('button', { textContent: got ? 'Found' : 'Not found', onclick: () => change(g => { g.finds = got ? g.finds.filter(id => id !== f.id) : [...g.finds, f.id]; }) }); b.setAttribute('aria-pressed', got);
+      return el('div', { className: 'state' }, el('strong', { textContent: `${numberOf(f.id)} · ${f.name}` }), b, el('button', { textContent: 'Test flight', onclick: () => app.test(f.id) }));
     }));
     list.scrollTop = top; if (at >= 0) [...list.querySelectorAll('button')][at]?.focus({ preventScroll: true });
   }

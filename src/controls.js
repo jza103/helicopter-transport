@@ -18,6 +18,7 @@ export const ACTIONS = [
   { id: 'view', name: 'Change view' },
   { id: 'sling', name: 'Sling view, mirror, off (or hold Change view)' },
   { id: 'recentre', name: 'Centre the camera' },
+  { id: 'light', name: 'Light on or off, at night (or hold Centre the camera)' },
   { id: 'live', name: 'Settings while flying' },
   { id: 'pause', name: 'Pause' },
   { id: 'dev', name: 'Testing: developer tools' },
@@ -31,7 +32,7 @@ const COLLECTIVE_ON_TRIGGERS = { pedalL: 'b4', pedalR: 'b5', colUp: 'b7', colDow
 
 export const defaults = () => ({
   v: 1,
-  bind: { cyclic: 's0', look: 's1', ...PEDALS_ON_TRIGGERS, trim: 'b2', trimPedal: 'b1', trimCyclic: 'b10', hook: 'b0', out: '', view: 'b3', sling: '', recentre: 'b11', live: 'b8', pause: 'b9', dev: '', jump: '', again: '', nextTest: '' },
+  bind: { cyclic: 's0', look: 's1', ...PEDALS_ON_TRIGGERS, trim: 'b2', trimPedal: 'b1', trimCyclic: 'b10', hook: 'b0', out: '', view: 'b3', sling: '', recentre: 'b11', light: '', live: 'b8', pause: 'b9', dev: '', jump: '', again: '', nextTest: '' },
   dpadPedals: true, dualSense: true, medalList: true, slingView: true, slingMirror: false, noseCue: true, invertX: false, invertY: false, cameraFollows: false, cockpitLevel: false,
   assistPad: false, assistOther: true, swapThumbs: false,
   tune: freshTune(),

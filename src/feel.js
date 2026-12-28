@@ -146,6 +146,8 @@ export const GROUPS = [
   { id: 'night', set: 'flight', name: 'Searchlight, ship and orchard', items: [
     p('lampWidth', 'Searchlight width', 5, 30, 1, '°', 'How wide the beam is. Wider is easier to keep on a target.'),
     p('lampRange', 'Searchlight reach', 80, 500, 10, 'm', 'The light is bright up close and too weak to use a little past this distance.'),
+    p('lampDiffer', 'Each helicopter has its own light', 0, 1.5, 0.1, '×', 'The Wren has a narrow beam that reaches far, the Mule a wide floodlight that does not. Zero gives them all the same light.'),
+    p('findHold', 'Light on a hidden thing', 0.5, 8, 0.5, 's', 'How long you hold the light on something hidden until you have found it.'),
     p('teamTime', 'Ground team walk', 15, 120, 5, 's', 'Night search: how long you hold the light before the team reaches the hiker.'),
     p('carSpeed', 'Getaway car speed', 30, 130, 1, 'km/h', 'How fast the car flees through the city streets.', 3.6),
     p('chaseTime', 'Length of the chase', 30, 240, 5, 's', 'How long the light has to be on the suspect before the patrol catches them.'),

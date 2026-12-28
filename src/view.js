@@ -10,13 +10,14 @@ import { LogView, logModel, poseLogs } from './logview.js';
 import { BLADES } from './saw.js';
 import { RAMP } from './heavyjobs.js';
 import { gameCamera, mirrorCamera, rampCamera, sideCamera } from './slingview.js';
-import { aimsLamp, darkness, fieldOf, lamp } from './field.js';
+import { FindsView } from './findsview.js';
+import { aimsLamp, aimsLight, darkness, fieldOf, lamp } from './field.js';
 import { shot } from './cityjobs.js';
 import { C, mat, box, cyl, put, cast, person, Puffs } from './parts.js';
 import { dropPoint } from './snow.js';
 import { ablaze, aim, fires, onTarget, stowed, rigLine } from './missions.js';
 import { HIKER, AMBULANCE, HOSPITAL, WATER, BASE, RIDGE, CAMP, WORKSHOP, MILL, LANDMARKS, VALLEY, groundHeight, groundSlope } from './terrain.js';
-import { useWorld, clearTo, crownsNear } from './world.js';
+import { useWorld, clearTo, crownsNear, smooth } from './world.js';
 import { floorAt } from './maps.js';
 import { landMesh, valleyPaint, forest, padDecal, shopDecal, windsock } from './landview.js';
 import { CityView } from './cityview.js';
@@ -189,7 +190,7 @@ export class View {
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(1024, 1024); this.sun.shadow.bias = -0.002;
     Object.assign(this.sun.shadow.camera, { left: -50, right: 50, top: 50, bottom: -50, near: 10, far: 300 });
     this.s.add(this.sun, this.sun.target);
-    this.sky(); this.socks = [];
+    this.sky(); this.socks = []; this.finds = new FindsView(this.s); this.tip = 0;
     // Everything that belongs to one map hangs under its own group, shown only on that map.
     useWorld(VALLEY); this.land = new THREE.Group(); this.s.add(this.land); this.maps = { valley: { group: this.land, socks: this.socks } };
     this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.field = new FieldView(this.s, this.land); this.embers = new EmbersView(this.land); this.valleyJobs = new ValleyJobsView(this.land); this.sawView = new SawView(this.land); this.linemanView = new LinemanView(this.land); new LogView(this.land);
@@ -477,7 +478,7 @@ export class View {
     }
     this.daylight(game, dt);
     this.maps[this.map].update?.(game, dt, this.dark);
-    this.field.update(game, dt, this.dark, this.ir);
+    this.field.update(game, dt, this.dark, this.ir, this.foot); this.finds.update(game, dt);
     if (this.map === 'valley') { this.sawView.update(game, dt, this.chips); this.linemanView.update(game, dt); this.embers.update(game, dt); this.valleyJobs.update(game, dt); } this.chips.update(dt, 9.8);
     this.blowMotes(game, dt);
     this.blowDust(h, dt);
@@ -498,6 +499,7 @@ export class View {
   insetFor(game) {
     if (game.crashed || game.heli.grounded) return { none: 'The second view opens once you are in the air' };
     if (aimsLamp(game)) return { name: 'Zoom view', title: game.ir ? 'Infrared, zoomed' : fieldOf(game).noLight ? 'Camera, zoomed' : 'Spotlight, zoomed' };
+    if (aimsLight(game)) return { name: 'Zoom view', title: 'Light, zoomed' };
     if (fieldOf(game)?.camera) return { name: 'Camera view', title: game.field.live ? (game.field.on ? 'Live' : 'Live, bad picture') : 'Camera' };
     if (this.lineman(game)) return { name: 'Lineman view', title: 'Lineman, at the wire' };
     if (this.ramp(game)) return { name: 'Ramp view', title: 'Crew, at the ramp' };
@@ -514,7 +516,7 @@ export class View {
     if (this.insetFor(game).mirror) return this.renderMirror(game, h, place);
     if (this.lineman(game)) { place(sideCamera(h, AIRCRAFT[h.craft].look.scale)); hidden = [this.nose, this.zone]; }
     else if (this.ramp(game)) { place(rampCamera(h, RAMP)); hidden = [this.nose, this.zone]; }
-    else if (aimsLamp(game)) {
+    else if (aimsLamp(game) || aimsLight(game)) {
       const l = lamp(game); c.up.set(0, 1, 0); c.position.set(h.x, h.y - 0.5, h.z); c.lookAt(l.x, l.y + 0.8, l.z);
       c.fov = Math.min(60, Math.max(3, 2 * Math.atan(l.r * 1.15 / l.d) * 180 / Math.PI)); hidden = [this.heli.g, this.nose];
     } else if (fieldOf(game)?.camera) {
@@ -644,9 +646,11 @@ export class View {
   /** The point on the ground in the middle of the view, where the searchlight goes. */
   sight(h) {
     const d = this.cam.getWorldDirection(new THREE.Vector3()), p = this.cam.position, from = Math.hypot(h.x - p.x, h.y - p.y, h.z - p.z);
+    const hits = t => p.y + d.y * t < Math.max(WATER, groundHeight(p.x + d.x * t, p.z + d.z * t));
     let t = from;
-    for (; t < from + 420; t += 3) if (p.y + d.y * t < Math.max(WATER, groundHeight(p.x + d.x * t, p.z + d.z * t))) break;
-    return { x: p.x + d.x * t, z: p.z + d.z * t, from: { x: p.x, y: p.y, z: p.z } };
+    for (; t < from + 420; t += 3) if (hits(t)) break;
+    if (t > from) for (let k = 1.5; k > 0.1; k /= 2) t += hits(t) ? -k : k; // on the surface, not up to 3 m behind it
+    return { x: p.x + d.x * t, y: p.y + d.y * t, z: p.z + d.z * t, from: { x: p.x, y: p.y, z: p.z } };
   }
 
   /** Mouse drag, in pixels. */
@@ -727,8 +731,12 @@ export class View {
       this.cam.position.copy(this.eye);
       if (h.shake > 0.05) this.cam.position.y += Math.sin(game.time * 43) * 0.22 * h.shake;
       // When the view aims the searchlight, the helicopter always sits above the middle, never in the way.
-      if (aimsLamp(game) || fieldOf(game)?.camera) this.cam.lookAt(h.x + s * 10 * Math.sin(rise), h.y + 1.5 - 10 * Math.cos(rise), h.z + c * 10 * Math.sin(rise));
-      else this.cam.lookAt(h.x - s * 5, h.y + 1.5 - 9.5 * out, h.z - c * 5);
+      // The player's own light tips the view over gently when it is switched on.
+      const aims = aimsLamp(game) || !!fieldOf(game)?.camera, own = aimsLight(game) ? 1 : 0;
+      this.tip = aims ? 1 : this.tip + Math.max(-dt * 1.5, Math.min(dt * 1.5, own - this.tip));
+      const k = smooth(0, 1, this.tip), mix = (a, b) => a + (b - a) * k, sr = Math.sin(rise);
+      const drop = aims ? 10 : 10 - 5 * smooth(0, 0.45, -this.orbit.pitch); // looking up, it can light a wall nearly level
+      this.cam.lookAt(mix(h.x - s * 5, h.x + s * 10 * sr), h.y + 1.5 - mix(9.5 * out, drop * Math.cos(rise)), mix(h.z - c * 5, h.z + c * 10 * sr));
     }
     this.cam.updateMatrixWorld();
   }

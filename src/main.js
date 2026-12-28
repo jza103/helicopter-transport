@@ -13,6 +13,9 @@ import { TOURS, photoStop } from './tours.js';
 import { fireLeft } from './missions.js';
 import { atPoint, pullStrap } from './rigging.js';
 import { door } from './foot.js';
+import { canLight } from './field.js';
+import { findBrief, quarry, toggleLight } from './finds.js';
+import { FINDS, findOf } from './findlist.js';
 import { crewSays } from './marshal.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
@@ -34,7 +37,7 @@ const slot = key => ({
   get() { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } },
   set(v) { try { v ? localStorage.setItem(key, JSON.stringify(v)) : localStorage.removeItem(key); } catch {} },
 });
-const store = slot(KEY), controls = slot(KEY + '-controls'), weather = slot(KEY + '-wind'), lastView = slot(KEY + '-view'), backup = slot(KEY + '-before');
+const store = slot(KEY), controls = slot(KEY + '-controls'), weather = slot(KEY + '-wind'), clockAt = slot(KEY + '-night'), lastView = slot(KEY + '-view'), backup = slot(KEY + '-before');
 
 let game = new Game(store.get());
 const saveGame = () => { if (!game.test) store.set(game.save()); };
@@ -86,10 +89,11 @@ let resultFor = 0;
 function showResult(r) {
   resultFor = r ? 30 : 0; $('result').hidden = !r;
   if (!r) return;
-  messages.note(`${MEDALS[r.medal]} medal. ${[r.title, ...r.lines].map(l => l.replace(/\.?$/, '.')).join(' ')}`, { about: about() });
+  const title = r.find ? 'Found' : `${MEDALS[r.medal]} medal`;
+  messages.note(`${title}. ${[r.title, ...r.lines].map(l => l.replace(/\.?$/, '.')).join(' ')}`, { about: about() });
   const line = t => Object.assign(document.createElement('span'), { textContent: t }), head = document.createElement('strong');
-  head.append(dot(r.medal), `${MEDALS[r.medal]} medal`);
-  $('result').replaceChildren(head, line(r.id ? dev.named(jobOf(r.id)) : r.title), ...r.lines.map(line));
+  head.append(...(r.find ? [] : [dot(r.medal)]), r.find ? `Found, ${game.finds.length} of ${FINDS.length}` : title);
+  $('result').replaceChildren(head, line(r.find ? dev.named({ id: r.find, title: r.title }) : r.id ? dev.named(jobOf(r.id)) : r.title), ...r.lines.map(line));
 }
 $('result').onclick = () => { $('result').blur(); showResult(null); };
 
@@ -115,7 +119,7 @@ $('inset').onclick = toggleSling;
 $('sling').onclick = () => { $('sling').blur(); toggleSling(); };
 function pause(on) {
   running = !on;
-  $('pause').hidden = !on || tuning;
+  $('pause').hidden = !on || tuning; if (on) showTime();
   if (on && tuning) { $('tunePanel').hidden = false; tuner.refresh(); }
   if (!on) { tuning = false; document.activeElement?.blur(); }
   document.body.classList.toggle('playing', running);
@@ -162,9 +166,9 @@ function closeMessages(flyNow) { $('messagesPanel').hidden = true; if (flyNow ||
 $('messagesBtn').onclick = () => openMessages('pause');
 $('messagesDone').onclick = () => closeMessages(false);
 // Test flights
-const options = { fuel: true, damage: true, wind: 'light' };
+const options = { fuel: true, damage: true, wind: 'light', night: false };
 /** The same switches for test flights and the saved game. A test flight may bring its own wind. */
-const useOptions = () => { if (!game.test) Object.assign(game.options, options); else Object.assign(game.options, { fuel: options.fuel, damage: options.damage }); };
+const useOptions = () => { if (!game.test) { Object.assign(game.options, options); game.light = options.night; } else Object.assign(game.options, { fuel: options.fuel, damage: options.damage }); };
 const OPTION_NAMES = { fuel: 'Fuel burn', damage: 'Damage and wear' };
 const windName = () => WEATHER.find(w => w.id === options.wind).name;
 function setWind(id) {
@@ -176,8 +180,18 @@ const nextWind = () => { setWind(WEATHER[(WEATHER.findIndex(w => w.id === option
 $('wind').onclick = nextWind;
 setWind(weather.get());
 
+// Day or night, for every job that has no time of day of its own. Night comes with the light on.
+const timeName = () => (game.options.night ? 'Night' : 'Day');
+const showTime = () => { $('clock').textContent = `Time of day: ${timeName()}`; };
+function turnTime(on = !game.options.night) {
+  game.options.night = game.light = on; if (!game.test) { options.night = on; clockAt.set(on); }
+  showTime();
+}
+$('clock').onclick = () => turnTime();
+if (clockAt.get()) turnTime(true);
+
 // Settings over the running game
-live = new LivePanel($('live'), tuner, [{ name: 'Wind', value: windName, flip: nextWind }, ...switchesFor(input.settings, () => menu.save())]);
+live = new LivePanel($('live'), tuner, [{ name: 'Wind', value: windName, flip: nextWind }, { name: 'Time of day', value: timeName, flip: () => turnTime() }, ...switchesFor(input.settings, () => menu.save())]);
 const flyLive = () => { for (const id of ['pause', 'tunePanel']) $(id).hidden = true; tuning = false; live.show(true); pause(false); };
 $('liveBtn').onclick = flyLive; $('tuneLive').onclick = flyLive;
 menu.pressure.onclick = () => { $('controlsPanel').hidden = true; $('tunePanel').hidden = false; tuner.open(); tuner.groups.triggers.open = true; tuner.groups.triggers.scrollIntoView(); };
@@ -230,16 +244,17 @@ function openJobs(from, school = game.schooled || game.inLesson, map = school ? 
 }
 
 // The world map: medals, what is open, and a flight to another map. `at` is the place that is looked at.
-let mapsFrom = null, mapsAt = null;
+let mapsFrom = null, mapsAt = null, mapsFinds = false; // mapsFinds: the list shows hidden things instead of jobs
 function openMaps(from, at = game.map) {
+  if (from !== mapsFrom || $('mapsPanel').hidden) mapsFinds = false;
   mapsFrom = from; mapsAt = at; if (from) $(from).hidden = true; else { pause(true); $('pause').hidden = true; }
   $('mapsPanel').hidden = false;
   const can = !!game.test || game.canPick, look = id => { openMaps('mapsPanel' === mapsFrom ? null : mapsFrom, id); document.querySelector(`#worldPicture [data-map=${id}]`).focus({ preventScroll: true }); };
   $('mapsNote').textContent = game.test ? 'This is a test flight. Flying to a map returns you to your saved game.' : !can && game.walk ? 'Get back into the helicopter before you leave.' : !can ? 'Put down your load or passengers before you leave.' : game.openAll ? 'Everything is open for testing. Medals still count.' : nextCraft(game) || 'Every helicopter is yours.';
   $('openAllMaps').lastChild.textContent = game.openAll ? 'On' : 'Off'; $('openAllMaps').hidden = !!game.test;
   // A test flight has everything it needs open, so the map shows the saved game instead.
-  drawWorld({ picture: $('worldPicture'), detail: $('worldPlace'), game: game.test ? Object.assign(new Game(store.get()), { test: game.test }) : game, at, can, named: j => dev.named(j), act: {
-    look,
+  drawWorld({ picture: $('worldPicture'), detail: $('worldPlace'), game: game.test ? Object.assign(new Game(store.get()), { test: game.test }) : game, at, can, finds: mapsFinds, named: j => dev.named(j), act: {
+look, finds: () => { mapsFinds = !mapsFinds; openMaps(mapsFrom, at); }, seek: id => { game.seek = game.seek === id ? null : id; openMaps(mapsFrom, at); },
     job: id => { if (game.test) fly(new Game(store.get())); openJobs('mapsPanel', false, mapsAt, id); },
     fly: id => {
       if (game.test) fly(new Game(store.get()));
@@ -287,7 +302,7 @@ function fly(next) {
   input.clearTrim(); input.setLever(game.heli.lever);
 }
 let testsTab = null;
-function showTests(tab = testsTab ?? (dev.mission ? tabOf(dev.mission) : 'valley')) {
+function showTests(tab = testsTab ?? (dev.mission?.find ? 'finds' : dev.mission ? tabOf(dev.mission) : 'valley')) {
   testsTab = tab;
   const list = $('testList');
   list.textContent = '';
@@ -298,8 +313,8 @@ function showTests(tab = testsTab ?? (dev.mission ? tabOf(dev.mission) : 'valley
   };
   const head = t => { const h = document.createElement('h3'); h.textContent = t; list.append(h); };
   if (game.test) row('Back to my saved game', '', () => { fly(new Game(store.get())); only(null); pause(false); });
-  const groupTab = g => (g.job ? tabOf(jobOf(g.job)) : 'other');
-  drawTabs($('testMaps'), [...MAP_IDS.map(id => [id, MAPS[id].name]), ['school', 'Flight school'], ['other', 'Other']], tab, id => { showTests(id); list.scrollTop = 0; });
+  const groupTab = g => (g.job ? tabOf(jobOf(g.job)) : g.name === 'Things to find' ? 'finds' : 'other');
+  drawTabs($('testMaps'), [...MAP_IDS.map(id => [id, MAPS[id].name]), ['school', 'Flight school'], ['finds', 'Finds'], ['other', 'Other']], tab, id => { showTests(id); list.scrollTop = 0; });
   for (const group of SCENARIO_GROUPS.filter(g => groupTab(g) === tab).sort((a, b) => (a.job ? byNumber(a.job, b.job) : 0))) {
     head(group.job ? dev.named(jobOf(group.job)) : group.name);
     if (group.job) list.lastChild.append(Object.assign(document.createElement('b'), { textContent: dev.verdictOn(group.job) }));
@@ -367,6 +382,7 @@ setView(lastView.get() === 'cockpit' ? 'cockpit' : 'chase');
 if (controls.get()?.medalList === undefined && matchMedia('(max-width: 699px), (max-height: 559px)').matches) input.settings.medalList = false;
 $('medals').onclick = () => { $('medals').blur(); if (short.matches) { peek = performance.now() < peek ? 0 : performance.now() + 7000; return; } input.settings.medalList = !input.settings.medalList; menu.save(); };
 $('hook').onclick = () => game.toggleHook();
+$('light').onclick = () => { $('light').blur(); toggleLight(game); };
 $('out').onclick = () => { $('out').blur(); door(game); };
 $('restart').onclick = () => { game.placeAtPad(); takeOver(); pause(false); };
 $('cargoBack').onclick = () => { game.returnCargo(); pause(false); toast('Cargo is back where it started'); };
@@ -400,9 +416,12 @@ function hint(step) {
 function handleEvents() {
   for (const e of game.events.splice(0)) {
     if (e.result) showResult(e.result);
+    else if (e.type === 'light') reply(e.text);
     else if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'job-failed', 'respawn', 'missed', 'cargo-lost', 'hurt', 'snag', 'saw-lost', 'bond-broke'].includes(e.type), e.type === 'crash');
     if (e.type === 'out') { sound.tone(220, 0.12, 0.2, 'triangle', 140); if (footHint.told !== input.device) { footHint.told = input.device; toast(footHint() + (game.cargo.some(c => c.straps) ? STRAP_HINTS[input.device] ?? ' D-pad left and right shorten and lengthen a strap.' : ''), true); } }
     if (e.type === 'in') sound.tone(140, 0.12, 0.2, 'triangle', 220);
+    if (e.type === 'light') sound.tone(e.text === 'Light on' ? 500 : 380, 0.06, 0.12, 'triangle', e.text === 'Light on' ? 720 : 260);
+    if (e.type === 'found') [659, 784, 988, 1319].forEach((f, i) => setTimeout(() => sound.tone(f, 0.35, 0.1, 'triangle'), i * 110));
     if (e.type === 'pick') { if (game.awayNext) openMaps(null); else openJobs(null); return; }
     if (e.type === 'hit') { toast(`${e.text}. Helicopter at ${Math.max(0, Math.round(game.heli.health))}%`); input.rumble(0.8, 250); sound.tone(90, 0.25, 0.4, 'sawtooth', 40); }
     if (e.type === 'cargo-hit' || e.type === 'cargo-lost') { input.rumble(e.type === 'cargo-hit' ? 0.5 : 0.9, 180); sound.tone(150, 0.18, 0.3, 'square', 60); }
@@ -424,17 +443,18 @@ function handleEvents() {
     if (e.type === 'click') { sound.shutter(); $('flash').classList.remove('on'); void $('flash').offsetWidth; $('flash').classList.add('on'); }
     if (e.type === 'missed') sound.tone(240, 0.25, 0.1, 'triangle', 150);
     if (e.type === 'job') [523, 659, 784].forEach((f, i) => setTimeout(() => sound.tone(f, 0.4, 0.12, 'triangle'), i * 140));
-    if (['job', 'delivered', 'doused', 'pad', 'attach', 'switch', 'cargo-hit', 'cargo-lost', 'cut'].includes(e.type)) saveGame();
+    if (['job', 'delivered', 'doused', 'pad', 'attach', 'switch', 'cargo-hit', 'cargo-lost', 'cut', 'found'].includes(e.type)) saveGame();
   }
 }
 
 const num = (id, v) => { if ($(id).textContent !== v) $(id).textContent = v; };
 function hud(dt) {
-  const h = game.heli, j = game.current;
-  num('job', j ? dev.named(j) : game.awayNext ? 'You are needed elsewhere' : game.choosing ? 'Pick your next job' : 'All jobs done');
+  const h = game.heli, j = game.current, sought = quarry(game), hunt = findOf(game.hunt), flight = game.test && !j && SCENARIOS.find(s => s.id === game.test), spied = !game.inLesson && findBrief(game);
+  num('job', j ? dev.named(j) : flight ? dev.named({ id: flight.id, title: flight.name }) : game.awayNext ? 'You are needed elsewhere' : game.choosing ? 'Pick your next job' : 'All jobs done');
   const left = game.cargo.filter(c => !c.delivered).length;
-  let line = j || game.tour ? game.brief : game.awayNext ? 'Open the world map to see which places have a job for you.' : game.choosing ? 'Press the button on the right to see what is open.' : 'Fly free, or pause and pick a job to fly again.';
+  let line = j || game.tour ? game.brief : game.awayNext ? 'Open the world map to see which places have a job for you.' : hunt ? 'Found. Fly on, or pause and pick another test flight.' : game.choosing ? 'Press the button on the right to see what is open.' : 'Fly free, or pause and pick a job to fly again.';
   if (game.held) line = game.inLesson ? game.brief + (game.heli.grounded ? '' : ' Move any control to start.') : `${game.test ? 'Test flight. ' : ''}Move any control to start.`;
+  else if (spied && (game.near || sought || !j)) line = spied;
   else if (game.walk) line = game.brief;
   else if (game.servicing) line = game.servicing + '…';
   else if (h.grounded && h.lever < 0.3 && game.flown < 5) line = hint(0);
@@ -547,6 +567,7 @@ function hud(dt) {
   num('camera', game.walk ? (view.foot.inside ? 'From behind' : 'First person') : { chase: 'First person', cockpit: 'Look down', down: 'Chase view' }[view.mode]);
   document.body.classList.toggle('onfoot', !!game.walk);
   $('out').hidden = !game.canStepOut;
+  const dark = !game.walk && canLight(game); $('light').hidden = !dark; if (dark) num('light', game.light ? 'Light off' : 'Light on');
   num('hook', game.buttonLabel); $('hook').hidden = !game.buttonLabel;
   $('hook').classList.toggle('ready', game.buttonReady);
   $('switch').hidden = !game.canSwitch;
@@ -570,7 +591,7 @@ function hud(dt) {
   const air = gauge?.air; $('airNow').parentNode.hidden = !air;
   if (air) { num('airNow', air.text); $('airNow').parentNode.classList.toggle('good', air.good); }
   if (more) { num('fieldBName', more[0]); num('fieldB', more[1]); }
-  $('sight').hidden = !game.aiming; $('sight').classList.toggle('on', !!game.field?.on);
+  $('sight').hidden = !game.aiming; $('sight').classList.toggle('on', !!game.field?.on || game.near?.why === 'hold');
   $('fireNow').parentNode.hidden = j?.kind !== 'fire';
   if (j?.kind === 'fire') num('fireNow', Math.ceil(fireLeft(game)) + '%');
   extra.classList.toggle('bad', comfort && mood < 40);
@@ -627,7 +648,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, last ? (now - last) / 1000 : 0.016);
   last = now;
-  input.live = live.open && flying(); input.walk(!!game.walk); input.canStepOut = game.canStepOut; input.heading = view.foot.yaw;
+  input.live = live.open && flying(); input.walk(!!game.walk); input.canStepOut = game.canStepOut; input.canLight = !game.walk && canLight(game); input.heading = view.foot.yaw;
   input.update(flying() ? dt : 0);
   const actions = input.take(), moves = input.takeMenu();
   if (flying()) {
@@ -635,6 +656,7 @@ function frame(now) {
       if (a === 'pause') { pause(true); break; }
       if (a === 'hook') game.toggleHook();
       if (a === 'out') door(game);
+      if (a === 'light') toggleLight(game);
       if (a === 'messages') { openMessages(null); break; }
       if (a === 'dev') { openDev(); break; }
       if (a === 'jump') dev.app.jump();
@@ -657,7 +679,7 @@ function frame(now) {
     if (game.held && (Math.hypot(input.fwd, input.right, input.yaw) > 0.05 || Math.abs(input.lever - game.heli.lever) > 0.01)) game.held = false;
     bank = game.held ? 0 : bank + dt * dev.speed;
     // A mistake in the rules must never stop the picture: skip the rest of this frame and say so.
-    if (game.field) { game.sight = view.sight(game.heli); game.crewLight = input.device === 'touch'; }
+    if (game.field || game.light) { game.sight = view.sight(game.heli); game.crewLight = input.device === 'touch'; }
     try { while (bank >= STEP && !game.held) { game.step(input, STEP); bank -= STEP; } } catch (e) { bank = 0; report(e); }
     handleEvents();
     if ((saveIn -= dt) < 0) { saveIn = 5; saveGame(); }

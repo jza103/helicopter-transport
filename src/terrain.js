@@ -102,7 +102,10 @@ function shape(x, z) {
 }
 
 // Wide enough for the canyon country east of the valley.
-export const VALLEY = makeWorld({ cols: 215, rows: 170, shape });
+// A needle of rock on the rim north of the canyon, with a flat top just big enough for a small helicopter.
+export const NEEDLE = { x: 900, z: -60, w: 10, d: 10, up: 34, kind: 'needle', name: 'the needle' };
+NEEDLE.top = shape(NEEDLE.x, NEEDLE.z) + NEEDLE.up;
+export const VALLEY = makeWorld({ cols: 215, rows: 170, shape, solids: [NEEDLE] });
 useWorld(VALLEY); // what follows measures the ground
 
 const SPANS = 6;

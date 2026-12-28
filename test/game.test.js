@@ -22,10 +22,13 @@ import { NUMBERED, checkOf, numberOf } from '../src/numbers.js';
 import { SCENARIOS, SCENARIO_GROUPS, codeOf, startScenario } from '../src/scenarios.js';
 import { RAMP, SOAKED, halfTurn, rampAt } from '../src/heavyjobs.js';
 import { FIELD } from '../src/field.js';
+import { FINDS, findOf, findsOn } from '../src/findlist.js';
+import { canShow, findBrief, findTarget, isFound, quarry, siteOf, toggleLight } from '../src/finds.js';
+import { canLight, darkness, lamp } from '../src/field.js';
 import { GARDEN, WALK, fansWithin } from '../src/followups.js';
 import { canGetOut, door, footLabel, gapTo } from '../src/foot.js';
 import { crewSays } from '../src/marshal.js';
-import { MAPS } from '../src/maps.js';
+import { MAPS, floorAt } from '../src/maps.js';
 import { POINTS, atPoint, hangs, onLoad, pullStrap, strapsOn, strip, tie } from '../src/rigging.js';
 import { shot } from '../src/cityjobs.js';
 import { blind, drySpot, lineZ } from '../src/junglejobs.js';
@@ -1927,14 +1930,15 @@ const FIXED = {
   3: 'herd ice icebase heliski beacon blast gullies towers haulrope satellite refuge',
   4: 'scan tapir canopy jaguar medicine relief bridge flood homes doctor',
   5: 'liftoff spots takeoff level landing quick tactical calm ring glide',
-  6: 'byhand signals hover slingview fin vrs lee lowfuel worn whiteout downpour engine',
+  6: 'byhand signals hover slingview fin vrs lee lowfuel worn whiteout downpour engine longbeam floodlight nightload',
   7: 'free freeCity freeArctic freeJungle',
+  8: 'bear handprints needle prospector whale rowboat bees stack owl mammoth cairn sledge idol face mailplane tabletop',
 };
 test('every mission and test flight has a number, and numbers never change', () => {
   const fixed = Object.entries(FIXED).flatMap(([map, ids]) => ids.split(' ').map((id, i) => [Number(map) * 100 + i + 1, id]));
   assert.deepEqual(NUMBERED.map(m => [m.n, m.id]), fixed);
   for (const j of JOBS) assert.ok(numberOf(j.id) && checkOf(j.id), j.id);
-  for (const s of SCENARIOS) assert.match(codeOf(s), /^[1-5]\d\d[a-z]$|^[67]\d\d$/, s.id);
+  for (const s of SCENARIOS) assert.match(codeOf(s), /^[1-5]\d\d[a-z]$|^[678]\d\d$/, s.id);
   assert.equal(new Set(SCENARIOS.map(codeOf)).size, SCENARIOS.length);
   // A sample of the letters: a flight put in the middle of a list would shift them.
   assert.deepEqual(['place1', 'pad', 'roofdrop', 'ledgeHome', 'handover'].map(codeOf), ['105f', '106e', '204b', '311d', '103f']);
@@ -1963,7 +1967,7 @@ test('any test flight can be finished on the spot with the medal asked for', () 
 });
 test('jumping to the target leaves a calm hover near it, with the load still on the hook', () => {
   for (const s of SCENARIOS) {
-    const g = startScenario(s.id, { ...all, wind: 'light' }), t = !g.inLesson && g.target(), had = g.carry;
+    const g = startScenario(s.id, { ...all, wind: 'light' }), t = !g.inLesson && (g.target() ?? findTarget(g, quarry(g))), had = g.carry;
     assert.equal(jump(g), !!t, s.id); if (!t) continue;
     const h = g.heli, y = h.y, off = Math.hypot(h.x - t.x, h.z - t.z); assert.ok(off < 45 && g.held, `${s.id} ${off}`);
     for (let i = 0; i < 2; i += STEP) g.step({ ...centred, lever: h.lever });
@@ -1973,6 +1977,57 @@ test('jumping to the target leaves a calm hover near it, with the load still on 
 });
 test('test results lead to the next untested mission and read well as text', () => {
   const r = { 101: { ok: true, note: '', v: '0.41', code: '101a', craft: 'small' }, 102: { ok: false, note: 'Too\n bumpy ', v: '0.41', code: '102b', craft: 'medium' }, 103: { ok: null, note: 'Later', v: '0.41', code: '103', craft: 'small' } };
-  assert.equal(nextUntested(r, 'survey').job, 'rescue'); assert.equal(nextUntested(r, 'glide').job, 'rescue'); assert.equal(codeOf(nextFlight('lumber', 'lumber') ?? 'job1'), '105a'); assert.equal(codeOf(nextFlight('job1', 'lumber')), '105b');
-  assert.equal(report(r, '0.41'), 'Helicopter Transport test results, v0.41, 3 of 63 missions\n101 Get the sawmill running: Works. (101a, Wren, v0.41)\n102 Fly a scenic tour: Needs work. (102b, Mule, v0.41) Too bumpy\n103 Rescue the injured hiker: Has a note. (103, Wren, v0.41) Later');
+  assert.equal(nextUntested(r, 'survey').job, 'rescue'); assert.equal(nextUntested(r, 'glide').id, 'bear'); assert.equal(nextUntested(r, 'tabletop').job, 'rescue'); assert.equal(codeOf(nextFlight('lumber', 'lumber') ?? 'job1'), '105a'); assert.equal(codeOf(nextFlight('job1', 'lumber')), '105b');
+  assert.equal(report(r, '0.41'), 'Helicopter Transport test results, v0.41, 3 of 79 missions and finds\n101 Get the sawmill running: Works. (101a, Wren, v0.41)\n102 Fly a scenic tour: Needs work. (102b, Mule, v0.41) Too bumpy\n103 Rescue the injured hiker: Has a note. (103, Wren, v0.41) Later');
+});
+
+// Things to find, and the helicopters' own light.
+const calmAir = { ...all, wind: 'light' };
+/** Hovers at a spot with the view on a point for a while, or until something is found. */
+function shine(g, at, aim, secs = 6) { const n = g.finds.length; g.held = false; Object.assign(g.heli, at, { vx: 0, vy: 0, vz: 0, grounded: false }); for (let t = 0; t < secs && g.finds.length === n; t += STEP) { g.sight = { ...aim }; g.step(pilot(g, at, at.y)); assert.equal(g.crashed, 0, `crashed at ${JSON.stringify(at)}: ${g.events.at(-1)?.text}`); } return g.finds.length > n; }
+const SEEN_FROM = { bear: [30, 40, 30], handprints: [0, 10, -45], whale: [10, 8, 60], rowboat: [30, 30, 30], owl: [60, 35, 60], mammoth: [30, 20, 40], idol: [2, 40, 2], face: [28, 12, 4] };
+test('the hidden things are spread over the maps, with lookouts, and a hint and a story each', () => {
+  for (const map in MAPS) { const all = findsOn(map); assert.ok(all.length >= 4 && all.some(f => f.how === 'land') && all.some(f => f.how !== 'light'), map); }
+  for (const f of FINDS) assert.ok(f.clue && f.story && (f.how !== 'light' || f.size) && numberOf(f.id) > 800, f.id);
+});
+test('hidden things that need a light: found in the dark from a hover, not by day, not with the light off', () => {
+  for (const f of FINDS.filter(f => f.how === 'light')) {
+    const go = change => { const g = startScenario(f.id, calmAir); change?.(g); const p = siteOf(g, f), [x, y, z] = SEEN_FROM[f.id]; return [shine(g, { x: p.x + x, y: p.y + y, z: p.z + z }, p), g]; };
+    const [yes, g] = go(); assert.ok(yes && isFound(g, f.id), f.id); assert.ok(g.events.some(e => e.result?.find === f.id));
+    assert.ok(!go(g => { g.options.night = false; })[0], `${f.id} by day`); assert.ok(!go(g => { g.light = false; })[0], `${f.id} without a light`);
+    assert.ok(new Game(JSON.parse(JSON.stringify(g.save()))).finds.includes(f.id));
+  }
+});
+test('hidden things on top of something: the Wren lands on each, lifts off again, and can show the way to the rest', () => {
+  for (const f of FINDS.filter(f => f.how === 'land')) {
+    const g = startScenario(f.id, calmAir), h = g.heli, p = siteOf(g, f); g.held = false; const other = findsOn(f.map).find(o => o !== f); assert.ok(!canShow(g, other), 'nothing is shown before');
+    flyTo(g, p, () => p.y + 45, () => far2(h, p) < 1.2 && Math.hypot(h.vx, h.vz) < 0.8); flyTo(g, p, () => h.y - 1.5, () => h.grounded); settle(g, 1.5);
+    assert.ok(isFound(g, f.id), f.id); assert.ok(canShow(g, other)); g.seek = other.id; assert.equal(g.target().label, other.name);
+    flyTo(g, p, () => p.y + 12, () => h.y > p.y + 9);
+  }
+});
+test('hidden things on foot: land close by, get out and walk', () => {
+  const LAND = { prospector: { x: 221, z: -538 }, bees: { x: -439, z: -39 }, sledge: { x: -606, z: -391 }, mailplane: { x: 560, z: -10 } };
+  for (const f of FINDS.filter(f => f.how === 'foot')) {
+    const g = startScenario(f.id, calmAir), h = g.heli, to = LAND[f.id], p = siteOf(g, f), floor = floorAt(g, to.x, to.z, 999); g.held = false;
+    flyTo(g, to, () => floor + 40, () => far2(h, to) < 1 && Math.hypot(h.vx, h.vz) < 0.7); flyTo(g, to, () => h.y - 2, () => h.grounded); settle(g, 1);
+    assert.ok(!isFound(g, f.id)); assert.match(findBrief(g), /Get out/); door(g); assert.ok(g.walk, f.id);
+    walkTo(g, p, () => isFound(g, f.id)); settle(g, 1); assert.ok(isFound(g, f.id), f.id);
+  }
+});
+test('the owl flies off when a helicopter comes close, sooner from a loud one, and comes back', () => {
+  const f = findOf('owl'), near = (craft, d) => { const g = startScenario('owl', calmAir); g.craft = craft; const kept = g.heli; g.heli = Object.assign(newHeli(kept.x, kept.y, kept.z, 0, craft), { grounded: false, lever: 0.5, blade: 0.5 }); const p = siteOf(g, f); return [shine(g, { x: p.x + d, y: p.y + 20, z: p.z }, p, 5), g]; };
+  assert.ok(!near('small', 50)[0] && near('small', 85)[0] && !near('medium', 85)[0] && near('medium', 110)[0]);
+  const [, g] = near('small', 50); assert.ok(g.events.some(e => /flew off/.test(e.text))); const p = siteOf(g, f); assert.ok(shine(g, { x: p.x + 100, y: p.y + 30, z: p.z }, p, 20));
+});
+test('leaves hide the jade heron from everywhere but right above', () => {
+  const g = startScenario('idol', calmAir), p = siteOf(g, findOf('idol')); assert.ok(!shine(g, { x: p.x + 40, y: p.y + 45, z: p.z }, p, 5)); assert.match(findBrief(g), /right above/);
+});
+test('the light: narrow and far in the Wren, wide and short in the Mule, on a switch at night, and it follows a load', () => {
+  const beam = (craft, d) => { const g = startScenario('longbeam', all); g.craft = craft; g.sight = { x: g.heli.x + d, z: g.heli.z, y: g.heli.y }; return lamp(g); };
+  assert.ok(beam('small', 100).r < 0.45 * beam('medium', 100).r); assert.ok(beam('small', 300).power > 0.3 && beam('medium', 300).power === 0);
+  T.lampDiffer = 0; assert.equal(beam('small', 100).r, beam('medium', 100).r); T.lampDiffer = DEFAULTS.flight.lampDiffer;
+  const g = startScenario('longbeam', all); assert.ok(darkness(g) === 1 && g.aiming); toggleLight(g); assert.ok(!g.light && !g.aiming); g.options.night = false; assert.ok(!canLight(g)); toggleLight(g); assert.match(g.events.at(-1).text, /daylight/);
+  const n = startScenario('nightload', all); n.sight = { x: 0, z: 0 }; const l = lamp(n); assert.ok(far2(l, n.carry) < 0.1 && !n.aiming, 'the light is on the load');
+  assert.equal(darkness(startScenario('job2', { ...all, night: true })), 0, 'other test flights keep their daylight'); const j = startScenario('search', all); assert.ok(!canLight(j)); toggleLight(j); assert.match(j.events.at(-1).text, /main button/);
 });

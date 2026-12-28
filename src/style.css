@@ -218,7 +218,10 @@ body:not(.playing) :is(#trims, #top, #actions, #sight, #inset, #live, #marker, #
 }
 @media (max-width: 699px) and (min-height: 560px) { #inset { left: auto; right: 12px; bottom: 366px; width: min(124px * var(--size, 1), max(110px, 100vh - 630px)); pointer-events: auto; }
   /* No room for the button and the view, so the view takes its place and a tap works it. */
-  #sling.open { display: none; } #inset.mirror { bottom: 408px; }  }
+  #sling.open { display: none; } #inset.mirror { bottom: 408px; }
+  /* The light button makes the column one higher when the hook button is there too. */
+  body:has(#light:not([hidden])):has(#hook:not([hidden])) #inset { bottom: 420px; }
+  body:has(#light:not([hidden])):has(#hook:not([hidden])) #inset.mirror { bottom: 462px; width: 100px; } }
 @media (max-height: 559px) { #inset { left: auto; right: 160px; bottom: auto; top: 118px; width: min(126px * var(--size, 1), 100vh - 210px); } }
 @media (max-width: 699px) and (min-height: 560px) {
   #notes { position: static; width: auto; } #notes > div { font-size: 17px; padding: 6px 12px 7px; } #notes > div + div { display: none; } #left:has(#notes > div) #medals { display: none; }
@@ -228,3 +231,6 @@ body:not(.playing) :is(#trims, #top, #actions, #sight, #inset, #live, #marker, #
   body:has(#live:not([hidden])) #notes { right: 12px; }
   body[data-device=touch] #insetHint { display: none; }
 }
+/* Hidden things on the world map. */
+#worldPlace .turn { background: #fff6e61a; } #worldPlace .turn[hidden] { display: none; }
+#mapsPanel .find { background: #fff6e61a; border-radius: 8px; } #mapsPanel .find button { grid-column: 2 / -1; justify-self: start; margin: 5px 0 2px; background: #fff6e62e; }

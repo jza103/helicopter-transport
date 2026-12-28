@@ -19,6 +19,7 @@ import { RAMP } from './heavyjobs.js';
 import { LOG } from './logging.js';
 import { tie } from './rigging.js';
 import { GARDEN } from './followups.js';
+import { FINDS } from './findlist.js';
 import { numberOf } from './numbers.js';
 
 const facingRidge = Math.atan2(BASE.x - RIDGE.x, BASE.z - RIDGE.z);
@@ -303,12 +304,23 @@ const SKILLS = [
   { id: 'whiteout', name: 'Whiteout: land in untouched snow', job: 'end', map: 'arctic', rig: 'none', turn: 0, at: { x: SKI_END.x, z: SKI_END.z + 50, up: 25, over: 98 } },
   { id: 'downpour', name: 'Fly through a downpour', job: 'end', map: 'jungle', rig: 'none', speed: 15, squall: 105, turn: Math.PI / 2, at: { x: 520, z: -280, up: 100, over: 40 } },
   { id: 'engine', name: 'Engine failure, glide to a landing', job: 'end', speed: 26, dead: true, at: { x: BASE.x, z: BASE.z - 330, up: 122 }, turn: Math.PI },
+  { id: 'longbeam', name: 'Night flight with the Wren’s long, narrow beam', job: 'end', craft: 'small', night: true, rig: 'none', turn: 0, at: { x: BASE.x + 60, z: BASE.z - 90, up: 60 } },
+  { id: 'floodlight', name: 'Night flight with the Mule’s wide floodlight, over the harbor', job: 'end', map: 'city', night: true, rig: 'none', turn: -Math.PI / 2, at: { x: 270, z: 150, up: 45, over: WATER } },
+  { id: 'nightload', name: 'The light follows a load at night', job: 'fuel', night: true, carry: true, at: { ...back(75), up: 45, over: RIDGE.y }, fuel: 0.6 },
 ];
+
+// One flight for each hidden thing, starting some way off. Where: meters east and south of it, and up from the ground there.
+const NEARBY = {
+  bear: [70, 120, 70], handprints: [-90, 12, 30], needle: [90, 70, 60], prospector: [-110, 70, 40], whale: [70, 95, 45], rowboat: [-150, 60, 45], bees: [-20, 110, 50], stack: [-120, 60, 45],
+  owl: [150, 60, 40], mammoth: [-110, 60, 40], cairn: [90, 90, 60], sledge: [80, 110, 60], idol: [60, 70, 75], face: [-26, 60, 70], mailplane: [-90, 60, 65], tabletop: [-90, 80, 70],
+};
+const FIND_FLIGHTS = FINDS.map(f => { const [x, z, up] = NEARBY[f.id]; return { id: f.id, name: f.name, job: 'end', map: f.map, craft: f.sea ? 'medium' : 'small', night: f.how === 'light', rig: 'none', hunt: true, face: f, at: { x: f.x + x, z: f.z + z, up, ...(f.sea && { over: WATER }) } }; });
 
 /** The list on the Test flights screen: every job in order, then things that belong to no job. */
 export const SCENARIO_GROUPS = [
   ...JOBS.map(j => ({ job: j.id, name: j.branch === 'start' ? `First job: ${j.title}` : `${BRANCHES[j.branch]}: ${j.title}`, items: JOB_FLIGHTS[j.id].map(s => ({ ...s, job: j.id })) })),
   { name: 'Flying skills', items: SKILLS },
+  { name: 'Things to find', items: FIND_FLIGHTS },
   { name: 'Free flight', items: [{ id: 'free', name: 'Autumn valley, everything unlocked', job: 'end' }, { id: 'freeCity', name: 'Harbor city, everything unlocked', job: 'end', map: 'city' }, { id: 'freeArctic', name: 'Frozen north, everything unlocked', job: 'end', map: 'arctic' }, { id: 'freeJungle', name: 'Deep jungle, everything unlocked', job: 'end', map: 'jungle' }] },
 ];
 export const SCENARIOS = SCENARIO_GROUPS.flatMap(g => g.items);
@@ -337,7 +349,7 @@ export function hangStill(g) {
 
 export function startScenario(id, options) {
   const s = SCENARIOS.find(s => s.id === id), g = new Game();
-  g.test = id; g.options = s.wind ? { ...options, wind: s.wind } : options;
+  g.test = id; g.options = { ...options, night: !!s.night, ...(s.wind && { wind: s.wind }) }; g.light = !!s.night; g.hunt = s.hunt ? id : null;
   g.skipTo(s.job); if (s.map) g.travel(s.map); if (needsNoLine(g)) g.rig = 'none';
   g.craft = s.craft ?? 'medium'; g.flown = 30; g.placeAtPad(s.pad ?? 'base');
   if (s.wings) { g.medals[s.job] = Math.max(...Object.values(s.wings)); g.wings[s.job] = { ...s.wings }; if (!g.did(s.job)) g.done.push(s.job); }

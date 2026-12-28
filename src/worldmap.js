@@ -1,6 +1,8 @@
 // The world map screen: every map in one picture, the medals won there, and what opens the rest.
 import { AIRCRAFT } from './aircraft.js';
 import { MAPS, MAP_IDS } from './maps.js';
+import { findsOn } from './findlist.js';
+import { canShow, isFound } from './finds.js';
 import { suited, wing } from './craftmedals.js';
 import { MEDALS, craftWait, isOpen, jobsOn, leadsText, lockedBy, mapLockedBy, mapOpen } from './jobs.js';
 
@@ -41,7 +43,7 @@ const medals = c => [3, 2, 1].filter(n => c.won(n)).flatMap(n => [el('i', 'm' + 
 export const wingMarks = (game, j) => suited(j).map(c => { const m = wing(game, j, c); return el('span', m ? 'won' : '', el('i', 'm' + m), `${AIRCRAFT[c].name}: ${m ? MEDALS[m].toLowerCase() : 'none yet'}`); });
 
 /** Draws the screen. `act` says what the buttons do: pick a place, fly there, open a job on the board. */
-export function drawWorld({ picture, detail, game, at, can, act, named }) {
+export function drawWorld({ picture, detail, game, at, can, finds, act, named }) {
   const here = game.map, reached = id => mapOpen(game, id) || game.openAll;
   const svg = `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true"><path d="M20 150q10 -7 20 0t20 0M530 140q10 -7 20 0t20 0M40 400q10 -7 20 0t20 0M500 400q10 -7 20 0t20 0M96 440q10 -7 20 0t20 0M296 246q8 -6 16 0t16 0" stroke="#5d93a0" stroke-width="2.5" fill="none"/>${
     MAP_IDS.map(id => `<g class="land${reached(id) ? '' : ' closed'}">${LANDS[id]()}</g>`).join('')}${
@@ -66,8 +68,20 @@ export function drawWorld({ picture, detail, game, at, can, act, named }) {
     b.disabled = !ready; b.onclick = () => act.job(j.id);
     return b;
   });
-  detail.replaceChildren(el('div', 'placeHead', el('h3', '', m.name), el('span', '', ...medals(c), el('em', '', `${c.done} of ${c.all} jobs`))), el('p', '', open ? m.about : `${mapLockedBy(game, at)} Then you can fly here.`), go, ...jobs);
+  const hidden = findsOn(at), got = hidden.filter(f => isFound(game, f.id)).length, turn = el('button', 'turn', finds ? 'Back to the jobs' : `Hidden things: ${got} of ${hidden.length} found`);
+  turn.setAttribute('aria-expanded', !!finds); turn.onclick = act.finds; turn.hidden = !open;
+  if (finds && open) jobs.splice(0, Infinity, ...hidden.map(f => findRow(game, f, act, named)));
+  detail.replaceChildren(el('div', 'placeHead', el('h3', '', m.name), el('span', '', ...medals(c), el('em', '', `${c.done} of ${c.all} jobs`))), el('p', '', open ? m.about : `${mapLockedBy(game, at)} Then you can fly here.`), go, turn, ...jobs);
   detail.scrollTop = 0;
+}
+
+const HOW = { light: 'At night, with a light', foot: 'On foot', land: 'Land on it' };
+/** Something hidden: its story once it is found, and a hint before that. */
+function findRow(game, f, act, named) {
+  const got = isFound(game, f.id), row = el('div', 'job find'), sought = game.seek === f.id;
+  row.append(el('i', got ? 'm3' : 'todo'), el('strong', '', got ? named({ id: f.id, title: f.name }) : named({ id: f.id, title: HOW[f.how] })), el('b', '', got ? 'Found' : ''), el('span', '', got ? f.story : f.clue));
+  if (canShow(game, f) && !game.test) { const b = el('button', '', sought ? 'Hide the marker' : 'Show me the way'); b.onclick = () => act.seek(f.id); row.append(b); }
+  return row;
 }
 
 /** The next helicopter and how to get it, or nothing when all are here. */

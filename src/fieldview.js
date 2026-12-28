@@ -102,7 +102,7 @@ export class FieldView {
     this.pads = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffc861, size: 5, sizeAttenuation: false, transparent: true, fog: false, depthWrite: false })); this.pads.frustumCulled = false; this.s.add(this.pads);
   }
 
-  update(game, dt, dark, ir) {
+  update(game, dt, dark, ir, gaze) {
     const f = game.field, kind = f ? game.current.kind : null, t = game.time, h = game.heli;
     this.pads.visible = dark > 0.05; this.pads.material.opacity = dark;
     const stand = (o, p, face) => { o.visible = !!p; if (p) { o.position.set(p.x, groundHeight(p.x, p.z), p.z); if (face !== undefined) o.rotation.y = face; } };
@@ -143,7 +143,13 @@ export class FieldView {
 
     // Searchlight
     const lit = lampLit(game) && dark > 0.3 && !ir && !h.grounded && !game.crashed, l = lit ? lamp(game) : null;
-    this.beam.visible = lit && l.power > 0; this.spot.intensity = lit ? 9 * l.power : 0;
+    this.beam.visible = lit && l.power > 0; this.spot.intensity = lit ? (game.map === 'arctic' ? 3.2 : 9) * l.power : 0; // snow throws most of it back
+    // On foot in the dark, the pilot carries a torch that points where they look.
+    const w = dark > 0.3 && !ir && !game.crashed && game.walk;
+    if (w) {
+      const p = gaze.pitch - 0.05; this.spot.intensity = 5; this.spot.angle = 0.42; this.spot.position.set(w.x, w.y + 1.5, w.z);
+      this.spot.target.position.set(w.x - Math.sin(gaze.yaw) * Math.cos(p) * 10, w.y + 1.5 + Math.sin(p) * 10, w.z - Math.cos(gaze.yaw) * Math.cos(p) * 10); this.spot.target.updateMatrixWorld();
+    }
     if (!lit) return;
     const y = h.y + 0.3;
     this.spot.position.set(h.x, y, h.z); this.spot.target.position.set(l.x, l.y, l.z); this.spot.target.updateMatrixWorld(); this.spot.angle = Math.min(1.2, Math.atan(l.r / Math.max(1, l.d)) * 1.15);
