@@ -2,7 +2,7 @@
 import { BASE, RIDGE, HIKER, CAMP, FARM, LOADING, MILL, LOGS, LOG_YARD, onCut, powerAt } from './terrain.js';
 import { DOCK, HIGHRISE, RIG_DROP } from './city.js';
 import { VILLAGE, STATION_DROP, FOOTINGS } from './arctic.js';
-import { POST, DIG, VILLAGES, CHUTE } from './jungle.js';
+import { POST, DIG, VILLAGES, CHUTE, YARD, CROSSING, PLOTS } from './jungle.js';
 import { MAPS } from './maps.js';
 import { AIRCRAFT } from './aircraft.js';
 
@@ -98,7 +98,7 @@ export const JOBS = [
     crew: [...[[6, -8], [-10, 6], [-18, 24]].map(p => Object.values(onCut(...p))), ...around(LOG_YARD, [-11, 3], [3, -13])], cargo: TURNS, drop: LOG_YARD, done: 'The trucks are loaded, and the slope never needed a road.',
   },
   {
-    id: 'power', branch: 'lift', needs: ['canyon'], craft: 'heavy', title: 'Power the canyon camp', brief: 'Sling the generator and its transformer up the canyon. Only the Atlas can lift them.', about: 'A 1,800 kg generator and a 1,500 kg transformer, both fragile, for a small ring deep in the canyon. Only the Atlas can lift them.', medal: SLING,
+    id: 'power', branch: 'lift', needs: ['canyon'], craft: 'heavy', title: 'Power the canyon camp', brief: 'Sling the generator and its transformer up the canyon. Needs the Atlas or larger.', about: 'A 1,800 kg generator and a 1,500 kg transformer, both fragile, for a small ring deep in the canyon. Needs the Atlas or larger.', medal: SLING,
     done: 'The camp has power, so you can land and refuel there.',
     cargo: [{ kind: 'generator', name: 'generator', mass: 1800, grade: 'fragile', ...beside(-12) }, { kind: 'generator', name: 'transformer', mass: 1500, grade: 'fragile', ...beside(2) }],
     drop: { x: CAMP.x - 17, z: CAMP.z + 4, r: 6 }, guided: true, crew: around(CAMP, [-26, 0], [-25, 9]),
@@ -109,7 +109,7 @@ export const JOBS = [
   },
   { id: 'shuttle', map: 'city', branch: 'city', needs: ['scenic', 'fuel'], kind: 'tour', tour: 'rig', title: 'Change the crew on the oil rig', about: 'Five workers out to the rig and the tired shift home. The landing deck is small, high and windy. Needs the Mule or larger.', done: 'Both shifts are where they should be.', medal: comfort(60, 85) },
   {
-    id: 'pump', map: 'city', branch: 'city', needs: ['rooftop', 'shuttle'], craft: 'heavy', title: 'Keep the oil rig running', brief: 'Sling a new pump and its motor from the loading dock out to the rig. Only the Atlas can lift them, and anything dropped at sea is gone.', about: 'A fragile 1,900 kg pump and its 1,650 kg motor, from the loading dock to the rig’s work deck, past the crane and the drilling tower. Only the Atlas can lift them.', medal: SLING,
+    id: 'pump', map: 'city', branch: 'city', needs: ['rooftop', 'shuttle'], craft: 'heavy', title: 'Keep the oil rig running', brief: 'Sling a new pump and its motor from the loading dock out to the rig. They need the Atlas or larger, and anything dropped at sea is gone.', about: 'A fragile 1,900 kg pump and its 1,650 kg motor, from the loading dock to the rig’s work deck, past the crane and the drilling tower. Needs the Atlas or larger.', medal: SLING,
     done: 'The rig is pumping again.', cargo: [{ kind: 'pump', name: 'pump', mass: 1900, grade: 'fragile', x: DOCK.x, z: DOCK.z + 4 }, { kind: 'pump', name: 'pump motor', mass: 1650, grade: 'fragile', x: DOCK.x, z: DOCK.z - 10 }], drop: RIG_DROP, guided: true, crew: around(RIG_DROP, [9, 4], [10, -5]),
   },
   { id: 'ship', map: 'city', branch: 'city', needs: ['rescue', 'shuttle'], kind: 'ship', rig: 'hoist', title: 'Put a harbor pilot on a moving ship', about: 'Match speed with a freighter that will not stop, and lower the pilot onto a deck that rises and falls.', done: 'The pilot has the ship.', medal: comfort(60, 85, 'pilot’s comfort') },
@@ -120,7 +120,7 @@ export const JOBS = [
     cargo: [{ kind: 'crate', name: 'food crate', mass: 420, x: VILLAGE.x + 26, z: VILLAGE.z - 14 }, { kind: 'drums', name: 'fuel drums', mass: 700, grade: 'fragile', x: VILLAGE.x + 26, z: VILLAGE.z - 4 }],
   },
   {
-    id: 'towers', map: 'arctic', branch: 'arctic', needs: ['icebase', 'heliski'], craft: 'heavy', title: 'Build a ski lift', brief: 'Fly three lift towers up the mountain with the Atlas and stand each one on its footing. The crew talks you in.', about: 'Three tall towers, the last one 1,900 kg, each held still on a small footing until the crew has bolted it down. Only the Atlas can lift them.',
+    id: 'towers', map: 'arctic', branch: 'arctic', needs: ['icebase', 'heliski'], craft: 'heavy', title: 'Build a ski lift', brief: 'Fly three lift towers up the mountain with the Atlas and stand each one on its footing. The crew talks you in.', about: 'Three tall towers, the last one 1,900 kg, each held still on a small footing until the crew has bolted it down. Needs the Atlas or larger.',
     medal: { silver: 'no tower dropped or knocked, all at 90% or better', gold: 'not a scratch, every tower within a meter of its mark' },
     done: 'The lift is running.', cargo: TOWERS, spots: FOOTINGS, bolted: true, guided: true, crew: FOOTINGS.flatMap(f => around(f, [5, 2], [-5, -2])),
   },
@@ -145,11 +145,23 @@ export const JOBS = [
     guided: true, spots: Object.values(VILLAGES), crew: Object.values(VILLAGES).flatMap(v => around(v, [11, 2], [-10, 6])), done: 'Nobody goes hungry tonight.',
     cargo: [[22, 2], [30, 2], [26, 10]].map(([x, z]) => ({ kind: 'net', name: 'food net', mass: 380, grade: 'sturdy', ...inYard(x, z) })),
   },
-  { id: 'flood', map: 'jungle', branch: 'jungle', needs: ['relief', 'medicine'], craft: 'heavy', storm: true, kind: 'flood', title: 'Bring a village out of the flood', about: 'The river takes the fishing village, and 33 people wait on ground that shrinks by the minute. Three trips up to the hill farm, heavy, in hot air and rain. Only the Atlas has enough seats.', done: 'Everyone is up on the hill, down to the last chicken.', medal: comfort(20, 45, 'dry ground left') },
+  { id: 'flood', map: 'jungle', branch: 'jungle', needs: ['relief', 'medicine'], craft: 'heavy', storm: true, kind: 'flood', title: 'Bring a village out of the flood', about: 'The river takes the fishing village, and 33 people wait on ground that shrinks by the minute. Three trips up to the hill farm, heavy, in hot air and rain. Needs the Atlas or larger.', done: 'Everyone is up on the hill, down to the last chicken.', medal: comfort(20, 45, 'dry ground left') },
   {
     id: 'bridge', map: 'jungle', branch: 'jungle', needs: ['canopy', 'towers'], kind: 'pour', rig: 'hook', title: 'Pour a bridge', about: 'Carry concrete to three piers across a gorge, and pour while you hover. The skip gets lighter as it empties, so you want to climb.',
     medal: { silver: 'under 200 kg spilled', gold: 'under 50 kg spilled, and the skip never damaged' }, done: 'The bridge can carry its first truck.', cargo: [{ kind: 'skip', name: 'concrete skip', mass: 510, tall: 1.7, grade: 'sturdy', x: CHUTE.x, z: CHUTE.z }],
   },
+  // Only the Bison can do these (heavyjobs.js).
+  {
+    id: 'homes', map: 'jungle', branch: 'jungle', needs: ['flood', 'bridge'], craft: 'tandem', kind: 'homes', rig: 'hook', title: 'Rebuild after the flood', about: 'A 19 m bridge section over the creek, and two whole houses for higher ground. They are too long for one hook, so they hang on two and point where your nose points. Turn them to fit. Only the Bison can carry them.',
+    medal: { silver: 'loads at 90% or better', gold: 'not a scratch, each within 1.5 m of its mark' }, done: 'The village has a bridge and dry homes again.', spots: [CROSSING, ...PLOTS],
+    crew: [...around(CROSSING, [-13, 1], [-14, -1], [13, 1]), ...PLOTS.flatMap(p => around(p, [9, 5], [-8, 7]))],
+    cargo: [
+      { kind: 'span', name: 'bridge section', mass: 3600, grade: 'sturdy', long: 19, tall: 2, area: 5, x: YARD.x + 2, z: YARD.z - 33, yaw: Math.PI / 2 },
+      { kind: 'house', name: 'blue house', mass: 4000, grade: 'sturdy', long: 9, tall: 5.4, area: 9, x: YARD.x - 17, z: YARD.z + 27, yaw: 0 },
+      { kind: 'house', name: 'yellow house', mass: 4400, grade: 'sturdy', long: 9, tall: 5.4, area: 9, x: YARD.x + 13, z: YARD.z + 29, yaw: 0 },
+    ],
+  },
+  { id: 'refuge', map: 'arctic', branch: 'arctic', needs: ['towers', 'transport'], craft: 'tandem', kind: 'ramp', title: 'Empty the mountain refuge', about: 'Twelve hikers and their snowcat wait on a ledge too narrow to land on. Rest only the back wheels on it, nose out over the drop, and hold still while they come up the ramp. Only the Bison has one.', done: 'Hot soup in the village for everyone.', medal: comfort(60, 85, 'calm') },
   // Flight school (school.js): always open, flown in a borrowed Mule, in this order.
   lesson('liftoff', 'Lift off to a hover', 'Rise gently to 5 m and hold it for 5 seconds.', 'within 2 m of the start, nose within 8°, climbing under 1.5 m/s', 'Small, early corrections beat big, late ones.'),
   lesson('spots', 'Hover over three spots', 'Slide sideways between three rings and hold 6 seconds over each, with the nose still.', 'under 1.5 m off center, height within 1 m, nose within 6°', 'Look far ahead, not straight down, and drift shows sooner.'),

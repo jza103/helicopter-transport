@@ -17,11 +17,12 @@ import { better, suitText, verdict } from '../src/suits.js';
 import { Game, STEP } from '../src/game.js';
 import { JOBS, judge, newRun, isOpen, openJobs, allOpen, mapOpen, mapLockedBy, lockedBy, leadsText, jobOf, standing } from '../src/jobs.js';
 import { SCENARIOS, SCENARIO_GROUPS, startScenario } from '../src/scenarios.js';
+import { RAMP, halfTurn, rampAt } from '../src/heavyjobs.js';
 import { shot } from '../src/cityjobs.js';
 import { blind, drySpot, lineZ } from '../src/junglejobs.js';
 import { HIGHRISE, ROOFS, BLAZE, towers, HELIPORT, RIG, RIG_DROP, LANE } from '../src/city.js';
-import { VILLAGE, STATION, STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, CLINIC, HERD, PEN, THIN } from '../src/arctic.js';
-import { JUNGLE, POST, DIG, VILLAGES, FORMS, CHUTE, YARD, SCAN } from '../src/jungle.js';
+import { VILLAGE, STATION, STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, CLINIC, HERD, PEN, THIN, REFUGE } from '../src/arctic.js';
+import { JUNGLE, POST, DIG, VILLAGES, FORMS, CHUTE, YARD, SCAN, CROSSING } from '../src/jungle.js';
 import { treeReach } from '../src/world.js';
 import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, MILL, POWER, LOG_YARD, powerAt, alongPower, wireY, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
 
@@ -1407,7 +1408,7 @@ test('every job says how each helicopter that can fly it does, and names at leas
     assert.ok(all.every(v => v?.why), `${j.id}: ${JSON.stringify(all)}`); assert.ok(all.some(v => v.level === 'best'), j.id);
   }
   const best = c => JOBS.filter(j => verdict(j, c)?.level === 'best').length;
-  for (const c of Object.keys(AIRCRAFT)) assert.ok(best(c) >= 8, `${c}: ${best(c)}`);
+  for (const c of Object.keys(AIRCRAFT)) assert.ok(best(c) >= (c === 'tandem' ? JOBS.filter(j => j.craft === c).length : 8), `${c}: ${best(c)}`);
   const g = new Game(); assert.match(suitText(g, jobOf('rescue')), /^Until you have the Mule, take the Wren\./); assert.equal(better(g, jobOf('rescue')), null);
   g.openAll = true; g.craft = 'heavy'; assert.equal(better(g, jobOf('herd')), 'Wren'); assert.equal(better(g, jobOf('fire')), null);
   assert.equal(verdict(jobOf('canyon'), 'small').level, 'no'); assert.equal(verdict(jobOf('liftoff'), 'small'), null);
@@ -1442,4 +1443,63 @@ test('downwash reaches further below a bigger helicopter: flames, the dig, loose
 test('tourists lose patience faster in a loud helicopter', () => {
   const mood = craft => { const g = onPad('scenic', craft); g.toggleHook(); Object.assign(g.heli, { y: 80, grounded: false, roll: 0.45, thrust: massOf(g.heli) * 9.81 }); for (let t = 0; t < 1; t += STEP) stepTour(g, STEP); return 100 - g.mood; };
   assert.ok(mood('heavy') > 1.7 * mood('small') && mood('small') > 1, `${mood('small')} ${mood('heavy')}`);
+});
+
+// The Bison.
+const far2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+test('the Bison arrives last, has no torque to fight, and turns slowly but evenly both ways', () => {
+  assert.ok(AIRCRAFT.tandem.after > AIRCRAFT.heavy.after && AIRCRAFT.tandem.after <= JOBS.filter(j => j.kind !== 'lesson' && j.craft !== 'tandem').length);
+  const turn = (craft, yaw) => { const h = newHeli(0, 300, 0, 0, craft); h.grounded = false; h.lever = h.blade = 0.6; h.torque = 0.6; fly(h, 2, { ...centred, yaw, assist: false }); return h.yaw; };
+  assert.ok(Math.abs(turn('tandem', 0)) < 0.01 && Math.abs(turn('heavy', 0)) > 0.1);
+  assert.ok(Math.abs(turn('tandem', 1) + turn('tandem', -1)) < 0.02 && Math.abs(turn('tandem', 1)) < 0.6 * Math.abs(turn('heavy', 1)));
+  const g = new Game(); g.openAll = true; g.pick('homes'); g.craft = 'tandem'; g.placeAtPad('site'); assert.equal(g.pick('lineman') && verdict(jobOf('lineman'), 'tandem').level, 'no'); assert.equal(verdict(jobOf('homes'), 'heavy').level, 'no');
+});
+test('both rotors of the Bison can hit things, far ahead of its middle and behind it', () => {
+  for (const [yaw, hit] of [[0, true], [Math.PI, true], [Math.PI / 2, false]]) { const g = new Game(), t = trees.find(t => t[2] > 9); g.craft = 'tandem'; g.placeAtPad(); Object.assign(g.heli, { x: t[0], z: t[1] + 12, y: t[3] + 3, yaw, grounded: false }); g.strikes({ x: g.heli.x, z: g.heli.z - (yaw === Math.PI / 2 ? 0 : 6), y: g.heli.y }, 7.5); assert.equal(g.heli.health < 100, hit, `yaw ${yaw}`); }
+});
+test('two hooks: long loads only for the Bison, lined up; they follow the nose and never spin', () => {
+  const g = startScenario('twohooks', { ...all, wind: 'off' }), c = g.cargo[1], h = g.heli; g.held = false;
+  const reach = (craft, yaw) => { g.craft = h.craft = craft; h.yaw = yaw; h.vx = h.vz = 0; Object.assign(g.hook, { x: c.x, z: c.z, y: c.y + c.tall, vx: 0, vz: 0 }); return g.hookable(); };
+  assert.equal(reach('heavy', 0), null); g.events = []; g.toggleHook(); assert.match(g.events.at(-1).text, /two/);
+  assert.equal(reach('tandem', 1), null); assert.equal(reach('tandem', 0.2), c); assert.equal(reach('tandem', Math.PI), c);
+  const s = startScenario('house', { ...all, wind: 'off' }), from = s.heli.yaw; s.held = false; s.face = from + 1.2; let most = 0;
+  for (let t = 0; t < 14; t += STEP) { s.step(pilot(s, { x: s.heli.x, z: s.heli.z }, 120)); most = Math.max(most, Math.abs(halfTurn(s.heli.yaw, s.carry.yaw))); }
+  assert.ok(most > 0.05 && Math.abs(halfTurn(s.heli.yaw, s.carry.yaw)) < 0.08 && Math.abs(s.heli.yaw - from) > 1, `lag ${most}`);
+});
+test('the village is rebuilt: a bridge section and two houses, each turned to fit', () => {
+  const g = inCity('homes'), h = g.heli, hook = p => Math.hypot(p.x - g.hook.x, p.z - g.hook.z), still = () => Math.hypot(h.vx, h.vz) < 1; assert.equal(g.craft, 'tandem');
+  while (g.current?.id === 'homes') {
+    const c = g.cargo.find(c => !c.delivered), to = g.current.spots[g.cargo.indexOf(c)]; g.face = c.yaw + (halfTurn(h.yaw, c.yaw) + h.yaw - c.yaw);
+    flyTo(g, h, () => 135, () => h.y > 100); flyTo(g, c, () => (far2(h, c) > 30 ? 135 : 75), () => hook(c) < 1.5 && still() && Math.abs(halfTurn(h.yaw, c.yaw)) < 0.1, 200);
+    flyTo(g, c, () => c.y + c.tall + 14.4, () => g.hookable()); g.toggleHook(); assert.equal(g.carry, c);
+    flyTo(g, { x: c.x, z: c.z }, () => 135, () => h.y > 125); g.face = h.yaw + halfTurn(h.yaw, to.yaw);
+    flyTo(g, to, () => 135, () => hook(to) < 2 && still() && Math.abs(halfTurn(c.yaw, to.yaw)) < 0.12, 300, 20);
+    flyTo(g, to, () => Math.max(to.y + c.tall + 13, h.y - 2.5), () => c.delivered, 120); assert.ok(!g.carry); h.fuel = g.spec.fuelMax;
+  }
+  assert.ok(g.medals.homes >= 2, `medal ${g.medals.homes}: ${g.events.filter(e => /hit|hurt|lost/.test(e.type)).map(e => e.text)}`);
+});
+test('a bridge section laid the wrong way round falls into the creek', () => {
+  const g = startScenario('span', { ...all, wind: 'off' }), c = g.carry; g.toggleHook(); g.held = false;
+  Object.assign(c, { x: CROSSING.x, z: CROSSING.z, y: CROSSING.y + 1, yaw: 0, yawV: 0, vx: 0, vy: 0, vz: 0 }); g.heli.y = 150; settle(g, 3, 0.5); assert.ok(!c.delivered && c.y < CROSSING.y - 5, `${c.y}`);
+  const b = startScenario('span', { ...all, wind: 'off' }), d = b.carry; b.toggleHook(); b.held = false; Object.assign(d, { x: CROSSING.x, z: CROSSING.z, y: CROSSING.y + 0.3, yaw: CROSSING.yaw, yawV: 0, vx: 0, vy: 0, vz: 0 }); b.heli.y = 150; settle(b, 2, 0.5); assert.ok(Math.abs(d.y - CROSSING.y) < 0.05); settle(b, 4, 0.5); assert.ok(d.delivered);
+});
+/** Backs onto the ledge and keeps this share of the weight on the rotors. */
+function backOn(g, share, secs) {
+  const h = g.heli, f = g.field, goal = { x: REFUGE.x, z: REFUGE.z + RAMP }; g.face = Math.PI;
+  flyTo(g, goal, () => REFUGE.y + 3, () => near(g, goal, 0.8), 90);
+  for (let t = 0; t < secs && f.phase === 'up' && !g.crashed; t += STEP) { const c = pilot(g, { x: goal.x + (goal.x - h.x) * 1.5, z: goal.z + (goal.z - h.z) * 1.5 }, REFUGE.y - (f.touch > 0 ? 0 : 2)); if (f.touch > 0) c.lever = share * massOf(h) * 9.81 / g.spec.fullThrust / h.air + (share - h.thrust / (massOf(h) * 9.81)) * 0.3; g.step(c); }
+}
+test('the refuge: back wheels on the ledge until everyone and the snowcat is in, then home', () => {
+  for (const id of ['ledge', 'ledgeWind']) {
+    const g = startScenario(id, all), h = g.heli; g.held = false; backOn(g, 0.95, 60);
+    assert.equal(g.field.phase, 'home', `${id}: ${g.field.aboard} aboard, calm ${g.field.calm}, ${g.brief}`); assert.equal(h.cabin, 2480);
+    if (id !== 'ledge') continue;
+    flyTo(g, { x: REFUGE.x, z: REFUGE.z + 60 }, () => REFUGE.y + 30, () => h.z > REFUGE.z + 40); flyTo(g, VILLAGE, () => Math.max(60, groundHeight(h.x, h.z) + 40), () => near(g, VILLAGE), 200); landAt(g, VILLAGE); settle(g, 4);
+    assert.ok(g.medals.refuge >= 2, `medal ${g.medals.refuge}, ${g.events.at(-1)?.text}`); assert.equal(h.cabin, 0);
+  }
+});
+test('the refuge: letting the weight down drops the nose off the ledge, and other helicopters cannot load', () => {
+  const g = startScenario('ledge', { ...all, wind: 'off' }); g.held = false; backOn(g, 0.25, 12);
+  assert.ok(g.crashed || g.field.aboard < 4 || g.field.slips > 0, `${g.field.aboard} aboard`);
+  const b = startScenario('ledge', { ...all, wind: 'off' }); b.craft = b.heli.craft = 'heavy'; assert.match(b.brief, /Bison/); assert.match(b.target().label, /Bison/); assert.ok(rampAt(b.heli).z < b.heli.z);
 });

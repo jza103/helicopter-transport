@@ -1,6 +1,6 @@
 // Flight model. No rendering and no browser APIs, so tests can fly it.
 import { TUNE } from './tuning.js';
-import { specOf } from './aircraft.js';
+import { AIRCRAFT, specOf } from './aircraft.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -56,7 +56,7 @@ export function hoverMass(y, s = specOf('medium'), wear = 0, air = 1) {
  * pull: line force on the hook point. wind: { x, y, z }.
  */
 export function stepHeli(h, c, dt, ground, pull, wind, time) {
-  const T = specOf(h.craft), mass = T.emptyMass + h.fuel + h.cabin;
+  const T = specOf(h.craft), twin = !!AIRCRAFT[h.craft].rotors, mass = T.emptyMass + h.fuel + h.cabin;
   h.agl = Math.max(0, h.y - ground);
   const ax = h.vx - wind.x, ay = h.vy - wind.y, az = h.vz - wind.z;
   const flat = Math.hypot(ax, az);
@@ -123,8 +123,8 @@ export function stepHeli(h, c, dt, ground, pull, wind, time) {
   const swing = T.torqueYaw * (steady + 1.3 * jerk) * (1 - 0.65 * cruise) + hands * (vane + h.tailSlip) + fin;
   // The tail rotor always pushes against the main rotor's torque. Left pedal asks for
   // more push. Right pedal mostly takes it away and lets the torque do the turning;
-  // the blades can only reverse a little.
-  const idle = T.torqueYaw * T.torqueNeutral, rightSpan = idle + T.tailReverse * (idle + T.yawRate);
+  // the blades can only reverse a little. Two rotors turn it equally well both ways.
+  const idle = T.torqueYaw * T.torqueNeutral, rightSpan = twin ? T.yawRate : idle + T.tailReverse * (idle + T.yawRate);
   const push = -c.yaw * (c.yaw < 0 ? T.yawRate : rightSpan);
   const fade = c.assist === false ? (idle + push) * (1 - Math.min(1, h.rpm ** 2)) : 0; // a slow rotor turns a slow tail
   h.tail = c.assist === false ? idle + push - fade : T.torqueYaw * h.torque + push;
@@ -133,7 +133,7 @@ export function stepHeli(h, c, dt, ground, pull, wind, time) {
   const ask = swing + fade - turn / bite;
   h.pedalNeed = clamp(ask > 0 ? -ask / T.yawRate : -ask / rightSpan, -1.5, 1.5);
   h.pedal = c.yaw;
-  h.yawV += (free * ((push - fade - swing) * bite + turn + wobble) - h.yawV) * Math.min(1, 3.5 * dt);
+  h.yawV += (free * ((push - fade - swing) * bite + turn + wobble) - h.yawV) * Math.min(1, T.yawQuick * dt);
   h.pitch = clamp(h.pitch + h.pitchV * dt, -most, most); h.roll = clamp(h.roll + h.rollV * dt, -most, most);
   if (Math.abs(h.pitch) === most) h.pitchV = 0;
   if (Math.abs(h.roll) === most) h.rollV = 0;
@@ -176,7 +176,8 @@ export function stepHeli(h, c, dt, ground, pull, wind, time) {
   const inside = !h.grounded && !h.engineOut && h.lever > 0.08 && flat < T.vrsMaxAirspeed && h.sinkRatio > T.vrsEnter && h.sinkRatio < T.vrsLeave;
   // The sideways escape: right cyclic and left pedal with the power up. The tail
   // rotor's push helps you out of the ring, so it works quickly and saves height.
-  h.escaping = h.vrs > 0.05 && c.right > 0.35 && h.lever > 0.45 && (c.assist !== false || c.yaw < -0.1);
+  // With two rotors there is no such push, and either side will do.
+  h.escaping = h.vrs > 0.05 && h.lever > 0.45 && (twin ? Math.abs(c.right) > 0.35 : c.right > 0.35 && (c.assist !== false || c.yaw < -0.1));
   h.vrs = clamp(h.vrs + (h.escaping ? -0.9 : inside ? T.vrsBuild : -T.vrsClear) * dt, 0, 1);
 
   const loss = h.vrs * (0.25 + 0.6 * h.lever);
@@ -186,7 +187,7 @@ export function stepHeli(h, c, dt, ground, pull, wind, time) {
   const drag = T.linearDrag + 0.5 * T.airDensity * T.flatPlateArea * flat;
   const side = (ax * cy - az * sy) * 0.55 * mass * cruise;
   // The tail rotor that stops the spin also pushes the whole machine to the right.
-  const drift = (T.translatingDrift * clamp(h.tail / Math.max(0.3, T.torqueYaw), -0.5, 1.5) * light * (1 - cruise) + (h.escaping ? 2.5 : 0)) * mass;
+  const drift = (T.translatingDrift * clamp(h.tail / Math.max(0.3, T.torqueYaw), -0.5, 1.5) * light * (1 - cruise) + (h.escaping && !twin ? 2.5 : 0)) * mass;
   const fx = h.thrust * ux - drag * ax - (side - drift) * cy + pull.x;
   const fz = h.thrust * uz - drag * az + (side - drift) * sy + pull.z;
   const fy = h.thrust * by - T.gravity * mass - 40 * ay + pull.y;

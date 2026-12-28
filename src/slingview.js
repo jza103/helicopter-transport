@@ -31,6 +31,12 @@ export function sideCamera(h, size) {
   return { p: { x: h.x + o.x, y: h.y + o.y, z: h.z + o.z }, look: { x: h.x + l.x, y: h.y + l.y, z: h.z + l.z }, up: { x: 0, y: 1, z: 0 }, fov: 62 };
 }
 
+/** From behind and beside the tail, on the rear wheels: how far to the ledge, and how far down. */
+export function rampCamera(h, back) {
+  const flat = { yaw: h.yaw, pitch: 0, roll: 0 }, o = turned(flat, 7, 4.5, back + 8), l = turned(flat, 0, 0.2, back - 0.5);
+  return { p: { x: h.x + o.x, y: h.y + o.y, z: h.z + o.z }, look: { x: h.x + l.x, y: h.y + l.y, z: h.z + l.z }, up: { x: 0, y: 1, z: 0 }, fov: 52 };
+}
+
 /**
  * The mirror: bolted ahead of the nose, facing back and down. It leans with the helicopter and never
  * follows the load. The picture is flipped when drawn, so right stays right, and forward is down.

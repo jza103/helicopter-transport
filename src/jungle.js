@@ -28,10 +28,16 @@ export const VILLAGES = {
 };
 const { fishers, school, hills } = VILLAGES;
 
+// After the flood: the village crossing over the creek has lost its middle, and new houses go up on high ground.
+// A long load has to lie along `yaw`. Yaw 0 points north.
+export const CROSSING = { name: 'the crossing', x: creekX(60), z: 60, y: 13, r: 3, yaw: Math.PI / 2, gap: 16 };
+export const NEWTOWN = { x: 762, z: -222, y: 60 };
+export const PLOTS = [[-12, -3, 0.4], [13, 7, -0.7]].map(([x, z, yaw], i) => ({ name: ['the first plot', 'the second plot'][i], x: NEWTOWN.x + x, z: NEWTOWN.z + z, y: NEWTOWN.y, r: 3, yaw }));
+
 // Steep-sided hills of bare rock with trees on top: x, z, radius, height.
 const DOMES = [[-690, -120, 120, 150], [-640, -610, 150, 175], [-180, -690, 120, 140], [40, -520, 95, 105], [620, -640, 150, 180], [930, -560, 130, 150], [1040, -60, 135, 165], [1010, 420, 110, 120], [130, 620, 120, 125], [-720, 330, 115, 120], [800, 690, 130, 135]];
 const level = (p, inner, outer) => ({ x: p.x, z: p.z, y: p.y, inner, outer });
-const flats = [level(POST, 52, 96), level(TEMPLE, 36, 100), level(DIG, 18, 60), level(YARD, 44, 78), level({ ...BRIDGE, x: BRIDGE.x + 62 }, 26, 60), level(fishers, 42, 80), level(school, 36, 72), level(hills, 34, 74)];
+const flats = [level(POST, 52, 96), level(TEMPLE, 36, 100), level(DIG, 18, 60), level(YARD, 44, 78), level({ ...BRIDGE, x: BRIDGE.x + 62 }, 26, 60), level(fishers, 42, 80), level(school, 36, 72), level(hills, 34, 74), level({ ...CROSSING, y: CROSSING.y - 0.5 }, 48, 80), level(NEWTOWN, 36, 62)];
 
 function raw(x, z) {
   const north = smooth(40, 420, -z);
@@ -64,16 +70,17 @@ const post = [at(POST, -30, -20, 13, 20, 7.5, 'store', 0, 'the trading post'), h
 const temple = Array.from({ length: TEMPLE.steps }, (_, i) => { const w = TEMPLE.wide - i * 7; return at(TEMPLE, 0, 0, w, w, TEMPLE.rise * (i + 1), 'step', i, 'the temple'); });
 temple.push(at(TEMPLE, 0, 0, 8, 8, TEMPLE.rise * TEMPLE.steps + 5, 'shrine', 0, 'the temple'));
 const site = [at(CHUTE, 0, -8, 5, 5, 9.5, 'mixer', 0, 'the concrete mixer'), hut(YARD, -26, -10, 10, 7, 2)];
+const stubs = [-1, 1].map(s => ({ x: CROSSING.x + s * (CROSSING.gap / 2 + 14), z: CROSSING.z, w: 28, d: 5, top: CROSSING.y, kind: 'stub', name: 'the broken bridge' }));
 const piers = FORMS.map(f => ({ x: f.x, z: f.z, w: f.w, d: f.w, top: f.top, kind: 'pier', name: 'the formwork' }));
 
 /** The gorge funnels the wind a little. */
 const breeze = (x, z) => { const slot = z < 60 && z > FALLS.z ? 1 - smooth(25, 60, Math.abs(x - creekX(z))) : 0; return { faster: 1 + 0.15 * slot, rough: 0.1 * slot - 0.05 }; };
-export const JUNGLE = makeWorld({ cols: 215, rows: 170, shape, solids: [...post, ...huts, ...temple, ...site, ...piers], breeze });
+export const JUNGLE = makeWorld({ cols: 215, rows: 170, shape, solids: [...post, ...huts, ...temple, ...site, ...piers, ...stubs], breeze });
 
 // Trees here are [x, z, height, ground, crown]: bare trunks under wide crowns (see treeReach).
 useWorld(JUNGLE);
 const near = (p, x, z) => Math.hypot(p.x - x, p.z - z);
-const clearings = [[POST, 58], [{ x: POST.x + 10, z: POST.z + 70 }, 50], [YARD, 48], [{ x: CHUTE.x + 14, z: CHUTE.z }, 30], ...Object.values(VILLAGES).map(v => [v, v.clear])];
+const clearings = [[CROSSING, 40], [NEWTOWN, 42], [POST, 58], [{ x: POST.x + 10, z: POST.z + 70 }, 50], [YARD, 48], [{ x: CHUTE.x + 14, z: CHUTE.z }, 30], ...Object.values(VILLAGES).map(v => [v, v.clear])];
 const grow = (x, z, h, crown) => JUNGLE.trees.push([x, z, h, landHeight(x, z), crown]);
 const slope = (x, z) => Math.hypot(landHeight(x + 5, z) - landHeight(x - 5, z), landHeight(x, z + 5) - landHeight(x, z - 5)) / 10;
 // A ring of tall trees leaves just enough room over the dig.

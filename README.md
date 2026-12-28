@@ -15,7 +15,7 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | File | What it holds |
 | --- | --- |
 | `src/flight.js` | Power, tilt, ground effect, vortex ring state |
-| `src/aircraft.js` | The three helicopters, as multipliers on `tuning.js` |
+| `src/aircraft.js` | The four helicopters, as multipliers on `tuning.js` |
 | `src/suits.js` | Which helicopter suits each job and why, for the job board and the Hangar |
 | `src/wind.js` | Mountain wind: shelter, rising and sinking air, the canyon |
 | `src/tours.js` | Passenger and hospital flights, and comfort |
@@ -25,6 +25,8 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | `src/overboard.js` | Finding and lifting a sailor out of the sea at night; drawn by `src/cityjobsview.js` |
 | `src/northjobs.js` | Herding reindeer, and resting on thin ice; drawn by `src/northjobsview.js` |
 | `src/junglejobs.js` | Scanning for ruins, the sleeping tapir, the flood; drawn by `src/junglejobsview.js` |
+| `src/heavyjobs.js` | Jobs only the Bison can do: long loads on two hooks, and the rear ramp on a ledge |
+| `src/heavyview.js` | The Bison, its hooks and loads, the rebuilt village and the mountain refuge |
 | `src/missions.js` | Water bucket, fire, rescue by winch or on a rope |
 | `src/field.js` | Night search, police chase, orchard frost; drawn by `src/fieldview.js` |
 | `src/school.js` | Flight school: the ten lessons and how they are graded |

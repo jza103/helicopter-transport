@@ -6,6 +6,7 @@ import { JUNGLE, POST, JUNGLE_SHOP, TEMPLE, DIG, YARD, CHUTE, BRIDGE, FORMS, FAL
 import { CELL_R, POUR_NEED } from './rain.js';
 import { TUNE as T } from './tuning.js';
 import { JungleJobsView } from './junglejobsview.js';
+import { HomesView } from './heavyview.js';
 import { landHeight, groundHeight, hash, noise, WATER } from './world.js';
 
 const paint = c => new THREE.Color(c), rnd = n => (Math.random() - 0.5) * n;
@@ -80,7 +81,7 @@ export class JungleView {
     const low = []; for (const [p, r] of cleared) for (let i = 0; i < r * 3; i++) { const a = hash(i, r) * 6.283, d = r + (hash(r, i) - 0.2) * 14, x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d; if (landHeight(x, z) > 0.5 && groundHeight(x, z) < landHeight(x, z) + 0.1 && !FORMS.some(f => Math.abs(f.x - x) < 6 && Math.abs(f.z - z) < 6)) low.push([x, z, 0.8 + 1.3 * hash(i, i + r)]); }
     g.add(ferns(low));
     const river = new THREE.Mesh(new THREE.PlaneGeometry(2150, 1700), mat(0x9a7b4c, { transparent: true, opacity: 0.93 })); river.rotation.x = -Math.PI / 2; river.position.set(225, WATER, 0); g.add(river);
-    this.falls(); this.temple(); this.buildings(); this.site(); this.weather(); this.jobs = new JungleJobsView(g);
+    this.falls(); this.temple(); this.buildings(); this.site(); this.weather(); this.jobs = new JungleJobsView(g); this.homes = new HomesView(g);
   }
 
   /** The creek crosses the high ground and drops into the gorge. */
@@ -178,7 +179,7 @@ export class JungleView {
   }
 
   update(game, dt) {
-    const t = game.time, h = game.heli, f = game.field, rain = game.rain; this.canopy.update(h); this.jobs.update(game, dt);
+    const t = game.time, h = game.heli, f = game.field, rain = game.rain; this.canopy.update(h); this.jobs.update(game, dt); this.homes.update(game);
     if (dt && Math.hypot(h.x - this.foot.x, h.z - this.foot.z) < 700 && Math.random() < dt * 14) this.mist.add({ life: 3 + Math.random() * 2, x: this.foot.x + rnd(18), y: WATER + 2, z: this.foot.z + rnd(6), vx: rnd(3), vy: 2.5 + Math.random() * 3, vz: 1 + Math.random() * 3 });
     this.mist.update(dt, 0, game.wind); this.sheet.material.opacity = 0.82 + 0.1 * Math.sin(t * 9);
 

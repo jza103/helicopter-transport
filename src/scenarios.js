@@ -8,13 +8,14 @@ import { BRANCHES, JOBS } from './jobs.js';
 import { fit, needsNoLine, rigLine } from './missions.js';
 import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, CUT, LOG_YARD, POWER, powerAt, wireY, riverX, canyonZ, groundHeight } from './terrain.js';
 import { HIGHRISE, ROOFS, BLAZE, RIG, RIG_DROP, LANE, streetX, streetZ } from './city.js';
-import { STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, HERD, PEN, THIN } from './arctic.js';
-import { DIG, VILLAGES, FORMS, SCAN } from './jungle.js';
+import { VILLAGE, STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, HERD, PEN, THIN, REFUGE } from './arctic.js';
+import { DIG, VILLAGES, FORMS, SCAN, YARD, CROSSING, PLOTS } from './jungle.js';
 import { lineZ } from './junglejobs.js';
 import { DRIFT } from './overboard.js';
 import { SKIP, stepRain } from './rain.js';
 import { floorAt } from './maps.js';
 import { LINEMAN, facing } from './lineman.js';
+import { RAMP } from './heavyjobs.js';
 import { LOG } from './logging.js';
 
 const facingRidge = Math.atan2(BASE.x - RIDGE.x, BASE.z - RIDGE.z);
@@ -153,6 +154,18 @@ const JOB_FLIGHTS = {
     { id: 'bridge', name: 'From the bridge site', pad: 'site' },
     { id: 'pour', name: 'Pour concrete into a pier', carry: true, mix: SKIP.full, fuel: 0.7, face: FORMS[0], at: { x: FORMS[0].x - 25, z: FORMS[0].z + 20, up: 28, over: FORMS[0].top } },
   ],
+  homes: [
+    { id: 'homes', name: 'From the bridge site, in the Bison', craft: 'tandem', pad: 'site' },
+    { id: 'span', name: 'Lay the bridge section across the creek', craft: 'tandem', carry: true, fuel: 0.7, face: CROSSING, at: { x: CROSSING.x - 15, z: CROSSING.z - 95, up: 45, over: CROSSING.y } },
+    { id: 'house', name: 'Set a house on its plot', craft: 'tandem', carry: true, load: 1, fuel: 0.7, face: PLOTS[0], at: { x: PLOTS[0].x - 90, z: PLOTS[0].z + 30, up: 45, over: PLOTS[0].y } },
+    { id: 'twohooks', name: 'Pick up a house with both hooks', craft: 'tandem', turn: 0.5, at: { x: YARD.x - 17, z: YARD.z + 50, up: 32, over: YARD.y } },
+  ],
+  refuge: [
+    { id: 'refuge', name: 'From the village, in the Bison', craft: 'tandem' },
+    { id: 'ledge', name: 'Back onto the ledge', craft: 'tandem', turn: Math.PI, at: { x: REFUGE.x, z: REFUGE.z + RAMP + 14, up: 5, over: REFUGE.y } },
+    { id: 'ledgeWind', name: 'The same in a strong wind', craft: 'tandem', wind: 'strong', turn: Math.PI, at: { x: REFUGE.x, z: REFUGE.z + RAMP + 14, up: 5, over: REFUGE.y } },
+    { id: 'ledgeHome', name: 'Bring them home, fully loaded', craft: 'tandem', set: { phase: 'home', aboard: 12, cat: 1 }, cabin: 2480, face: VILLAGE, at: { x: VILLAGE.x - 40, z: VILLAGE.z - 180, up: 60 } },
+  ],
   harvest: [
     { id: 'harvest', name: 'From the pad' },
     { id: 'bundles', name: 'Start over the farm', turn: 0, at: { x: FARM.x, z: FARM.z + 45, up: 24 } },
@@ -241,7 +254,8 @@ export function startScenario(id, options) {
   else if (s.aboard) { g.aboard = true; if (s.rig === 'hoist') { g.winch = 9; g.winchDir = -1; g.spin = 5; } }
   const below = { x: h.x, z: h.z, vx: h.vx, vy: 0, vz: h.vz };
   if (s.carry) {
-    g.carry = g.cargo[0]; if (g.current.logs) g.carry.tall = LOG.long; // already hanging upright
+    g.carry = g.cargo[s.load ?? 0]; if (g.current.logs) g.carry.tall = LOG.long; // already hanging upright
+    if (g.carry.long) g.carry.yaw = h.yaw;
     Object.assign(g.carry, below, { y: h.y + 0.3 - rigLine(g) - (g.carry.tall ?? 1.2) - 0.08 });
     Object.assign(g.hook, below, { y: g.carry.y + (g.carry.tall ?? 1.2) });
   } else Object.assign(g.hook, below, { y: h.y - 0.6 - rigLine(g) });

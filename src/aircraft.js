@@ -20,6 +20,14 @@ export const AIRCRAFT = {
     k: { emptyMass: 2.2, fuelMax: 2, rotorRadius: 1.45, fullThrust: 2.7, heaveDamping: 2.4, tiltResponse: 0.78, tiltDamping: 0.9, yawRate: 0.72, linearDrag: 1.5, flatPlateArea: 1.9, enginePower: 2.45, profilePower: 2.2, bucketSize: 2.2, fillRate: 2 },
     look: { scale: 1.42, body: 0x3c7a86, blades: 5 },
   },
+  // Two rotors that turn opposite ways, so there is no torque to hold and no tail rotor. `rotorRadius` is that of
+  // one rotor with the area of both. `rotors` says where the two really are: m before and behind the middle, and how wide.
+  tandem: {
+    name: 'Bison', kind: 'Cargo giant', after: 28, seats: 25, lift: 5000, hoist: true, loud: 2.4, blow: 2, hooks: 2, ramp: true, wheels: true, rotors: { apart: 6, radius: 7.5 },
+    about: 'Two big rotors that turn opposite ways, so the nose does not swing when you pull power. Lifts twice as much as the Atlas, holds long loads on two hooks, and has a ramp at the back. Slow to turn, and its downwash is a storm.', arrives: 'The Bison, a giant with two rotors, has landed at the hangar. New jobs need its two hooks and its rear ramp.',
+    k: { emptyMass: 4.2, fuelMax: 3.3, rotorRadius: 2, rotorHeight: 1.6, fullThrust: 4.7, heaveDamping: 4.6, tiltResponse: 0.66, tiltDamping: 0.85, yawRate: 0.5, yawQuick: 0.4, linearDrag: 2.6, flatPlateArea: 3.4, enginePower: 5.1, profilePower: 4.4, torqueYaw: 0, tailSlip: 0, translatingDrift: 0, tailFin: 0.4, weathervane: 0.4, pullLurch: 0.3, liftRoll: 0.5, bucketSize: 4.3, fillRate: 4 },
+    look: { scale: 1.9, body: 0x5a6ea3, blades: 3, winch: 1, mirror: 2.35 },
+  },
 };
 
 // `loud` counts from the Wren and `blow`, the reach of the downwash, from the Mule, because the jobs

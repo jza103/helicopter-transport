@@ -29,6 +29,7 @@ export const TUNE = {
   groundCushion: 0.13, // extra lift with the skids on the ground
   rollover: 0.3, // rad of lean on one skid before it tips over
   yawRate: 1.15, // rad/s
+  yawQuick: 3.5, // per second; how soon the nose follows the pedals
   linearDrag: 55, // N per m/s
   flatPlateArea: 2.2, // m2
 
@@ -87,6 +88,10 @@ export const TUNE = {
   discomfort: 1,
   passengerNerves: 1,
   patientDrain: 0.3, // % per second
+
+  // The Bison
+  loadTurn: 1.5, // how hard two hooks turn a long load after the helicopter
+  rampTip: 4, // rad/s2 of nose drop with all of the weight on the rear wheels
 
   // Night jobs and the orchard
   lampWidth: 12, // degrees across

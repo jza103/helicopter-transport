@@ -26,7 +26,7 @@ export const newFires = () => [[0, 0], [16, -9], [-15, 7], [5, 18], [21, 13], [-
   x: FIRE.x + x, z: FIRE.z + z, y: groundHeight(FIRE.x + x, FIRE.z + z), heat: 100,
 }));
 
-export const rigsFor = g => Object.keys(RIGS).filter(k => (!RIGS[k].after || g.openAll || g.did(RIGS[k].after)) && (k !== 'hoist' || AIRCRAFT[g.craft].hoist) && (k !== 'saw' || g.craft !== 'small'));
+export const rigsFor = g => Object.keys(RIGS).filter(k => (!RIGS[k].after || g.openAll || g.did(RIGS[k].after)) && (k !== 'hoist' || AIRCRAFT[g.craft].hoist) && (k !== 'saw' || !['small', 'tandem'].includes(g.craft)));
 /** What the current job needs on this helicopter. A rope does the work of a winch. */
 export const rigFor = g => { const r = g.current?.rig ?? (needsNoLine(g) ? 'none' : 'hook'); return r === 'hoist' && !AIRCRAFT[g.craft].hoist ? 'rope' : r; };
 /** Passenger flights, night jobs and the orchard are flown with nothing underneath. */
@@ -197,7 +197,7 @@ export function rigTarget(g) {
   const j = g.current, base = g.home;
   const f = fieldOf(g);
   if (f && suits(g)) return f.target(g, g.field);
-  if (!rigsFor(g).includes(rigFor(g))) return { ...base, label: `Too much for the ${AIRCRAFT[g.craft].name}. Land and take the Mule` };
+  if (!rigsFor(g).includes(rigFor(g))) return { ...base, label: `Not with the ${AIRCRAFT[g.craft].name}. Land and take the Mule` };
   if (!suits(g)) return { ...base, label: `Land to fit the ${RIGS[rigFor(g)].name}` };
   if (j.kind === 'fire') {
     if (g.water < 60) return { x: riverX(FIRE.z), z: FIRE.z, y: WATER, label: 'Fill the bucket' };
