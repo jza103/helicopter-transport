@@ -23,6 +23,7 @@ import { CityView } from './cityview.js';
 import { ArcticView } from './arcticview.js';
 import { JungleView } from './jungleview.js';
 import { RiggingView, jaguar } from './riggingview.js';
+import { CrewView } from './crewview.js';
 import { TwinHooks, bison, longLoad } from './heavyview.js';
 
 /** A helicopter's name, to put on its side. */
@@ -182,7 +183,7 @@ export class View {
     this.rope.geometry.setIndex(idx); this.rope.frustumCulled = false; this.s.add(this.rope);
     this.twin = new TwinHooks(this.s, this.hook, () => { const m = new THREE.Mesh(this.rope.geometry.clone(), this.rope.material); m.frustumCulled = false; this.s.add(m); return m; });
 
-    this.rigging = new RiggingView(this.s); this.foot = { yaw: 0, pitch: 0, inside: false };
+    this.rigging = new RiggingView(this.s); this.marshals = new CrewView(this.s); this.foot = { yaw: 0, pitch: 0, inside: false };
 
     // Depth cue: a ring on the ground directly under the load.
     this.under = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.45, 28), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
@@ -411,7 +412,7 @@ export class View {
       const m = this.cargo[i]; if (m.userData.logs) return poseLogs(m, c, c === game.carry); if (c.straps) return this.rigging.pose(m, c);
       m.position.set(c.x, c.y, c.z); if (c.long) { m.rotation.y = c.yaw; if (c === game.carry) m.rotation.x = -Math.min(0.2, h.pitch * 0.4); if (c.floats && dt && game.field?.pours) for (let k = 0; k < 4; k++) this.water.add({ life: 2.2, x: c.x + (Math.random() - 0.5) * 5, y: c.y + 0.6, z: c.z + (Math.random() - 0.5) * 5, vx: c.vx, vy: -1, vz: c.vz }); return; }
       if (m.userData.mix) { const full = game.field?.mix / 400 || 0; m.userData.mix.visible = full > 0.02; m.userData.mix.position.y = 0.9 + 0.7 * full; }
-      if (c === game.carry) { m.rotation.x = (h.z - c.z) * 0.06; m.rotation.z = -(h.x - c.x) * 0.06; } else { const s = groundSlope(c.x, c.z); m.rotation.x = c.onGround ? Math.atan(s.z) : 0; m.rotation.z = c.onGround ? -Math.atan(s.x) : 0; }
+      if (c === game.carry && !c.onGround) { m.rotation.x = (h.z - c.z) * 0.06; m.rotation.z = -(h.x - c.x) * 0.06; } else { const s = groundSlope(c.x, c.z); m.rotation.x = c.onGround ? Math.atan(s.z) : 0; m.rotation.z = c.onGround ? -Math.atan(s.x) : 0; }
     });
     this.hook.position.set(game.hook.x, game.hook.y, game.hook.z);
     this.hook.visible = game.rig === 'hook'; this.bucket.visible = game.rig === 'bucket';
@@ -459,7 +460,7 @@ export class View {
     if (this.map === 'valley') { this.sawView.update(game, dt, this.chips); this.linemanView.update(game, dt); } this.chips.update(dt, 9.8);
     this.blowMotes(game, dt);
     this.blowDust(h, dt);
-    this.moveCamera(game, h, dt); this.rigging.update(game, dt, this.cam, this.foot.inside);
+    this.moveCamera(game, h, dt); this.rigging.update(game, dt, this.cam, this.foot.inside); this.marshals.update(game, dt);
     this.sun.target.position.set(h.x, lg, h.z);
     this.sun.position.copy(this.sun.target.position).add(new THREE.Vector3(-62, 95, -40));
     this.dome.position.copy(this.cam.position);
@@ -650,8 +651,8 @@ export class View {
 
   /** Behind the pilot's shoulder, or through their eyes. Only the player turns it, except for the first look at the load. */
   walkCamera(game) {
-    const w = game.walk, f = this.foot, c = game.cargo[0];
-    if (this.walking !== w) { this.walking = w; f.yaw = Math.atan2(w.x - c.x, w.z - c.z); f.pitch = -0.25; }
+    const w = game.walk, f = this.foot;
+    if (this.walking !== w) { this.walking = w; f.yaw = w.look; f.pitch = -0.25; }
     const flat = Math.cos(f.pitch), d = { x: -Math.sin(f.yaw) * flat, y: Math.sin(f.pitch), z: -Math.cos(f.yaw) * flat }, eye = { x: w.x, y: w.y + (f.inside ? 1.65 : 1.9), z: w.z };
     this.heli.cabin.visible = false; for (const m of this.heli.shell) m.visible = true;
     const fov = innerWidth < innerHeight ? 74 : 60; if (this.cam.fov !== fov) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }

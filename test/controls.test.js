@@ -20,7 +20,7 @@ test('triggers can be switched to the collective and back', () => {
   assert.deepEqual([s.bind.pedalL, s.bind.pedalR], ['b4', 'b5']);
   setTriggers(s, 'pedals');
   assert.equal(JSON.stringify(s.bind), before);
-  assert.equal(new Set(Object.values(s.bind)).size, Object.keys(s.bind).length);
+  assert.equal(new Set(Object.values(s.bind).filter(Boolean)).size, Object.values(s.bind).filter(Boolean).length);
 });
 test('saved controls load, and damaged ones fall back to defaults', () => {
   const s = defaults(); s.invertY = true; rebind(s, 'view', 'b10');
@@ -98,6 +98,9 @@ test('tapping Change view changes the view and holding it works the sling view, 
   const press = (n, secs) => { for (const on of [1, 0]) { pad.buttons[n] = { pressed: !!on, value: on }; for (let t = 0; t < (on ? secs : 0.05); t += 0.02) i.update(0.02); } return i.take(); };
   assert.deepEqual(press(3, 0.1), ['view']);
   assert.deepEqual(press(3, 1), ['sling']);
+  // Landed, the hook button does the same: a tap works it, a hold gets out.
+  assert.deepEqual(press(0, 1), ['hook']); i.canStepOut = true;
+  assert.deepEqual(press(0, 0.1), ['hook']); assert.deepEqual(press(0, 1), ['out']); i.canStepOut = false;
   rebind(i.settings, 'sling', 'b16');
   assert.deepEqual(press(16, 0.1), ['sling']); assert.deepEqual(press(3, 1), ['view']);
 });

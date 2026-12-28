@@ -148,6 +148,7 @@ export const TUNE = {
 
   // On foot
   walkPace: 4, // m/s
+  crewSees: 140, // m from which the ground crew waves you in
   slipTilt: 18, // degrees off level where a load starts to slide out of its straps
   slipTime: 6, // s until it has slid out
   flatStrap: 42, // degrees; a strap that pulls flatter than this crushes the load

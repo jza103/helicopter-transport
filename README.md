@@ -27,7 +27,9 @@ Pause, then Tune the feel, has presets and a slider for almost everything, plus 
 | `src/junglejobs.js` | Scanning for ruins, the sleeping tapir, the flood; drawn by `src/junglejobsview.js` |
 | `src/heavyjobs.js` | Jobs only the Bison can do: long loads on two hooks, lost aircraft, the rear ramp on a ledge, and the wildfire |
 | `src/heavyview.js` | The Bison, its hooks and loads, the rebuilt village, the lost aircraft and the mountain refuge |
-| `src/rigging.js` | Getting out of the helicopter, walking, and rigging a load by hand: how its straps decide the way it hangs; drawn by `src/riggingview.js` |
+| `src/foot.js` | Getting out of the helicopter anywhere, walking, and hooking a load up by hand |
+| `src/marshal.js` | The ground crew at each load: signals to the pilot and what they say; drawn by `src/crewview.js` |
+| `src/rigging.js` | Rigging a load with straps by hand: how they decide the way it hangs; drawn by `src/riggingview.js` |
 | `src/missions.js` | Water bucket, fire, rescue by winch or on a rope |
 | `src/field.js` | Night search, police chase, orchard frost; drawn by `src/fieldview.js` |
 | `src/school.js` | Flight school: the ten lessons and how they are graded |
