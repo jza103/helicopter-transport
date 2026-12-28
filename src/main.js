@@ -328,7 +328,7 @@ function hud(dt) {
   else if (game.inLesson) line = game.brief;
   else if (game.flown > 1 && game.flown < 12) line = hint(1);
   else if (game.flown > 1 && game.flown < 22) line = hint(2);
-  else if (j?.kind || game.tour) line = game.brief;
+  else if (j?.kind || game.tour || j?.logs || (game.talks && game.carry)) line = game.brief;
   else if (j && game.carry) line = 'Lower the load into the red ring, then release it.';
   else if (j && !h.grounded && game.loadInReach() && !game.hookable()) line = 'Too fast to hook up. Slow to a hover over the load.';
   else if (j && !h.grounded && game.hookable()) line = 'The hook is in reach. Hook up now.';

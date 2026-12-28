@@ -1,6 +1,6 @@
 // Every map: its ground, its pads and what else the rules need to know about it.
 // A map opens with the first of its jobs that does (`mapOpen` in jobs.js).
-import { VALLEY, BASE, RIDGE, HOSPITAL, CAMP, WORKSHOP, MILL, FARM, POLES, LANDMARKS } from './terrain.js';
+import { VALLEY, BASE, RIDGE, HOSPITAL, CAMP, WORKSHOP, MILL, FARM, CUT, LOG_TRUCKS, POLES, LANDMARKS } from './terrain.js';
 import { CITY, HELIPORT, CITY_SHOP, DOCK, RIG } from './city.js';
 import { ARCTIC, VILLAGE, SNOW_SHOP, STATION, looseSnow } from './arctic.js';
 import { JUNGLE, POST, JUNGLE_SHOP, YARD } from './jungle.js';
@@ -21,8 +21,8 @@ export const MAPS = {
       { id: 'hospital', name: 'The hospital', x: HOSPITAL.x, z: HOSPITAL.z, r: 9, fuel: never, open: always },
     ],
     // Round things to run into, on top of the solids of the ground itself.
-    obstacles: [{ x: BASE.x - 27, z: BASE.z + 4, r: 10, h: 9 }, { x: HOSPITAL.x + 21, z: HOSPITAL.z, r: 9, h: 10, name: 'the hospital' }, { x: MILL.x - 31, z: MILL.z + 4, r: 9, h: 8, name: 'the sawmill' }, ...Object.values(LANDMARKS), ...POLES.map(p => ({ ...p, r: 0.4, h: 14, name: 'a power pole' }))],
-    stores: [[FARM, 'the farm'], [MILL, 'the sawmill']],
+    obstacles: [{ x: BASE.x - 27, z: BASE.z + 4, r: 10, h: 9 }, { x: HOSPITAL.x + 21, z: HOSPITAL.z, r: 9, h: 10, name: 'the hospital' }, { x: MILL.x - 31, z: MILL.z + 4, r: 9, h: 8, name: 'the sawmill' }, ...Object.values(LANDMARKS), ...LOG_TRUCKS.map(t => ({ x: t.x, z: t.z, r: 4, h: 3.4, name: 'a log truck' })), ...POLES.map(p => ({ ...p, r: 0.4, h: 14, name: 'a power pole' }))],
+    stores: [[FARM, 'the farm'], [MILL, 'the sawmill'], [CUT, 'the cut']],
   },
   city: {
     id: 'city', name: 'Harbor city', about: 'Streets and towers, a loading dock, and an oil rig out at sea. Roof lifts, a police chase, ships and rig flights.', world: CITY,

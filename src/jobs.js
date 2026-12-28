@@ -1,5 +1,5 @@
 // The jobs: what each needs first, which branch it belongs to, and how it earns medals.
-import { BASE, RIDGE, HIKER, CAMP, FARM, LOADING, MILL, powerAt } from './terrain.js';
+import { BASE, RIDGE, HIKER, CAMP, FARM, LOADING, MILL, LOGS, LOG_YARD, onCut, powerAt } from './terrain.js';
 import { DOCK, HIGHRISE, RIG_DROP } from './city.js';
 import { VILLAGE, STATION_DROP, FOOTINGS } from './arctic.js';
 import { POST, DIG, VILLAGES, CHUTE } from './jungle.js';
@@ -16,6 +16,9 @@ const BUNDLES = Array.from({ length: 8 }, (_, i) => ({ kind: 'trees', name: 'tre
 const UNITS = [[-8, -14], [0, -14], [8, -14]].map(([x, z]) => ({ kind: 'aircon', name: 'air unit', mass: 430, x: DOCK.x + x, z: DOCK.z + z }));
 const TOWERS = [[24, -8], [31, -8], [38, -8]].map(([x, z]) => ({ kind: 'tower', name: 'lift tower', mass: 1400, grade: 'sturdy', tall: 10, x: VILLAGE.x + x, z: VILLAGE.z + z }));
 const inYard = (x, z) => ({ x: POST.x + x, z: POST.z + z });
+// Uneven on purpose: with a full tank the Mule struggles with the heaviest, so fuel and order matter.
+// A real crew moves up to 40 loads an hour. Gold asks for nearly that.
+const TURNS = [720, 660, 420, 620, 560, 480].map((mass, i) => ({ kind: 'logs', name: mass > 600 ? 'big logs' : 'logs', mass, grade: 'sturdy', ...LOGS[i] }));
 const par = (silver, gold) => ({ par: [silver, gold], silver: `all loads within ${silver / 60} minutes of the first hook-up`, gold: `all loads within ${gold / 60} minutes of the first hook-up` });
 const comfort = (silver, gold, what = 'comfort') => ({ care: [silver, gold], silver: `${what} at ${silver}% or better`, gold: `${what} at ${gold}% or better` });
 
@@ -76,6 +79,10 @@ export const JOBS = [
     id: 'saw', branch: 'lift', needs: ['harvest', 'rooftop'], kind: 'saw', rig: 'saw', title: 'Trim the power line', about: 'A spinning saw on an 18 m pole. Cut the orange branches on both sides without touching a wire. Needs the Mule or larger.',
     medal: { silver: 'no wire touched, no saw lost, one snag at most', gold: 'no snags, no healthy trees cut, crew never at risk' }, crew: [powerAt(-4, -25), powerAt(-9, -25)].map(p => [p.x, p.z]),
     done: 'The lines are clear for another year.',
+  },
+  {
+    id: 'logging', branch: 'lift', needs: ['canopy'], logs: true, title: 'Fly logs off a steep slope', brief: 'Sling logs from the slope above the sawmill down to the trucks.', about: 'Six loads of heavy logs on a 30 m line, against the clock. Fuel is weight, so choose how much to carry and which logs to take first. Needs the Mule or larger.', medal: par(900, 600),
+    crew: [...[[6, -8], [-10, 6], [-18, 24]].map(p => Object.values(onCut(...p))), ...around(LOG_YARD, [-11, 3], [3, -13])], cargo: TURNS, drop: LOG_YARD, done: 'The trucks are loaded, and the slope never needed a road.',
   },
   {
     id: 'power', branch: 'lift', needs: ['fuel'], craft: 'heavy', title: 'Power the canyon camp', brief: 'Sling the generator up the canyon. Only the Atlas can lift it.', about: 'A 1,700 kg generator. Only the Atlas can lift it.', medal: SLING,

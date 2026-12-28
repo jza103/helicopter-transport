@@ -121,6 +121,10 @@ export const TUNE = {
   sawPole: 18, // m
   sawSnag: 6, // m/s of the blades through a branch where they stick
 
+  // Logging
+  logLine: 30, // m, about 100 feet, as real crews use
+  logFuel: 0.2, // share of a full tank the crew leaves in when it pumps fuel out
+
   schoolStrict: 1, // flight school: higher loses points faster
 
   // Mistakes

@@ -14,10 +14,13 @@ import { AMBULANCE, MILL } from './terrain.js';
 import { groundHeight, groundSlope, treesNear, treeReach, useWorld, WATER } from './world.js';
 import { newRain, stepRain, digBrief } from './rain.js';
 import { newSnow, stepSnow, stepBolts, boltBrief } from './snow.js';
+import { stepLogs, canPump, pump, pumpLabel, drain, fuelNote, logBrief, logTarget, logsLeft } from './logging.js';
 import { MAPS, deckUnder, floorAt, walls } from './maps.js';
 
 export { JOBS, jobIndex } from './jobs.js';
 export const STEP = 1 / 120;
+// Jobs whose crew talks the pilot through a carry.
+const TALK = { towers: boltBrief, canopy: digBrief, logging: logBrief };
 
 export class Game {
   constructor(saved) {
@@ -134,7 +137,7 @@ export class Game {
   loadCargo() {
     useWorld(this.place.world);
     this.cargo = (this.current?.cargo ?? []).map(c => ({
-      ...c, ...LOADS[c.grade ?? 'normal'], home: { x: c.x, z: c.z }, y: groundHeight(c.x, c.z), vx: 0, vy: 0, vz: 0, delivered: false, health: 100, lost: 0,
+      ...c, ...(c.kind === 'logs' && { tall: 1.2 }), ...LOADS[c.grade ?? 'normal'], home: { x: c.x, z: c.z }, y: groundHeight(c.x, c.z), vx: 0, vy: 0, vz: 0, delivered: false, health: 100, lost: 0,
     }));
     this.crew = newCrew(this.current);
     this.movers = []; this.snow = newSnow(); this.rain = { ...newRain(), here: this.rain.here }; this.field = fieldOf(this)?.start(this) ?? null; this.ir = false;
@@ -238,6 +241,7 @@ export class Game {
     if (tourWaiting(this)) return 'Board';
     if (this.offered) return 'Fly the Mule';
     if (this.toolOn) return fieldOf(this).label(this, this.field);
+    if (canPump(this)) return pumpLabel(this);
     if (this.canRefit) return this.nextRig === 'none' ? 'Take line off' : 'Fit ' + RIGS[this.nextRig].name.split(' ')[1];
     if (this.canDropLine) return 'Take line off';
     if (this.field && !this.current.rig) return ''; // nothing to hook on these jobs
@@ -248,6 +252,7 @@ export class Game {
     if (this.choosing && !this.carry) return true;
     if (tourWaiting(this) || this.offered) return true;
     if (this.toolOn) return fieldOf(this).ready?.(this, this.field) ?? false;
+    if (canPump(this)) return false;
     if (this.canRefit) return this.rig !== rigFor(this) && !(suits(this) && this.rig === 'rope');
     return this.rig === 'bucket' ? this.water > 60 : this.rig === 'hoist' ? true : !!(this.carry || this.hookable());
   }
@@ -272,6 +277,7 @@ export class Game {
     if (waiting) return board(this, waiting);
     if (this.offered) return this.switchTo('medium');
     if (this.toolOn) return fieldOf(this).button(this);
+    if (canPump(this)) return pump(this);
     if (this.canRefit) return fit(this, this.nextRig);
     if (this.canDropLine) return fit(this, 'none');
     if (this.rig !== 'hook') return rigButton(this);
@@ -320,7 +326,7 @@ export class Game {
       fx += t * nx; fy += t * ny; fz += t * nz;
       pull.x = -t * nx; pull.y = -t * ny; pull.z = -t * nz;
     }
-    this.lineTaut = len > line || stiff;
+    this.lineTaut = len > line || stiff; this.tension = Math.hypot(pull.x, pull.y, pull.z);
     const area = load ? load.area : this.carry ? 2.2 : 0.3;
     const rx = b.vx - this.wind.x, rz = b.vz - this.wind.z;
     const d = 0.6 * area * Math.hypot(rx, b.vy, rz) + mass * T.swingDrag;
@@ -439,6 +445,7 @@ export class Game {
     stepRig(this, dt);
     stepCrew(this, dt);
     stepSnow(this, dt);
+    stepLogs(this, dt);
     if (this.current?.bolted) stepBolts(this, dt);
     stepWires(this, dt);
     if (this.crashed) return;
@@ -524,7 +531,8 @@ export class Game {
     if (this.lastPad !== p.id && !['shop', 'hospital'].includes(p.id)) { this.lastPad = p.id; this.emit('pad', p.name + ' is now your restart point'); }
     if (h.lever > 0.25) return;
     const full = this.spec.fuelMax;
-    if (p.fuel(this) && h.fuel < full) { h.fuel = Math.min(full, h.fuel + T.refuelRate * full / 300 * dt); if (h.fuel < full - 1) this.servicing = 'Refueling'; }
+    if (drain(this, dt)) this.servicing = fuelNote(this, 'Pumping fuel out');
+    else if (p.fuel(this) && h.fuel < full) { h.fuel = Math.min(full, h.fuel + T.refuelRate * full / 300 * dt); if (h.fuel < full - 1) this.servicing = fuelNote(this, 'Refueling'); }
     if (p.repair && (h.health < 100 || h.wear > 0)) {
       this.servicing = h.health < 100 ? 'Repairing the damage' : 'Rebuilding the gearbox';
       if (h.health < 100) h.health = Math.min(100, h.health + T.repairRate * dt); else h.wear = Math.max(0, h.wear - T.repairRate * 0.6 * dt);
@@ -570,7 +578,11 @@ export class Game {
     this.job = JOBS.length; giveBack(this); this.loadCargo(); this.schooled = true;
   }
 
-  get brief() { return this.tour || this.current?.kind === 'tour' ? tourBrief(this) : this.current?.kind ? rigBrief(this) : this.current?.bolted ? boltBrief(this) : this.current?.id === 'canopy' ? digBrief(this) : this.current?.spots ? this.current.brief + (this.spot ? ` Next: ${this.spot.name}.` : '') : this.current?.brief; }
+  get brief() { return this.tour || this.current?.kind === 'tour' ? tourBrief(this) : this.current?.kind ? rigBrief(this) : this.talks ? TALK[this.current.id](this) : this.current?.spots ? this.current.brief + (this.spot ? ` Next: ${this.spot.name}.` : '') : this.current?.brief; }
+
+  /** The crew has something to say about this job, or about what hangs on the hook. */
+  get talks() { return (this.current?.id in TALK); }
+  floorBelow(b) { return floorAt(this, b.x, b.z, b.y); }
 
   // The ring on the ground, if the job has one right now.
   get zone() {
@@ -584,7 +596,7 @@ export class Game {
   // Where the player should go next.
   /** One extra reading for the top of the screen, for jobs that have a running score. */
   get gauge() {
-    if (this.current?.medal.par && this.run.work) return { name: 'Time', text: `${Math.floor(this.run.work / 60)}:${String(Math.floor(this.run.work % 60)).padStart(2, '0')}`, bad: this.run.work > this.current.medal.par[0] };
+    if (this.current?.medal.par && this.run.work) return { name: 'Time', text: `${Math.floor(this.run.work / 60)}:${String(Math.floor(this.run.work % 60)).padStart(2, '0')}`, bad: this.run.work > this.current.medal.par[0], ...(this.current.logs && { extra: logsLeft(this) }) };
     return this.field ? fieldOf(this).gauge(this, this.field) : null;
   }
 
@@ -596,6 +608,7 @@ export class Game {
     if (this.rig !== 'hook') return { ...this.home, label: 'Land to fit the cargo hook' };
     if (j.id === 'lumber' && this.craft === 'small' && !this.carry) return { x: MILL.x, z: MILL.z, y: MILL.y, label: this.offered ? 'Switch to the Mule' : 'Land here and take the Mule' };
     if (this.carry) return { x: this.spot.x, z: this.spot.z, y: groundHeight(this.spot.x, this.spot.z), label: j.bolted ? 'Set it on the footing' : this.spot.name ? `Drop at ${this.spot.name}` : 'Drop here' };
+    if (j.logs) return logTarget(this);
     let best = null, bd = Infinity;
     for (const c of this.cargo) {
       const d = Math.hypot(c.x - this.heli.x, c.z - this.heli.z);

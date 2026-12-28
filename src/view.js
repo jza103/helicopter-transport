@@ -5,6 +5,7 @@ import { windAt } from './wind.js';
 import { TOURS } from './tours.js';
 import { FieldView } from './fieldview.js';
 import { SawView } from './sawview.js';
+import { LogView, logModel, poseLogs } from './logview.js';
 import { BLADES } from './saw.js';
 import { gameCamera, mirrorCamera } from './slingview.js';
 import { darkness, fieldOf, lamp } from './field.js';
@@ -150,7 +151,7 @@ export class View {
     this.sky(); this.socks = [];
     // Everything that belongs to one map hangs under its own group, shown only on that map.
     useWorld(VALLEY); this.land = new THREE.Group(); this.s.add(this.land); this.maps = { valley: { group: this.land, socks: this.socks } };
-    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.field = new FieldView(this.s, this.land); this.sawView = new SawView(this.land);
+    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.field = new FieldView(this.s, this.land); this.sawView = new SawView(this.land); new LogView(this.land);
 
     this.hook = new THREE.Group();
     put(this.hook, cyl(0.28, 0.28, 0.4, mat(C.red), 8), 0, 0.45, 0);
@@ -377,14 +378,15 @@ export class View {
 
     // Cargo
     if (this.cargoOf !== game.cargo) {
-      this.cargo.forEach(m => this.s.remove(m)); this.cargoOf = game.cargo;
-      this.cargo = game.cargo.map(c => { const m = cargoModel(c.kind); this.s.add(m); return m; });
+      this.cargo.forEach(m => this.s.remove(m, ...(m.userData.flag ? [m.userData.flag] : []))); this.cargoOf = game.cargo;
+      this.cargo = game.cargo.map(c => { const m = c.kind === 'logs' ? logModel(c) : cargoModel(c.kind); this.s.add(m); if (m.userData.flag) this.s.add(m.userData.flag); return m; });
     }
     // Ground crews: a small bob when they walk, flat on the ground when they were hit.
     if (this.crewOf !== game.crew) { this.crew?.forEach(m => this.s.remove(m)); this.crewOf = game.crew; this.crew = game.crew.map((_, i) => { const m = cast(person(i % 2 ? 0xe8782a : 0xf2c230)); put(m, new THREE.Mesh(new THREE.SphereGeometry(0.23, 8, 5, 0, 7, 0, 1.6), mat(C.cream)), 0, 1.7, 0); this.s.add(m); return m; }); }
     game.crew.forEach((p, i) => { const m = this.crew[i], down = p.down > 1; m.position.set(p.x, p.y + (down ? 0.2 : p.pace ? Math.abs(Math.sin(t * 9 + i)) * 0.09 : 0), p.z); m.rotation.set(down ? -Math.PI / 2 : 0, p.face, 0, 'YXZ'); });
     game.cargo.forEach((c, i) => {
-      const m = this.cargo[i]; m.position.set(c.x, c.y, c.z);
+      const m = this.cargo[i]; if (m.userData.logs) return poseLogs(m, c, c === game.carry);
+      m.position.set(c.x, c.y, c.z);
       if (m.userData.mix) { const full = game.field?.mix / 400 || 0; m.userData.mix.visible = full > 0.02; m.userData.mix.position.y = 0.9 + 0.7 * full; }
       if (c === game.carry) { m.rotation.x = (h.z - c.z) * 0.06; m.rotation.z = -(h.x - c.x) * 0.06; } else { const s = groundSlope(c.x, c.z); m.rotation.x = c.onGround ? Math.atan(s.z) : 0; m.rotation.z = c.onGround ? -Math.atan(s.x) : 0; }
     });

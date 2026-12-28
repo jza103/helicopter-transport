@@ -6,12 +6,13 @@ import { board } from './tours.js';
 import { Game } from './game.js';
 import { BRANCHES, JOBS } from './jobs.js';
 import { fit, needsNoLine, rigLine } from './missions.js';
-import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, POWER, powerAt, riverX, canyonZ, groundHeight } from './terrain.js';
+import { BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, CUT, LOG_YARD, POWER, powerAt, riverX, canyonZ, groundHeight } from './terrain.js';
 import { HIGHRISE, RIG, RIG_DROP, LANE, streetX, streetZ } from './city.js';
 import { STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS } from './arctic.js';
 import { DIG, VILLAGES, FORMS } from './jungle.js';
 import { SKIP, stepRain } from './rain.js';
 import { floorAt } from './maps.js';
+import { LOG } from './logging.js';
 
 const facingRidge = Math.atan2(BASE.x - RIDGE.x, BASE.z - RIDGE.z);
 // Towards the ridge from the valley, the last stretch of the usual route.
@@ -119,6 +120,11 @@ const JOB_FLIGHTS = {
     { id: 'trim', name: 'Beside the power line with the blades running', rig: 'saw', blades: true, turn: Math.atan2(-POWER.ux, -POWER.uz), at: { ...powerAt(-14, 4.3), up: 25 } },
     { id: 'jammed', name: 'Free a saw that is stuck in a branch', rig: 'saw', blades: true, jam: true, turn: Math.atan2(-POWER.ux, -POWER.uz), at: { ...powerAt(14, 4.3), up: 24.5 } },
   ],
+  logging: [
+    { id: 'logging', name: 'From the sawmill pad', pad: 'mill' },
+    { id: 'logs', name: 'Hook up logs between the trees', fuel: 0.4, face: CUT, at: { x: CUT.x + 45, z: CUT.z - 20, up: 60, over: CUT.y } },
+    { id: 'logdrop', name: 'Set logs down by the trucks', carry: true, fuel: 0.4, face: LOG_YARD, at: { x: LOG_YARD.x - 85, z: LOG_YARD.z - 20, up: 60, over: MILL.y } },
+  ],
   rescue: [
     { id: 'rescue', name: 'With the winch, from the pad' },
     { id: 'lower', name: 'Winch: lower the basket to the hiker', rig: 'hoist', face: HIKER, at: { x: HIKER.x - 30, z: HIKER.z + 30, up: 30, over: HIKER.y } },
@@ -187,7 +193,7 @@ export function startScenario(id, options) {
   else if (s.aboard) { g.aboard = true; if (s.rig === 'hoist') { g.winch = 9; g.winchDir = -1; g.spin = 5; } }
   const below = { x: h.x, z: h.z, vx: h.vx, vy: 0, vz: h.vz };
   if (s.carry) {
-    g.carry = g.cargo[0];
+    g.carry = g.cargo[0]; if (g.current.logs) g.carry.tall = LOG.long; // already hanging upright
     Object.assign(g.carry, below, { y: h.y + 0.3 - rigLine(g) - (g.carry.tall ?? 1.2) - 0.08 });
     Object.assign(g.hook, below, { y: g.carry.y + (g.carry.tall ?? 1.2) });
   } else Object.assign(g.hook, below, { y: h.y - 0.6 - rigLine(g) });
