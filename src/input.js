@@ -64,6 +64,7 @@ export class Input {
     addEventListener('keydown', e => {
       if (e.target.matches?.('input, textarea') || !game.includes(e.code) || e.metaKey || e.ctrlKey) return;
       if (e.target.closest?.('button') && e.code === 'Space') return;
+      if (e.target.matches?.('.rows') && e.code.startsWith('Arrow')) return; // a text to scroll
       e.preventDefault();
       if (!e.repeat && once[e.code]) this.actions.push(once[e.code]);
       this.device = 'keyboard';

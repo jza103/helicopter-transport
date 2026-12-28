@@ -116,6 +116,11 @@ button.focus { outline: 3px solid var(--gold); outline-offset: 2px; }
 .card:disabled { opacity: .75; cursor: default; }
 #controlsPanel, #hangar, #jobsPanel, #messagesPanel { grid-template-rows: auto auto minmax(0, 1fr) auto; overflow: hidden; }
 #devPanel { grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; } #testPanel, #statesPanel { grid-template-rows: auto auto auto minmax(0, 1fr) auto; overflow: hidden; }
+/* The codex: a list of kinds of work, and a page to read about one. */
+#codexPanel { grid-template-rows: auto auto auto minmax(0, 1fr) auto; overflow: hidden; width: min(620px, calc(100% - 24px)); height: min(760px, calc(100% - 24px)); }
+#codexTabs { grid-auto-flow: row; grid-template-columns: repeat(4, 1fr); } #codexTabs[hidden] { display: none; } #codexTabs button { font-size: 17px; min-height: 44px; }
+#codexList { grid-auto-rows: max-content; align-content: start; grid-row: 4; outline: 0; } #codexDone { grid-row: 5; }
+#codexList h3 { font-size: 19px; color: var(--gold); margin: 10px 0 0; } #codexList p { line-height: 1.35; } #codexList a { color: var(--ink); min-height: 40px; display: flex; align-items: center; user-select: text; -webkit-user-select: text; }
 #jobsPanel { grid-template-rows: auto auto auto auto minmax(0, 1fr) auto; }
 .tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; } .tabs [aria-pressed=true] { background: var(--gold); color: #23313a; }
 .tabs button { padding: 0 6px; line-height: 1.15; } #jobsMaps .closed { opacity: .6; }
@@ -201,7 +206,7 @@ body:not(.playing) :is(#trims, #top, #actions, #sight, #inset, #live, #marker, #
   #gauge { bottom: auto; top: 96px; } #bar { height: 92px; }
   #brief { font-size: 16px; line-height: 1.15; display: block; }
   h1, h2 { font-size: 32px; } .sheet { padding: 16px; font-size: 17px; gap: 8px; width: min(600px, calc(100% - 32px)); }
-  #tunePanel, #controlsPanel, #testPanel, #devPanel, #statesPanel, #hangar, #mapsPanel, #jobsPanel, #messagesPanel { height: calc(100% - 16px); max-height: none; }
+  #tunePanel, #controlsPanel, #testPanel, #devPanel, #statesPanel, #hangar, #mapsPanel, #jobsPanel, #messagesPanel, #codexPanel { height: calc(100% - 16px); max-height: none; } #codexTabs { grid-auto-flow: column; grid-template-columns: none; } #codexTabs button { font-size: 15px; } #codexDone { min-height: 44px; }
   #pause { grid-template-columns: 1fr 1fr; } #pause :is(h2, .main, p) { grid-column: 1 / -1; }
 }
 @media (pointer: fine) and (min-height: 560px) and (min-width: 700px) { #gauge, #actions { bottom: 20px; } #gauge { left: 20px; } #trims { left: 88px; bottom: 20px; } #actions { right: 20px; } }
