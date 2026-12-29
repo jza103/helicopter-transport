@@ -67,7 +67,8 @@ The README above has the commands and the file map. Use the map to open only the
 - Trucks (`truckjobs.js`): a truck's position is the middle of its bed and its nose points to -z. Its bed is a row of small boxes in `g.movers`, so it can stand at any angle; ask `onTruck` for a place on it. A load with a `yaw` on one hook is turned by the crew's tag lines (`help`) once it hangs low and still.
 - What a passenger reaches for (`treetop.js`) is measured from `handOf(g)`. The cabin draws the passenger in first person and VR, `treetopview.js` draws them from outside.
 - Instructor jobs (kind `teach`, `student.js`): each control belongs to the player, the student or a steady hold. A field job with `hands` decides what reaches the rotor (`g.given`), and `sync` runs before the input every frame, so the player's collective starts from where the student has it. A new mistake is an entry in `FAULTS`. A mistake nobody corrects must never end in a crash; a test flies both lessons without any help.
-- `saved()` in `main.js` starts a new player in the first lesson. A plain `new Game()` starts with nothing chosen.
+- Two saves (`paths.js`): the developer path keeps the key every older build used, the story has its own. Jason's test results (`-tests`) and story notes (`-story-notes`) live only in the browser: never rename those keys, never clear them, and never let starting over touch them. Tools that change progress work only on the developer path. `-copy` is a copy of the save and notes from before v0.59; leave it alone.
+- `game()` in `paths.js` starts a new story in the first lesson. A plain `new Game()` starts with nothing chosen.
 
 ## When you add something
 

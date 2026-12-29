@@ -21,7 +21,7 @@ export const ACTIONS = [
   { id: 'light', name: 'Light on or off, at night (or hold Centre the camera)' },
   { id: 'live', name: 'Settings while flying' },
   { id: 'pause', name: 'Pause' },
-  { id: 'dev', name: 'Testing: developer tools' },
+  { id: 'dev', name: 'Developer tools, or notes in the story' },
   { id: 'jump', name: 'Testing: jump to the target' },
   { id: 'again', name: 'Testing: start the mission over' },
   { id: 'nextTest', name: 'Testing: next test flight' },

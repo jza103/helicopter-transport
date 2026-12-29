@@ -25,6 +25,8 @@ import { beltAt } from '../src/guests.js';
 import { Game, STEP } from '../src/game.js';
 import { JOBS, judge, newRun, isOpen, openJobs, allOpen, mapOpen, mapLockedBy, lockedBy, leadsText, jobOf, standing } from '../src/jobs.js';
 import { finishNow, gameAt, jump, nextFlight, nextUntested, report, service, setMedal, setWing } from '../src/devtools.js';
+import { Paths } from '../src/paths.js';
+import { moment, momentText } from '../src/storynotes.js';
 import { NUMBERED, checkOf, numberOf } from '../src/numbers.js';
 import { SCENARIOS, SCENARIO_GROUPS, codeOf, startScenario } from '../src/scenarios.js';
 import { RAMP, SOAKED, halfTurn, rampAt } from '../src/heavyjobs.js';
@@ -2547,4 +2549,44 @@ test('a bigger helicopter shakes the model out of the tree sooner, and a fallen 
   const hold = craft => { const g = startScenario('treegrab', { ...all, wind: 'off' }), o = g.field.toys[0]; g.craft = g.heli.craft = craft; const q = reachFrom(g, o); Object.assign(g.heli, q, { x: q.x + 2 }); for (let t = 0; t < 10; t += STEP) FIELD.treetop.step(g, g.field, STEP); return g; };
   const s = hold('small').field.toys[0].loose, b = hold('heavy').field.toys[0].loose; assert.ok(s > 4 && b > 1.5 * s, `${s} ${b}`);
   const g = hold('small'), f = g.field; f.toys[0].loose = 99.9; for (let t = 0; t < 1; t += STEP) FIELD.treetop.step(g, f, STEP); assert.ok(f.toys[0].fell && f.at === 1); assert.ok(FIELD.treetop.care(g, f) < 65);
+});
+
+// Saves of the story and of the developer path, on a plain object in place of the browser.
+const shelf = (data = {}) => ({ data, slot: k => ({ get: () => (k in data ? JSON.parse(data[k]) : null), set: v => { if (v) data[k] = JSON.stringify(v); else delete data[k]; return true; } }) });
+
+test('the first start with two paths keeps the old save and every test note', () => {
+  const old = new Game(); setMedal(old, 'survey', 3); setMedal(old, 'scenic', 2); old.finds = [FINDS[0].id];
+  const save = JSON.stringify(old.save()), notes = JSON.stringify({ 204: { ok: false, note: 'Too “fast”\nhere', v: '0.44', code: '204b', craft: 'medium' } }), before = JSON.stringify(new Game().save());
+  const s = shelf({ ht: save, 'ht-tests': notes, 'ht-before': before, 'ht-controls': '{"a":1}' }), p = new Paths(s.slot, 'ht');
+  assert.equal(p.at, 'dev'); assert.equal(s.data['ht-tests'], notes); assert.equal(s.data['ht-before'], before); assert.equal(s.data['ht-controls'], '{"a":1}');
+  assert.deepEqual(JSON.parse(s.data.ht), { ...JSON.parse(save), openAll: true }, 'only the switch that opens everything changed');
+  assert.deepEqual(JSON.parse(s.data['ht-copy']), { save: JSON.parse(save), tests: JSON.parse(notes), before: JSON.parse(before) });
+  const g = p.game(); assert.equal(g.medals.survey, 3); assert.ok(g.openAll && g.finds.length === 1);
+  // Switched off by hand, it stays off, and the copy is not written again.
+  g.openAll = false; p.store.set(g.save()); assert.ok(!new Paths(s.slot, 'ht').game().openAll); assert.equal(JSON.parse(s.data['ht-copy']).save.openAll, false);
+});
+
+test('notes without a save still lead to the developer path', () => {
+  const s = shelf({ 'ht-tests': '{"101":{"note":"hi"}}' }); assert.equal(new Paths(s.slot, 'ht').at, 'dev'); assert.equal(s.data['ht-tests'], '{"101":{"note":"hi"}}');
+});
+
+test('the story and the developer path never change each other, and starting over leaves the notes', () => {
+  const s = shelf({ 'ht-story-notes': '[{"at":1,"text":"x"}]' }), p = new Paths(s.slot, 'ht');
+  assert.ok(p.story, 'someone new starts in the story');
+  const g = p.game(); assert.equal(g.current.id, 'student'); assert.ok(!g.openAll);
+  setMedal(g, 'student', 2); setMedal(g, 'survey', 1); p.store.set(g.save()); const story = s.data['ht-story'];
+  p.to('dev'); const d = p.game(); assert.ok(d.openAll && d.free && !d.did('survey')); setMedal(d, 'lumber', 3); p.store.set(d.save()); const dev = s.data.ht;
+  assert.equal(s.data['ht-story'], story);
+  const again = new Paths(s.slot, 'ht'); assert.equal(again.at, 'dev', 'a reload stays on the path');
+  again.to('story'); const back = again.game(); assert.ok(back.did('survey') && !back.did('lumber') && !back.openAll); assert.match(again.progress('story'), /^2 of /);
+  again.store.set(null); assert.equal(again.game().current.id, 'student'); assert.equal(s.data.ht, dev); assert.equal(s.data['ht-story-notes'], '[{"at":1,"text":"x"}]');
+});
+
+test('a story note remembers its moment and goes into the report beside the test results', () => {
+  const g = new Game(); g.pick('survey'); const n = { at: 5, ...moment(g, 'student', '9.9'), text: ' Nice\nview ', feel: 'I like this' };
+  assert.match(momentText(n), new RegExp(`^During ${numberOf('survey')} .*Wren, 0 jobs done, v9\\.9$`));
+  assert.match(momentText({ ...n, job: null, last: 'student' }), /^After 123 /);
+  const text = report({ 101: { ok: true, note: 'fine', v: '1' } }, '9.9', [n, { at: 6, text: ' ' }]);
+  assert.match(text, /^101 .*fine$/m); assert.match(text, /story notes, 1\n1\. During .*: \[I like this\] Nice view$/);
+  assert.ok(!report({}, '9.9').includes('story notes'));
 });
