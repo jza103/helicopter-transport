@@ -48,7 +48,7 @@ export function gameAt(id, old = new Game()) {
 }
 
 /** Puts down whatever is carried, on the hook or in the cabin. */
-function empty(g) {
+export function empty(g) {
   if (g.carry) g.letGo();
   g.walk = null; g.tour = null; g.gripe = ''; g.crashed = 0; g.heli.cabin = 0; resetRig(g);
 }

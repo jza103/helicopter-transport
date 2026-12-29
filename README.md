@@ -10,9 +10,11 @@ Raise the number in `src/version.js` and `package.json` with every update, then 
 
 Pause, then Test flights, jumps straight to a job stage or a practice situation without touching saved progress. The list is in `src/scenarios.js`, grouped by job.
 
-Two paths, each with its own save: the story from the beginning, and the developer path with everything open. Pause, then Path, switches. Starting over clears only the path in hand; notes, test results and settings always stay.
+Pause, then Saves, has any number of story saves, each from the beginning, and the developer path with everything open. A story can be copied, renamed and deleted, and the last one deleted can be brought back. A backup file holds every save, all notes and test results, and the controls. Restoring one adds what is missing and writes over nothing. Starting over clears only the save in hand; notes, test results and settings always stay.
 
 In the story, Pause, then Story notes, or the key left of 1, keeps notes with the moment they were written. The testing shortcuts are off there.
+
+If something goes wrong in the story: pause, then Developer override. It finishes, restarts or puts away the mission in hand, goes to any part of it, counts loads as delivered, goes back to an earlier moment, sets any mission to passed, not passed, open or locked, skips or rewinds the story to a mission, hands over helicopters, and shows the raw values inside a mission. The moment before each change is kept.
 
 On the developer path: pause, then Developer tools, speeds up testing: rate a mission and note what you think, go to the next untested one, jump to the target, finish with any medal, change the game speed, set what is passed, or play from any mission. The key left of 1 opens it. J, L and N jump, start over and go to the next test flight, and a controller button can be set for each under Controls.
 
@@ -109,7 +111,9 @@ Pause, then Tune the feel, has presets and a slider for almost everything about 
 | `src/scenarios.js` | Test flights |
 | `src/numbers.js` | The fixed number of every mission and test flight, and what to look for when testing it |
 | `src/devtools.js`, `src/devpanel.js` | Developer tools: rules for setting progress, jumping, finishing and test results; their screens |
-| `src/paths.js` | The story and the developer path, each with its own save, and what happens to a save from before v0.59 |
+| `src/paths.js`, `src/savespanel.js` | The story saves and the developer path, backups, and what happens to a save from before v0.59; the Saves screen |
+| `src/override.js`, `src/overridepanel.js` | The developer override: putting a story save into any state; its screen |
+| `src/past.js` | Earlier moments of a story save, and copying a game in the middle of a mission |
 | `src/storynotes.js` | Notes written while playing the story: rules and screen |
 | `src/tuning.js`, `src/feel.js`, `src/tune.js` | Flight numbers; sliders and presets; the Tune screen |
 | `src/version.js` | The version on screen |

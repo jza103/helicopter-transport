@@ -6,6 +6,7 @@ import { JOBS, MEDALS, jobOf } from './jobs.js';
 import { MAPS, MAP_IDS } from './maps.js';
 import { byNumber, checkOf, numberOf } from './numbers.js';
 import { RESULT, TESTED, testedOf, nextFlight, nextUntested, report, setMedal, setWing } from './devtools.js';
+import { setState, stateOf, unlock } from './override.js';
 import { SCENARIOS, codeOf } from './scenarios.js';
 import { VERSION } from './version.js';
 
@@ -90,22 +91,29 @@ export class DevPanel {
     }
   }
 
+  /** Whether a mission is open. Only one that the story has not opened by itself can be opened and locked by hand. */
+  lock(g, j, change) {
+    const at = stateOf(g, j), byHand = g.kept.jobs.includes(j.id), b = el('button', { textContent: at === 'done' ? 'Done' : at === 'open' ? (byHand ? 'Opened by hand' : 'Open') : 'Locked', disabled: at === 'done' || (at === 'open' && !byHand), onclick: () => change(g => unlock(g, j.id, at === 'locked')) });
+    return b;
+  }
+
   /** Every mission with its medal. A tap goes to the next one, and all of it is the saved progress, also from a test flight. */
   showStates(tab = this.tab, keep) {
     this.tab = tab;
     const { app, states: list } = this, top = keep ? list.scrollTop : 0, at = keep ? [...list.querySelectorAll('button')].indexOf(document.activeElement) : -1, g = app.saved(), jobs = JOBS.filter(j => tabOf(j) === tab).sort(byNumber);
     const change = edit => { app.edit(edit); this.showStates(tab, true); };
-    this.note.textContent = 'Tap a medal to change it. Diamonds are the medals of single helicopters. This changes your saved progress, and you can undo it.';
+    const { story } = app.paths;
+    this.note.textContent = `Tap a medal to change it. Diamonds are the medals of single helicopters. ${story ? `This changes the save “${app.paths.name}”. The moment before is kept in Developer override.` : 'This changes your saved progress, and you can undo it.'}`;
     drawTabs(this.maps, TABS, tab, id => this.showStates(id));
     const chip = (medal, name, set, square) => { const b = el('button', { onclick: () => change(g => set(g, (medal + 1) % 4)) }, el('i', { className: 'm' + medal }), name); if (square) b.firstChild.style.cssText = 'border-radius:3px;rotate:45deg;width:12px;height:12px'; return b; };
-    const all = (name, medal) => el('button', { textContent: name, onclick: () => change(g => jobs.forEach(j => setMedal(g, j.id, medal))) });
+    const all = (name, medal) => el('button', { textContent: name, onclick: () => change(g => jobs.forEach(j => setState(g, j.id, medal))) });
     list.replaceChildren(el('div', { className: 'state' }, el('strong', { textContent: 'All of these' }), all('Not passed', 0), all('Bronze', 1), all('Gold', 3)), ...jobs.map(j => {
       const medal = g.did(j.id) ? g.medals[j.id] ?? 1 : 0;
-      return el('div', { className: 'state' }, el('strong', { textContent: `${numberOf(j.id)} · ${j.title}` }), chip(medal, MEDALS[medal] || 'Not passed', (g, m) => setMedal(g, j.id, m)),
-        ...suited(j).map(c => chip(wing(g, j, c), AIRCRAFT[c].name, (g, m) => setWing(g, j.id, c, m), true)), ...(j.kind === 'lesson' ? [] : [el('button', { textContent: 'Play from here', onclick: () => app.from(j.id) })]));
+      return el('div', { className: 'state' }, el('strong', { textContent: `${numberOf(j.id)} · ${j.title}` }), chip(medal, MEDALS[medal] || 'Not passed', (g, m) => setState(g, j.id, m)), ...(story ? [this.lock(g, j, change)] : []),
+        ...suited(j).map(c => chip(wing(g, j, c), AIRCRAFT[c].name, (g, m) => setWing(g, j.id, c, m), true)), ...(j.kind === 'lesson' ? [] : [el('button', { textContent: !story ? 'Play from here' : g.did(j.id) ? 'Rewind to here' : 'Skip to here', onclick: () => app.from(j.id) })]));
     }), ...(tab === 'school' ? [] : findsOn(tab)).map(f => {
       const got = g.finds.includes(f.id), b = el('button', { textContent: got ? 'Found' : 'Not found', onclick: () => change(g => { g.finds = got ? g.finds.filter(id => id !== f.id) : [...g.finds, f.id]; }) }); b.setAttribute('aria-pressed', got);
-      return el('div', { className: 'state' }, el('strong', { textContent: `${numberOf(f.id)} · ${f.name}` }), b, el('button', { textContent: 'Test flight', onclick: () => app.test(f.id) }));
+      return el('div', { className: 'state' }, el('strong', { textContent: `${numberOf(f.id)} · ${f.name}` }), b, ...(story ? [] : [el('button', { textContent: 'Test flight', onclick: () => app.test(f.id) })]));
     }));
     list.scrollTop = top; if (at >= 0) [...list.querySelectorAll('button')][at]?.focus({ preventScroll: true });
   }

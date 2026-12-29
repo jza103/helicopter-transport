@@ -13,7 +13,7 @@ export const isNote = n => !!(n.text?.trim() || n.feel);
 /** The moment in words. */
 export function momentText(n) {
   const named = id => `${numberOf(id)} ${jobOf(id).title}`;
-  return [n.job && jobOf(n.job) ? `During ${named(n.job)}` : n.last && jobOf(n.last) ? `After ${named(n.last)}` : 'Between jobs', MAPS[n.map]?.name, AIRCRAFT[n.craft]?.name, `${n.done} ${n.done === 1 ? 'job' : 'jobs'} done`, `v${n.v}`].filter(Boolean).join(', ');
+  return [n.save && `“${n.save}”`, n.job && jobOf(n.job) ? `During ${named(n.job)}` : n.last && jobOf(n.last) ? `After ${named(n.last)}` : 'Between jobs', MAPS[n.map]?.name, AIRCRAFT[n.craft]?.name, `${n.done} ${n.done === 1 ? 'job' : 'jobs'} done`, `v${n.v}`].filter(Boolean).join(', ');
 }
 /** All story notes as text to send to Claude, oldest first. Empty when there are none. */
 export function storyReport(notes) {
