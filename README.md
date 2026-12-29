@@ -24,7 +24,7 @@ Every mission has a fixed number, listed in `src/numbers.js` and used on screen,
 
 Pause, then Codex, explains every kind of mission: how the work is done in the real world, a true example, what the game changes, and the sources.
 
-Pause, then Time of day, turns day into night. At night every helicopter can switch on its light (H, the Light button, or hold the right stick button): the Wren has a narrow, long beam, the Mule a wide floodlight. Twenty-four hidden things are scattered over the maps, some found with the light, some on foot, some by landing. Pause, then Free flight, leaves the job in hand to look for them: only there do odd things in the landscape get a message, and a few never do. In free flight the main button opens the Notebook, which keeps the clues.
+Pause, then Time of day, turns day into night. At night every helicopter can switch on its light (H, the Light button, or hold the right stick button): the Wren has a narrow, long beam, the Mule a wide floodlight. Twenty-four hidden things are scattered over the maps, some found with the light, some on foot, some by landing. Pause, then Free flight, leaves the job in hand to look for them: only there do odd things in the landscape get a message, and a few never do. Pause, then Notebook, or the main button in free flight, opens the Notebook, which lists the missions you can fly now and keeps the clues.
 
 In the valley, Ada's notebook is a trail: each page leads to the next, and the last step is a ring in which three stones have to be flown into the right places.
 

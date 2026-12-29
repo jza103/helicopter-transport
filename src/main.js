@@ -162,7 +162,7 @@ $('sling').onclick = () => { $('sling').blur(); toggleSling(); };
 let started = false; // nothing is saved for a game that was never flown
 function pause(on) {
   running = !on;
-  $('pause').hidden = !on || tuning; if (on) { showTime(); showPath(); $('freeBtn').textContent = game.free ? 'Notebook' : 'Free flight'; } else started = true;
+  $('pause').hidden = !on || tuning; if (on) { showTime(); showPath(); $('freeBtn').hidden = game.free && !game.test; } else started = true;
   if (on && tuning) { $('tunePanel').hidden = false; tuner.refresh(); }
   if (!on) { tuning = false; document.activeElement?.blur(); }
   document.body.classList.toggle('playing', running);
@@ -309,16 +309,17 @@ function openJobs(from, school = game.schooled || game.inLesson, map = school ? 
 // The world map: medals, what is open, and a flight to another map. `at` is the place that is looked at.
 /** The saved game for the screens of a test flight, with what that flight has found on top. */
 function withSaved() { const g = new Game(store.get()), t = game; g.finds = [...new Set([...g.finds, ...t.finds])]; g.test = t.test; useWorld(t.place.world); return g; }
-/** The notebook: clues, pages and stories of hidden things, on the world map screen. */
-function openNotebook(from) { openMaps(from); mapsFinds = true; openMaps(from); $('mapsDone').focus({ preventScroll: true }); }
+/** The notebook: missions that can be flown now, then clues, pages and stories of hidden things, on the world map screen. */
+function openNotebook(from, at) { openMaps(from, at); mapsFinds = true; openMaps(from, at); $('mapsDone').focus({ preventScroll: true }); }
 /** Leaves the job in hand and flies about. Hints about hidden things are only for this. */
 function flyFree(id = game.map) {
   if (game.test) fly(saved());
   if (!game.startFree(id)) return false;
   showResult(null); clearToasts(); saveGame(); return true;
 }
-$('freeBtn').onclick = () => { if (game.free) return openNotebook('pause'); if (flyFree()) { $('pause').hidden = true; pause(false); } else { pause(false); toast(game.walk ? 'Get back into the helicopter before you start a free flight.' : 'Put down your load or passengers before you start a free flight.'); } };
-let mapsFrom = null, mapsAt = null, mapsFinds = false; // mapsFinds: the list shows hidden things instead of jobs
+$('notebookBtn').onclick = () => openNotebook('pause');
+$('freeBtn').onclick = () => { if (flyFree()) { $('pause').hidden = true; pause(false); } else { pause(false); toast(game.walk ? 'Get back into the helicopter before you start a free flight.' : 'Put down your load or passengers before you start a free flight.'); } };
+let mapsFrom = null, mapsAt = null, mapsFinds = false; // mapsFinds: the list is the notebook instead of every job
 function openMaps(from, at = game.map) {
   if (from !== mapsFrom || $('mapsPanel').hidden) mapsFinds = false;
   mapsFrom = from; mapsAt = at; if (from) $(from).hidden = true; else { pause(true); $('pause').hidden = true; }
@@ -342,7 +343,7 @@ function closeMaps(flyNow) { $('mapsPanel').hidden = true; if (flyNow || !mapsFr
 $('mapsBtn').onclick = () => openMaps('pause');
 $('mapsDone').onclick = () => closeMaps(false);
 $('openAllMaps').onclick = () => { game.openAll = !game.openAll; saveGame(); openMaps(mapsFrom, mapsAt); };
-function closeJobs(flyNow) { $('jobsPanel').hidden = true; if (flyNow || !jobsFrom) pause(false); else if (jobsFrom === 'mapsPanel') openMaps(mapsFrom, jobsMap); else $(jobsFrom).hidden = false; }
+function closeJobs(flyNow) { $('jobsPanel').hidden = true; if (flyNow || !jobsFrom) pause(false); else if (jobsFrom === 'mapsPanel') (mapsFinds ? openNotebook : openMaps)(mapsFrom, jobsMap); else $(jobsFrom).hidden = false; }
 $('openAll').onclick = () => { game.openAll = !game.openAll; saveGame(); openJobs(jobsFrom ?? 'pause', schoolFirst, jobsMap); };
 $('jobsBtn').onclick = () => openJobs('pause');
 $('schoolBtn').onclick = () => openJobs('pause', true);
