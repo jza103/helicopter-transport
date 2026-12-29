@@ -36,7 +36,7 @@ export class DevPanel {
   /** What stands before a title on every screen. */
   named(j) { return this.numbers ? `${numberOf(j.id)} · ${j.title}` : j.title; }
   /** What runs differently from a normal game, for the corner of the screen. */
-  get marks() { const g = this.app.game, o = g.options; return [g.test && `test ${codeOf(g.test)}`, this.speed !== 1 && `speed × ${this.speed}`, !o.fuel && 'no fuel burn', !o.damage && 'no damage'].filter(Boolean).map(t => ` · ${t}`).join(''); }
+  get marks() { const g = this.app.game, o = g.options; return [this.app.paths.story ? 'story' : 'developer', g.test && `test ${codeOf(g.test)}`, this.speed !== 1 && `speed × ${this.speed}`, !o.fuel && 'no fuel burn', !o.damage && 'no damage'].filter(Boolean).map(t => ` · ${t}`).join(''); }
   verdictOn(id) { return RESULT(this.results[numberOf(id)]); }
 
   rate(change) {
@@ -62,6 +62,7 @@ export class DevPanel {
     add(row('All test flights', '', app.tests.open));
     this.told = el('p', { className: 'note' }); this.told.setAttribute('role', 'status');
     add(row('Copy my results to send to Claude', `${tested} of ${TESTED.length} tested`, () => this.copy()), this.told);
+    add(row('Read my story notes', String(app.notes().length || ''), app.readNotes));
 
     if (g.current) {
       head('This mission');
@@ -80,11 +81,12 @@ export class DevPanel {
     if (app.backup.get()) add(row('Undo: progress as it was before the tools', '', () => { app.restore(); again(); }));
     list.scrollTop = top; if (at >= 0) [...list.querySelectorAll('button')][at]?.focus({ preventScroll: true });
   }
-  async copy() {
-    const text = report(this.results, VERSION);
-    try { await navigator.clipboard.writeText(text); this.told.textContent = 'Copied. Paste it into a message to Claude.'; } catch {
-      this.told.textContent = 'This browser blocks copying. Select the text below instead.';
-      this.told.after(el('textarea', { rows: 6, readOnly: true, value: text, ariaLabel: 'Test results' }));
+  /** Copies the notes of both paths. `told` is where to say how it went. */
+  async copy(told = this.told) {
+    const text = report(this.results, VERSION, this.app.notes());
+    try { await navigator.clipboard.writeText(text); told.textContent = 'Copied. Paste it into a message to Claude.'; } catch {
+      told.textContent = 'This browser blocks copying. Select the text below instead.';
+      told.after(el('textarea', { rows: 6, readOnly: true, value: text, ariaLabel: 'Test results' }));
     }
   }
 

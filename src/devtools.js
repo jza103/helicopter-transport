@@ -10,6 +10,7 @@ import { floorAt } from './maps.js';
 import { fit, needsNoLine, resetRig, rigFor, rigLine, rigsFor } from './missions.js';
 import { byNumber, numberOf } from './numbers.js';
 import { SCENARIOS, codeOf, hangStill, startScenario } from './scenarios.js';
+import { storyReport } from './storynotes.js';
 import { WATER } from './world.js';
 
 /** Sets a mission's medal in the progress: 0 not flown, 1 bronze, 2 silver, 3 gold. */
@@ -114,11 +115,11 @@ export function nextFlight(id, job) {
   const all = SCENARIOS.filter(s => s.job === job && codeOf(s).startsWith(numberOf(job)));
   return all[all.findIndex(s => s.id === id) + 1] ?? null;
 }
-/** Everything noted so far, as text to send to Claude. */
-export function report(results, version) {
+/** Everything noted so far on both paths, as text to send to Claude. */
+export function report(results, version, notes = []) {
   const rows = TESTED.filter(j => RESULT(results[numberOf(j.id)]));
   return [`Helicopter Transport test results, v${version}, ${rows.length} of ${TESTED.length} missions and finds`, ...rows.map(j => {
     const n = numberOf(j.id), r = results[n];
     return `${n} ${j.title}: ${RESULT(r)}. (${[r.code, AIRCRAFT[r.craft]?.name, `v${r.v}`].filter(Boolean).join(', ')})${r.note ? ` ${r.note.trim().replace(/\s+/g, ' ')}` : ''}`;
-  })].join('\n');
+  }), ...(storyReport(notes) ? ['', storyReport(notes)] : [])].join('\n');
 }

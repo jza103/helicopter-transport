@@ -33,6 +33,8 @@ import { ControlsMenu, moveFocus, nudge } from './menu.js';
 import { Codex } from './codexview.js';
 import { DevPanel, drawTabs, tabOf } from './devpanel.js';
 import { finishNow, gameAt, jump, nextFlight, nextUntested, service, startOver } from './devtools.js';
+import { PATHS, Paths } from './paths.js';
+import { StoryNotes, moment } from './storynotes.js';
 import { byNumber } from './numbers.js';
 import { useWorld } from './world.js';
 import { freeze } from './steady.js';
@@ -44,12 +46,14 @@ const $ = id => document.getElementById(id);
 const KEY = 'helicopter-transport';
 const slot = key => ({
   get() { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } },
-  set(v) { try { v ? localStorage.setItem(key, JSON.stringify(v)) : localStorage.removeItem(key); } catch {} },
+  set(v) { try { v ? localStorage.setItem(key, JSON.stringify(v)) : localStorage.removeItem(key); return true; } catch { return false; } },
 });
-const store = slot(KEY), controls = slot(KEY + '-controls'), weather = slot(KEY + '-wind'), clockAt = slot(KEY + '-night'), lastView = slot(KEY + '-view'), backup = slot(KEY + '-before');
+// The story and the developer path are saved apart. Everything else, settings and notes included, belongs to neither.
+const paths = new Paths(slot, KEY), store = { get: () => paths.store.get(), set: v => paths.store.set(v) };
+const controls = slot(KEY + '-controls'), weather = slot(KEY + '-wind'), clockAt = slot(KEY + '-night'), lastView = slot(KEY + '-view'), backup = slot(KEY + '-before');
 
-/** The saved game. Someone new starts by teaching the student. */
-function saved() { const s = store.get(), g = new Game(s); if (!s) { g.pick('student'); g.events = []; } return g; }
+/** The saved game of the path in hand. */
+const saved = () => paths.game();
 let game = saved();
 const saveGame = () => { if (!game.test) store.set(game.save()); };
 const input = new Input($('surface'), $('stickL'), $('stickR'), load(controls.get()));
@@ -153,7 +157,7 @@ $('inset').onclick = toggleSling;
 $('sling').onclick = () => { $('sling').blur(); toggleSling(); };
 function pause(on) {
   running = !on;
-  $('pause').hidden = !on || tuning; if (on) { showTime(); $('freeBtn').textContent = game.free ? 'Notebook' : 'Free flight'; }
+  $('pause').hidden = !on || tuning; if (on) { showTime(); showPath(); $('freeBtn').textContent = game.free ? 'Notebook' : 'Free flight'; }
   if (on && tuning) { $('tunePanel').hidden = false; tuner.refresh(); }
   if (!on) { tuning = false; document.activeElement?.blur(); }
   document.body.classList.toggle('playing', running);
@@ -271,7 +275,7 @@ function openJobs(from, school = game.schooled || game.inLesson, map = school ? 
   jobsFrom = from; if (from) $(from).hidden = true; else { pause(true); $('pause').hidden = true; }
   $('jobsPanel').hidden = false;
   const list = $('jobsList'), can = !game.test && game.canPick, card = cardsIn(list), won = n => Object.values(game.medals).filter(m => m === n).length;
-  list.textContent = ''; $('openAll').lastChild.textContent = game.openAll ? 'On' : 'Off'; $('openAll').hidden = !!game.test;
+  list.textContent = ''; $('openAll').lastChild.textContent = game.openAll ? 'On' : 'Off'; $('openAll').hidden = !!game.test || paths.story;
   if (game.test) card('Back to my saved game', ['Leave this test flight and pick from your own job list.'], '', () => { fly(saved()); openJobs('pause'); });
   $('jobsNote').textContent = game.test ? 'This is a test flight. Go back to your saved game to pick a job.' : can ? `Medals: ${won(3)} gold, ${won(2)} silver, ${won(1)} bronze. Outside flight school, gold also needs wind switched on and no crash. Each helicopter that suits a job can win its own medal there.` : game.walk ? 'Get back into the helicopter before you pick another job.' : 'Put down your load or passengers before you pick another job.';
   $('jobsMaps').replaceChildren(...MAP_IDS.map(id => { const b = document.createElement('button'); b.textContent = MAPS[id].name; b.setAttribute('aria-pressed', id === jobsMap); b.classList.toggle('closed', !game.openAll && !mapOpen(game, id)); b.onclick = () => openJobs(jobsFrom, false, id); return b; }));
@@ -316,7 +320,7 @@ function openMaps(from, at = game.map) {
   $('mapsPanel').hidden = false; $('mapsPanel').querySelector('h2').textContent = mapsFinds ? 'Notebook' : 'World map';
   const can = !!game.test || game.canPick, look = id => { openMaps('mapsPanel' === mapsFrom ? null : mapsFrom, id); document.querySelector(`#worldPicture [data-map=${id}]`).focus({ preventScroll: true }); };
   $('mapsNote').textContent = game.test ? 'This is a test flight. Flying to a map returns you to your saved game.' : !can && game.walk ? 'Get back into the helicopter before you leave.' : !can ? 'Put down your load or passengers before you leave.' : game.openAll ? 'Everything is open for testing. Medals still count.' : nextCraft(game) || 'Every helicopter is yours.';
-  $('openAllMaps').lastChild.textContent = game.openAll ? 'On' : 'Off'; $('openAllMaps').hidden = !!game.test;
+  $('openAllMaps').lastChild.textContent = game.openAll ? 'On' : 'Off'; $('openAllMaps').hidden = !!game.test || paths.story;
   // A test flight has everything it needs open, so the map shows the saved game instead.
   drawWorld({ picture: $('worldPicture'), detail: $('worldPlace'), game: game.test && !game.radio ? withSaved() : game, at, can, finds: mapsFinds, named: j => dev.named(j), act: {
     look, take: id => { if (game.test && !game.radio) return; if (accept(game, id)) closeMaps(true); else openMaps(mapsFrom, at); }, finds: () => { mapsFinds = !mapsFinds; openMaps(mapsFrom, at); }, seek: id => { game.seek = game.seek === id ? null : id; openMaps(mapsFrom, at); },
@@ -421,7 +425,7 @@ function edit(change) {
 /** Flies on after the tools have moved the helicopter or changed its job. */
 function resume(message) { flown = game.heli; input.setLever(game.heli.lever); input.clearTrim(); view.eye = null; only(null); pause(false); if (message) reply(message); }
 const dev = new DevPanel({ list: $('devList'), states: $('statesList'), maps: $('statesMaps'), note: $('statesNote') }, {
-  get game() { return game; }, options, backup, prefs: slot(KEY + '-dev'), tests: { ...slot(KEY + '-tests'), open: () => openTests('devPanel') }, edit, test,
+  get game() { return game; }, options, backup, paths, notes: () => storyNotes.all, readNotes: () => openNotes('devPanel'), prefs: slot(KEY + '-dev'), tests: { ...slot(KEY + '-tests'), open: () => openTests('devPanel') }, edit, test,
   flip: k => { options[k] = !options[k]; useOptions(); },
   saved: () => { const g = game.test ? saved() : game; useWorld(game.place.world); return g; },
   states: () => { only('statesPanel'); dev.showStates(dev.mission ? tabOf(dev.mission) : 'valley'); },
@@ -433,6 +437,44 @@ const dev = new DevPanel({ list: $('devList'), states: $('statesList'), maps: $(
   finish: m => { if (!game.test) backUp(); finishNow(game, m); saveGame(); resume(); },
 });
 function openDev() { if (running) pause(true); only('devPanel'); dev.show(); $('devDone').focus({ preventScroll: true }); $('devList').scrollTop = 0; }
+// Notes about the story, at any moment of it.
+const storyNotes = new StoryNotes($('notesList'), { slot: slot(KEY + '-story-notes'), now: () => moment(game, dev.last, VERSION), copy: told => dev.copy(told) });
+let notesFrom = null;
+function openNotes(from) {
+  notesFrom = from; if (running) pause(true);
+  only('notesPanel'); storyNotes.show(paths.story);
+  const first = $('notesList').querySelector('textarea');
+  (paths.story && first && !vr.on && input.device === 'keyboard' ? first : $('notesDone')).focus({ preventScroll: true });
+}
+function closeNotes(flyNow) { if (flyNow || !notesFrom) { only(null); pause(false); } else { only(notesFrom); if (notesFrom === 'devPanel') dev.show(); } }
+$('notesBtn').onclick = () => openNotes('pause');
+$('notesDone').onclick = () => closeNotes(false);
+$('notesPanel').onkeydown = e => { if (e.code === 'Escape' && e.target.matches('textarea')) { e.preventDefault(); e.stopPropagation(); closeNotes(false); } };
+/** The key for the tools opens the notes in the story, where the tools would change what it is about to show. */
+const openTools = () => (paths.story ? openNotes(null) : openDev());
+
+// The story and the developer path.
+function showPath() {
+  const s = paths.story;
+  $('pathBtn').textContent = `Path: ${PATHS[paths.at].name.toLowerCase()}`;
+  $('notesBtn').hidden = !s; $('devBtn').hidden = $('tests').hidden = s;
+  delete $('wipe').dataset.sure; $('wipe').textContent = s ? 'Start the story over' : 'Start the developer path over';
+}
+/** Saves the path in hand and flies on with the other one, which starts from its last pad. */
+function switchPath(to) {
+  saveGame(); paths.to(to);
+  // The story is always the normal game, whatever was switched off for testing.
+  dev.last = null; dev.speed = 1; options.fuel = options.damage = true; tipped.clear();
+  fly(saved()); saveGame(); showPath();
+}
+function openPaths() {
+  saveGame(); only('pathPanel');
+  const list = $('pathList'), card = cardsIn(list); list.textContent = '';
+  for (const id in PATHS) card(PATHS[id].name, [PATHS[id].about, paths.progress(id)], id === paths.at ? 'Playing now' : paths.begun(id) ? 'Continue' : 'Start', id === paths.at ? null : () => { switchPath(id); only(null); pause(false); });
+  $('pathDone').focus({ preventScroll: true });
+}
+$('pathBtn').onclick = openPaths;
+$('pathDone').onclick = () => only('pause');
 $('devBtn').onclick = openDev;
 $('devDone').onclick = () => only('pause');
 $('statesDone').onclick = () => { only('devPanel'); dev.show(); };
@@ -456,7 +498,8 @@ $('restart').onclick = () => { game.placeAtPad(); takeOver(); pause(false); };
 $('cargoBack').onclick = () => { game.returnCargo(); pause(false); toast('Cargo is back where it started'); };
 $('mute').onclick = () => { sound.mute(!sound.muted); $('mute').textContent = sound.muted ? 'Turn sound on' : 'Turn sound off'; };
 $('wipe').onclick = () => {
-  if ($('wipe').dataset.sure) { store.set(null); game = saved(); useOptions(); view.grow = null; input.setLever(0); input.clearTrim(); pause(false); delete $('wipe').dataset.sure; $('wipe').textContent = 'Start over'; } else { $('wipe').dataset.sure = 1; $('wipe').textContent = 'Erase all progress?'; }
+  // Only the progress of this path goes. Notes and test results have their own place and stay.
+  if ($('wipe').dataset.sure) { store.set(null); dev.last = null; tipped.clear(); fly(saved()); saveGame(); pause(false); } else { $('wipe').dataset.sure = 1; $('wipe').textContent = `Erase ${paths.story ? 'story' : 'developer'} progress? Notes stay`; }
 };
 addEventListener('resize', () => view.resize());
 addEventListener('pagehide', () => input.dual.release());
@@ -715,13 +758,16 @@ function hud(dt) {
 }
 
 function menus(actions, moves) {
-  const panel = ['start', 'pause', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel', 'mapsPanel', 'messagesPanel', 'codexPanel', 'devPanel', 'statesPanel'].map($).find(p => !p.hidden);
+  const panel = ['start', 'pause', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel', 'mapsPanel', 'messagesPanel', 'codexPanel', 'devPanel', 'statesPanel', 'notesPanel', 'pathPanel'].map($).find(p => !p.hidden);
+  if (panel?.id === 'notesPanel' && (actions.includes('dev') || actions.includes('pause'))) return closeNotes(true);
+  if (panel?.id === 'notesPanel' && moves.includes('back')) return closeNotes(false);
+  if (panel?.id === 'pathPanel' && (actions.includes('pause') || moves.includes('back'))) return $('pathDone').click();
   if (panel?.id === 'statesPanel' && (actions.includes('dev') || actions.includes('pause') || moves.includes('back'))) return $('statesDone').click();
   if (panel?.id === 'devPanel') {
     if (actions.includes('dev') || actions.includes('pause')) { only(null); return pause(false); }
     if (moves.includes('back')) return $('devDone').click();
   }
-  if (panel?.id === 'pause' && actions.includes('dev')) return openDev();
+  if (panel?.id === 'pause' && actions.includes('dev')) return paths.story ? openNotes('pause') : openDev();
   if (panel?.id === 'tunePanel') {
     tuner.tick();
     if (actions.includes('pause')) return $('tuneFly').click();
@@ -772,7 +818,8 @@ function frame(now) {
       if (a === 'freeze') { reply(freeze(game, input)); sound.tone(game.frozen ? 520 : 700, 0.07, 0.08); }
       if (a === 'mirror') { input.settings.vrMirror = !input.settings.vrMirror; menu.save(); }
       if (a === 'messages') { openMessages(null); break; }
-      if (a === 'dev') { openDev(); break; }
+      if (a === 'dev') { openTools(); break; }
+      if (paths.story && ['jump', 'again', 'nextTest'].includes(a)) { reply('That is a testing shortcut. It works on the developer path.'); continue; }
       if (a === 'jump') dev.app.jump();
       if (a === 'again') dev.app.again();
       if (a === 'nextTest') nextTest();
@@ -826,7 +873,11 @@ function report(e) { const text = e?.message ?? String(e); if (text === told) re
 addEventListener('error', e => report(e.error ?? e.message));
 document.body.dataset.device = input.device;
 setInterval(() => { document.body.dataset.device = input.device; }, 300);
-$('go').textContent = store.get()?.flown > 5 ? 'Continue flying' : 'Start flying';
+const goText = id => `${paths.begun(id) ? 'Continue' : 'Start'} the ${id === 'story' ? 'story' : 'developer path'}`, other = paths.story ? 'dev' : 'story';
+$('go').textContent = goText(paths.at); $('goOther').textContent = goText(other); $('goOther').hidden = false;
+$('goOther').onclick = () => { switchPath(other); $('go').click(); };
+$('startNote').hidden = !paths.begun('dev') || paths.begun('story');
+showPath();
 $('go').disabled = false;
 self.claude?.hot?.snapshot?.(() => { saveGame(); return {}; });
 // For the browser console and the automated checks.
