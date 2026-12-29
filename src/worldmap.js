@@ -43,11 +43,23 @@ const medals = c => [3, 2, 1].filter(n => c.won(n)).flatMap(n => [el('i', 'm' + 
 /** Each helicopter with a medal of its own on this job, and what it has won. */
 export const wingMarks = (game, j) => suited(j).map(c => { const m = wing(game, j, c); return el('span', m ? 'won' : '', el('i', 'm' + m), `${AIRCRAFT[c].name}: ${m ? MEDALS[m].toLowerCase() : 'none yet'}`); });
 
-/** The calls that wait for a yes, and whoever has been noticed from the air. */
-function callRows(game, act, named) {
-  const can = listening(game), row = (j, text, take) => { const b = el('button', 'job', el('i', 'todo'), el('strong', '', named(j)), el('b', '', take ? 'Take the job' : 'Fly there'), el('span', '', text)); b.disabled = !take; b.onclick = take; return b; };
-  return [...waiting(game).map(j => row(j, ringLine(j.id), can ? () => act.take(j.id) : null)), ...inNeed(game).filter(j => game.calls.seen.includes(j.id)).map(j => row(j, `${PLACES[j.id].label}. Land near and ask.`, null))];
+/** Missions that can be flown now and are not done, on one map. Waiting calls first. */
+export const available = (game, id) => { const calls = id === 'valley' ? waiting(game) : []; return [...calls, ...jobsOn(id).filter(j => isOpen(game, j) && !game.did(j.id) && !calls.includes(j) && !(j.found && isWaiting(game, j.id)))]; };
+/** Those missions as rows, with whoever has been noticed from the air, and where else there is work. */
+function missionRows(game, at, act, named) {
+  const free = listening(game), row = (j, tag, text, click) => { const b = el('button', 'job', el('i', 'todo'), el('strong', '', named(j)), el('b', '', tag), ...(text ? [el('span', '', text)] : [])); b.disabled = !click; b.onclick = click; return b; };
+  const rows = available(game, at).map(j => {
+    const calls = at === 'valley' && isWaiting(game, j.id), flies = game.current === j && !game.test;
+    return row(j, flies ? 'Flying now' : calls && free ? 'Take the job' : calls ? 'Waiting for you' : 'Open', calls ? ringLine(j.id) : j.about ?? j.brief, calls && free ? () => act.take(j.id) : () => act.job(j.id));
+  });
+  if (at === 'valley') rows.push(...inNeed(game).filter(j => game.calls.seen.includes(j.id)).map(j => row(j, 'Fly there', `${PLACES[j.id].label}. Land near and ask.`, null)));
+  const away = MAP_IDS.filter(id => id !== at && (mapOpen(game, id) || game.openAll)).map(id => [id, available(game, id).length]).filter(([, n]) => n);
+  if (!rows.length) rows.push(el('p', '', 'Nothing new here right now.'));
+  if (away.length) rows.push(el('p', '', `Also open: ${away.map(([id, n]) => `${MAPS[id].name} (${n})`).join(', ')}. Pick a place on the map.`));
+  return rows;
 }
+/** A part of the notebook that folds away. */
+const part = (title, rows) => { const d = el('details', 'part', el('summary', '', title), el('div', '', ...rows)); d.open = true; return d; };
 
 /** Draws the screen. `act` says what the buttons do: pick a place, fly there, open a job on the board. */
 export function drawWorld({ picture, detail, game, at, can, finds, act, named }) {
@@ -65,7 +77,7 @@ export function drawWorld({ picture, detail, game, at, can, finds, act, named })
   const m = MAPS[at], c = count(game, at), open = reached(at), go = el('button', 'main', !open ? 'Locked' : at === here && !game.test ? 'Pick a job here' : 'Fly here');
   go.disabled = !open || !can; go.onclick = () => (at === here && !game.test ? act.job(null) : act.fly(at));
   const free = el('button', 'turn', at === here && game.free ? 'You are flying free here' : 'Free flight here, without a job'); free.hidden = !open; free.disabled = !can || (at === here && game.free); free.onclick = () => act.free(at);
-  if (finds) go.hidden = free.hidden = true; // the notebook has only pages
+  if (finds) go.hidden = free.hidden = true; // the notebook has its own rows
   // What can be flown comes first, then what is locked, then what is done.
   const rank = j => (game.did(j.id) ? 2 : isOpen(game, j) ? 0 : 1);
   const jobs = jobsOn(at).sort((a, b) => rank(a) - rank(b)).map(j => {
@@ -77,9 +89,9 @@ export function drawWorld({ picture, detail, game, at, can, finds, act, named })
     b.disabled = !ready; b.onclick = () => act.job(j.id);
     return b;
   });
-  const hidden = findsOn(at), got = hidden.filter(f => isFound(game, f.id)).length, turn = el('button', 'turn', finds ? 'Back to the jobs' : `Notebook: ${got} of ${hidden.length} hidden things found${at === 'valley' && waiting(game).length ? `, ${waiting(game).length} ${waiting(game).length > 1 ? 'calls' : 'call'} waiting` : ''}`);
+  const hidden = findsOn(at), got = hidden.filter(f => isFound(game, f.id)).length, turn = el('button', 'turn', finds ? 'Every job on this map' : `Notebook: ${got} of ${hidden.length} hidden things found${at === 'valley' && waiting(game).length ? `, ${waiting(game).length} ${waiting(game).length > 1 ? 'calls' : 'call'} waiting` : ''}`);
   turn.setAttribute('aria-expanded', !!finds); turn.onclick = act.finds; turn.hidden = !open;
-  if (finds && open) jobs.splice(0, Infinity, ...(at === 'valley' ? callRows(game, act, named) : []), ...TRAILS.filter(t => t.map === at).flatMap(t => trailRows(game, t, act, named)), ...hidden.filter(f => !f.trail).map(f => findRow(game, f, act, named)));
+  if (finds && open) jobs.splice(0, Infinity, part(`Missions you can fly now: ${available(game, at).length}`, missionRows(game, at, act, named)), part(`Hidden things: ${got} of ${hidden.length} found`, [...TRAILS.filter(t => t.map === at).flatMap(t => trailRows(game, t, act, named)), ...hidden.filter(f => !f.trail).map(f => findRow(game, f, act, named))]));
   detail.replaceChildren(el('div', 'placeHead', el('h3', '', m.name), el('span', '', ...medals(c), el('em', '', `${c.done} of ${c.all} jobs`))), el('p', finds && open ? 'gone' : '', open ? m.about : `${mapLockedBy(game, at)} Then you can fly here.`), go, free, turn, ...jobs);
   detail.scrollTop = 0;
 }
