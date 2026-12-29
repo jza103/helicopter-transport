@@ -1270,6 +1270,20 @@ test('the saw job: both sides trimmed at a gentle pace, no wire touched, and the
   assert.ok(g.did('saw'), `left ${g.field?.trees?.filter(t => !t.cut).length}, run ${JSON.stringify(g.run)}`);
   assert.ok(g.medals.saw >= 2, `${g.medals.saw} ${JSON.stringify(g.run)} ${g.events.filter(e => e.text).map(e => e.text).slice(-6)}`);
 });
+test('the saw is laid out ahead of the nose, lifts off without a wild swing, and slides clear on landing', () => {
+  const g = onPad('saw'); g.toggleHook(); assert.equal(g.rig, 'saw'); const h = g.heli, b = g.hook, ahead = () => (h.x - b.x) * Math.sin(h.yaw) + (h.z - b.z) * Math.cos(h.yaw);
+  assert.ok(ahead() > T.sawPole - 2, `${ahead()} m ahead`); settle(g, 2); assert.ok(ahead() > T.sawPole - 2.5, 'it stays there'); g.field.on = false; FIELD.saw.button(g); assert.ok(!g.field.on, 'no blades on the ground');
+  const from = { x: h.x, z: h.z }, on = { x: b.x, z: b.z }, floor = h.y; let swing = 0;
+  for (let t = 0; t < 30; t += STEP) {
+    const up = clamp(h.y - floor, 0, T.sawPole), k = 1 - Math.sqrt(T.sawPole ** 2 - up * up) / T.sawPole;
+    g.step(pilot(g, { x: from.x + (on.x - from.x) * k, z: from.z + (on.z - from.z) * k }, Math.min(floor + 30, h.y + 2.5), 8));
+    if (!b.onGround) swing = Math.max(swing, Math.hypot(b.x - h.x, b.z - h.z));
+  }
+  assert.ok(!b.onGround && swing < 5, `swung ${swing} m`); assert.ok(g.rig === 'saw' && !g.crashes && h.health === 100);
+  for (let t = 0; t < 60 && !h.grounded; t += STEP) g.step(pilot(g, from, h.y - 3, 3));
+  settle(g, 2); assert.ok(h.grounded && !g.crashes); assert.ok(Math.hypot(b.x - h.x, b.z - h.z) > T.sawPole - 1.5, 'the pole does not fold under the helicopter');
+  g.placeAtPad('mill'); assert.ok(Math.hypot(g.hook.x - g.heli.x, g.hook.z - g.heli.z) > T.sawPole - 2);
+});
 test('the saw: too fast jams, climbing frees it, wires take it, and cut trees stay cut in the save', () => {
   const g = startScenario('jammed', { ...all, wind: 'off' }), h = g.heli; assert.equal(g.buttonLabel, 'Drop the saw');
   flyTo(g, powerAt(10, 4.3), () => h.y + 6, () => !g.field?.snag, 40);

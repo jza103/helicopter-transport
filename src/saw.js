@@ -76,6 +76,7 @@ export const saw = {
   ready: (g, f) => !!f.snag || !f.on && Math.abs(alongPower(g.heli.x, g.heli.z).off) < 40,
   button(g, f = g.field) {
     if (f.snag) return loseSaw(g, 'Saw released. You are free, but you need a new one from a pad.');
+    if (!f.on && g.hook.onGround) return g.emit('miss', 'Lift the saw clear of the ground before you start the blades.');
     f.on = !f.on; g.emit(f.on ? 'blades-on' : 'blades-off', f.on ? 'Blades running' : 'Blades stopped');
   },
   step(g, f, dt) {
@@ -123,7 +124,7 @@ export const saw = {
   brief(g, f) {
     const h = g.heli, p = alongPower(h.x, h.z), t = next(g, f);
     if (f.snag) return 'Stuck. Ease back the way you came and climb. If it will not come free, drop the saw.';
-    if (h.grounded) return 'Lift straight up until the pole hangs clear, then fly to the power line.';
+    if (h.grounded || g.hook.onGround) return 'Climb slowly and ease forward over the saw, until it lifts off and hangs straight below you.';
     if (Math.abs(p.off) > 45 || p.s < -40 || p.s > POWER.length + 40) return 'Fly to the power line southwest of base, with the pole well clear of everything.';
     if (!f.on) return 'Start the blades, and line your nose up with the wires.';
     if (!aligned(h)) return 'The blades cut only when your nose points along the wires.';

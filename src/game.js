@@ -9,7 +9,7 @@ import { stepWires } from './saw.js';
 import { setUp, borrow, giveBack } from './school.js';
 import { JOBS, LOADS, MEDALS, flying, jobIndex, jobOf, isOpen, openJobs, allOpen, mapOpen, placeName, newRun, judge, upgrade } from './jobs.js';
 import { board, endTour, stepTour, tourWaiting, tourTarget, tourBrief } from './tours.js';
-import { RIGS, patientGoes, suits, rigFor, needsNoLine, newFires, resetRig, fit, rigsFor, rigLoad, rigLine, rigFloor, rigButton, rigLabel, stepRig, rigTarget, rigBrief, rigDone, stowed } from './missions.js';
+import { RIGS, patientGoes, suits, rigFor, needsNoLine, newFires, resetRig, fit, laySaw, slidePole, rigsFor, rigLoad, rigLine, rigFloor, rigButton, rigLabel, stepRig, rigTarget, rigBrief, rigDone, stowed } from './missions.js';
 import { LODGE, MILL } from './terrain.js';
 import { groundHeight, groundSlope, treesNear, treeReach, useWorld, WATER } from './world.js';
 import { newRain, stepRain, digBrief } from './rain.js';
@@ -209,7 +209,7 @@ export class Game {
     this.heli = Object.assign(newHeli(p.x, y, p.z, 0, this.craft), { health: Math.max(60, health), wear, floats: onFloats(this) }); this.tuck = 0;
     this.held = false;
     if (this.tour) endTour(this);
-    this.hook = { x: p.x + 3, y, z: p.z - 1, vx: 0, vy: 0, vz: 0 };
+    this.hook = { x: p.x + 3, y, z: p.z - 1, vx: 0, vy: 0, vz: 0 }; laySaw(this);
     resetRig(this);
     this.crashed = 0;
     // A patient or passengers start over with you. Cargo and fires do not.
@@ -278,7 +278,7 @@ export class Game {
     this.craft = craft;
     this.heli = Object.assign(newHeli(x, groundHeight(x, z), z, yaw, craft), this.fleet[craft], { floats: onFloats(this) });
     if (!rigsFor(this).includes(this.rig)) this.rig = 'hook';
-    Object.assign(this.hook, { x: x + 3, y: groundHeight(x + 3, z - 1), z: z - 1, vx: 0, vy: 0, vz: 0 });
+    Object.assign(this.hook, { x: x + 3, y: groundHeight(x + 3, z - 1), z: z - 1, vx: 0, vy: 0, vz: 0 }); laySaw(this);
     resetRig(this);
     this.emit('switch', `You are flying the ${AIRCRAFT[craft].name}`);
     return true;
@@ -403,7 +403,7 @@ export class Game {
     fx -= d * rx; fy -= d * b.vy; fz -= d * rz;
     b.vx += fx / mass * dt; b.vy += fy / mass * dt; b.vz += fz / mass * dt;
     if (b.long) turnLoad(this, b, dt);
-    this.moveBody(b, dt, !!load);
+    slidePole(this, dt); this.moveBody(b, dt, !!load);
     if (this.carry) Object.assign(this.hook, { x: b.x, y: b.y + (b.tall ?? 1.2), z: b.z, vx: b.vx, vy: b.vy, vz: b.vz });
     return pull;
   }
