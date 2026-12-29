@@ -93,8 +93,8 @@ export class Game {
   get canPick() { return !this.walk && (!(this.carry || this.heli?.cabin) || this.inLesson) && !this.aboard && !this.tour && !this.crashed; }
   // With one job left to do, it starts by itself.
   moveOn(open = allOpen(this)) {
-    // In the valley nothing starts by itself: the player flies about until they say yes to somebody.
-    if (openMap(this.map)) { const w = this.walk; this.free = true; this.job = JOBS.length; this.loadCargo(); this.walk = w; if (this.rig !== 'hook' && rigsFor(this).includes('hook')) { const said = this.events.length; fit(this, 'hook'); this.events.length = said; } return; }
+    // In the valley nothing starts by itself: the player flies about until they say yes to somebody. What hangs underneath stays as it is.
+    if (openMap(this.map)) { const w = this.walk; this.free = true; this.job = JOBS.length; this.loadCargo(); this.walk = w; return; }
     if (!this.free && open.length === 1 && open[0].map === this.map) { this.begin(open[0].id); this.dress(); } else { this.job = JOBS.length; this.loadCargo(); }
   }
   /** Leaves the job in hand to fly about, on this map or another. In the valley that is how it is between jobs anyway. Only here do hidden things give hints. */
@@ -102,7 +102,6 @@ export class Game {
     if (!this.canPick || !(id in MAPS) || (id !== this.map && !mapOpen(this, id))) return false;
     this.free = true; this.seek = null;
     if (id !== this.map) this.travel(id, true); else { this.schooled = false; this.run = newRun(); this.job = JOBS.length; if (this.loan) giveBack(this); this.loadCargo(); }
-    if (this.rig !== 'hook' && rigsFor(this).includes('hook')) fit(this, 'hook');
     this.told = {}; this.emit('free', welcome(this));
     return true;
   }
@@ -122,7 +121,7 @@ export class Game {
     // Every helicopter comes along.
     if (kept) this.stable();
     if (!this.owns(this.craft)) { this.craft = 'small'; this.heli = null; }
-    if (!rigsFor(this).includes(this.rig)) this.rig = 'hook';
+    if (!rigsFor(this).includes(this.rig)) this.rig = 'none';
     this.loadCargo(); this.placeAtPad();
     if (kept && this.fleet[this.craft]) Object.assign(this.heli, this.fleet[this.craft]);
   }
@@ -142,10 +141,10 @@ export class Game {
     this.seek = null; this.begin(id); this.dress();
     return true;
   }
-  /** The line comes off for a job that has no use for it, and goes back on by itself for the next one. */
+  /** The line comes off for a job that has no use for it, and goes on by itself for one that needs it, whatever was there before. */
   dress() {
     if (needsNoLine(this) && this.rig !== 'none') fit(this, 'none');
-    else if (!needsNoLine(this) && this.rig === 'none' && rigFor(this) === 'hook' && rigsFor(this).includes('hook')) fit(this, 'hook');
+    else if (this.current && !needsNoLine(this) && this.rig !== 'hook' && rigFor(this) === 'hook') fit(this, 'hook');
   }
   /** For test flights: as if everything before this job had been flown. */
   skipTo(id) {
@@ -254,14 +253,18 @@ export class Game {
   get care() { const j = this.current; return this.tour ? this.mood : this.field ? (fieldOf(this).gauge(this, this.field) ? fieldOf(this).care(this, this.field) : null) : j?.kind === 'rescue' && this.aboard ? this.comfort : null; }
   // Parked on a pad with equipment, the hook button swaps what hangs underneath.
   // During a job only the right equipment is on offer, so nobody flies off with something it has no use for.
+  // In free flight nothing is needed, so the button stays free for getting out, and the Hangar has the hook.
   get canRefit() {
-    return ((!this.current && !this.free) || this.nextRig !== this.rig) && this.atCrew && rigsFor(this).length > 1;
+    return !this.free && (!this.current || this.nextRig !== this.rig) && this.atCrew && rigsFor(this).length > 1;
   }
+  /** In free flight the player has the cargo hook put on or taken off in the Hangar, parked on a pad. */
+  get canFitHook() { return this.free && !this.walk && !this.crashed && this.atCrew; }
+  fitHook() { if (!this.canFitHook) return false; fit(this, this.rig === 'none' ? 'hook' : 'none'); return true; }
   /** Parked at a fuel crew with nothing and nobody on board. */
   get atCrew() { return !!this.pad?.fuel(this) && this.heli.grounded && this.heli.lever < 0.25 && !this.carry && !this.aboard && !this.heli.cabin && !this.tour; }
   get nextRig() {
     const all = rigsFor(this), job = rigFor(this), want = all.includes(job) ? job : 'hook';
-    return this.rig !== want || this.current || this.free ? want : all[(all.indexOf(this.rig) + 1) % all.length];
+    return this.rig !== want || this.current ? want : all[(all.indexOf(this.rig) + 1) % all.length];
   }
   // Any pad with a fuel crew can also bring out another helicopter.
   get canSwitch() {
@@ -277,7 +280,7 @@ export class Game {
     const { x, z, yaw } = this.heli;
     this.craft = craft;
     this.heli = Object.assign(newHeli(x, groundHeight(x, z), z, yaw, craft), this.fleet[craft], { floats: onFloats(this) });
-    if (!rigsFor(this).includes(this.rig)) this.rig = 'hook';
+    if (!rigsFor(this).includes(this.rig)) this.rig = this.current && rigFor(this) === 'hook' ? 'hook' : 'none';
     Object.assign(this.hook, { x: x + 3, y: groundHeight(x + 3, z - 1), z: z - 1, vx: 0, vy: 0, vz: 0 }); laySaw(this);
     resetRig(this);
     this.emit('switch', `You are flying the ${AIRCRAFT[craft].name}`);
@@ -303,6 +306,7 @@ export class Game {
     if (this.canRefit) return this.nextRig === 'none' ? 'Take line off' : 'Fit ' + RIGS[this.nextRig].name.split(' ')[1];
     if (this.canDropLine) return 'Take line off';
     if (this.field && !this.current.rig) return canGetOut(this) ? 'Get out' : ''; // nothing to hook on these jobs
+    if (this.free && this.rig !== 'hook' && canGetOut(this)) return 'Get out';
     if (this.rig !== 'hook') return rigLabel(this) || (canGetOut(this) ? 'Get out' : this.free ? 'Notebook' : '');
     if (this.idle) return canGetOut(this) ? 'Get out' : 'Notebook';
     return this.carry ? 'Release' : canGetOut(this) && !this.hookable() ? 'Get out' : 'Hook up';

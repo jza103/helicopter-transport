@@ -90,7 +90,7 @@ test('everyone in the story has a name, a sound and lines, and every mistake has
   for (const p of Object.values(PEOPLE)) { assert.ok(p.name && p.tone.length === 2); for (const l of Object.values(p.lines)) assert.ok([l].flat().every(x => x.length > 5)); }
   assert.equal(lineOf('student', 'Hello.'), `${STUDENT}: “Hello.”`); for (const f of Object.values(FAULTS)) assert.ok(f.name && f.tell && f.hint({ heli: {} }, { way: 'left' }));
 });
-test('after the first lesson the player flies about, with the line back on, until Robin calls about the sawmill', () => {
+test('after the first lesson the player flies about, with nothing underneath, until Robin calls about the sawmill', () => {
   const g = new Game(); g.pick('student'); assert.equal(g.rig, 'none'); g.heli.grounded = true; g.finishJob('', 90); for (let i = 0; i < 1800 && !g.calls.ring; i++) g.step(desk(), STEP);
-  assert.ok(g.free && !g.current); assert.equal(g.calls.ring?.id, 'survey'); assert.equal(g.rig, 'hook');
+  assert.ok(g.free && !g.current); assert.equal(g.calls.ring?.id, 'survey'); assert.equal(g.rig, 'none'); assert.ok(g.pick('survey')); assert.equal(g.rig, 'hook');
 });

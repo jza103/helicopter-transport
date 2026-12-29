@@ -10,7 +10,7 @@ import { BASE, RIDGE } from './terrain.js';
 import { WEATHER } from './wind.js';
 import { MAPS, MAP_IDS } from './maps.js';
 import { TOURS, photoStop } from './tours.js';
-import { fireLeft } from './missions.js';
+import { fireLeft, RIGS } from './missions.js';
 import { pullStrap, strapAtHand } from './rigging.js';
 import { door } from './foot.js';
 import { canLight, fieldOf, seesHeat } from './field.js';
@@ -368,6 +368,11 @@ function openHangar(from) {
       own && near && !here && ready ? () => { if (game.switchTo(id)) { input.setLever(0); input.clearTrim(); saveGame(); closeHangar(true); } } : null);
     if (here && canFloat(id) && !game.loan) card('Floats for the ' + a.name, [`Long air-filled floats on the skids. With them you can land on the sea and on rivers. They weigh ${Math.round(T.floatMass)} kg and slow you down in the air.`, 'Touch down slowly. If you have to land with speed, hold the nose a little up and the power on until you are slower than 9 km/h, or the floats dig in.', ...(game.current?.floats ? ['This job comes with floats.'] : [])],
       !ready ? (game.floats ? 'Fitted' : 'On a pad') : game.floats ? 'Take off' : 'Fit', ready ? () => { fitFloats(game); saveGame(); openHangar(hangarFrom); } : null);
+  }
+  if (game.free) {
+    const bare = game.rig === 'none', on = game.canFitHook;
+    card(bare || game.rig === 'hook' ? 'Cargo hook' : `Underneath: ${RIGS[game.rig].name}`, [bare ? 'Nothing hangs under the helicopter. A job that needs the hook brings it along, so fit it only if you want it now.' : 'It stays on until you take it off here, or until you take a job that needs something else.'],
+      !on ? (bare ? 'On a pad' : 'Fitted') : bare ? 'Fit' : 'Take off', on ? () => { game.fitHook(); saveGame(); openHangar(hangarFrom); } : null);
   }
 }
 function closeHangar(flyNow) { $('hangar').hidden = true; if (flyNow || !hangarFrom) pause(false); else $(hangarFrom).hidden = false; }
