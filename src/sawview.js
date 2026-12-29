@@ -1,6 +1,6 @@
 // Draws the power line, the marked trees beside it, and the saw on its pole.
 import * as THREE from '../vendor/three.min.js';
-import { C, mat, box, cyl, put, cast, settle } from './parts.js';
+import { C, mat, box, cyl, put, cast, settle, Puffs } from './parts.js';
 import { POWER, LAKE_LINE, powerAt, wireY, groundHeight } from './terrain.js';
 import { BLADES, newTrees } from './saw.js';
 
@@ -34,6 +34,8 @@ export class SawView {
     this.saw = new THREE.Group(); this.disks = [];
     this.pole = cyl(0.07, 0.07, 1, mat(0xe0a526), 7); this.saw.add(this.pole);
     put(this.saw, box(0.22, BLADES + 0.4, 0.16, dark), 0, BLADES / 2, 0); put(this.saw, box(0.5, 0.7, 0.6, mat(C.red)), 0, BLADES + 0.5, 0);
+    const pipe = cyl(0.06, 0.06, 0.5, dark, 6); pipe.rotation.z = -1.1; put(this.saw, pipe, -0.42, BLADES + 0.72, 0);
+    this.smoke = new Puffs(scene, 90, 0x55565c, 1.7, 0.27, true); this.pipe = new THREE.Vector3();
     const steel = mat(0xd5dbe0);
     for (let i = 0; i < 10; i++) { const d = cyl(0.36, 0.36, 0.05, steel, 10); d.rotation.z = Math.PI / 2; put(this.saw, d, 0.14, 0.32 + i * 0.6, 0); this.disks.push(d); }
     this.plant(newTrees()); scene.add(cast(this.saw)); this.up = new THREE.Vector3(0, 1, 0); this.dir = new THREE.Vector3(); this.turn = new THREE.Quaternion();
@@ -65,12 +67,22 @@ export class SawView {
       if (t.cut && !b.userData.dull) { b.userData.dull = true; b.children[1].material = mat(0x8a7a45); }
     });
     this.trees?.forEach(t => { t.b.visible = !!f; });
-    this.saw.visible = game.rig === 'saw';
-    if (!this.saw.visible) return;
+    this.saw.visible = game.rig === 'saw'; this.smoke.update(dt, 0, game.wind);
+    if (!this.saw.visible) { this.ran = 0; return; }
     this.dir.set(h.x - tip.x, h.y + 0.4 - tip.y, h.z - tip.z); const long = this.dir.length(); this.dir.normalize();
     this.saw.position.set(tip.x, tip.y, tip.z); this.saw.quaternion.setFromUnitVectors(this.up, this.dir).multiply(this.turn.setFromAxisAngle(this.up, h.yaw));
-    this.pole.scale.y = long - BLADES; this.pole.position.y = BLADES + (long - BLADES) / 2;
+    { const bar = Math.max(0.5, long - BLADES); this.pole.scale.y = bar; this.pole.position.y = BLADES + bar / 2; }
+    this.saw.position.y += 0.4 * Math.hypot(this.dir.x, this.dir.z); // lying down, it rests on the rims of the blades
+    this.exhaust(f?.on, h, dt);
     if (f?.spin > 0.02) for (const d of this.disks) d.rotation.x += dt * 40 * f.spin;
     if (f?.chips > 0 && dt && f.near) for (let i = 0; i < 2; i++) chips.add({ life: 0.9, x: f.near.bx, y: f.near.by, z: f.near.bz, vx: (Math.random() - 0.5) * 5, vy: 1 + Math.random() * 2, vz: (Math.random() - 0.5) * 5 });
+  }
+
+  /** The saw has an engine of its own: a thick cough as it starts, then a steady trail for as long as the blades run. */
+  exhaust(on, h, dt) {
+    if (!on) { this.ran = 0; return; }
+    this.ran = (this.ran ?? 0) + dt; this.owed = Math.min(8, (this.owed ?? 0) + dt * (this.ran < 0.8 ? 60 : 24));
+    const p = this.saw.localToWorld(this.pipe.set(-0.65, BLADES + 0.85, 0)), rnd = n => (Math.random() - 0.5) * n, out = 1.6;
+    for (; this.owed >= 1; this.owed--) this.smoke.add({ life: 1.3 + Math.random(), x: p.x + rnd(0.3), y: p.y + rnd(0.3), z: p.z + rnd(0.3), vx: h.vx * 0.4 - Math.cos(h.yaw) * out + rnd(0.9), vy: 0.7 + rnd(0.7), vz: h.vz * 0.4 + Math.sin(h.yaw) * out + rnd(0.9) });
   }
 }

@@ -5,6 +5,8 @@ import { AIRCRAFT, downwash } from './aircraft.js';
 import { massOf } from './flight.js';
 import { mind } from './comfort.js';
 import { fieldOf } from './field.js';
+import { walls } from './maps.js';
+import { treesNear } from './world.js';
 import { groundHeight, riverX, WATER, FIRE, HIKER, AMBULANCE, LODGE, LAWN } from './terrain.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -51,8 +53,39 @@ export function fit(g, rig) {
   const h = g.heli;
   g.rig = rig; g.carry = null; resetRig(g);
   const out = rig === 'hoist' || rig === 'none' ? 0 : 3;
-  Object.assign(g.hook, { x: h.x + out, z: h.z - (out ? 1 : 0), y: groundHeight(h.x + out, h.z - 1), vx: 0, vy: 0, vz: 0 });
-  g.emit('attach', rig === 'saw' ? 'Fitted the tree saw. Lift straight up, the pole is long.' : rig === 'none' ? 'Line taken off. Any pad with a fuel crew can fit it again.' : `Fitted the ${RIGS[rig].name}`);
+  Object.assign(g.hook, { x: h.x + out, z: h.z - (out ? 1 : 0), y: groundHeight(h.x + out, h.z - 1), vx: 0, vy: 0, vz: 0 }); laySaw(g);
+  g.emit('attach', rig === 'saw' ? 'Fitted the tree saw. It lies on the ground in front of you. Climb slowly and ease forward over it.' : rig === 'none' ? 'Line taken off. Any pad with a fuel crew can fit it again.' : `Fitted the ${RIGS[rig].name}`);
+}
+
+/** The crew lays the saw out at full length ahead, a little to the right, so the pilot can watch it lift off from the seat and from behind the helicopter. If something stands there, as near to that as there is room. */
+export function laySaw(g) {
+  if (g.rig !== 'saw') return;
+  const h = g.heli, floor = h.y + 0.3, at = (turn, d) => ({ x: h.x - Math.sin(h.yaw + turn) * d, z: h.z - Math.cos(h.yaw + turn) * d });
+  const free = turn => {
+    for (let d = 3; d <= T.sawPole; d += 1.5) {
+      const { x, z } = at(turn, d), y = groundHeight(x, z, floor);
+      if (y < WATER || y > floor + 0.3 || y < floor - 3) return false;
+      if (!walls(g, x, z, y, 1, 1).next().done || g.place.obstacles.some(o => Math.hypot(o.x - x, o.z - z) < o.r + 1)) return false;
+      for (const [a, b] of treesNear(x, z)) if (Math.hypot(a - x, b - z) < 2.5) return false;
+    }
+    return true;
+  };
+  const turn = [-0.35, 0.35, 0, 0.6, -0.6, 0.9, -0.9, 1.2, -1.2, 1.6, -1.6, 2.2, -2.2, Math.PI].find(free) ?? -0.35;
+  let p = at(turn, T.sawPole), y = groundHeight(p.x, p.z, floor);
+  p = at(turn, Math.sqrt(Math.max(1, T.sawPole ** 2 - (floor - y) ** 2))); y = groundHeight(p.x, p.z, floor);
+  Object.assign(g.hook, { ...p, y, vx: 0, vy: 0, vz: 0, onGround: true });
+}
+/** The pole cannot fold, so as the helicopter comes down the end on the ground slides out from under it, ahead if it can. */
+export function slidePole(g, dt) {
+  const b = g.hook, h = g.heli;
+  if (g.rig !== 'saw') return;
+  // The crew steadies the saw as it lifts off, so a straight climb swings it, but not wildly.
+  g.steadied = b.onGround ? 5 : Math.max(0, (g.steadied ?? 0) - dt);
+  if (!b.onGround) { const f = Math.exp(-T.sawSteady * dt * g.steadied / 5); b.vx = h.vx + (b.vx - h.vx) * f; b.vz = h.vz + (b.vz - h.vz) * f; return; }
+  const dx = b.x - h.x, dz = b.z - h.z, far = Math.hypot(dx, dz), up = h.y + 0.3 - b.y, want = Math.sqrt(Math.max(0, T.sawPole ** 2 - up * up));
+  if (far > want - 0.05) return;
+  const ax = dx - Math.sin(h.yaw) * 1.5, az = dz - Math.cos(h.yaw) * 1.5, l = Math.hypot(ax, az) || 1, v = Math.min(12, (want - far) * 5);
+  b.vx = ax / l * v; b.vz = az / l * v;
 }
 
 /** The body on the end of the line for these rigs. */

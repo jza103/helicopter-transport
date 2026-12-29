@@ -317,6 +317,7 @@ const JOB_FLIGHTS = {
     { id: 'saw', name: 'From the pad' },
     { id: 'trim', name: 'Beside the power line with the blades running', rig: 'saw', blades: true, turn: Math.atan2(-POWER.ux, -POWER.uz), at: { ...powerAt(-14, 4.3), up: 25 } },
     { id: 'jammed', name: 'Free a saw that is stuck in a branch', rig: 'saw', blades: true, jam: true, turn: Math.atan2(-POWER.ux, -POWER.uz), at: { ...powerAt(14, 4.3), up: 24.5 } },
+    { id: 'sawlift', name: 'On the pad, with the saw laid out in front', rig: 'saw' },
   ],
   lineman: [
     { id: 'lineman', name: 'From the pad' },
@@ -447,7 +448,7 @@ export function startScenario(id, options) {
   g.craft = s.craft ?? 'medium'; g.flown = 30; if (s.floats) g.floats = true; g.placeAtPad(s.pad ?? 'base');
   if (s.wings) { g.medals[s.job] = Math.max(...Object.values(s.wings)); g.wings[s.job] = { ...s.wings }; if (!g.did(s.job)) g.done.push(s.job); }
   const h = g.heli, K = specOf(g.craft);
-  if (!s.at) return g;
+  if (!s.at) { if (s.rig) { fit(g, s.rig); g.events = []; } return g; }
   h.x = s.at.x; h.z = s.at.z; h.y = (s.at.over ?? groundHeight(h.x, h.z)) + s.at.up; h.yaw = s.turn ?? (s.face ? Math.atan2(h.x - s.face.x, h.z - s.face.z) : facingRidge);
   h.fuel = K.fuelMax * (s.fuel ?? 1);
   if (s.raft) { const f = g.field, raft = f.groups[0]; Object.assign(raft, { x: h.x + 32, z: h.z - 6 }); Object.assign(f, { phase: 'lift', begun: true, hold: raft, left: 85 }); }
