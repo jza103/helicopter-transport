@@ -1,25 +1,28 @@
-// Stamps the version into index.html, then packs the game into one HTML file
-// that runs by double-clicking, with no server.
+// Packs the game into play/helicopter.js, which index.html loads, and stamps the version into the page.
+// Then packs everything into one HTML file that runs by double-clicking, with no server.
 import { build } from 'esbuild';
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { VERSION } from '../src/version.js';
 
-// Browsers keep old files for a while. A new address for every file with each
-// version means a reload can never mix two builds.
-const files = [...readdirSync('src').filter(f => f.endsWith('.js')).map(f => `./src/${f}`), './vendor/three.min.js'];
-const map = JSON.stringify({ imports: Object.fromEntries(files.map(f => [f, `${f}?v=${VERSION}`])) });
+// One file for the whole game. Ad blockers refuse files by their name (v0.60 did not start because of a logview.js), and with
+// many files a reload can mix two builds. three.js stays a file of its own, because it hardly ever changes.
+const pack = more => build({ entryPoints: ['src/main.js'], bundle: true, minify: true, ...more });
+await pack({ format: 'esm', outfile: 'play/helicopter.js', external: ['../vendor/three.min.js'] });
+
+// Browsers keep old files for a while, so every version has a new address.
+const THREE = JSON.parse(readFileSync('package.json', 'utf8')).devDependencies.three;
+const map = JSON.stringify({ imports: { './vendor/three.min.js': `./vendor/three.min.js?v=${THREE}` } });
 const page = readFileSync('index.html', 'utf8')
   .replace(/(<script type="importmap">).*?(<\/script>)/s, (_, a, b) => a + map + b)
   .replace(/src\/style\.css[^"]*/, `src/style.css?v=${VERSION}`)
-  .replace(/src="src\/main\.js[^"]*"/, `src="src/main.js?v=${VERSION}"`);
+  .replace(/src="(src\/main|play\/helicopter)\.js[^"]*"/, `src="play/helicopter.js?v=${VERSION}"`);
 writeFileSync('index.html', page);
 
-const out = await build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'iife', write: false });
-const js = out.outputFiles[0].text.replaceAll('</script', '<\\/script');
+const js = (await pack({ format: 'iife', write: false })).outputFiles[0].text.replaceAll('</script', '<\\/script');
 const html = page
   .replace(/<script type="importmap">.*?<\/script>\n/s, '')
   .replace(/<link rel="stylesheet" href="src\/style\.css[^>]*>/, () => `<style>\n${readFileSync('src/style.css', 'utf8')}</style>`)
-  .replace(/<script type="module" src="src\/main\.js[^>]*><\/script>/, () => `<script>${js}</script>`);
+  .replace(/<script type="module" src="play\/helicopter\.js[^>]*><\/script>/, () => `<script>${js}</script>`);
 mkdirSync('dist', { recursive: true });
 writeFileSync('dist/helicopter-transport.html', html);
 console.log('dist/helicopter-transport.html', `v${VERSION}`, Math.round(html.length / 1024) + ' KB');

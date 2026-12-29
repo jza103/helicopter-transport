@@ -2,9 +2,9 @@
 
 A browser prototype: SnowRunner's job loop, with the difficulty in flying a helicopter and its sling load.
 
-- `npm start` serves the game at http://localhost:8080. A phone on the same network can open it at your computer's address.
+- `npm run build`, then `npm start`, serves the game at http://localhost:8080. A phone on the same network can open it at your computer's address.
 - `npm test` flies the helicopter headlessly, including every job from start to finish.
-- `npm install && npm run build` writes `dist/helicopter-transport.html`, one file that runs by double-clicking.
+- `npm install && npm run build` packs `src/` into `play/helicopter.js`, which the page loads, and writes `dist/helicopter-transport.html`, one file that runs by double-clicking.
 
 Raise the number in `src/version.js` and `package.json` with every update, then build. It is shown on screen, and the build stamps it into `index.html` so browsers never mix two builds.
 

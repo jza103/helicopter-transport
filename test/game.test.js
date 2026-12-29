@@ -2665,3 +2665,9 @@ test('a value the mission cannot work with is refused and changes nothing', () =
   const g = new Game(); goTo(g, 'hotspots'); assert.ok(valuesOf(g).some(v => v.key === 'phase'));
   assert.ok(!setValue(g, 'phase', 'dig')); assert.equal(g.field.phase, 'board'); assert.ok(setValue(g, 'phase', 'search')); assert.equal(g.field.phase, 'search');
 });
+
+test('a rescue file from a start that failed can be restored like a backup', () => {
+  const g = new Game(); setMedal(g, 'survey', 3); const raw = { ht: JSON.stringify(g.save()), 'ht-story': JSON.stringify(g.save()), 'ht-path': '"story"', 'ht-story-notes': '[{"at":1,"text":"x"}]', 'ht-tests': '{"101":{"note":"hi"}}', 'ht-wind': 'not json' };
+  const e = shelf(), p = new Paths(e.slot, 'ht'), out = p.restore(JSON.parse(JSON.stringify({ game: 'helicopter-transport rescue', when: '2026-12-29T17:00:00.000Z', raw })));
+  assert.deepEqual([out.stories, out.notes, out.results, out.dev, out.failed], [1, 1, 1, true, 0]); assert.equal(e.data.ht, raw.ht);
+});

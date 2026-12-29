@@ -927,3 +927,4 @@ self.claude?.hot?.snapshot?.(() => { saveGame(); return {}; });
 // For the browser console and the automated checks.
 self.heliGame = { get game() { return game; }, vr, input, view, JOBS, dev };
 requestAnimationFrame(tick);
+self.gameStarted?.(); // the page stops watching over the start

@@ -2,7 +2,7 @@
 
 @README.md
 
-The README above has the commands and the file map. Use the map to open only the files a task needs. Never read `vendor/three.min.js` or `dist/`; they are large and generated.
+The README above has the commands and the file map. Use the map to open only the files a task needs. Never read `vendor/three.min.js`, `play/` or `dist/`; they are large and generated.
 
 ## How the code fits together
 
@@ -69,6 +69,8 @@ The README above has the commands and the file map. Use the map to open only the
 - Instructor jobs (kind `teach`, `student.js`): each control belongs to the player, the student or a steady hold. A field job with `hands` decides what reaches the rotor (`g.given`), and `sync` runs before the input every frame, so the player's collective starts from where the student has it. A new mistake is an entry in `FAULTS`. A mistake nobody corrects must never end in a crash; a test flies both lessons without any help.
 - Saves (`paths.js`): the developer path keeps the key every older build used, the first story the key of v0.59 (`-story`), further stories `-story-<number>`, listed in `-story-list`. Jason's test results (`-tests`) and story notes (`-story-notes`) live only in the browser: never rename those keys, never clear them, and never let starting over, deleting or restoring touch them. `-copy` is a copy of the save and notes from before v0.59; leave it alone. Something new that belongs to the player also goes in `backup` and `restore`, and a restore never writes over anything.
 - The developer tools change progress only on the developer path; in a story the developer override does (`override.js`). `past.js` keeps the moment before each change and each step of a mission, by copying the whole `Game` (`copyOf`). So keep state inside `Game` as plain data. A step of a mission is `g.field.phase` for most kinds: a new kind with phases needs its row in `PHASES`, and its test flights become the parts one can go to.
+- The live page loads the whole game as `play/helicopter.js`, never single files from `src/`: Jason's ad blocker refused `logview.js`, and v0.60 did not start.
+- The script at the top of `index.html` watches the start: when a file is missing or two builds are mixed it fetches all files afresh once, and otherwise shows the error and offers the stored data as a file. It must not need any other file, and never writes to what is stored. `main.js` calls `gameStarted` at its very end.
 - `game()` in `paths.js` starts a new story in the first lesson. A plain `new Game()` starts with nothing chosen.
 
 ## When you add something
@@ -91,7 +93,7 @@ The README above has the commands and the file map. Use the map to open only the
 ## Release
 
 1. Raise the version in `src/version.js` and `package.json`.
-2. Run `npm run build`, then `npm test`. The build also stamps the version into `index.html`, so commit that file. `dist/` is not committed.
+2. Run `npm run build`, then `npm test`. The build writes `play/helicopter.js`, which the live page loads, and stamps the version into `index.html`, so commit both. `dist/` is not committed.
 3. `main` is what players get: GitHub Pages serves it at https://jza103.github.io/helicopter-transport/. Jason wants every finished build live without being asked (2026-12-27): once the tests pass, push your branch, open a pull request into `main` and merge it yourself.
 4. Check that GitHub deployed your merge commit (`gh api repos/jza103/helicopter-transport/commits/main/check-runs`, the `deploy` run), because cloud threads may not be able to open the page itself. Then send Jason that link and name the version.
 
