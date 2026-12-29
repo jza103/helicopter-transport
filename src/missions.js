@@ -14,7 +14,7 @@ const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t
 
 export const RIGS = {
   saw: { name: 'tree saw', after: 'rooftop', mass: 380, top: 0, area: 1 },
-  none: { name: 'nothing', after: 'survey', mass: 0, top: 0, area: 0 },
+  none: { name: 'nothing', mass: 0, top: 0, area: 0 },
   hook: { name: 'cargo hook' },
   bucket: { name: 'water bucket', after: 'fuel', mass: 60, top: 0.9, area: 1.4 },
   hoist: { name: 'rescue basket', after: 'survey', mass: 45, top: 0.7, area: 0.9 },
@@ -52,9 +52,12 @@ export function resetRig(g) {
 export function fit(g, rig) {
   const h = g.heli;
   g.rig = rig; g.carry = null; resetRig(g);
-  const out = rig === 'hoist' || rig === 'none' ? 0 : 3;
-  Object.assign(g.hook, { x: h.x + out, z: h.z - (out ? 1 : 0), y: groundHeight(h.x + out, h.z - 1), vx: 0, vy: 0, vz: 0 }); laySaw(g);
-  g.emit('attach', rig === 'saw' ? 'Fitted the tree saw. It lies on the ground in front of you. Climb slowly and ease forward over it.' : rig === 'none' ? 'Line taken off. Any pad with a fuel crew can fit it again.' : `Fitted the ${RIGS[rig].name}`);
+  const out = rig === 'hoist' || rig === 'none' ? 0 : 3, y = groundHeight(h.x + out, h.z - 1), hang = h.y + 0.3 - rigLine(g);
+  // In the air, when a job is taken there, it hangs still below instead of being pulled up off the ground.
+  if (!h.grounded && hang > y) Object.assign(g.hook, { x: h.x, z: h.z, y: hang, vx: h.vx, vy: h.vy, vz: h.vz, onGround: false });
+  else Object.assign(g.hook, { x: h.x + out, z: h.z - (out ? 1 : 0), y, vx: 0, vy: 0, vz: 0 });
+  laySaw(g);
+  g.emit('attach', rig === 'saw' ? 'Fitted the tree saw. It lies on the ground in front of you. Climb slowly and ease forward over it.' : rig === 'none' ? 'Line taken off. Jobs that need it bring it back.' : `Fitted the ${RIGS[rig].name}`);
 }
 
 /** The crew lays the saw out at full length ahead, a little to the right, so the pilot can watch it lift off from the seat and from behind the helicopter. If something stands there, as near to that as there is room. */

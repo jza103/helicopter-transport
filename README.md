@@ -36,6 +36,8 @@ Some work is done on foot: carrying a box, strapping it down, bringing guests to
 
 Beside the sawmill is a rigging yard, where two cranes lift whatever you have strapped up, so you see at once how it hangs. It opens after the ridge helipad.
 
+What hangs under the helicopter stays as it is after a job. A job that needs the cargo hook brings it, and between jobs the Hangar puts it on or takes it off.
+
 The Mule can wear floats, fitted in the Hangar, and land on water with them. Coast guard jobs lend them.
 
 ## VR

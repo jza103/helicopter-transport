@@ -34,7 +34,7 @@ export function stepRing(g) {
 export function ringBrief(g) {
   const n = g.stones.filter(s => s !== null).length;
   if (g.carry?.kind === 'skystone') return `Set the ${g.carry.name} down in the hollow where it belongs, and release it.`;
-  if (g.rig !== 'hook') return 'Three carved stones lie beside a ring of eight hollows. You need the cargo hook to move them. A fuel crew can fit it.';
+  if (g.rig !== 'hook') return 'Three carved stones lie beside a ring of eight hollows. You need the cargo hook to move them. Land on a pad with a fuel crew and fit it in the Hangar.';
   if (n === 3) return 'Every stone lies in a hollow, but nothing happens. Look at the pages in the notebook again.';
   return `Three carved stones and eight hollows. ${n} of 3 stones are in place. The notebook shows where they belong.`;
 }

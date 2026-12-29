@@ -2403,6 +2403,22 @@ test('between jobs the valley calls by radio: a yes starts the job, silence leav
   const again = new Game(JSON.parse(JSON.stringify(g.save()))); assert.ok(again.free); assert.equal(waiting(again).length, 3, 'they survive saving');
   const { x, z } = g.heli; assert.ok(accept(g, 'rescue')); assert.equal(g.current.id, 'rescue'); assert.ok(g.heli.x === x && g.heli.z === z, 'it starts from where you are'); assert.equal(hearing(g, 60), undefined, 'nothing new comes in during a job');
 });
+test('a finished job leaves what hangs underneath as it is, and only a job that needs the hook or the player puts it on', () => {
+  const g = new Game(); g.openAll = true;
+  for (const j of JOBS.filter(j => j.map === 'valley' && j.kind !== 'lesson' && j.branch !== 'school')) {
+    g.placeAtPad('base'); if (j.craft) g.craft = j.craft; assert.ok(g.pick(j.id), j.id);
+    const rig = g.rig; g.finishJob('', 90, 1); assert.ok(g.free, j.id); assert.equal(g.rig, rig, j.id);
+    const back = new Game(JSON.parse(JSON.stringify(g.save()))); assert.equal(back.rig, rig, `${j.id} after a reload`);
+  }
+  // By hand, parked at a pad, from the Hangar. The main button is for getting out.
+  const h = new Game(); h.pick('student'); h.finishJob('', 90, 1); h.held = false; settle(h, 1); assert.equal(h.rig, 'none'); assert.equal(h.buttonLabel, 'Get out');
+  assert.ok(h.fitHook()); assert.equal(h.rig, 'hook'); assert.equal(h.buttonLabel, 'Get out'); assert.ok(h.fitHook()); assert.equal(h.rig, 'none');
+  // Whatever was left on makes room for the hook.
+  for (const rig of ['none', 'bucket', 'saw', 'rope']) { const q = new Game(); q.openAll = true; q.startFree(); q.craft = 'medium'; q.placeAtPad(); fit(q, rig); assert.ok(q.pick('lumber')); assert.equal(q.rig, 'hook', rig); }
+  // Taken in the air, the hook hangs quietly below, without a jolt.
+  h.held = false; Object.assign(h.heli, { y: h.heli.y + 60, grounded: false, vx: 0, vy: 0, vz: 0 }); assert.ok(!h.fitHook()); assert.ok(h.pick('survey')); assert.equal(h.rig, 'hook');
+  assert.ok(h.heli.y - h.hook.y < h.line + 1); let most = 0; for (let t = 0; t < 1; t += STEP) { h.step({ ...centred, lever: 0.6 }); most = Math.max(most, h.tension); } assert.ok(most < 3 * h.slungMass * 9.81, `${most} N`);
+});
 test('the button takes the job that is calling, in the air and on foot', () => {
   const g = afterFirst('student'); hearing(g, 30); settle(g, 1); g.toggleHook(); assert.equal(g.current.id, 'scenic');
   const w = afterFirst('student'); w.toggleHook(); assert.ok(w.walk); walkTo(w, { x: BASE.x + 8, z: BASE.z - 3 }); hearing(w, 60); settle(w, 1); assert.equal(w.buttonLabel, 'Take the job'); w.toggleHook(); assert.ok(w.walk && w.current.id === 'scenic', 'still on foot');
