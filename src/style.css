@@ -270,3 +270,4 @@ body:not(.playing) :is(#trims, #top, #actions, #sight, #inset, #live, #marker, #
 #mapsPanel .main[hidden], #worldPlace .gone { display: none; }
 /* A sideways phone has no room for the sketch or the next clue here. The notebook has both. */
 @media (max-height: 559px) { #result .ring, #result .ring ~ span ~ span { display: none; } }
+#bootTrouble { display: grid; gap: 10px; } #bootTrouble[hidden] { display: none; } #bootError { margin: 0; padding: 8px 10px; background: #0004; border-radius: 8px; font: 15px/1.35 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }

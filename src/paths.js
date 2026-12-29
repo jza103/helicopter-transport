@@ -81,6 +81,7 @@ export class Paths {
   }
   /** Brings a backup in beside what is here, and never writes over anything. Returns what happened, or null when it is no backup. */
   restore(b) {
+    if (b?.game === RESCUE) b = rescued(b, this.key);
     if (b?.game !== GAME || !Array.isArray(b.stories)) return null;
     const out = { stories: 0, notes: 0, results: 0, dev: false, controls: false, failed: 0 }, own = k => this.slot(`${this.key}-${k}`), day = String(b.when ?? '').slice(0, 10);
     const sound = s => { try { return Array.isArray(s?.done) && !!new Game(s).save(); } catch { return false; } };
@@ -100,7 +101,12 @@ export class Paths {
     return out;
   }
 }
-const GAME = 'helicopter-transport backup';
+const GAME = 'helicopter-transport backup', RESCUE = 'helicopter-transport rescue';
+/** What the page saved when the game would not start, everything as it was stored, turned into a backup. */
+function rescued(b, key) {
+  const raw = { ...b.raw }, read = k => { try { return JSON.parse(raw[k]) ?? null; } catch { return null; } };
+  return { ...new Paths(k => ({ get: () => read(k), set: v => { if (v) raw[k] = JSON.stringify(v); else delete raw[k]; return true; } }), key).backup('', new Date(b.when ?? 0)) };
+}
 const tidy = t => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, NAME);
 const count = (n, one, all) => `${n} ${n === 1 ? one : all}`;
 /** What a restore brought, in words. */

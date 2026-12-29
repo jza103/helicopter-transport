@@ -56,11 +56,13 @@ test('response curve: dead zone, straight line, fine center, sensitivity', () =>
 });
 
 test('the version on screen matches the package, and index.html was built for it', async () => {
-  const { readFileSync, readdirSync } = await import('node:fs');
+  const { readFileSync } = await import('node:fs');
   const { VERSION } = await import('../src/version.js');
   const read = f => readFileSync(new URL(f, import.meta.url), 'utf8'), page = read('../index.html');
   assert.equal(JSON.parse(read('../package.json')).version, VERSION + '.0');
-  for (const f of readdirSync(new URL('../src/', import.meta.url))) assert.ok(page.includes(`src/${f}?v=${VERSION}"`), `${f} is not stamped, run npm run build`);
+  assert.ok(page.includes(`src="play/helicopter.js?v=${VERSION}"`), 'the page is not stamped, run npm run build');
+  // A file of src/ on the live page could be refused by an ad blocker, as logview.js was.
+  assert.ok(!/src\/\w+\.js/.test(page)); assert.ok(read('../play/helicopter.js').includes(`"${VERSION}"`), 'the packed game is an older one, run npm run build');
 });
 
 test('new trim buttons fill in on old saves, but never take a button already in use', () => {
