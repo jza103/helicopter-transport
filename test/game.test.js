@@ -25,7 +25,9 @@ import { beltAt } from '../src/guests.js';
 import { Game, STEP } from '../src/game.js';
 import { JOBS, judge, newRun, isOpen, openJobs, allOpen, mapOpen, mapLockedBy, lockedBy, leadsText, jobOf, standing } from '../src/jobs.js';
 import { finishNow, gameAt, jump, nextFlight, nextUntested, report, service, setMedal, setWing } from '../src/devtools.js';
-import { Paths } from '../src/paths.js';
+import { Paths, restored } from '../src/paths.js';
+import { Past, twin } from '../src/past.js';
+import { PHASES, after, deliver, giveCraft, goTo, leave, setState, setValue, stage, stagesOf, stateOf, unlock, valuesOf, works } from '../src/override.js';
 import { moment, momentText } from '../src/storynotes.js';
 import { NUMBERED, checkOf, numberOf } from '../src/numbers.js';
 import { SCENARIOS, SCENARIO_GROUPS, codeOf, startScenario } from '../src/scenarios.js';
@@ -2589,4 +2591,77 @@ test('a story note remembers its moment and goes into the report beside the test
   const text = report({ 101: { ok: true, note: 'fine', v: '1' } }, '9.9', [n, { at: 6, text: ' ' }]);
   assert.match(text, /^101 .*fine$/m); assert.match(text, /story notes, 1\n1\. During .*: \[I like this\] Nice view$/);
   assert.ok(!report({}, '9.9').includes('story notes'));
+});
+
+test('a story from v0.59 becomes the first of several saves, untouched', () => {
+  const g = new Game(); setMedal(g, 'student', 2); const save = JSON.stringify(g.save()), notes = '[{"at":1,"text":"x"}]', dev = JSON.stringify(new Game().save());
+  const s = shelf({ ht: dev, 'ht-story': save, 'ht-path': '"story"', 'ht-story-notes': notes, 'ht-tests': '{"101":{"note":"hi"}}' }), p = new Paths(s.slot, 'ht');
+  assert.ok(p.story); assert.equal(p.name, 'Story 1'); assert.ok(p.game().did('student'));
+  const c = p.copy(1), n = p.add('Second try'); assert.equal(p.nameOf(c), 'Story 1, copy'); assert.equal(s.data[`ht-story-${c}`], save);
+  p.to('story', n); assert.equal(p.game().current.id, 'student'); const o = p.game(); setMedal(o, 'survey', 3); p.store.set(o.save());
+  assert.equal(s.data['ht-story'], save); assert.equal(s.data[`ht-story-${c}`], save, 'saves never change each other'); assert.equal(new Paths(s.slot, 'ht').name, 'Second try', 'a reload stays in the save');
+  assert.ok(!p.remove(n), 'the one in hand stays'); assert.ok(p.remove(c)); assert.ok(!(`ht-story-${c}` in s.data)); assert.equal(p.removed, 'Story 1, copy');
+  const b = p.bringBack(); assert.notEqual(b, c); assert.equal(s.data[`ht-story-${b}`], save); assert.equal(p.removed, null);
+  p.rename(b, '  Old   one '); assert.equal(p.nameOf(b), 'Old one'); assert.equal(p.copy(1) && p.nameOf(p.copy(1)), 'Story 1, copy 2');
+  assert.equal(s.data['ht-story-notes'], notes); assert.equal(s.data.ht, dev); assert.equal(s.data['ht-tests'], '{"101":{"note":"hi"}}');
+});
+
+test('a backup brings everything back in an empty browser, and writes over nothing in a used one', () => {
+  const g = new Game(); setMedal(g, 'survey', 3); const save = JSON.stringify(g.save()), d = new Game(); setMedal(d, 'lumber', 2);
+  const s = shelf({ ht: JSON.stringify(d.save()), 'ht-story': save, 'ht-path': '"story"', 'ht-story-notes': '[{"at":1,"text":"x"}]', 'ht-tests': '{"101":{"ok":true,"note":"hi"}}', 'ht-controls': '{"a":1}' }), file = JSON.stringify(new Paths(s.slot, 'ht').backup('9.9'));
+  const e = shelf(), p = new Paths(e.slot, 'ht'), out = p.restore(JSON.parse(file));
+  assert.deepEqual([out.stories, out.notes, out.results, out.dev, out.controls, out.failed], [1, 1, 1, true, true, 0]);
+  p.to('story', p.list.all[1].id); assert.equal(p.game().medals.survey, 3); assert.equal(e.data['ht-tests'], s.data['ht-tests']); assert.equal(e.data.ht, s.data.ht);
+  assert.match(restored(p.restore(JSON.parse(file))), /already/, 'twice is no more than once');
+  // In the browser it came from, after playing on and writing on.
+  const u = new Paths(s.slot, 'ht'), later = u.game(); setMedal(later, 'scenic', 1); u.store.set(later.save()); const now = s.data['ht-story'];
+  s.data['ht-tests'] = '{"101":{"note":"newer"}}'; s.data['ht-story-notes'] = '[{"at":1,"text":"x and more"}]'; const dev = s.data.ht;
+  const o = u.restore(JSON.parse(file)); assert.equal(o.stories, 1); assert.equal(s.data['ht-story'], now); assert.equal(s.data.ht, dev); assert.equal(s.data['ht-tests'], '{"101":{"note":"newer"}}');
+  assert.deepEqual(JSON.parse(s.data['ht-story-notes']).map(n => n.text), ['x and more', 'x']);
+  for (const bad of [null, {}, [], 'x', { game: 'else', stories: [] }]) assert.equal(u.restore(bad), null);
+  assert.equal(u.restore({ ...JSON.parse(file), stories: [{ name: 'broken', save: { done: 4 } }, {}] }).failed, 2);
+});
+
+test('a copy of the game in hand flies on exactly like the game itself', () => {
+  const real = Math.random, seed = n => { Math.random = () => (n = (n * 16807) % 2147483647) / 2147483647; };
+  try {
+    for (const id of ['place2', 'courier', 'embers', 'satlift', 'logs', 'drive', 'campout']) {
+      seed(5); const g = startScenario(id, { fuel: true, damage: true, wind: 'light' }); g.held = false; const c = twin(g), input = { lever: g.heli.lever, fwd: 0.1, right: 0.05, yaw: 0 };
+      const run = g => { seed(9); for (let i = 0; i < 300; i++) g.step(input, STEP); return JSON.stringify([g.heli.x, g.heli.y, g.brief, g.field, g.cargo.map(c => [c.x, c.y])], (k, v) => (v instanceof Set ? [...v] : v)); };
+      assert.equal(run(c), run(g), id);
+    }
+  } finally { Math.random = real; }
+});
+
+test('a story goes back to an earlier step or mission, also after the page was closed', () => {
+  const s = shelf(), g = new Game(), p = new Past(s.slot('past')); g.pick('fuel') || goTo(g, 'fuel'); p.watch(g); p.watch(g); assert.equal(p.all.length, 1);
+  deliver(g); p.watch(g); assert.equal(p.all.length, 2); assert.equal(g.cargo.filter(c => c.delivered).length, 1);
+  p.mark(g, 'Before finishing'); finishNow(g, 3); p.watch(g); assert.ok(g.did('fuel') && !g.current); assert.match(p.all[0].text, /^After /);
+  const b = p.back(p.all.find(m => m.text === 'Before finishing').at); assert.ok(b.current.id === 'fuel' && !b.did('fuel')); assert.equal(b.cargo.filter(c => c.delivered).length, 1);
+  assert.equal(p.back(p.all.at(-1).at).cargo.filter(c => c.delivered).length, 0);
+  const again = new Past(s.slot('past')), m = again.all.find(m => m.text === 'Before finishing'); assert.ok(m && !m.live); assert.equal(again.back(m.at).current.id, 'fuel');
+  for (let i = 0; i < 60; i++) p.mark(g, `${i}`); assert.ok(JSON.parse(s.data.past).length <= 20 && p.live.length <= 12);
+});
+
+test('the override can go to every mission, every prepared part of it, and out again', () => {
+  for (const j of JOBS) {
+    const g = new Game(); setMedal(g, 'student', 3); assert.ok(goTo(g, j.id), j.id); assert.equal(g.current.id, j.id); assert.ok(works(g), j.id);
+    if (j.id !== 'student') assert.equal(g.medals.student, 3);
+    for (const s of stagesOf(g).filter(s => !s.craft)) { const t = stage(g, s.id); assert.ok(works(t) && !t.test && t.current.id === j.id && t.done.length === g.done.length, s.id); }
+    assert.ok(leave(g) && !g.current && isOpen(g, j), j.id);
+  }
+  for (const [kind, all] of Object.entries(PHASES)) assert.ok(JOBS.some(j => j.kind === kind) && all.length, kind);
+});
+
+test('the override takes a mission back, with or without what came from it, and opens a locked one', () => {
+  const g = new Game(); g.done = ['student', 'survey', 'scenic', 'lumber', 'fuel']; for (const d of g.done) g.medals[d] = 2;
+  setState(g, 'lumber', 0); assert.ok(!g.did('lumber') && g.did('fuel') && !g.medals.lumber); setMedal(g, 'lumber', 2);
+  const gone = after('survey').filter(id => g.did(id)); assert.ok(gone.length > 1); goTo(g, 'survey'); assert.ok(gone.every(id => !g.did(id)) && g.did('student') && g.current.id === 'survey');
+  const n = new Game(); assert.equal(stateOf(n, jobOf('wildfire')), 'locked'); unlock(n, 'fire'); assert.equal(stateOf(n, jobOf('fire')), 'open'); unlock(n, 'fire', false); assert.equal(stateOf(n, jobOf('fire')), 'locked');
+  assert.ok(!n.owns('heavy')); giveCraft(n, 'heavy'); assert.ok(n.owns('heavy')); assert.ok(new Game(JSON.parse(JSON.stringify(n.save()))).owns('heavy')); giveCraft(n, 'heavy', false); assert.ok(!n.owns('heavy'));
+});
+
+test('a value the mission cannot work with is refused and changes nothing', () => {
+  const g = new Game(); goTo(g, 'hotspots'); assert.ok(valuesOf(g).some(v => v.key === 'phase'));
+  assert.ok(!setValue(g, 'phase', 'dig')); assert.equal(g.field.phase, 'board'); assert.ok(setValue(g, 'phase', 'search')); assert.equal(g.field.phase, 'search');
 });

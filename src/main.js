@@ -33,7 +33,11 @@ import { ControlsMenu, moveFocus, nudge } from './menu.js';
 import { Codex } from './codexview.js';
 import { DevPanel, drawTabs, tabOf } from './devpanel.js';
 import { finishNow, gameAt, jump, nextFlight, nextUntested, service, startOver } from './devtools.js';
-import { PATHS, Paths } from './paths.js';
+import { Paths } from './paths.js';
+import { SavesPanel } from './savespanel.js';
+import { Past } from './past.js';
+import { OverridePanel } from './overridepanel.js';
+import { deliver, goTo, leave, stage, takeBack } from './override.js';
 import { StoryNotes, moment } from './storynotes.js';
 import { byNumber } from './numbers.js';
 import { useWorld } from './world.js';
@@ -417,6 +421,7 @@ function backUp() {
 }
 /** Changes the saved progress, whether or not a test flight is on. */
 function edit(change) {
+  if (paths.story) { if (!edit.kept) past.mark(game, 'Before setting missions by hand'); edit.kept = true; change(game); game.calls.ring = null; past.settle(game); view.grow = null; return saveGame(); }
   backUp();
   const g = game.test ? saved() : game;
   change(g); g.kept = { jobs: [], craft: [] };
@@ -428,9 +433,9 @@ const dev = new DevPanel({ list: $('devList'), states: $('statesList'), maps: $(
   get game() { return game; }, options, backup, paths, notes: () => storyNotes.all, readNotes: () => openNotes('devPanel'), prefs: slot(KEY + '-dev'), tests: { ...slot(KEY + '-tests'), open: () => openTests('devPanel') }, edit, test,
   flip: k => { options[k] = !options[k]; useOptions(); },
   saved: () => { const g = game.test ? saved() : game; useWorld(game.place.world); return g; },
-  states: () => { only('statesPanel'); dev.showStates(dev.mission ? tabOf(dev.mission) : 'valley'); },
+  states: () => { edit.kept = false; only('statesPanel'); dev.showStates(dev.mission ? tabOf(dev.mission) : 'valley'); },
   restore: () => { store.set(backup.get()); backup.set(null); if (!game.test) fly(saved()); },
-  from: id => { backUp(); fly(gameAt(id, game.test ? saved() : game)); saveGame(); resume(`Everything before ${dev.named(jobOf(id))} is done.`); },
+  from: id => { if (paths.story) return skipTo(id); backUp(); fly(gameAt(id, game.test ? saved() : game)); saveGame(); resume(`Everything before ${dev.named(jobOf(id))} is done.`); },
   jump: () => { if (jump(game)) { view.recentre(game.heli.yaw); resume('Jumped to the target'); } else resume('There is nothing to jump to right now.'); },
   again: () => { const g = startOver(game, options); if (!g) return resume(); if (g !== game) fly(g); showResult(null); view.recentre(g.heli.yaw); resume('From the start'); },
   service: () => { service(game); resume('Full tank, and everything is whole'); },
@@ -438,7 +443,7 @@ const dev = new DevPanel({ list: $('devList'), states: $('statesList'), maps: $(
 });
 function openDev() { if (running) pause(true); only('devPanel'); dev.show(); $('devDone').focus({ preventScroll: true }); $('devList').scrollTop = 0; }
 // Notes about the story, at any moment of it.
-const storyNotes = new StoryNotes($('notesList'), { slot: slot(KEY + '-story-notes'), now: () => moment(game, dev.last, VERSION), copy: told => dev.copy(told) });
+const storyNotes = new StoryNotes($('notesList'), { slot: slot(KEY + '-story-notes'), now: () => ({ save: paths.name, ...moment(game, dev.last, VERSION) }), copy: told => dev.copy(told) });
 let notesFrom = null;
 function openNotes(from) {
   notesFrom = from; if (running) pause(true);
@@ -453,31 +458,67 @@ $('notesPanel').onkeydown = e => { if (e.code === 'Escape' && e.target.matches('
 /** The key for the tools opens the notes in the story, where the tools would change what it is about to show. */
 const openTools = () => (paths.story ? openNotes(null) : openDev());
 
-// The story and the developer path.
+// The developer override of a story save. Whatever it changes, the moment before is kept.
+let past = null;
+const newPast = () => { past = new Past({ get: () => paths.pastAt().get(), set: v => paths.pastAt().set(v) }); };
+newPast();
+/** Keeps the moment, changes the game in hand and saves it. A change that says false was refused. */
+function act(text, change) {
+  past.mark(game, text);
+  if (change(game) === false) { past.drop(); return false; }
+  past.settle(game); game.calls.ring = null; saveGame(); return true;
+}
+/** Flies on with another state of this save. */
+function flyOn(next, message) { fly(next); past.settle(game); saveGame(); view.grow = null; resume(message); }
+const during = text => `${text}${game.current ? ` “${game.current.title}”` : ''}`;
+function skipTo(id) {
+  if (!act(`Before going to “${jobOf(id).title}”`, g => goTo(g, id))) return resume('That mission could not be started.');
+  tipped.delete(id); showResult(null); flyOn(game, `Now flying: ${dev.named(jobOf(id))}.`);
+}
+const override = new OverridePanel($('overrideList'), {
+  get game() { return game; }, get past() { return past; }, get name() { return paths.name; }, named: j => dev.named(j), act,
+  finish: m => { act(during('Before finishing'), g => finishNow(g, m)); resume(); },
+  deliver: () => { act(during('Before delivering a load in'), deliver); flyOn(game, 'One load counts as delivered'); },
+  takeBack: () => { act(during('Before taking a load back in'), takeBack); flyOn(game, 'The load is back where it started'); },
+  jump: () => { const ok = act(during('Before jumping in'), jump); if (ok) view.recentre(game.heli.yaw); resume(ok ? 'Jumped to the target' : 'There is nothing to jump to right now.'); },
+  service: () => { act('Before refueling and repairing', service); resume('Full tank, and everything is whole'); },
+  again: () => { act(during('Before starting over'), g => !!startOver(g, options)); showResult(null); flyOn(game, 'From the start'); },
+  leave: () => { const ok = act(during('Before putting away'), leave); showResult(null); if (ok) flyOn(game, 'Put away. It is still open.'); else resume(); },
+  stage: id => { past.mark(game, during('Before moving on in')); showResult(null); flyOn(stage(game, id), 'Move any control to start'); },
+  back: at => { const g = past.back(at); if (!g) return override.show('That moment is gone.'); past.mark(game, 'Before going back'); showResult(null); flyOn(g, 'Back at that moment'); },
+  states: () => dev.app.states(),
+});
+function openOverride() { if (running) pause(true); only('overridePanel'); override.show(); $('overrideDone').focus({ preventScroll: true }); }
+$('overrideBtn').onclick = openOverride;
+$('overrideDone').onclick = () => only('pause');
+
+// The saves: several stories and the developer path.
 function showPath() {
   const s = paths.story;
-  $('pathBtn').textContent = `Path: ${PATHS[paths.at].name.toLowerCase()}`;
-  $('notesBtn').hidden = !s; $('devBtn').hidden = $('tests').hidden = s;
-  delete $('wipe').dataset.sure; $('wipe').textContent = s ? 'Start the story over' : 'Start the developer path over';
+  $('pathBtn').textContent = `Saves: ${paths.name}`;
+  $('notesBtn').hidden = $('overrideBtn').hidden = !s; $('devBtn').hidden = $('tests').hidden = s;
+  delete $('wipe').dataset.sure; $('wipe').textContent = s ? 'Start this story over' : 'Start the developer path over';
 }
-/** Saves the path in hand and flies on with the other one, which starts from its last pad. */
-function switchPath(to) {
-  saveGame(); paths.to(to);
+/** Saves the game in hand and flies on with another save, which starts from its last pad. */
+function switchPath(to, id) {
+  saveGame(); paths.to(to, id); newPast();
   // The story is always the normal game, whatever was switched off for testing.
   dev.last = null; dev.speed = 1; options.fuel = options.damage = true; tipped.clear();
   fly(saved()); saveGame(); showPath();
 }
-function openPaths() {
-  saveGame(); only('pathPanel');
-  const list = $('pathList'), card = cardsIn(list); list.textContent = '';
-  for (const id in PATHS) card(PATHS[id].name, [PATHS[id].about, paths.progress(id)], id === paths.at ? 'Playing now' : paths.begun(id) ? 'Continue' : 'Start', id === paths.at ? null : () => { switchPath(id); only(null); pause(false); });
-  $('pathDone').focus({ preventScroll: true });
-}
+const savesPanel = new SavesPanel($('pathList'), {
+  paths, version: VERSION, save: saveGame, backed: slot(KEY + '-backed'),
+  play: (at, id) => { switchPath(at, id); only(null); pause(false); },
+  download: (name, text) => { const a = Object.assign(document.createElement('a'), { download: name, href: URL.createObjectURL(new Blob([text], { type: 'application/json' })) }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); },
+  // What the page keeps in hand has to be read again, or it would write the old state back.
+  restored: o => { dev.results = dev.app.tests.get() ?? {}; if (o.controls) { Object.assign(input.settings, load(controls.get())); thumbs(); showStyle(); } },
+});
+function openPaths() { saveGame(); only('pathPanel'); savesPanel.show(); $('pathDone').focus({ preventScroll: true }); }
 $('pathBtn').onclick = openPaths;
 $('pathDone').onclick = () => only('pause');
 $('devBtn').onclick = openDev;
 $('devDone').onclick = () => only('pause');
-$('statesDone').onclick = () => { only('devPanel'); dev.show(); };
+$('statesDone').onclick = () => { if (paths.story) return openOverride(); only('devPanel'); dev.show(); };
 /** The next part of this mission, then the next mission without a verdict. */
 function nextTest() { const j = dev.mission, s = (j && game.test && nextFlight(game.test, j.id)) || nextUntested(dev.results, j?.id); if (s) test(s.id); }
 for (const id of ['trim', 'trimPedal']) {
@@ -499,7 +540,7 @@ $('cargoBack').onclick = () => { game.returnCargo(); pause(false); toast('Cargo 
 $('mute').onclick = () => { sound.mute(!sound.muted); $('mute').textContent = sound.muted ? 'Turn sound on' : 'Turn sound off'; };
 $('wipe').onclick = () => {
   // Only the progress of this path goes. Notes and test results have their own place and stay.
-  if ($('wipe').dataset.sure) { store.set(null); dev.last = null; tipped.clear(); fly(saved()); saveGame(); pause(false); } else { $('wipe').dataset.sure = 1; $('wipe').textContent = `Erase ${paths.story ? 'story' : 'developer'} progress? Notes stay`; }
+  if ($('wipe').dataset.sure) { if (paths.story) past.mark(game, 'Before starting the story over'); store.set(null); dev.last = null; tipped.clear(); fly(saved()); past.settle(game); saveGame(); pause(false); } else { $('wipe').dataset.sure = 1; $('wipe').textContent = `Erase ${paths.story ? 'story' : 'developer'} progress? Notes stay`; }
 };
 addEventListener('resize', () => view.resize());
 addEventListener('pagehide', () => input.dual.release());
@@ -758,9 +799,11 @@ function hud(dt) {
 }
 
 function menus(actions, moves) {
-  const panel = ['start', 'pause', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel', 'mapsPanel', 'messagesPanel', 'codexPanel', 'devPanel', 'statesPanel', 'notesPanel', 'pathPanel'].map($).find(p => !p.hidden);
+  const panel = ['start', 'pause', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel', 'mapsPanel', 'messagesPanel', 'codexPanel', 'devPanel', 'statesPanel', 'notesPanel', 'overridePanel', 'pathPanel'].map($).find(p => !p.hidden);
   if (panel?.id === 'notesPanel' && (actions.includes('dev') || actions.includes('pause'))) return closeNotes(true);
   if (panel?.id === 'notesPanel' && moves.includes('back')) return closeNotes(false);
+  if (panel?.id === 'overridePanel' && actions.includes('pause')) { only(null); return pause(false); }
+  if (panel?.id === 'overridePanel' && moves.includes('back')) return $('overrideDone').click();
   if (panel?.id === 'pathPanel' && (actions.includes('pause') || moves.includes('back'))) return $('pathDone').click();
   if (panel?.id === 'statesPanel' && (actions.includes('dev') || actions.includes('pause') || moves.includes('back'))) return $('statesDone').click();
   if (panel?.id === 'devPanel') {
@@ -819,7 +862,7 @@ function frame(now) {
       if (a === 'mirror') { input.settings.vrMirror = !input.settings.vrMirror; menu.save(); }
       if (a === 'messages') { openMessages(null); break; }
       if (a === 'dev') { openTools(); break; }
-      if (paths.story && ['jump', 'again', 'nextTest'].includes(a)) { reply('That is a testing shortcut. It works on the developer path.'); continue; }
+      if (paths.story && ['jump', 'again', 'nextTest'].includes(a)) { reply('That is a testing shortcut. In the story, use Pause, then Developer override.'); continue; }
       if (a === 'jump') dev.app.jump();
       if (a === 'again') dev.app.again();
       if (a === 'nextTest') nextTest();
@@ -842,6 +885,7 @@ function frame(now) {
     // A mistake in the rules must never stop the picture: skip the rest of this frame and say so.
     if (game.field || game.light) { game.sight = view.sight(game.heli); game.crewLight = input.device === 'touch'; }
     try { while (bank >= STEP && !game.held && !game.frozen) { game.step(input, STEP); bank -= STEP; } } catch (e) { bank = 0; report(e); }
+    if (paths.story) past.watch(game);
     handleEvents();
     if ((saveIn -= dt) < 0) { saveIn = 5; saveGame(); }
   }
@@ -873,7 +917,7 @@ function report(e) { const text = e?.message ?? String(e); if (text === told) re
 addEventListener('error', e => report(e.error ?? e.message));
 document.body.dataset.device = input.device;
 setInterval(() => { document.body.dataset.device = input.device; }, 300);
-const goText = id => `${paths.begun(id) ? 'Continue' : 'Start'} the ${id === 'story' ? 'story' : 'developer path'}`, other = paths.story ? 'dev' : 'story';
+const goText = id => `${paths.begun(id) ? 'Continue' : 'Start'} ${id === 'dev' ? 'the developer path' : paths.list.all.length > 1 ? `“${paths.nameOf()}”` : 'the story'}`, other = paths.story ? 'dev' : 'story';
 $('go').textContent = goText(paths.at); $('goOther').textContent = goText(other); $('goOther').hidden = false;
 $('goOther').onclick = () => { switchPath(other); $('go').click(); };
 $('startNote').hidden = !paths.begun('dev') || paths.begun('story');
