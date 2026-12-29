@@ -117,6 +117,10 @@ body:has(#live:not([hidden])) #notes { right: 366px; }
 
 .sheet { position: fixed; inset: 0; margin: auto; width: min(440px, calc(100% - 32px)); height: max-content; max-height: calc(100% - 24px); overflow-y: auto; display: grid; gap: 10px; background: #23313af2; border-radius: 14px; padding: 22px; font-size: 19px; }
 .sheet p { margin: 0; font-weight: 500; }
+.menu { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .menu button { padding: 6px 8px; line-height: 1.1; } .menu.last { margin-top: 8px; }
+#pause h3 { margin: 6px 0 -4px; font-size: 19px; color: var(--gold); } #pauseNote { opacity: .85; }
+#go:not(:disabled), #goOther { display: grid; gap: 2px; padding: 9px 14px; line-height: 1.15; } #goOther[hidden] { display: none; } #start button span { font-size: 17px; font-weight: 500; }
+[data-device=vr] #howTo { display: none; } #howTo { min-width: 0; }
 button.focus { outline: 3px solid var(--gold); outline-offset: 2px; }
 .rows .card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; text-align: left; padding: 11px 14px; line-height: 1.25; }
 #hangarList, #jobsList { grid-auto-rows: max-content; }
@@ -221,7 +225,7 @@ body:not(.playing) :is(#trims, #top, #actions, #sight, #inset, #live, #marker, #
   #brief { font-size: 16px; line-height: 1.15; display: block; }
   h1, h2 { font-size: 32px; } .sheet { padding: 16px; font-size: 17px; gap: 8px; width: min(600px, calc(100% - 32px)); }
   #tunePanel, #controlsPanel, #testPanel, #devPanel, #notesPanel, #overridePanel, #pathPanel, #statesPanel, #hangar, #mapsPanel, #jobsPanel, #messagesPanel, #codexPanel { height: calc(100% - 16px); max-height: none; } #codexTabs { grid-auto-flow: column; grid-template-columns: none; } #codexTabs button { font-size: 15px; } #codexDone { min-height: 44px; }
-  #pause { grid-template-columns: 1fr 1fr; } #pause :is(h2, .main, p) { grid-column: 1 / -1; }
+  #pause { width: min(760px, calc(100% - 16px)); padding: 12px 16px; gap: 6px; } #pause .menu:not(.last) { grid-template-columns: repeat(4, 1fr); } #pause .main { min-height: 44px; }
 }
 @media (pointer: fine) and (min-height: 560px) and (min-width: 700px) { #gauge, #actions { bottom: 20px; } #gauge { left: 20px; } #trims { left: 88px; bottom: 20px; } #actions { right: 20px; } }
 /* Small screens show one setting at a time, so the view stays clear. */

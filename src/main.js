@@ -29,7 +29,7 @@ import { LivePanel, TuneMenu } from './tune.js';
 import { Messages, ago } from './messages.js';
 import { VERSION } from './version.js';
 import { load, save as packControls, slingNext, slingNow, tokenName, turnSling } from './controls.js';
-import { ControlsMenu, moveFocus, nudge } from './menu.js';
+import { ControlsMenu, moveFocus, moveGrid, nudge } from './menu.js';
 import { Codex } from './codexview.js';
 import { DevPanel, drawTabs, tabOf } from './devpanel.js';
 import { finishNow, gameAt, jump, nextFlight, nextUntested, service, startOver } from './devtools.js';
@@ -59,7 +59,7 @@ const controls = slot(KEY + '-controls'), weather = slot(KEY + '-wind'), clockAt
 /** The saved game of the path in hand. */
 const saved = () => paths.game();
 let game = saved();
-const saveGame = () => { if (!game.test) store.set(game.save()); };
+const saveGame = () => { if (!game.test && (started || store.get())) store.set(game.save()); };
 const input = new Input($('surface'), $('stickL'), $('stickR'), load(controls.get()));
 const sound = new Sound();
 let view;
@@ -159,9 +159,10 @@ function slingKey() {
 }
 $('inset').onclick = toggleSling;
 $('sling').onclick = () => { $('sling').blur(); toggleSling(); };
+let started = false; // nothing is saved for a game that was never flown
 function pause(on) {
   running = !on;
-  $('pause').hidden = !on || tuning; if (on) { showTime(); showPath(); $('freeBtn').textContent = game.free ? 'Notebook' : 'Free flight'; }
+  $('pause').hidden = !on || tuning; if (on) { showTime(); showPath(); $('freeBtn').textContent = game.free ? 'Notebook' : 'Free flight'; } else started = true;
   if (on && tuning) { $('tunePanel').hidden = false; tuner.refresh(); }
   if (!on) { tuning = false; document.activeElement?.blur(); }
   document.body.classList.toggle('playing', running);
@@ -182,8 +183,8 @@ let flatView = null;
 vr = new VR({
   get game() { return game; }, input, view, flying, frame: t => { try { frame(t); } catch (e) { report(e); } },
   panel: () => sheets() ?? (live.open ? $('live') : null), settings: () => live.show(), menu: () => { if (running) pause(true); }, resume: () => { only(null); pause(false); }, use: () => game.toggleHook(),
-  began: () => { $('pauseVR').hidden = true; flatView = view.mode; view.mode = 'cockpit'; only(null); pause(false); },
-  ended: () => { $('pauseVR').hidden = false; view.mode = flatView ?? 'chase'; view.eye = null; view.recentre(game.heli.yaw); view.resize(); if (running) pause(true); requestAnimationFrame(tick); },
+  began: () => { $('goVR').hidden = $('pauseVR').hidden = true; flatView = view.mode; view.mode = 'cockpit'; only(null); pause(false); },
+  ended: () => { $('goVR').hidden = $('pauseVR').hidden = false; view.mode = flatView ?? 'chase'; view.eye = null; view.recentre(game.heli.yaw); view.resize(); if (running) pause(true); requestAnimationFrame(tick); },
 });
 const enterVR = () => vr.start().catch(e => report(`VR did not start: ${e.message}`));
 for (const id of ['goVR', 'pauseVR']) $(id).onclick = enterVR;
@@ -195,8 +196,8 @@ tuner = new TuneMenu($('tuneList'), input, () => { saveControls(); menu.show(); 
 let live = null;
 menu.adopt(tuner);
 let tuning = false; // flying from the Tune screen, so pausing goes back to it
-$('tuneBtn').onclick = () => { $('pause').hidden = true; $('tunePanel').hidden = false; tuner.open(); };
-$('tuneBack').onclick = () => { tuning = false; $('tunePanel').hidden = true; $('pause').hidden = false; };
+$('tuneBtn').onclick = () => { only('tunePanel'); tuner.open(); };
+$('tuneBack').onclick = () => { tuning = false; openSettings('tuneBtn'); };
 $('tuneFly').onclick = () => { $('tunePanel').hidden = true; pause(false); tuning = true; };
 function thumbs() {
   const s = input.settings.swapThumbs;
@@ -204,8 +205,8 @@ function thumbs() {
   $('stickThumb').textContent = s ? 'Left thumb' : 'Right thumb';
 }
 thumbs(); showStyle();
-$('controls').onclick = $('tuneControls').onclick = () => { for (const id of ['pause', 'tunePanel']) $(id).hidden = true; $('controlsPanel').hidden = false; menu.open(); };
-$('controlsDone').onclick = () => { menu.cancel(); $('controlsPanel').hidden = true; $('pause').hidden = false; };
+$('controls').onclick = $('tuneControls').onclick = () => { only('controlsPanel'); menu.open(); };
+$('controlsDone').onclick = () => { menu.cancel(); openSettings('controls'); };
 // The message log, newest first.
 let messagesFrom = null;
 function openMessages(from) {
@@ -246,7 +247,7 @@ if (clockAt.get()) turnTime(true);
 
 // Settings over the running game
 live = new LivePanel($('live'), tuner, [{ name: 'Wind', value: windName, flip: nextWind }, { name: 'Time of day', value: timeName, flip: () => turnTime() }], () => menu.save());
-const flyLive = () => { for (const id of ['pause', 'tunePanel']) $(id).hidden = true; tuning = false; live.show(true); pause(false); };
+const flyLive = () => { only(null); tuning = false; live.show(true); pause(false); };
 $('liveBtn').onclick = flyLive; $('tuneLive').onclick = flyLive;
 
 // On a sideways phone the full medal list would cover the gauges, so a tap shows it for a few seconds.
@@ -495,9 +496,9 @@ $('overrideDone').onclick = () => only('pause');
 // The saves: several stories and the developer path.
 function showPath() {
   const s = paths.story;
-  $('pathBtn').textContent = `Saves: ${paths.name}`;
+  $('pauseNote').textContent = [paths.name, game.test ? 'Test flight' : about()].join(' · ');
+  $('toolsName').textContent = s ? 'Story' : 'Developer';
   $('notesBtn').hidden = $('overrideBtn').hidden = !s; $('devBtn').hidden = $('tests').hidden = s;
-  delete $('wipe').dataset.sure; $('wipe').textContent = s ? 'Start this story over' : 'Start the developer path over';
 }
 /** Saves the game in hand and flies on with another save, which starts from its last pad. */
 function switchPath(to, id) {
@@ -507,15 +508,33 @@ function switchPath(to, id) {
   fly(saved()); saveGame(); showPath();
 }
 const savesPanel = new SavesPanel($('pathList'), {
-  paths, version: VERSION, save: saveGame, backed: slot(KEY + '-backed'),
-  play: (at, id) => { switchPath(at, id); only(null); pause(false); },
+  paths, version: VERSION, save: saveGame, startOver: eraseSave, backed: slot(KEY + '-backed'),
+  play: (at, id) => { if (at !== paths.at || (paths.story && id !== paths.id)) switchPath(at, id); only(null); pause(false); },
   download: (name, text) => { const a = Object.assign(document.createElement('a'), { download: name, href: URL.createObjectURL(new Blob([text], { type: 'application/json' })) }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); },
   // What the page keeps in hand has to be read again, or it would write the old state back.
   restored: o => { dev.results = dev.app.tests.get() ?? {}; if (o.controls) { Object.assign(input.settings, load(controls.get())); thumbs(); showStyle(); } },
 });
 function openPaths() { saveGame(); only('pathPanel'); savesPanel.show(); $('pathDone').focus({ preventScroll: true }); }
 $('pathBtn').onclick = openPaths;
-$('pathDone').onclick = () => only('pause');
+$('pathDone').onclick = () => openHome('pathBtn');
+/** The main screen: go on with the save in hand, change between the story and the developer path, or open the saves. The flight behind it waits as it is. */
+function openHome(at = 'go') {
+  saveGame(); if (vr.on) $('goVR').hidden = true; showHome(); only('start'); $('start').scrollTop = 0; $(at).focus({ preventScroll: true });
+}
+const homeCard = (b, id) => {
+  const text = `${paths.begun(id) ? 'Continue' : 'Start'} ${id === 'dev' ? 'the developer path' : paths.list.all.length > 1 ? `“${paths.nameOf()}”` : 'the story'}`;
+  b.replaceChildren(Object.assign(document.createElement('strong'), { textContent: text }), Object.assign(document.createElement('span'), { textContent: paths.progress(id) })); b.hidden = false;
+};
+function showHome() {
+  const other = paths.story ? 'dev' : 'story';
+  homeCard($('go'), paths.at); homeCard($('goOther'), other); $('goOther').onclick = () => { switchPath(other); $('go').click(); };
+  $('startNote').hidden = !paths.begun('dev') || paths.begun('story'); $('pathBtn').hidden = false;
+  $('howTo').open = !paths.begun('dev') && !paths.begun('story'); // for a first visit
+}
+$('homeBtn').onclick = () => openHome();
+function openSettings(at = 'controls') { only('settingsPanel'); $(at).focus({ preventScroll: true }); }
+$('settingsBtn').onclick = () => openSettings();
+$('settingsDone').onclick = () => { only('pause'); $('settingsBtn').focus({ preventScroll: true }); };
 $('devBtn').onclick = openDev;
 $('devDone').onclick = () => only('pause');
 $('statesDone').onclick = () => { if (paths.story) return openOverride(); only('devPanel'); dev.show(); };
@@ -538,10 +557,11 @@ $('out').onclick = () => { $('out').blur(); door(game); };
 $('restart').onclick = () => { game.placeAtPad(); takeOver(); pause(false); };
 $('cargoBack').onclick = () => { game.returnCargo(); pause(false); toast('Cargo is back where it started'); };
 $('mute').onclick = () => { sound.mute(!sound.muted); $('mute').textContent = sound.muted ? 'Turn sound on' : 'Turn sound off'; };
-$('wipe').onclick = () => {
-  // Only the progress of this path goes. Notes and test results have their own place and stay.
-  if ($('wipe').dataset.sure) { if (paths.story) past.mark(game, 'Before starting the story over'); store.set(null); dev.last = null; tipped.clear(); fly(saved()); past.settle(game); saveGame(); pause(false); } else { $('wipe').dataset.sure = 1; $('wipe').textContent = `Erase ${paths.story ? 'story' : 'developer'} progress? Notes stay`; }
-};
+/** Starts the save in hand over. Only its progress goes. Notes and test results have their own place and stay. */
+function eraseSave() {
+  if (paths.story) past.mark(game, 'Before starting the story over');
+  store.set(null); dev.last = null; tipped.clear(); fly(saved()); past.settle(game); only(null); pause(false); saveGame();
+}
 addEventListener('resize', () => view.resize());
 addEventListener('pagehide', () => input.dual.release());
 document.addEventListener('visibilitychange', () => { if (document.hidden) input.dual.release(); if (document.hidden && running && !vr.on) pause(true); });
@@ -562,7 +582,7 @@ function hint(step) {
     vr: ['Take the collective with your left hand and squeeze to hold it. Pull it up slowly. It stays where you leave it.', `Your right hand holds the stick. Lean it to tilt${input.assist ? '' : ', and twist it like a jar lid for the pedals'}.`, 'The cards beside the controls name their buttons. X on the collective freezes the helicopter in a steady hover, and flies on.'],
     gamepad: [`Hold ${tokenName(b.colUp)} to raise the collective. It stays where you leave it.`,
       input.assist ? `Tilt with the ${tokenName(b.cyclic).toLowerCase()}.` : `Torque swings the nose right. Hold ${tokenName(b.pedalL)} to keep it straight.`,
-      b.trim && b.trimPedal ? `${tokenName(b.trim)} trims everything where you hold it, ${tokenName(b.trimPedal)} only the tail rotor. Hold to clear.` : 'Set up trim buttons under Pause, Controls.'],
+      b.trim && b.trimPedal ? `${tokenName(b.trim)} trims everything where you hold it, ${tokenName(b.trimPedal)} only the tail rotor. Hold to clear.` : 'Set up trim buttons under Pause, Settings, Controls.'],
   };
   return lines[input.device][step];
 }
@@ -799,11 +819,14 @@ function hud(dt) {
 }
 
 function menus(actions, moves) {
-  const panel = ['start', 'pause', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel', 'mapsPanel', 'messagesPanel', 'codexPanel', 'devPanel', 'statesPanel', 'notesPanel', 'overridePanel', 'pathPanel'].map($).find(p => !p.hidden);
+  const panel = ['start', 'pause', 'settingsPanel', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel', 'mapsPanel', 'messagesPanel', 'codexPanel', 'devPanel', 'statesPanel', 'notesPanel', 'overridePanel', 'pathPanel'].map($).find(p => !p.hidden);
   if (panel?.id === 'notesPanel' && (actions.includes('dev') || actions.includes('pause'))) return closeNotes(true);
   if (panel?.id === 'notesPanel' && moves.includes('back')) return closeNotes(false);
   if (panel?.id === 'overridePanel' && actions.includes('pause')) { only(null); return pause(false); }
   if (panel?.id === 'overridePanel' && moves.includes('back')) return $('overrideDone').click();
+  if (panel?.id === 'settingsPanel' && actions.includes('pause')) { only(null); return pause(false); }
+  if (panel?.id === 'settingsPanel' && moves.includes('back')) return $('settingsDone').click();
+  if (panel?.id === 'start' && started && moves.includes('back')) return only('pause');
   if (panel?.id === 'pathPanel' && (actions.includes('pause') || moves.includes('back'))) return $('pathDone').click();
   if (panel?.id === 'statesPanel' && (actions.includes('dev') || actions.includes('pause') || moves.includes('back'))) return $('statesDone').click();
   if (panel?.id === 'devPanel') {
@@ -832,6 +855,7 @@ function menus(actions, moves) {
     if (panel?.id === 'messagesPanel' && (m === 'up' || m === 'down')) { $('messagesList').scrollTop += m === 'up' ? -120 : 120; continue; }
     // While reading, up and down scroll, and left and right pick a button.
     if (panel?.id === 'codexPanel' && codex.reading && 'up down left right'.includes(m)) { if (m === 'up' || m === 'down') $('codexList').scrollTop += m === 'up' ? -120 : 120; else moveFocus(panel, m === 'left' ? -1 : 1); continue; }
+    if (moveGrid(panel, m)) continue;
     if (m === 'up') moveFocus(panel, -1);
     if (m === 'down') moveFocus(panel, 1);
     if (m === 'left' || m === 'right') nudge(panel, m === 'right' ? 1 : -1);
@@ -917,10 +941,7 @@ function report(e) { const text = e?.message ?? String(e); if (text === told) re
 addEventListener('error', e => report(e.error ?? e.message));
 document.body.dataset.device = input.device;
 setInterval(() => { document.body.dataset.device = input.device; }, 300);
-const goText = id => `${paths.begun(id) ? 'Continue' : 'Start'} ${id === 'dev' ? 'the developer path' : paths.list.all.length > 1 ? `“${paths.nameOf()}”` : 'the story'}`, other = paths.story ? 'dev' : 'story';
-$('go').textContent = goText(paths.at); $('goOther').textContent = goText(other); $('goOther').hidden = false;
-$('goOther').onclick = () => { switchPath(other); $('go').click(); };
-$('startNote').hidden = !paths.begun('dev') || paths.begun('story');
+showHome();
 showPath();
 $('go').disabled = false;
 self.claude?.hot?.snapshot?.(() => { saveGame(); return {}; });

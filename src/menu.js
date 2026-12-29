@@ -115,9 +115,25 @@ export class ControlsMenu {
 export function moveFocus(panel, step) {
   const all = [...panel.querySelectorAll('button, input, summary')].filter(b => !b.disabled && b.offsetParent && b.style.visibility !== 'hidden');
   const at = all.indexOf(document.activeElement), next = all[(at + step + all.length) % all.length] ?? all[0];
+  focusOn(panel, next);
+}
+function focusOn(panel, next) {
   panel.querySelectorAll('.focus').forEach(b => b.classList.remove('focus'));
   next.focus({ preventScroll: true }); next.classList.add('focus');
   next.scrollIntoView({ block: next.type === 'range' ? 'center' : 'nearest' });
+}
+
+/** Moves over the buttons that stand side by side in a `.menu`, the way they look. Returns false in every other panel. */
+export function moveGrid(panel, way) {
+  if (!panel.querySelector('.menu') || !['up', 'down', 'left', 'right'].includes(way)) return false;
+  const from = document.activeElement, mid = b => { const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+  if (!panel.contains(from) || from.tagName !== 'BUTTON') { moveFocus(panel, 1); return true; }
+  const at = mid(from), side = way === 'left' || way === 'right', sign = way === 'left' || way === 'up' ? -1 : 1;
+  const all = [...panel.querySelectorAll('button')].filter(b => b !== from && !b.disabled && b.offsetParent).map(b => { const m = mid(b); return { b, dx: m.x - at.x, dy: m.y - at.y }; });
+  const same = o => Math.abs(o.dy) < 12, near = side ? all.filter(o => same(o) && o.dx * sign > 0) : all.filter(o => !same(o) && o.dy * sign > 0);
+  near.sort((p, q) => (side ? Math.abs(p.dx) - Math.abs(q.dx) : Math.abs(p.dy) - Math.abs(q.dy) > 12 ? 1 : Math.abs(q.dy) - Math.abs(p.dy) > 12 ? -1 : Math.abs(p.dx) - Math.abs(q.dx)));
+  if (near.length) focusOn(panel, near[0].b); else if (!side) moveFocus(panel, sign); // around from the last to the first
+  return true;
 }
 
 /** Moves the focused slider one step. Returns false when nothing there slides. */

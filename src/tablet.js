@@ -21,7 +21,10 @@ export function itemsOf(panel) {
     const tag = e.tagName;
     if (e.matches('.liveMove, .curves')) return; // only for the page
     if (e.matches('.tabs, .liveHead')) out.push({ kind: 'row', cells: [...e.children].map(b => ({ el: b.tagName === 'BUTTON' ? b : null, text: words(b), on: b.getAttribute('aria-pressed') === 'true' })), text: '' });
-    else if (e.matches('.tune')) {
+    else if (e.matches('.menu')) {
+      const all = [...e.children].filter(shown);
+      for (let n = 0; n < all.length; n += 2) out.push({ kind: 'row', cells: all.slice(n, n + 2).map(b => ({ el: b, text: words(b), on: false })), text: '' });
+    } else if (e.matches('.tune')) {
       const s = e.querySelector('input'), undo = e.querySelector('.undo');
       out.push({ kind: 'slider', el: s, text: s.getAttribute('aria-label') ?? '', value: e.querySelector('output').textContent, at: (s.valueAsNumber - +s.min) / (+s.max - +s.min), more: [words(e.querySelector('p'))], undo: undo.style.visibility === 'hidden' ? null : undo });
     } else if (/^H[12]$/.test(tag)) out.push({ kind: 'title', text: words(e) });
