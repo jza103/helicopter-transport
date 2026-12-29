@@ -10,7 +10,9 @@ Raise the number in `src/version.js` and `package.json` with every update, then 
 
 Pause, then Test flights, jumps straight to a job stage or a practice situation without touching saved progress. The list is in `src/scenarios.js`, grouped by job.
 
-Pause, then Saves, has any number of story saves, each from the beginning, and the developer path with everything open. A story can be copied, renamed and deleted, and the last one deleted can be brought back. A backup file holds every save, all notes and test results, and the controls. Restoring one adds what is missing and writes over nothing. Starting over clears only the save in hand; notes, test results and settings always stay.
+The main screen starts the story or the developer path, and Pause, then Main screen, goes back to it at any time to change between them. The flight in hand waits as it is.
+
+Main screen, then Saves and backups, has any number of story saves, each from the beginning, and the developer path with everything open. A story can be copied, renamed and deleted, and the last one deleted can be brought back. A backup file holds every save, all notes and test results, and the controls. Restoring one adds what is missing and writes over nothing. Start over, beside the save in hand, clears only that one; notes, test results and settings always stay.
 
 In the story, Pause, then Story notes, or the key left of 1, keeps notes with the moment they were written. The testing shortcuts are off there.
 
@@ -40,7 +42,7 @@ The Mule can wear floats, fitted in the Hangar, and land on water with them. Coa
 
 Open the page in the browser of a Quest 3, or in Chrome or Edge on a computer with a headset connected, and press Fly in VR. The button is there only when the browser has a headset. VR needs an https page, so the one-file build cannot start it.
 
-- Squeeze a grip to take hold of a control. The right hand holds the cyclic: move your hand forward, back or sideways to tilt, twist it for the pedals. Under Controls, VR, it can follow your wrist instead. The left hand pulls the collective up and pushes it down.
+- Squeeze a grip to take hold of a control. The right hand holds the cyclic: move your hand forward, back or sideways to tilt, twist it for the pedals. Under Settings, Controls, VR, it can follow your wrist instead. The left hand pulls the collective up and pushes it down.
 - Cyclic: A trims the lean where you hold it, hold A to take the trim off. B works the hook. The thumbstick nudges the trim.
 - Collective: X freezes the helicopter in a steady hover, and flies on from it. Hold X to take the pedal trim off. Y turns the sling screen on and off. The thumbstick trims the pedals.
 - Hold B or Y and move that thumbstick to change settings in flight, such as sensitivity or vibration: up and down pick one, left and right change it, the lower button puts it back. The value shows above the panel.
@@ -55,9 +57,9 @@ Open the page in the browser of a Quest 3, or in Chrome or Edge on a computer wi
 - The yellow lamp on top of the panel is a handle: hold it and point your hand to aim the searchlight or the camera. The trigger switches the light, or infrared on the jobs that have it, which shows on the screen at your right.
 - A mirror ahead of the nose shows what is under you. The blue knob aims it, and its trigger folds the mirror away.
 
-Pause, then Controls, has a tab each for general settings, controller, touch and keyboard, and VR, with the switches, buttons and sliders of each.
+Pause, then Settings, has the controls, the feel, the sling view, wind and sound. Controls there has a tab each for general settings, controller, touch and keyboard, and VR, with the switches, buttons and sliders of each.
 
-Pause, then Tune the feel, has presets and a slider for almost everything about the helicopter and the missions, plus an export. Flight numbers live in `src/tuning.js`; the sliders, control defaults and presets are in `src/feel.js`. To make an export the new default, copy its `tune.flight` values into `tuning.js`, `tune.feel` into `FEEL_DEFAULTS`, and the rest into `defaults()` in `controls.js`.
+Pause, Settings, then Tune the feel, has presets and a slider for almost everything about the helicopter and the missions, plus an export. Flight numbers live in `src/tuning.js`; the sliders, control defaults and presets are in `src/feel.js`. To make an export the new default, copy its `tune.flight` values into `tuning.js`, `tune.feel` into `FEEL_DEFAULTS`, and the rest into `defaults()` in `controls.js`.
 
 | File | What it holds |
 | --- | --- |
