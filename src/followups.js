@@ -3,6 +3,7 @@
 // there is no rendering here.
 import { TUNE as T } from './tuning.js';
 import { AIRCRAFT, downwash, loudness } from './aircraft.js';
+import { heatLabel, stowHeat, wearHeat } from './field.js';
 import { discomfort, fansBelow } from './missions.js';
 import { callOut } from './snow.js';
 import { BURNT } from './terrain.js';
@@ -25,7 +26,7 @@ export const fansWithin = g => 14 * downwash(g.craft);
 const left = f => f.spots.filter(s => !s.done);
 export const mopup = {
   restart: true, lamp: true, noLight: true, dark: () => 0.22, searching: f => f.phase === 'search',
-  button: g => { g.ir = !g.ir; }, label: g => (g.ir ? 'Normal view' : 'Infrared'),
+  button: g => wearHeat(g), label: heatLabel,
   start() {
     const from = Math.floor(Math.random() * BURNT.length);
     // Each one smolders a short walk from a place where a light helicopter can land.
@@ -56,7 +57,7 @@ export const mopup = {
       for (const o of f.hot) o.seen = o === f.on ? o.seen + dt : Math.max(0, (o.seen ?? 0) - dt);
       if (f.on?.seen >= 1.5) {
         if (f.on.kind === 'rock') { f.on.known = true; g.emit('miss', 'Only a rock that is still warm. Keep looking.'); }
-        else { f.on.found = true; f.at = f.on; f.phase = 'land'; g.ir = false; g.emit('delivered', 'That is a hot spot. Land within a short walk of it, but not right beside it.'); }
+        else { f.on.found = true; f.at = f.on; f.phase = 'land'; stowHeat(g); g.emit('delivered', 'That is a hot spot. Land within a short walk of it, but not right beside it.'); }
       }
       return;
     }

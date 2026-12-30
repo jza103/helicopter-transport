@@ -29,6 +29,7 @@ export const SECTIONS = [
     ['assistVR', 'Tail rotor assist'],
     ['vrSnap', 'On foot: turning', 'In steps', 'Smooth'],
     ['vrLabels', 'Names of the buttons beside each control'],
+    ['vrTablet', 'Tablet beside the panel while flying. Menus always open on it', 'Shown', 'Put away'],
     ['vrMirror', 'Mirror outside, to see under the helicopter', 'Turned to you', 'Folded away'],
   ] },
 ];

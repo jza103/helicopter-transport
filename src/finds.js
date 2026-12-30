@@ -41,6 +41,11 @@ const shown = g => { const f = findOf(g.seek); return f && f.map === g.map && !i
 export const findTarget = (g, f = shown(g)) => f && { ...siteOf(g, f), label: f.name };
 
 /* ---- The light ---- */
+/** On and off, also on the jobs that need the light: for a lamp that the player aims by hand, which needs no lock. */
+export function switchLamp(g) {
+  if (!canLock(g)) return toggleLight(g);
+  g.lampOff = !g.lampOff; g.emit('light', g.lampOff ? 'Light off' : 'Light on');
+}
 /** The light switch. It says why when there is nothing to switch. */
 export function toggleLight(g) {
   if (canLock(g)) return lockLamp(g);
@@ -54,7 +59,7 @@ export function stepFinds(g, dt) {
   const h = g.heli, dark = darkness(g) > 0.3;
   g.near = null; g.glint = null;
   if (g.inLesson || g.crashed) return;
-  const all = left(g), lit = lampLit(g) && dark && !g.ir && !h.grounded;
+  const all = left(g), lit = lampLit(g) && dark && !h.grounded;
   // A crew member at the lamp helps those who have no stick or mouse to aim it with.
   if (lit && g.crewLight && g.sight) { const f = all.filter(f => f.how === 'light' && flat(siteOf(g, f), g.sight) < 45)[0]; g.glint = f ? siteOf(g, f) : null; }
   const l = lit ? lamp(g) : null;

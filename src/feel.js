@@ -298,6 +298,7 @@ export const GROUPS = [
     p('vrSeatBack', 'Seat: back', -30, 30, 1, 'cm', 'Moves you away from the panel, or closer to it.', 100),
   ] },
   { id: 'vrmore', set: 'feel', name: 'VR: vibration, walking and mirror', items: [
+    p('vrScreen', 'Second screen: size', 0.6, 1.6, 0.1, '%', 'How large the screen beside the panel is. It is only there while it has something to show.', 100),
     p('vrHaptic', 'Vibration', 0, 2.5, 0.1, '%', 'How strongly the controllers shake: clicks as controls move, stops, buttons and warnings. In the cockpit: hold Y on the collective and move its thumbstick.', 100),
     p('vrTurn', 'On foot: turning speed', 45, 540, 15, '°/s', 'How fast you turn at full thumbstick when you walk around.'),
     p('vrTurnCurve', 'On foot: turning curve', 1, 4, 0.1, '', '1 is a straight line. Higher turns slower for a small push, and as fast at full.'),
@@ -317,7 +318,7 @@ export const FEEL_DEFAULTS = {
   padCyclicSens: 1, padCyclicCurve: 1.5, padCyclicDead: 0.12, padPedalSens: 1, padPedalCurve: 2.2, padPedalDead: 0.02, padPedalRamp: 2.4, triggerForce: 0.7, triggerLink: 0.7,
   padLeverSens: 0.42, padLeverCurve: 1.5, padLeverDead: 0.05, padLeverStart: 0.1, padLeverRamp: 0.9, padSmooth: 0, padTrimStep: 0.3, padPedalStep: 0.16, lookSpeed: 2.4, lookCurve: 1.5,
   touchCyclicSens: 1, touchCyclicCurve: 1.8, touchCyclicDead: 0, touchReach: 96, touchLeverFine: 520, touchLeverFast: 190, touchPedalSens: 1, touchPedalCurve: 1.5, touchPedalDead: 0.3,
-  vrReach: 0.12, vrTurn: 240, vrTurnCurve: 1.5, vrTilt: 28, vrSlide: 0.4, vrCyclicCurve: 1.3, vrCyclicDead: 0.02, vrSmooth: 0.04, vrTwist: 35, vrTwistDead: 4, vrTwistCurve: 1.4, vrPedalTrim: 0.2, vrTravel: 0.28, vrLeverHigh: 0, vrStickHigh: 0, vrSeatUp: 0, vrSeatBack: 0, vrMirrorUp: 0, vrMirrorSide: 0, vrMirrorWide: 60, vrHaptic: 1.2,
+  vrReach: 0.12, vrTurn: 240, vrTurnCurve: 1.5, vrTilt: 28, vrSlide: 0.4, vrCyclicCurve: 1.3, vrCyclicDead: 0.02, vrSmooth: 0.04, vrTwist: 35, vrTwistDead: 4, vrTwistCurve: 1.4, vrPedalTrim: 0.2, vrTravel: 0.28, vrScreen: 1, vrLeverHigh: 0, vrStickHigh: 0, vrSeatUp: 0, vrSeatBack: 0, vrMirrorUp: 0, vrMirrorSide: 0, vrMirrorWide: 60, vrHaptic: 1.2,
   messageTime: 1, slingSize: 1, slingWidth: 6.5, slingAngle: 0, mirrorWide: 60, mirrorTilt: 22,
   keyCyclicSens: 1, keyCyclicRamp: 1.8, keyCyclicBack: 5, keyLeverSens: 0.26,
 };

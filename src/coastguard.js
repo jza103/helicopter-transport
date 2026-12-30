@@ -5,7 +5,7 @@ import { TUNE as T } from './tuning.js';
 import { downwash } from './aircraft.js';
 import { PONTOON, SLIP } from './city.js';
 import { offSwell, onFloats, surfaceAt, swellFrom, swellOf, towards } from './floats.js';
-import { lamp } from './field.js';
+import { lamp, tooDim } from './field.js';
 import { discomfort, stowed } from './missions.js';
 import { WATER } from './world.js';
 
@@ -186,7 +186,7 @@ export const liferaft = {
     searchBrief(g, f) {
       if (far(g.heli, MAYDAY) > MAYDAY.r + 40) return 'A yacht went down in the night, and four people are in a life raft. Fly to where they last called from.';
       if (f.flare) return `A red flare is burning to the ${towards(g.heli, f.flare)}. Fly there, and sweep the light over the water.`;
-      if (!(f.lamp?.power > 0)) return 'Too far away for the light. Fly lower.';
+      if (!(f.lamp?.power > 0)) return tooDim(g, 'Fly lower');
       return f.seen > 0.2 ? 'Something orange down there. Hold the light still.' : f.flares ? 'Sweep the sea with the light. The button asks the raft for a flare, and they have only a few.' : 'No flares left. Look for the blinking light on the raft.';
     },
     go: 'The raft is drifting with the swell. Land near it and bring your floats right beside it.',

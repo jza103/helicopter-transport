@@ -3,7 +3,7 @@ import { TUNE as T } from './tuning.js';
 import { AIRCRAFT, specOf } from './aircraft.js';
 import { newHeli, stepHeli, massOf, hoverMass } from './flight.js';
 import { windAt } from './wind.js';
-import { aimsLamp, aimsLight, fieldOf } from './field.js';
+import { aimsLamp, aimsLight, fieldOf, stowHeat } from './field.js';
 import { newCrew, stepCrew } from './crew.js';
 import { stepWires } from './saw.js';
 import { setUp, borrow, giveBack } from './school.js';
@@ -183,7 +183,7 @@ export class Game {
     }));
     for (const c of this.cargo) c.y = groundHeight(c.x, c.z);
     this.crew = newCrew(this.current); this.walk = null; if (this.heli) this.heli.salt = 0;
-    this.movers = []; this.snow = newSnow(); this.rain = { ...newRain(), here: this.rain.here }; this.field = fieldOf(this)?.start(this) ?? null; this.ir = false;
+    this.movers = []; this.snow = newSnow(); this.rain = { ...newRain(), here: this.rain.here }; this.field = fieldOf(this)?.start(this) ?? null; stowHeat(this); this.lampOff = false;
   }
 
   returnCargo() {
@@ -244,7 +244,7 @@ export class Game {
     return this.cargo.find(c => !c.delivered && !c.lost && Math.hypot(c.x - this.hook.x, c.y + (c.tall ?? 1.2) - this.hook.y, c.z - this.hook.z) < T.hookReach) ?? null;
   }
 
-  /** On night jobs the hook button switches between searchlight and infrared. */
+  /** On night jobs the hook button puts infrared on and off. */
   get lampOn() { return aimsLamp(this) && !this.heli.grounded; }
   /** The middle of the view aims something: a searchlight or a camera. */
   get aiming() { return this.lampOn || aimsLight(this) || (!!fieldOf(this)?.camera && (fieldOf(this).searching?.(this.field) ?? true) && !this.heli.grounded); }

@@ -695,7 +695,7 @@ export class View {
     if (this.last !== game) { this.last = game; this.dark = want; } else this.dark += Math.sign(want - this.dark) * Math.min(Math.abs(want - this.dark), dt * 0.3);
     this.tint ??= new THREE.Color();
     const tone = this.tones, k = this.dark, mix = (c, day, night) => c.set(day).lerp(this.tint.set(night), k);
-    this.hemi.intensity = this.ir && !this.vr ? 1.7 : 1.7 - 1.35 * k; mix(this.hemi.color, tone.above, 0x6f8fd0); mix(this.hemi.groundColor, tone.below, 0x1c2740);
+    this.hemi.intensity = this.ir ? 1.7 : 1.7 - 1.35 * k; mix(this.hemi.color, tone.above, 0x6f8fd0); mix(this.hemi.groundColor, tone.below, 0x1c2740);
     this.sun.intensity = 3 - 2.55 * k; mix(this.sun.color, tone.sun, 0x9fbcf0);
     const u = this.dome.material.uniforms; mix(u.a.value, tone.haze, 0x1b2a44); mix(u.b.value, tone.zenith, 0x070c18); u.glow.value = 1 - 0.93 * k;
     mix(this.s.fog.color, tone.haze, 0x142036);
@@ -706,6 +706,7 @@ export class View {
     // A downpour is a gray curtain: less light, and only the near trees show.
     const wet = Math.min(1, game.rain.here * T.rainThick), curtain = Math.min(1.5, game.rain.here * T.rainThick);
     if (wet > 0.01) { for (const c of [this.s.fog.color, u.a.value, u.b.value]) c.lerp(this.tint.set(0x82929a), wet * 0.9); u.glow.value *= 1 - wet; this.sun.intensity *= 1 - 0.75 * wet; this.hemi.intensity *= 1 - 0.25 * wet; this.s.fog.near += (20 - this.s.fog.near) * wet ** 0.5; this.s.fog.far += (260 / Math.max(1, curtain) - this.s.fog.far) * wet ** 0.5; }
+    if (this.ir) { for (const c of [this.s.fog.color, u.a.value, u.b.value]) c.setScalar(c.r * 0.3 + c.g * 0.59 + c.b * 0.11); u.glow.value = 0; }
     const f = this.ir ? 'grayscale(1) contrast(1.05) brightness(1.15)' : ''; if (this.filter !== f) { this.filter = f; this.r.domElement.style.filter = f; }
   }
 
