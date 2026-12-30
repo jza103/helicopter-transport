@@ -1,4 +1,4 @@
-// Draws the rigging yard beside the sawmill: its ground, the two cranes with their booms and hooks, and the four loads.
+// Draws the rigging yard beside the sawmill: its ground, the two cranes with their booms and hooks, and the loads.
 import * as THREE from '../vendor/three.min.js';
 import { C, mat, box, cyl, put, cast, fuse, person } from './parts.js';
 import { CRANES, RIG_YARD } from './terrain.js';
@@ -22,6 +22,14 @@ export function yardLoad(kind) {
     const glass = mat(0x9fd0dc, { transparent: true, opacity: 0.6 }); part(1, 0.14, 4.2, dark, 0, 0.07, 0);
     for (const x of [-0.34, 0, 0.34]) { part(0.03, 1.3, 3.8, glass, x, 0.85, 0); for (const y of [0.2, 0.85, 1.52]) part(0.09, 0.09, 4, wood, x, y, 0); for (const z of [-1, 0, 1]) part(0.09, 1.35, 0.09, wood, x, 0.85, z); part(0.1, 1.4, 0.14, red, x, 0.85, -1.95); part(0.1, 1.4, 0.14, blue, x, 0.85, 1.95); }
     for (const z of [-1.9, 1.9]) part(1, 0.12, 0.12, pale, 0, 1.3, z); eyes(0.5, 1.3, [-1.9, 1.9]);
+  } else if (kind === 'girder') {
+    for (const y of [0.1, 0.74]) part(0.6, 0.12, 6, steel, 0, y, 0); part(0.14, 0.55, 6, steel, 0, 0.42, 0);
+    part(0.62, 0.78, 0.3, red, 0, 0.42, -2.9); part(0.62, 0.78, 0.3, blue, 0, 0.42, 2.9); eyes(0.34, 0.8, [-2.6, -1.2, 1.2, 2.6]);
+  } else if (kind === 'pump') {
+    part(1.1, 0.16, 3.1, dark, 0, 0.08, 0.65); part(0.9, 0.85, 0.8, red, 0, 0.6, -0.5); part(0.4, 0.15, 0.4, dark, 0, 1.1, -0.5);
+    const tank = cyl(0.45, 0.45, 1.1, mat(0xe0a526), 16); tank.rotation.x = Math.PI / 2; put(g, tank, 0, 0.62, 0.75);
+    const reel = cyl(0.4, 0.4, 0.55, dark, 16); reel.rotation.z = Math.PI / 2; put(g, reel, 0, 0.62, 1.85); for (const s of [-1, 1]) part(0.08, 0.85, 0.9, blue, s * 0.34, 0.55, 1.85);
+    eyes(0.55, 0.9, [-0.5, 0.9, 1.9]);
   } else if (kind === 'beam') {
     for (const y of [0.13, 0.77]) part(0.7, 0.14, 9.6, red, 0, y, 1.5); part(0.16, 0.6, 9.6, red, 0, 0.45, 1.5); for (const z of [-1.4, 0.8, 3.4, 5.8]) part(0.6, 0.6, 0.1, dark, 0, 0.45, z);
     // The winch sits on one end.
@@ -34,7 +42,7 @@ export function yardLoad(kind) {
 export class YardView {
   constructor(land, scene) {
     const g = put(land, new THREE.Group(), RIG_YARD.x, RIG_YARD.y, RIG_YARD.z), dark = mat(C.dark), yellow = mat(0xe8a81f), cream = mat(C.cream), wood = mat(C.wood), tire = mat(0x33373b);
-    put(g, box(27, 0.08, 15, mat(0xa8946f)), 0, 0.03, -0.5); for (const s of [-1, 1]) { put(g, box(27, 0.04, 0.16, cream), 0, 0.08, s * 7.4 - 0.5); put(g, box(0.16, 0.04, 15, cream), s * 13.4, 0.08, -0.5); }
+    put(g, box(32, 0.08, 15, mat(0xa8946f)), 0, 0.03, -0.5); for (const s of [-1, 1]) { put(g, box(32, 0.04, 0.16, cream), 0, 0.08, s * 7.4 - 0.5); put(g, box(0.16, 0.04, 15, cream), s * 15.9, 0.08, -0.5); }
     // A board with straps to choose from.
     for (const s of [-1, 1]) put(g, box(0.14, 2, 0.14, wood), 11.5 + s, 1, 6.2); put(g, box(2.4, 0.9, 0.08, wood), 11.5, 1.6, 6.2); for (let i = 0; i < 6; i++) put(g, box(0.09, 0.5 + i * 0.07, 0.1, mat(0xf2a22e)), 10.6 + i * 0.36, 1.6, 6.28);
     for (const { x, z } of CRANES) {
@@ -44,12 +52,13 @@ export class YardView {
     }
     cast(g);
     // What moves: the turning top with its cab, a boom that reaches as far as it has to, the wire and the hook.
-    this.g = new THREE.Group(); scene.add(this.g); const steel = mat(0x565e64), red = mat(C.red);
-    this.cranes = CRANES.map(p => {
+    this.g = new THREE.Group(); scene.add(this.g); const steel = mat(0x565e64);
+    this.cranes = CRANES.map((p, k) => {
+      const paint = mat(k ? BLUE : RED);
       const top = put(this.g, new THREE.Group(), p.x, p.y, p.z + 0.4);
-      put(top, cyl(1, 1.1, 0.4, dark, 14), 0, 1.7, 0); put(top, box(1.7, 1, 2.2, yellow), 0, 2.4, 0.9); put(top, box(0.9, 1.3, 1.2, cream), -1.25, 2.4, -0.2); put(top, box(0.92, 0.6, 1.1, mat(0x24404d)), -1.25, 2.7, -0.28); put(top, box(1.5, 0.8, 0.6, dark), 0, 2.3, 2.1); fuse(cast(top));
-      const boom = cast(box(0.55, 0.55, 1, yellow)), inner = cast(box(0.36, 0.36, 1, cream)), wire = cyl(0.035, 0.035, 1, steel, 5), hook = new THREE.Group();
-      put(hook, cyl(0.2, 0.2, 0.34, red, 8), 0, 0.42, 0); put(hook, new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.045, 6, 12, 4.6), dark), 0, 0.14, 0); cast(hook);
+      put(top, cyl(1, 1.1, 0.4, dark, 14), 0, 1.7, 0); put(top, box(1.7, 1, 2.2, yellow), 0, 2.4, 0.9); put(top, box(0.9, 1.3, 1.2, cream), -1.25, 2.4, -0.2); put(top, box(0.92, 0.6, 1.1, mat(0x24404d)), -1.25, 2.7, -0.28); put(top, box(1.5, 0.8, 0.6, dark), 0, 2.3, 2.1); put(top, box(1.74, 0.3, 2.24, paint), 0, 3.05, 0.9); fuse(cast(top));
+      const boom = cast(box(0.55, 0.55, 1, yellow)), inner = cast(box(0.36, 0.36, 1, paint)), wire = cyl(0.035, 0.035, 1, steel, 5), hook = new THREE.Group();
+      put(hook, cyl(0.2, 0.2, 0.34, paint, 8), 0, 0.42, 0); put(hook, new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.045, 6, 12, 4.6), dark), 0, 0.14, 0); cast(hook);
       this.g.add(boom, inner, wire, hook); return { p, top, boom, inner, wire, hook, at: new THREE.Vector3(p.x, p.y + 6, p.z + 5) };
     });
     const m = (this.man = person(0xe8782a)); put(m, new THREE.Mesh(new THREE.SphereGeometry(0.23, 8, 5, 0, 7, 0, 1.6), cream), 0, 1.7, 0);

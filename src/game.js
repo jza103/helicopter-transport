@@ -71,7 +71,7 @@ export class Game {
     }
     this.loadCargo();
     if (saved?.cut) restoreCuts(this.field, saved.cut);
-    if (saved) this.cargo.forEach((c, i) => { if (saved.cargo?.[i]) Object.assign(c, saved.cargo[i]); if (c.straps) tie(c); });
+    if (saved) this.cargo.forEach((c, i) => { const was = saved.cargo?.[i]; if (was && (!c.kind || !was.straps?.length || !c.straps || was.straps.length === c.straps.length)) Object.assign(c, was); if (c.straps) tie(c); });
     const run = this.run;
     this.placeAtPad();
     this.run = run; // coming back to a save is not a new attempt

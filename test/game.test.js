@@ -1858,7 +1858,7 @@ function tryLift(g) {
   if (footLabel(g) === 'Lower it') { g.toggleHook(); settle(g, 5); } assert.equal(g.field.phase, 'ground'); assert.ok(!c.held); return { top, c, text: g.events.map(e => e.text).join(' '), said: c.said };
 }
 test('the rigging yard: every load can be rigged for gold with what the cranes show, and it ends back in the helicopter', () => {
-  const g = atYard('yardbench'); assert.ok(inYard(g) && g.walk); g.field.c = g.cargo[0]; const [bench, engine, windows, beam] = g.cargo;
+  const g = atYard('yardbench'); assert.ok(inYard(g) && g.walk); g.field.c = g.cargo[0]; const [bench, engine, windows, girder, beam, pump] = g.cargo;
   let r = tryLift(g); assert.ok(r.top > 1.2 && !bench.best); assert.match(r.said, /blue end down.*longer straps hangs low/);
   yardStrap(g, 'blue end', 2); r = tryLift(g); assert.ok(bench.best < 1); assert.match(r.text, /^.*Level\. Straps of equal length/); assert.match(g.brief, /On to the diesel engine/);
   const go = c => { Object.assign(g.walk, { x: c.x, z: c.z + 3.6 }); settle(g, 0.1); assert.equal(load(g), c); };
@@ -1867,10 +1867,19 @@ test('the rigging yard: every load can be rigged for gold with what the cranes s
   yardStrap(g, 'flywheel', 2.4); yardStrap(g, 'radiator', 3.2); tryLift(g); assert.ok(engine.best < BAR.gold, hangs(engine));
   go(windows); r = tryLift(g); assert.ok(!windows.best); assert.match(r.said, /Longer straps pull more upright/); assert.ok(g.events.some(e => e.type === 'creak'));
   for (const end of ['red end', 'blue end']) yardStrap(g, end, 3); tryLift(g); assert.ok(windows.best < 1);
-  go(beam); yardStrap(g, 'winch', 2.4); g.walk.z = beam.z + 3.6; g.walk.x = beam.x; settle(g, 0.1); g.toggleHook(); assert.match(g.events.at(-1).text, /other crane has nothing/);
-  yardStrap(g, 'thin end', 2.4); r = tryLift(g); assert.ok(r.top < 0.05, 'too heavy for one crane'); assert.match(r.said, /crane at the winch would carry 1,?\d\d0 kg/);
+  // An even load on two cranes first: places just as far from its middle share it.
+  go(girder); yardStrap(g, 'red end', 2.4); assert.match(g.events.map(e => e.text).join(' '), /red crane takes the straps at the red end/); g.walk.z = girder.z + 3.6; g.walk.x = girder.x; settle(g, 0.1); g.toggleHook(); assert.match(g.events.at(-1).text, /One crane has nothing/);
+  yardStrap(g, 'blue joint', 2.4); r = tryLift(g); assert.ok(r.top < 0.05); assert.match(r.said, /blue crane, on the straps at the blue joint, would have to lift 1,\d\d0 kg/);
+  yardStrap(g, 'blue joint', 0); yardStrap(g, 'blue end', 2.4); tryLift(g); assert.ok(girder.best < 1);
+  go(beam); yardStrap(g, 'winch', 2.4);
+  yardStrap(g, 'thin end', 2.4); r = tryLift(g); assert.ok(r.top < 0.05, 'too heavy for one crane'); assert.match(r.said, /red crane, on the straps at the winch, would have to lift 1,\d\d0 kg/);
+  // A third place would have no crane.
+  const third = onLoad(beam, { x: 1.35, y: 0.7, z: 0.8 }); Object.assign(g.walk, { x: third.x, z: third.z }); settle(g, 0.1); assert.equal(footLabel(g), 'Both cranes are taken'); g.toggleHook(); assert.equal(strapsOn(beam), 4);
   yardStrap(g, 'thin end', 0); yardStrap(g, 'last joint', 2.4); r = tryLift(g); assert.ok(beam.best < BAR.pass && beam.best > BAR.gold); assert.match(r.said, /winch down.*Shorten the straps at the winch/); assert.equal(standing(g).medal, 2);
-  yardStrap(g, 'winch', 2); yardStrap(g, 'last joint', 2.8); tryLift(g); assert.ok(beam.best < 1); assert.ok(!g.did('rigyard')); assert.match(g.target().label, /Get back in/);
+  yardStrap(g, 'winch', 2); yardStrap(g, 'last joint', 2.8); tryLift(g); assert.ok(beam.best < 1); assert.ok(!g.did('rigyard')); assert.match(g.target().label, /Get back in/); assert.match(g.brief, /try the bonus first/);
+  // The bonus load gives no chalk and no advice, and the job does not wait for it.
+  go(pump); assert.ok(pump.blind); yardStrap(g, 'motor', 2.4); yardStrap(g, 'tank', 2.4); r = tryLift(g); assert.match(r.said, /^It hangs \d+° \w+ (end |reel )?down\.$/);
+  yardStrap(g, 'tank', 0); yardStrap(g, 'motor', 2.4); yardStrap(g, 'hose reel', 3); tryLift(g); assert.ok(pump.best < 1);
   const n = new Game(JSON.parse(JSON.stringify(g.save()))); assert.deepEqual(n.cargo.map(c => c.straps), g.cargo.map(c => c.straps));
   Object.assign(g.walk, { x: g.heli.x + 2.5, z: g.heli.z }); settle(g, 0.1); door(g); settle(g, 0.1); assert.equal(g.medals.rigyard, 3); assert.ok(!g.walk);
 });

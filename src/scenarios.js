@@ -184,7 +184,9 @@ const JOB_FLIGHTS = {
     { id: 'yardbench', name: 'In the yard, at the saw bench', yard: 0 },
     { id: 'yardengine', name: 'In the yard, at the heavy engine', yard: 1 },
     { id: 'yardwindows', name: 'In the yard, at the window frames', yard: 2 },
-    { id: 'yardbeam', name: 'In the yard, two cranes and the beam', yard: 3 },
+    { id: 'yardbeam', name: 'In the yard, two cranes and the winch beam', yard: 4 },
+    { id: 'yardgirder', name: 'In the yard, two cranes and the even girder', yard: 3 },
+    { id: 'yardpump', name: 'In the yard, the bonus pump set', yard: 5 },
   ].map(s => (s.yard === undefined ? s : { ...s, landed: true, turn: 0, at: { x: MILL.x, z: MILL.z, up: 0 } })),
   jaguar: [
     { id: 'jaguar', name: 'From the trading post' },
@@ -367,7 +369,7 @@ const JOB_FLIGHTS = {
     { id: 'student', name: 'The whole lesson, from the pad', craft: 'small' },
     { id: 'studentDrift', name: 'The student has the cyclic, and drifts', craft: 'small', set: { n: 3 }, turn: 0, at: { x: BASE.x + 20, z: BASE.z - 45, up: 10 } },
     { id: 'studentPedals', name: 'Show the pedals', craft: 'small', set: { n: 4 }, turn: 0, at: { x: BASE.x + 20, z: BASE.z - 45, up: 10 } },
-    { id: 'studentLand', name: 'All controls are yours, fly back and land', craft: 'small', set: { n: 6 }, face: BASE, at: { x: BASE.x + 20, z: BASE.z - 45, up: 10 } },
+    { id: 'studentLand', name: 'All controls are yours, round the rings and land', craft: 'small', set: { n: 6 }, face: BASE, at: { x: BASE.x + 20, z: BASE.z - 45, up: 10 } },
   ],
   circuit: [
     { id: 'circuit', name: 'Both circuits, from the pad', craft: 'small' },

@@ -31,7 +31,7 @@ const LIST = {
   124: ['circuit', 'Do you see the mistakes before the screen tells you? Do you rather speak or take the controls?'],
   126: ['stranded', 'Did you notice the driver by yourself? Is carrying, loading and strapping the box fun or a chore? In VR: do your hands do what you expect?'],
   127: ['watch', 'Do you land close or walk further? Do tired arms make that a real choice?'],
-  125: ['rigyard', 'Do you see from the lift what is wrong with your straps? Which of the four loads taught you most, and which was fiddly?'],
+  125: ['rigyard', 'Is it clear now which crane takes which straps, and what to change after a lift? Did the even girder prepare you for the winch beam, and was the bonus pump set fair?'],
   128: ['flatbed', 'Is a truck bed small enough to be exciting without being unfair? Can you match the speed of the moving truck, and is 25 km/h right?'],
   129: ['loading', 'Do you notice the crew turning the load for you? Is setting it down in the right place satisfying or fiddly? Are six loads the right number?'],
   130: ['treetop', 'Did you spot the model by yourself? Can you follow the voice beside you? Is the second tree a good next step or too hard?'],

@@ -26,6 +26,7 @@ function teacher(g, input, mode) {
     if (st?.mine && !(f.pause > 0) && f.over === undefined) {
       if (st.id === 'showLever') climb(h.y - h.agl + (f.goal ? 5 : 10));
       else if (st.id === 'showCyclic') goTo(o.spot);
+      else if (st.id === 'round') { goTo(o.spot); climb(BASE.y + 10); }
       else if (st.id === 'showYaw') input.yaw = clamp(-off(Math.atan2(h.x - o.look.x, h.z - o.look.z), h.yaw) * 0.8 + h.yawV * 0.5, -0.6, 0.6);
       else if (h.grounded && f.flew) input.lever = Math.max(0, input.lever - 0.3 * dt);
       else { goTo(BASE); climb(h.grounded || Math.hypot(h.x - BASE.x, h.z - BASE.z) > 3.5 || Math.hypot(h.vx, h.vz) > 1 ? BASE.y + 9 : h.y - 1.6); }

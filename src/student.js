@@ -102,40 +102,49 @@ const climbTo = (h, y, down = 1.5, up = 2) => clamp((y - h.y) * 0.5, -down, up);
 
 /* ---- The first lesson ---- */
 const PAD = { ...from(0, 0), r: 9 }, UP = 10; // m, where the student practices
-const AHEAD = { ...from(0, -45), r: 6 }, ASIDE = { ...from(20, -45), r: 6 }, EAST = from(140, -45); // clear of the trees further east
+const AHEAD = { ...from(0, -45), r: 6 }, ASTERN = { ...from(0, -25), r: 6 }, ASIDE = { ...from(20, -45), r: 6 }; // clear of the trees further east
+const EAST = from(140, -45), WEST = from(-100, -45);
+const ROUND = [{ ...from(-12, -32), r: 7 }, { ...from(18, -12), r: 7 }];
 const within = (g, p) => far(g.heli, p) < p.r && pace(g.heli) < 2;
 /**
  * `mine` are the controls the player has. The trainer keeps the others steady, or the student has them when there are
  * `faults`. `goals` are done one after another: `ok` has to stay true for `hold` seconds.
+ * `job` is what the student tries to do with the control, the same as the player showed just before, and `mark` the place
+ * that is marked while they do it.
  */
+const facing = (g, p) => Math.abs(off(bearing(g.heli, p), g.heli.yaw)) < 0.17;
 export const STEPS = [
   { id: 'showLever', mine: ['lever'], at: PAD, open: 'I have never even sat in one of these! What does this lever do?', goals: [
     { hold: 2, ok: g => Math.abs(g.heli.agl - UP) < 2.2, brief: g => (g.heli.agl > UP + 2 ? 'A little high. Lower it a touch.' : g.heli.agl > UP - 2.2 ? 'Good. Keep it there.' : `Raise the collective slowly, up to ${UP} m. The helicopter answers a moment later.`) },
     { hold: 2, ok: g => Math.abs(g.heli.agl - 5) < 1.6, brief: g => (g.heli.agl < 3.4 ? 'A little low. Raise it a touch.' : g.heli.agl < 6.6 ? 'Good. Keep it there.' : 'Now show the other way. Lower it a little, and stop at 5 m.') },
   ] },
-  { id: 'lever', has: 'lever', at: PAD, open: 'My turn! I have the collective.', faults: [['climb'], ['sink']] },
+  { id: 'lever', has: 'lever', at: PAD, job: `hold ${UP} m above the pad`, mark: { ...PAD, label: `holds ${UP} m here` }, open: `My turn! I have the collective. I will hold ${UP} meters, like you did.`, faults: [['climb'], ['sink']] },
   { id: 'showCyclic', mine: ['cyclic'], at: PAD, open: 'And the stick makes it go sideways?', goals: [
     { hold: 1.5, spot: AHEAD, ok: g => within(g, AHEAD), brief: g => (far(g.heli, AHEAD) > 22 ? 'You have the cyclic. Lean forward a little, and it starts to move.' : 'It keeps going by itself, so lean back to stop above the ring.') },
-    { hold: 1.5, spot: ASIDE, ok: g => within(g, ASIDE), brief: g => (far(g.heli, ASIDE) > 11 ? 'Now sideways. Lean right, towards the next ring.' : 'Lean the other way before you are there, and stop above the ring.') },
+    { hold: 1.5, spot: ASTERN, ok: g => within(g, ASTERN), brief: () => 'Now backwards, to the ring behind you. Small leans are enough.' },
+    { hold: 1.5, spot: ASIDE, ok: g => within(g, ASIDE), brief: g => (far(g.heli, ASIDE) > 11 ? 'Now forwards and to the right together, to the next ring.' : 'Lean the other way before you are there, and stop above the ring.') },
   ] },
-  { id: 'cyclic', has: 'cyclic', at: ASIDE, open: 'That looked easy. I have the cyclic.', faults: [['drift', 'left'], ['drift', 'back'], ['drift', 'right']] },
+  { id: 'cyclic', has: 'cyclic', at: ASIDE, job: 'stay above the ring', mark: { ...ASIDE, label: 'stays above this ring' }, ring: ASIDE, open: 'That looked easy. I have the cyclic. I will stay right over this ring.', faults: [['drift', 'right'], ['drift', 'back']] },
   { id: 'showYaw', mine: ['yaw'], at: ASIDE, open: 'What do the pedals do?', goals: [
-    { hold: 1.5, look: EAST, ok: g => Math.abs(off(bearing(g.heli, EAST), g.heli.yaw)) < 0.17, brief: () => 'You have the pedals, and they only turn the nose. Turn it right, to the marker, and hold it there.' },
-    { hold: 1.5, look: PAD, ok: g => Math.abs(off(bearing(g.heli, PAD), g.heli.yaw)) < 0.17, brief: () => 'Now point the nose at the pad. Stop pushing before you get there.' },
+    { hold: 1.5, look: EAST, ok: g => facing(g, EAST), brief: () => 'You have the pedals, and they only turn the nose. Turn it right, to the marker, and hold it there.' },
+    { hold: 1.5, look: WEST, ok: g => facing(g, WEST), brief: () => 'Now all the way round to the other marker, behind your left shoulder. Ease off before you get there.' },
+    { hold: 1.5, look: PAD, ok: g => facing(g, PAD), brief: () => 'Now point the nose at the pad.' },
   ] },
-  { id: 'yaw', has: 'yaw', at: ASIDE, face: PAD, open: 'I have the pedals. Left foot, right foot.', faults: [['spin', 'left'], ['spin', 'right']] },
-  { id: 'land', mine: ALL, open: 'Can I watch you do all of it together?', land: true },
+  { id: 'yaw', has: 'yaw', at: ASIDE, face: PAD, job: 'keep the nose on the pad', mark: { ...PAD, label: 'keeps the nose on this' }, open: 'I have the pedals. Left foot, right foot. Nose on the pad.', faults: [['spin', 'left'], ['spin', 'right']] },
+  { id: 'round', mine: ALL, open: 'Can I watch you do all of it together? Take me round a couple of rings.', goals: ROUND.map((spot, i) => ({ hold: 1.5, spot, ok: g => within(g, spot),
+    brief: () => (i ? 'And to the last ring. Look where you want to go, and stop above it.' : 'All controls are yours. Turn towards the next ring, lean gently, and stop above it.') })) },
+  { id: 'land', mine: ALL, open: 'Now set us down on the pad. I want to see how that looks.', land: true },
 ];
 
 /* ---- The circuits ---- */
 /** `mistakes` holds one choice for each circuit. The student flies `to` a place, or stays over the pad, at height y above it. */
 const LEGS = [
-  { id: 'hover', y: 8, say: `${STUDENT} hovers over the pad and looks around.`, mistakes: ['drift', 'spin'] },
-  { id: 'leave', to: from(10, -150), y: 60, v: 18, say: `${STUDENT} flies out and climbs.`, mistakes: ['nose', 'nose'], turns: true },
-  { id: 'across', to: from(180, -190), y: 62, v: 20, say: 'A gentle turn to the right.', mistakes: ['bank', null] },
-  { id: 'back', to: from(215, 90), y: 62, v: 20, say: 'Back past the pad, on the far side of the river.', mistakes: [null, 'bank'] },
-  { id: 'final', to: PAD, v: 16, say: `${STUDENT} turns in and starts the approach.`, mistakes: ['fast', 'slow'], turns: true },
-  { id: 'land', y: 9, say: `${STUDENT} lets it down onto the pad.`, mistakes: ['hard', 'hard'] },
+  { id: 'hover', y: 8, mark: 'hovers here', say: `${STUDENT}’s plan: hover 8 m above the pad and look around.`, mistakes: ['drift', 'spin'] },
+  { id: 'leave', to: from(10, -150), y: 60, v: 18, mark: 'flies here', say: `${STUDENT} flies out to the marker and climbs to 60 m.`, mistakes: ['nose', 'nose'], turns: true },
+  { id: 'across', to: from(180, -190), y: 62, v: 20, mark: 'turns to here', say: 'A gentle right turn to the next marker, staying at 60 m.', mistakes: ['bank', null] },
+  { id: 'back', to: from(215, 90), y: 62, v: 20, mark: 'flies here', say: 'Back past the pad to the next marker, on the far side of the river.', mistakes: [null, 'bank'] },
+  { id: 'final', to: PAD, v: 16, mark: 'approaches the pad', say: `${STUDENT} turns in and comes down towards the pad, slowing all the way.`, mistakes: ['fast', 'slow'], turns: true },
+  { id: 'land', y: 9, mark: 'lands here', say: `${STUDENT} stops over the pad and lets it down gently.`, mistakes: ['hard', 'hard'] },
 ];
 const LAPS = 2;
 
@@ -215,7 +224,7 @@ function again(g, f) { const first = !f.heli; if (first && !f.phase && !f.n) say
 function begin(g, f, id, way) { const q = (f.fault = { id, way, k: 0, peak: 0, right: 0, from: g.time }); FAULTS[id].begin(g, q); }
 /** A mistake is over: put right, told, or caught by the trainer. */
 function end(g, f, mark) {
-  const { control } = FAULTS[f.fault.id]; f.marks.push(mark); f.fault = null; f.rest = f.phase ? 0 : T.studentRest; f.calm = g.time; f.spot = f.phase ? null : { x: g.heli.x, z: g.heli.z };
+  const { control } = FAULTS[f.fault.id]; f.marks.push(mark); f.fault = null; f.rest = f.phase ? 0 : T.studentRest; f.calm = g.time; f.spot = null;
   if (!f.phase && f.n !== undefined && step(g, f).has === 'yaw') f.yaw = step(g, f).face ? bearing(g.heli, step(g, f).face) : g.heli.yaw;
   return control;
 }
@@ -236,7 +245,7 @@ function next(g, f) {
   if (f.n === STEPS.length - 1) { f.over = 0; say(g, f, 'slowly'); says(g, 'you', 'patience'); return; }
   f.n++; enter(g, f); g.emit('step', '');
 }
-function enter(g, f) { const s = STEPS[f.n], h = g.heli; Object.assign(f, { goal: 0, held: 0, done: 0, fault: null, rest: T.studentRest, spot: s.mine ? null : f.spot, pause: f.n ? 2.5 : 0, flew: false }); if (s.face) f.yaw = bearing(s.at, s.face); else if (s.has !== 'yaw' && s.id !== 'land') f.yaw = f.n < 5 && f.n !== 4 ? 0 : h.yaw; f.at = f.n; say(g, f, s.open); }
+function enter(g, f) { const s = STEPS[f.n], h = g.heli; Object.assign(f, { goal: 0, held: 0, done: 0, fault: null, rest: T.studentRest, spot: s.mine ? null : f.spot, pause: f.n ? 2.5 : 0, flew: false }); if (s.face) f.yaw = bearing(s.at, s.face); else if (s.has !== 'yaw' && s.id !== 'land') f.yaw = f.n < 4 ? 0 : h.yaw; f.at = f.n; say(g, f, s.open); }
 
 function lesson(g, f, dt) {
   if (f.at !== f.n) { if (f.n) enter(g, f); else { f.at = 0; Object.assign(f, { goal: 0, held: 0, done: 0 }); } }
@@ -256,7 +265,7 @@ function lesson(g, f, dt) {
   }
   if (f.fault) return watch(g, f, dt);
   // The next mistake waits until it is calm, so that it shows.
-  if (Math.abs(h.y - groundHeight(h.x, h.z) - UP) < 3.5 && pace(h) < 2.6) f.rest -= dt;
+  if (Math.abs(h.y - groundHeight(h.x, h.z) - UP) < 3.5 && pace(h) < 2.6 && far(h, s.at) < 12) f.rest -= dt;
   if (f.rest > 0) return;
   if (f.done === s.faults.length) return next(g, f);
   begin(g, f, ...s.faults[f.done++]);
@@ -311,25 +320,28 @@ export const teach = {
   },
   target(g, f) {
     const s = step(g, f), o = s?.goals?.[f.goal]; if (f.pause > 0 || f.over !== undefined) return null;
+    const marked = (p, y, label) => ({ x: p.x, z: p.z, y: groundHeight(p.x, p.z) + y, label: `${STUDENT} ${label}` });
+    if (s?.mark) return marked(s.mark, 3, s.mark.label);
+    if (f.phase === 'fly') { const l = LEGS[f.leg]; return marked(l.to ?? PAD, l.to && l.to !== PAD ? l.y : 3, l.mark); }
     if (s?.land) return { ...PAD, y: groundHeight(PAD.x, PAD.z) + 2, label: 'Land here' };
     if (o?.spot) return { x: o.spot.x, z: o.spot.z, y: groundHeight(o.spot.x, o.spot.z) + 4, label: 'Stop above the ring' };
     if (o?.look) return { x: o.look.x, z: o.look.z, y: groundHeight(o.look.x, o.look.z) + 4, label: 'Point the nose here' };
     return null;
   },
-  zone(g, f) { const s = step(g, f), o = s?.goals?.[f.goal]; return f.pause > 0 ? null : s?.land ? PAD : o?.spot ?? null; },
+  zone(g, f) { const s = step(g, f), o = s?.goals?.[f.goal]; return f.phase === 'fly' ? PAD : f.pause > 0 ? null : s?.land || s?.id === 'lever' ? PAD : s?.ring ?? o?.spot ?? null; },
   /** The control that the player should use now, so that the page can say how it works on the device in hand. */
-  asks(g, f) { const s = step(g, f); return f.over !== undefined || f.pause > 0 ? null : f.phase ? (shown(g, f) && !f.lap ? FAULTS[f.fault.id].control : null) : s.land ? 'all' : s.goals ? s.mine[0] : f.fault ? FAULTS[f.fault.id].control : null; },
+  asks(g, f) { const s = step(g, f); return f.over !== undefined || f.pause > 0 ? null : f.phase ? (shown(g, f) && !f.lap ? FAULTS[f.fault.id].control : null) : s.land ? 'all' : s.goals ? (s.mine.length > 1 ? 'all' : s.mine[0]) : f.fault ? FAULTS[f.fault.id].control : null; },
   brief(g, f) {
     const q = f.fault, F = q && FAULTS[q.id];
     if (f.over !== undefined) return 'Lesson complete.';
-    if (q && shown(g, f)) return q.said !== undefined && !F.quick ? `${STUDENT} heard you. Watch, and be ready to help.` : F.quick && q.said !== undefined ? `${STUDENT} froze. ${F.hint(g, q)}` : F.hint(g, q);
-    if (f.phase === 'ready') return f.lap ? `One more circuit. Press the button when you are ready.` : `${STUDENT} flies two circuits. When you see a mistake, press the button to say it, or take the control yourself. Press it now to begin.`;
+    if (q && shown(g, f)) return q.said !== undefined && !F.quick ? `${STUDENT} heard you. Watch, and be ready to help.` : F.quick && q.said !== undefined ? `${STUDENT} froze. ${F.hint(g, q)}` : f.phase ? F.hint(g, q) : `${STUDENT} is trying to ${STEPS[f.n].job}. ${F.hint(g, q)}`;
+    if (f.phase === 'ready') return f.lap ? `One more circuit. Press the button when you are ready.` : `${STUDENT} flies two circuits: up off the pad, out, a right turn, back past the pad and in to land. A marker shows where ${STUDENT} is heading. Say a mistake with the button, or take the control yourself. Press the button to begin.`;
     if (f.phase) return LEGS[f.leg].say;
     const s = STEPS[f.n];
-    if (f.pause > 0) return s.mine ? (s.land ? 'Next, you have everything.' : `Next, you show ${STUDENT} the ${NAMES[s.mine[0]].toLowerCase()}.`) : `Next, ${STUDENT} tries. Let go, and watch.`;
+    if (f.pause > 0) return s.mine ? (s.mine.length > 1 ? (s.land ? 'Last, the landing.' : 'Next, you have everything.') : `Next, you show ${STUDENT} the ${NAMES[s.mine[0]].toLowerCase()}.`) : `Next, ${STUDENT} tries the same: ${s.job}. Let go, and watch.`;
     if (s.land) return g.heli.grounded ? (far(g.heli, PAD) < PAD.r ? (f.flew ? 'Lower the collective all the way.' : 'All controls are yours. Lift off, and land on the pad again.') : 'Lift off again and land on the pad.') : far(g.heli, PAD) > 12 ? 'All controls are yours. Lean gently towards the pad.' : pace(g.heli) > 2 ? 'Stop above the pad first.' : 'Lower the collective slowly, and set it down gently.';
     if (s.goals) return s.goals[f.goal].brief(g);
-    return `${STUDENT} has the ${NAMES[s.has].toLowerCase()}. Watch closely. When it goes wrong, move that control yourself, then let go.`;
+    return `${STUDENT} has the ${NAMES[s.has].toLowerCase()}. The job: ${s.job}. When it goes wrong, move that control yourself, then let go.`;
   },
   gauge(g, f) {
     const own = ALL.filter(c => has(g, c)), who = own.length === 3 ? 'You' : own.length ? `You: ${own.map(c => NAMES[c].toLowerCase()).join(', ')}` : theirs(g, f).length ? STUDENT : f.phase ? STUDENT : 'Steady hold';

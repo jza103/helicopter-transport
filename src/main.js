@@ -640,7 +640,10 @@ function handleEvents() {
     if (e.type === 'photo') { const url = view.snapshot(game, e.at, e.side); if (url) { photos = photos.filter(p => p.stop !== game.stop); photos.push({ stop: game.stop, url }); } }
     if (e.result) showResult(e.result);
     else if (e.type === 'light') reply(e.text);
-    else if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'job-failed', 'respawn', 'missed', 'cargo-lost', 'hurt', 'wire-cut', 'bond-broke', 'said'].includes(e.type), e.type === 'crash');
+    else if (e.type === 'note') messages.note(e.text, { about: about() });
+    // What a lesson says stays up twice as long.
+    else if (e.type === 'lesson') messages.add(e.text, { long: true, about: about(), time: 2 * input.feel.messageTime });
+    else if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'job-failed', 'respawn', 'missed', 'cargo-lost', 'hurt', 'wire-cut', 'bond-broke', 'said', 'alarm'].includes(e.type), e.type === 'crash');
     if (e.type === 'touch' && game.time - (touched.at ?? -9) > 1.5) { touched.at = game.time; sound.tone(70, 0.16, 0.4, 'sine', 40); sound.knock(); input.rumble(0.5, 90); }
     if (e.type === 'out') { sound.tone(220, 0.12, 0.2, 'triangle', 140); if (footHint.told !== input.device) { footHint.told = input.device; toast(footHint() + (game.cargo.some(c => c.straps) ? STRAP_HINTS[input.device] ?? ' D-pad left and right shorten and lengthen a strap.' : ''), true); } }
     if (e.type === 'crane') { sound.tone(70, 1.1, 0.2, 'sawtooth', 120); input.rumble(0.2, 200); }

@@ -26,12 +26,23 @@ export const SHAPES = {
   engine: shape(['flywheel', 'radiator'], 0.7, { half: 0.6, head: -0.95, tail: 2.45, high: 1.45 }, 0.6, [['flywheel', -0.6, 0.9], ['radiator', 2.1, 0.9]], { chalk: 1.47 }),
   windows: shape(['red end', 'blue end'], 0.8, { half: 0.5, head: -2.1, tail: 2.1, high: 1.6 }, 0.5, [['red end', -1.9, 1.3], ['blue end', 1.9, 1.3]], { chalk: 1.62 }),
   // It takes a hook near each end. The winch makes one end heavy, and the straps clip on higher there.
+  // Two hooks on a load that balances in its middle, to learn them on.
+  girder: shape(['red end', 'blue end'], 0.45, { half: 0.4, head: -3, tail: 3, high: 0.9 }, 0.4, [['red end', -2.6, 0.8], ['red joint', -1.2, 0.8], ['blue joint', 1.2, 0.8], ['blue end', 2.6, 0.8]], { hooks: 2, chalk: 0.86 }),
+  // The bonus load: three places, and nobody says where it balances.
+  pump: shape(['motor', 'hose reel'], 0.6, { half: 0.55, head: -0.95, tail: 2.25, high: 1.3 }, 0.55, [['motor', -0.5, 0.9], ['tank', 0.9, 0.9], ['hose reel', 1.9, 0.9]], { chalk: 1.32 }),
   beam: shape(['winch', 'thin end'], 0.6, { half: 0.45, head: -3.6, tail: 6.4, high: 1.6 }, 0.45, [['winch', -3.2, 1.5], ['first joint', -1.4, 0.7], ['middle', 0.8, 0.7], ['last joint', 3.4, 0.7], ['thin end', 5.8, 0.7]], { hooks: 2, chalk: 0.93 }),
 };
 export const shapeOf = c => SHAPES[c.kind] ?? SHAPES.idol;
 export const { points: POINTS } = SHAPES.idol;
 export const STRAPS = 4, NOTCH = 0.2, SHORTEST = 1.8, LONGEST = 3.2; // how many, and m
 const FIRST = 2.4; // m, a strap as it comes out of the bag
+/** The two cranes of the yard, as they are painted. The first takes the place nearer the first end of a load. */
+export const CRANE_NAMES = ['red', 'blue'];
+/** Which crane pulls on the straps at place `k` of a load with two hooks. Cranes cannot cross, so with two places it follows their order. */
+export function craneOf(c, k) {
+  const o = shapeOf(c), used = usedParts(c);
+  return used.length > 1 ? Math.min(1, used.indexOf(k)) : o.points[2 * k].z < (o.body.head + o.body.tail) / 2 ? 0 : 1;
+}
 const cornersOf = ({ body: b }) => (b.corners ??= [-1, 1].flatMap(s => [b.head, b.tail].flatMap(z => [0, b.high].map(y => ({ x: s * b.half, y, z })))));
 const UP = { x: 0, y: 1, z: 0 };
 
@@ -115,7 +126,7 @@ export function nextStep(c) {
   let text = '';
   if (odd !== undefined) text = c.straps[2 * odd] && c.straps[2 * odd + 1] ? `Make both straps on the ${PARTS[odd]} equally long.` : `Use a strap on each side of the ${PARTS[odd]}.`;
   else if (on.length < 2) text = `Put two straps on the ${PARTS[0]} and two on the ${PARTS.at(-1)}.`;
-  else if (!on.includes(0)) text = `The balance point is close to the ${PARTS[0]}, so two straps have to go there.`;
+  else if ((c.kind === 'beam' || c.kind === 'idol') && !on.includes(0)) text = `The balance point is close to the ${PARTS[0]}, so two straps have to go there.`;
   else {
     let best = { tilt: Infinity };
     for (const k of on) for (const long of LENGTHS) { const s = [...c.straps]; s[2 * k] = s[2 * k + 1] = long; const tilt = tiltOf(c.kind, s); if (tilt < best.tilt - 0.01) best = { tilt, k, long }; }
@@ -150,14 +161,17 @@ export const strapAtHand = g => { const i = atPoint(g); return i < 0 ? 0 : load(
 export function strapWork(g) {
   const w = g.walk, p = reachable(g), c = load(g); if (!p) return null;
   if (w.hook) return strapsOn(c) ? { label: 'Clip the line on', ready: true, act: hookOn } : { label: 'Clip straps on first', act: g => g.emit('miss', 'There is nothing to hook on to yet. Put the hook down and clip the straps on first.') };
-  return { d: p.d / REACH, ...(c.straps[p.i] ? { label: 'Take strap off', act: g => clip(g, p.i) } : strapsOn(c) < STRAPS ? { label: 'Clip a strap on', ready: true, act: g => clip(g, p.i) } : { label: 'No straps left', act: g => g.emit('miss', 'All four straps are in use. Take one off first.') }) };
+  return { d: p.d / REACH, ...(c.straps[p.i] ? { label: 'Take strap off', act: g => clip(g, p.i) } : taken(c, p.i) ? { label: 'Both cranes are taken', act: g => g.emit('miss', 'Each crane has its place already, and a third one would hang slack. Take the straps off one of the two places first.') } : strapsOn(c) < STRAPS ? { label: 'Clip a strap on', ready: true, act: g => clip(g, p.i) } : { label: 'No straps left', act: g => g.emit('miss', 'All four straps are in use. Take one off first.') }) };
 }
+/** A place that neither crane could serve. */
+const taken = (c, i) => shapeOf(c).hooks > 1 && usedParts(c).length > 1 && !usedParts(c).includes(i >> 1);
 function clip(g, i) {
-  const c = load(g), twin = i ^ 1;
+  const c = load(g), twin = i ^ 1, fresh = !usedParts(c).includes(i >> 1);
   if (c.straps[i]) c.straps[i] = 0;
   else c.straps[i] = c.straps[twin] || FIRST; // the same length as its partner across, to save some steps
   tie(c);
-  g.emit(c.straps[i] ? 'attach' : 'release', '');
+  const crane = c.straps[i] && fresh && shapeOf(c).hooks > 1 ? `The ${CRANE_NAMES[craneOf(c, i >> 1)]} crane takes the straps at the ${shapeOf(c).parts[i >> 1]}.` : '';
+  g.emit(c.straps[i] ? 'attach' : 'release', crane);
   if (g.carry === c && !strapsOn(c)) { g.letGo(); g.emit('release', 'With the last strap off, the line comes loose too.'); }
 }
 /** One notch longer or shorter, on the strap at hand. */
