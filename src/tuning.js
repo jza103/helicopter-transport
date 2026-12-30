@@ -209,7 +209,7 @@ export const TUNE = {
   // Tree saw
   sawPole: 18, // m
   sawSteady: 1.5, // per second, how strongly a saw that has just left the ground is kept from swinging
-  sawSnag: 6, // m/s of the blades through a branch where they stick
+  sawTime: 0.35, // s the blades need in a branch
 
   // Trucks and treetops
   truckPace: 7, // m/s of the truck you land on while it drives

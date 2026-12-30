@@ -72,6 +72,7 @@ export function startOver(g, options) {
 }
 /** A full tank and everything whole, the load included. */
 export function service(g) {
+  g.tank = 1;
   Object.assign(g.heli, { fuel: g.spec.fuelMax, health: 100, wear: 0 });
   for (const c of g.cargo) if (!c.delivered) c.health = 100;
 }

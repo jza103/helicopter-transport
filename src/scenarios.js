@@ -316,14 +316,17 @@ const JOB_FLIGHTS = {
   saw: [
     { id: 'saw', name: 'From the pad' },
     { id: 'trim', name: 'Beside the power line with the blades running', rig: 'saw', blades: true, turn: Math.atan2(-POWER.ux, -POWER.uz), at: { ...powerAt(-14, 4.3), up: 25 } },
-    { id: 'jammed', name: 'Free a saw that is stuck in a branch', rig: 'saw', blades: true, jam: true, turn: Math.atan2(-POWER.ux, -POWER.uz), at: { ...powerAt(14, 4.3), up: 24.5 } },
+    { retired: true }, // 115c freed a saw that was stuck in a branch
     { id: 'sawlift', name: 'On the pad, with the saw laid out in front', rig: 'saw' },
+    { id: 'sawtall', name: 'A tree with branches at two heights', rig: 'saw', blades: true, turn: Math.atan2(-POWER.ux, -POWER.uz), at: { ...powerAt(44, 5.8), up: 25 } },
+    { id: 'sawwire', name: 'Lower the saw onto a wire, to see what happens', rig: 'saw', blades: true, turn: Math.atan2(-POWER.ux, -POWER.uz), at: { ...powerAt(80, 1.5), up: 33 } },
   ],
   lineman: [
     { id: 'lineman', name: 'From the pad' },
     { id: 'bond', name: 'Move in on the wire with the lineman', lineman: true, turn: facing(-1), at: { ...powerAt(35, -11), up: 2, over: wireY(35) } },
     { id: 'bondWren', name: 'The same in the Wren', craft: 'small', lineman: true, turn: facing(-1), at: { ...powerAt(35, -11), up: 2, over: wireY(35) } },
     { id: 'bondWind', name: 'The same in a strong wind', wind: 'strong', lineman: true, turn: facing(-1), at: { ...powerAt(35, -11), up: 2, over: wireY(35) } },
+    { id: 'sawrepair', name: 'From the pad, after your saw cut the wires in two places', faults: [{ s: 60, side: -1 }, { s: 240, side: 1 }] },
   ],
   logging: [
     { id: 'logging', name: 'From the sawmill pad', pad: 'mill' },
@@ -443,6 +446,7 @@ export function startScenario(id, options) {
   if (s.finds) g.finds = [...s.finds];
   if (s.again) g.done.push(s.job);
   if (s.radio) g.radio = true;
+  if (s.faults) g.fault = structuredClone(s.faults);
   g.skipTo(s.job); if (s.again && !g.did(s.job)) { g.done.push(s.job); g.begin(s.job); } if (s.only) { g.done = [...s.only]; g.kept = { jobs: [], craft: [] }; }
   if (s.map) g.travel(s.map); if (s.free) g.startFree(); if (needsNoLine(g)) g.rig = 'none';
   g.craft = s.craft ?? 'medium'; g.flown = 30; if (s.floats) g.floats = true; g.placeAtPad(s.pad ?? 'base');
@@ -489,7 +493,6 @@ export function startScenario(id, options) {
   if (s.squall) g.time = s.squall; // a downpour is right ahead
   if (s.dug) Object.assign(g.field, { phase: 'lift', left: 75, begun: true });
   if (s.blades) { g.field.on = true; g.field.spin = 1; }
-  if (s.jam) { g.field.snag = { x: h.x, y: g.hook.y, z: h.z, dx: POWER.ux, dz: POWER.uz }; g.run.snags = 1; }
   if (s.ir) g.ir = true;
   h.wear = s.wear ?? 0;
   if (s.dead) h.engineOut = true;

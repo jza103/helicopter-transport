@@ -92,7 +92,7 @@ export function slidePole(g, dt) {
 }
 
 /** The body on the end of the line for these rigs. */
-export const rigLoad = g => ({ ...RIGS[g.rig], mass: RIGS[g.rig].mass + (g.rig === 'bucket' ? g.water : g.aboard ? PATIENT : 0) });
+export const rigLoad = g => ({ ...RIGS[g.rig], mass: RIGS[g.rig].mass + (g.rig === 'bucket' ? g.water : g.aboard && g.rig !== 'none' ? PATIENT : 0) });
 export const rigLine = g => (g.rig === 'none' ? 0 : g.rig === 'hoist' ? g.winch : g.rig === 'rope' ? T.rescueRope : g.rig === 'saw' ? T.sawPole : g.current?.logs ? T.logLine : g.current?.line ?? T.lineLength);
 // The bucket floats just under the surface, and the basket on it, instead of sinking to the bed.
 export const rigFloor = (g, ground) => (ground < WATER && g.rig !== 'saw' ? Math.max(ground, WATER - (g.rig === 'bucket' ? BUCKET : 0.25)) : ground);

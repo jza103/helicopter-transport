@@ -21,6 +21,8 @@ import { canFloat, fitFloats, floatWarning, swellOf } from './floats.js';
 import { FINDS, findOf } from './findlist.js';
 import { crewSays } from './marshal.js';
 import { drawCallout } from './callout.js';
+import { drawLoadBar } from './loadbar.js';
+import { LEVELS, liftWith, loadSheet, setTank } from './weights.js';
 import { strainLevel, strainOf } from './comfort.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
@@ -378,6 +380,18 @@ function openHangar(from) {
   $('hangarNote').textContent = game.loan ? 'You are flying the school’s Mule. Your own helicopter is waiting. Pick another job to go back to it.' : ready ? (now ? `Your job: ${dev.named(now)}.` : 'Switch to the right helicopter for the job.') : 'Land on a pad with a fuel crew and lower the collective to switch. Put down any load first.';
   const card = cardsIn(list);
   game.stable();
+  // The tank: how full, and whether they fill it unasked.
+  const title = t => list.append(Object.assign(document.createElement('h3'), { textContent: t }));
+  if (!game.loan) {
+    title('Fuel');
+    const crew = !!game.pad?.fuel(game) && game.heli.grounded && game.heli.lever < 0.25 && !game.crashed, pct = v => `${Math.round(v * 100)}%`, row = document.createElement('div');
+    card('How full?', ['Fuel is weight: the emptier the tank, the more you can lift, and the sooner you have to land. The crew pumps it in or out, and fills up to this level until you finish a mission. Stay parked while they pump.', 'The buttons show what each level lets you lift from here.', `In the tank now: ${Math.round(game.heli.fuel)} kg, ${pct(game.heli.fuel / game.spec.fuelMax)}.`], crew ? '' : 'On a pad', null);
+    row.className = 'levels';
+    for (const v of LEVELS) { const b = document.createElement('button'); b.textContent = `${pct(v)}\n${liftWith(game, v)} kg`; b.disabled = !crew; b.setAttribute('aria-pressed', Math.abs(game.tank - v) < 0.01); b.onclick = () => { setTank(game, v); saveGame(); openHangar(hangarFrom); }; row.append(b); }
+    list.append(row);
+    card('Fill the tank after every landing', [input.settings.autoFuel ? 'The crew starts as soon as you are parked with them.' : 'Nothing goes in until you pick a level here.'], input.settings.autoFuel ? 'On' : 'Off', () => { input.settings.autoFuel = game.autoFuel = !input.settings.autoFuel; saveControls(); openHangar(hangarFrom); });
+    title('Helicopters');
+  }
   for (const [id, a] of Object.entries(AIRCRAFT)) {
     const own = game.owns(id), near = game.isHere(id), here = game.craft === id, s = game.fleet[id], worn = s && [s.health < 99.5 && `condition ${Math.ceil(s.health)}%`, s.wear >= 1 && `gearbox ${Math.round(100 - s.wear)}%`].filter(Boolean).join(', ');
     const suits = now && verdict(now, id), says = suits && (suits.level === 'best' ? `Suits this job. ${suits.why} Its medal here: ${MEDALS[wing(game, now, id)].toLowerCase() || 'none yet'}.` : suits.level === 'no' ? suits.why : `For this job: ${suits.why}`);
@@ -626,7 +640,7 @@ function handleEvents() {
     if (e.type === 'photo') { const url = view.snapshot(game, e.at, e.side); if (url) { photos = photos.filter(p => p.stop !== game.stop); photos.push({ stop: game.stop, url }); } }
     if (e.result) showResult(e.result);
     else if (e.type === 'light') reply(e.text);
-    else if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'job-failed', 'respawn', 'missed', 'cargo-lost', 'hurt', 'snag', 'saw-lost', 'bond-broke', 'said'].includes(e.type), e.type === 'crash');
+    else if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'job-failed', 'respawn', 'missed', 'cargo-lost', 'hurt', 'wire-cut', 'bond-broke', 'said'].includes(e.type), e.type === 'crash');
     if (e.type === 'touch' && game.time - (touched.at ?? -9) > 1.5) { touched.at = game.time; sound.tone(70, 0.16, 0.4, 'sine', 40); sound.knock(); input.rumble(0.5, 90); }
     if (e.type === 'out') { sound.tone(220, 0.12, 0.2, 'triangle', 140); if (footHint.told !== input.device) { footHint.told = input.device; toast(footHint() + (game.cargo.some(c => c.straps) ? STRAP_HINTS[input.device] ?? ' D-pad left and right shorten and lengthen a strap.' : ''), true); } }
     if (e.type === 'crane') { sound.tone(70, 1.1, 0.2, 'sawtooth', 120); input.rumble(0.2, 200); }
@@ -651,7 +665,7 @@ function handleEvents() {
     if (e.type === 'unclip') sound.tone(520, 0.1, 0.14, 'triangle', 300);
     if (e.type === 'bond-broke') { sound.tone(2200, 0.3, 0.3, 'sawtooth', 90); input.rumble(1, 350); }
     if (e.type === 'cut') { sound.tone(320, 0.25, 0.14, 'sawtooth', 90); input.rumble(0.3, 120); }
-    if (e.type === 'snag' || e.type === 'saw-lost') { sound.tone(110, 0.5, 0.35, 'sawtooth', 45); input.rumble(1, 350); }
+    if (e.type === 'wire-cut') { sound.tone(110, 0.5, 0.35, 'sawtooth', 45); input.rumble(1, 350); }
     if (e.type === 'blades-on' || e.type === 'blades-off') sound.tone(e.type === 'blades-on' ? 160 : 420, 0.5, 0.12, 'sawtooth', e.type === 'blades-on' ? 420 : 120);
     if (e.type === 'hurt') { input.rumble(0.9, 300); sound.tone(200, 0.4, 0.3, 'sawtooth', 70); }
     if (e.type === 'boom') { const near = 1 / (1 + Math.hypot(e.x - game.heli.x, e.y - game.heli.y, e.z - game.heli.z) / 120); sound.tone(75, 1.1, 0.9 * near, 'sawtooth', 22); sound.rumble(near); input.rumble(near, 400); }
@@ -739,11 +753,11 @@ function hud(dt) {
   $('needle').className = used > 1 ? 'over' : used > 0.88 ? 'high' : '';
   $('lever').style.bottom = h.lever * 100 + '%';
   // What hangs below against what the engine can hover with here. Fuel counts, so this grows as it burns.
-  if ((hud.weigh = (hud.weigh ?? 0) - dt) <= 0) { hud.weigh = 0.4; hud.can = Math.floor(game.canLift() / 10) * 10; }
+  if ((hud.weigh = (hud.weigh ?? 0) - dt) <= 0 || hud.sheet?.of !== game) { hud.weigh = 0.4; hud.can = Math.floor(game.canLift() / 10) * 10; hud.sheet = null; }
+  if (!hud.sheet) { hud.sheet = Object.assign(loadSheet(game), { of: game }); drawLoadBar($('liftBar'), $('liftParts'), hud.sheet); }
   const kg = Math.round(game.payload), share = kg / Math.max(1, hud.can);
   num('craft', AIRCRAFT[game.craft].name); num('lifting', kg ? `${kg} / ${hud.can} kg` : `Lifts ${hud.can} kg`);
   $('lifting').parentNode.classList.toggle('bad', share > 1); $('lifting').parentNode.classList.toggle('tight', share > 0.85 && share <= 1);
-  $('liftBar').style.width = Math.min(100, share * 100) + '%';
   num('used', Math.min(199, Math.round(used * 100)) + '%');
 
   // Drift: where momentum is carrying you, relative to the nose.
@@ -952,6 +966,7 @@ function frame(now) {
     bank = game.held || game.frozen ? 0 : bank + dt * dev.speed;
     // A mistake in the rules must never stop the picture: skip the rest of this frame and say so.
     if (game.field || game.light) { game.sight = view.sight(game.heli); game.crewLight = input.device === 'touch'; }
+    game.autoFuel = input.settings.autoFuel;
     try { while (bank >= STEP && !game.held && !game.frozen) { game.step(input, STEP); bank -= STEP; } } catch (e) { bank = 0; report(e); }
     if (paths.story) past.watch(game);
     handleEvents();

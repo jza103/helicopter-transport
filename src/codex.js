@@ -103,7 +103,7 @@ export const CODEX = [
     id: 'saw', chapter: 'wires', title: 'The aerial saw', short: 'Ten spinning blades on a long pole', jobs: ['saw'],
     real: ['Ten round saw blades, each 60 cm across, sit one above the other on a pole. The pole hangs about 25 m below a small helicopter, and an engine of its own drives the blades.', 'It trims the trees beside power lines and pipelines in country that is hard to reach on foot. One pass is rarely enough, and a crew on the ground clears up afterward.'],
     story: 'American Electric Power has used it since 1986 in the Appalachian mountains. Before, climbers did the work with hand tools. It is dangerous: the inventor, Randall Rogers, died in a crash while flying his saw in 1983.',
-    game: 'Your pole is a little shorter, 18 m, and a jam only costs you the saw.',
+    game: 'Your pole is a little shorter, 18 m, with fourteen blades. It never gets stuck, and a wire it cuts can be mended.',
     links: [['Wikipedia, Aerial saw', 'https://en.wikipedia.org/wiki/Aerial_saw']],
   },
   {

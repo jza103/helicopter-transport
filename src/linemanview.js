@@ -4,7 +4,7 @@ import * as THREE from '../vendor/three.min.js';
 import { AIRCRAFT } from './aircraft.js';
 import { C, mat, box, cyl, put, cast, Puffs } from './parts.js';
 import { TUNE as T } from './tuning.js';
-import { HANDS, hands } from './lineman.js';
+import { HANDS, hands, newFaults } from './lineman.js';
 import { POWER } from './terrain.js';
 import { turned } from './slingview.js';
 
@@ -50,12 +50,15 @@ export class LinemanView {
 
   update(game, dt) {
     const f = game.current?.kind === 'lineman' ? game.field : null, h = game.heli, k = AIRCRAFT[h.craft].look.scale;
-    if (this.of !== (f?.spots ?? null)) { this.of = f?.spots ?? null; this.faults.forEach(o => this.s.remove(o.g)); this.faults = (f?.spots ?? []).map(fault); this.faults.forEach(o => this.s.add(o.g)); }
-    f?.spots.forEach((o, i) => { this.faults[i].bad.visible = !o.done; this.faults[i].good.visible = o.done; });
+    // Between repairs, only what the player's own saw has cut shows.
+    const from = f?.spots ?? game.fault ?? null, spots = f?.spots ?? (this.of === from ? this.cuts : from ? newFaults(from).filter(o => o.saw) : []);
+    if (this.of !== from) { this.of = from; this.cuts = spots; this.faults.forEach(o => this.s.remove(o.g)); this.faults = spots.map(fault); this.faults.forEach(o => this.s.add(o.g)); }
+    spots.forEach((o, i) => { this.faults[i].bad.visible = !o.done; this.faults[i].good.visible = o.done; });
     const on = !!f && !!h.cabin && !game.crashed, o = on && f.phase === 'fly' ? f.at : null, e = o && f.reach, near = !!e && e.d < 12;
     this.rider.visible = on; for (const a of this.arms) a.visible = on;
     this.ring.visible = this.dot.visible = near; this.bond.visible = !!f?.clipped && on; this.wand.visible = near && !f.clipped && f.held > 0;
     this.flash.visible = false; this.sparks.update(dt, 6);
+    if (dt && game.zapAt && game.zap > 1.1) for (let i = 0; i < 6; i++) this.sparks.add({ life: 0.3 + Math.random() * 0.6, ...game.zapAt, vx: (Math.random() - 0.5) * 9, vy: Math.random() * 5, vz: (Math.random() - 0.5) * 9 });
     if (!on) { this.was = false; return; }
     this.rider.position.set(h.x, h.y, h.z); this.rider.rotation.set(h.pitch, h.yaw, h.roll, 'YXZ'); this.rider.scale.setScalar(k);
     const own = (x, y, z) => { const p = turned(h, x * k, y * k, z * k); return { x: h.x + p.x, y: h.y + p.y, z: h.z + p.z }; }, hand = hands(game);

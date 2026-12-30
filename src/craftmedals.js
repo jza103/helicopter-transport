@@ -30,7 +30,7 @@ export function underway(g) {
   if (!f) return false;
   if (f.box?.at === 'cabin') return true;
   return !!(f.found || f.stop || f.total || f.safe || f.mix || f.charges?.length || (f.begun && !CLOCKS.includes(j.kind)) || (f.phase && !WAITING.includes(f.phase))
-    || f.spots?.some(o => o.done) || f.trees?.some(t => t.cut) || f.slabs?.some(s => s.gone && !s.skip) || f.forms?.some(o => o.fill));
+    || f.spots?.some(o => o.done) || f.trees?.some(t => t.limbs.some(l => l.cut)) || f.slabs?.some(s => s.gone && !s.skip) || f.forms?.some(o => o.fill));
 }
 /** Remembers which helicopters did the work, so that one cannot win a medal with another's flying. */
 export function noteCraft(g) {

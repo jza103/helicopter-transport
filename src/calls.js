@@ -42,7 +42,7 @@ export const openMap = id => id === 'valley';
 /** Flying about in the open world, with an ear on the radio. Test flights keep it quiet, unless they are about this. */
 export const listening = g => g.free && openMap(g.map) && !g.current && (!g.test || !!g.radio) && !g.inLesson;
 /** Unfinished valley jobs that the story has reached, also when everything is open for testing. */
-const due = g => JOBS.filter(j => j.map === 'valley' && flying(j) && !g.did(j.id) && (g.kept.jobs.includes(j.id) || (j.id === 'lineman' && !!g.fault) || (j.needs.every(n => g.did(n)) && (!j.craft || g.owns(j.craft)))));
+const due = g => JOBS.filter(j => j.map === 'valley' && flying(j) && (j.id === 'lineman' && !!g.fault || !g.did(j.id)) && (g.kept.jobs.includes(j.id) || (j.id === 'lineman' && !!g.fault) || (j.needs.every(n => g.did(n)) && (!j.craft || g.owns(j.craft)))));
 /** Calls that have come and wait for a yes. They wait forever. */
 export const waiting = g => due(g).filter(j => !j.found && g.calls.rung.includes(j.id));
 /** Someone who still needs help and can be seen or talked to, as a job. */
@@ -51,11 +51,12 @@ export const isWaiting = (g, id) => waiting(g).some(j => j.id === id) || (g.call
 /** The call on the radio right now, once the button can answer it. */
 export const ringing = g => (g.calls.ring && g.calls.ring.t > PRESS ? g.calls.ring.id : null);
 const free = g => !g.carry && !g.heli.cabin && !g.tour && !g.aboard && !g.crashed;
-export const ringLine = id => CALLS[id]?.ring ?? `There is work for you: “${jobOf(id).title}”. No hurry.`;
+const NICKED = 'The power company called. Your saw left a cut in their line, and they would like it mended. They are not even angry.';
+export const ringLine = (id, g) => (id === 'lineman' && g?.fault ? NICKED : CALLS[id]?.ring) ?? `There is work for you: “${jobOf(id).title}”. No hurry.`;
 
 function ring(g, id) {
   if (!g.calls.rung.includes(id)) g.calls.rung.push(id);
-  g.calls.ring = { id, t: 0 }; says(g, 'student', ringLine(id));
+  g.calls.ring = { id, t: 0 }; says(g, 'student', ringLine(id, g));
 }
 /** Says yes to a job, from wherever the player is, also on foot. */
 export function accept(g, id) {
@@ -151,7 +152,7 @@ export function callTarget(g) {
 /** The line under the title while flying about, or '' when there is nothing to say about calls. */
 export function callBrief(g) {
   if (!listening(g)) return '';
-  if (g.calls.ring) return lineOf('student', ringLine(g.calls.ring.id));
+  if (g.calls.ring) return lineOf('student', ringLine(g.calls.ring.id, g));
   const p = callTarget(g), n = waiting(g).length;
   if (g.walk && inNeed(g).some(j => far(PLACES[j.id], g.walk) < TALK)) return 'They are glad to see you. Press the button to talk.';
   if (p && far(p, g.walk ?? g.heli) < 260) return `${p.label}. ${g.walk ? 'Walk over.' : 'Land close by and walk over.'}`;

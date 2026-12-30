@@ -22,7 +22,9 @@ import { TOURS, stepTour } from '../src/tours.js';
 import { CABINS, insideOf, photographers } from '../src/cabin.js';
 import { better, suitText, verdict } from '../src/suits.js';
 import { noteCraft, suited, tally, underway, wingText } from '../src/craftmedals.js';
-import { PLACES, RADIO, accept, truckAt, waiting } from '../src/calls.js';
+import { PLACES, RADIO, accept, ringLine, truckAt, waiting } from '../src/calls.js';
+import { BLADES, MIDDLE, cutsOf } from '../src/saw.js';
+import { liftWith, loadSheet, setTank } from '../src/weights.js';
 import { boxAt, sill, strapEnd } from '../src/errands.js';
 import { Game, STEP } from '../src/game.js';
 import { JOBS, judge, newRun, isOpen, openJobs, allOpen, mapOpen, mapLockedBy, lockedBy, leadsText, jobOf, standing } from '../src/jobs.js';
@@ -1190,6 +1192,23 @@ test('logging: six uneven loads down to the trucks on one tank, light ones first
   assert.ok(order[0] < 600 && order.indexOf(720) > 2, `order ${order}`); assert.ok(g.medals.logging >= 2, `medal ${g.medals.logging}, ${g.run.work} s`);
   assert.equal(g.crashes + g.run.hurt, 0); assert.equal(h.health, 100);
 });
+test('the load bar: every kilogram on board has a part, and together they are what the flight model lifts', () => {
+  const whole = (g, ...ids) => { const s = loadSheet(g), sum = s.parts.reduce((n, p) => n + p.kg, 0); assert.deepEqual(s.parts.map(p => p.id), ids); assert.ok(Math.abs(sum - (massOf(g.heli) - g.spec.emptyMass + g.slungMass)) < 1e-6, `${sum}`); assert.ok(Math.abs(s.free - (g.canLift() - g.payload)) < 1e-6 || s.free < 0); return Object.fromEntries(s.parts.map(p => [p.name, Math.round(p.kg)])); };
+  const fire = startScenario('douse', all); fire.water = 500; const f = whole(fire, 'fuel', 'gear', 'water'); assert.equal(f.Water, 500); assert.equal(f.Bucket, 60);
+  assert.equal(whole(startScenario('trim', all), 'fuel', 'gear').Saw, 380); assert.equal(whole(startScenario('bond', all), 'fuel', 'people').People, LINEMAN);
+  const c = startScenario('place1', all); assert.equal(whole(c, 'fuel', 'gear', 'cargo').Load, c.carry.mass);
+  const m = startScenario('byhand', all); m.floats = true; m.heli.floats = true; assert.ok('Floats' in Object.fromEntries(loadSheet(m).parts.map(p => [p.name, 1])));
+  // A patient in the Wren's cabin weighs what they weigh once, not again on a line that is gone.
+  const r = new Game(); r.skipTo('rescue'); r.aboard = true; r.rig = 'none'; r.heli.cabin = 160; whole(r, 'fuel', 'people'); assert.equal(r.slungMass, 0);
+});
+test('fuel: less in the tank lifts more, the crew pumps in or out, and filling up after a landing can be switched off', () => {
+  const g = inCity('job2'), h = g.heli, full = g.spec.fuelMax, can = g.canLift(); settle(g, 0.5); assert.ok(liftWith(g, 0.25) > liftWith(g, 1) + 200);
+  setTank(g, 0.5); settle(g, 1); assert.match(g.servicing, /out/); settle(g, 12); assert.ok(Math.abs(h.fuel - full / 2) < 0.1 && !g.pumping); assert.ok(Math.abs(g.canLift() - can - full / 2) < 0.5);
+  h.fuel = full * 0.3; settle(g, 12); assert.ok(Math.abs(h.fuel - full / 2) < 0.1, 'fills up to the level that was asked for'); const n = new Game(JSON.parse(JSON.stringify(g.save()))); assert.equal(n.tank, 0.5); assert.ok(Math.abs(n.heli.fuel - full / 2) < 0.1);
+  h.fuel = full * 0.8; settle(g, 5); assert.ok(h.fuel > full * 0.79, 'nobody pumps out unasked');
+  g.autoFuel = false; h.fuel = full * 0.2; settle(g, 5); assert.ok(h.fuel <= full * 0.2); setTank(g, 1); settle(g, 20); assert.ok(h.fuel > full * 0.99);
+  setTank(g, 0.25); settle(g, 20); g.finishJob('', 0); assert.equal(g.tank, 1); settle(g, 3); assert.ok(h.fuel < full * 0.3, 'still not unasked');
+});
 test('logging: the crew pumps fuel out for more lift, never below the reserve, and only on this job', () => {
   const g = inCity('logging'); settle(g, 0.5); const lift = liftAtCut(g), full = g.spec.fuelMax; assert.equal(g.buttonLabel, 'Pump fuel out');
   g.toggleHook(); settle(g, 5); assert.ok(g.heli.fuel < full * 0.8 && liftAtCut(g) > lift + 50); assert.match(g.servicing, /kg at the cut/);
@@ -1273,17 +1292,17 @@ function trimAll(g, pace = 2) {
   };
   if (!f.on) g.toggleHook();
   for (const side of [1, -1]) {
-    const row = f.trees.filter(t => t.side === side && !t.cut).sort((a, b) => (a.s - b.s) * side);
-    if (row.length && side < 0) { const up = wireY(POWER.length) + T.sawPole + 6; go(at.s, at.off, up, pace); go(row[0].s + 8, -4.3, up, 4); }
-    for (const t of row) { go(t.s - side * 6, 4.3 * side, t.by + T.sawPole - 3, pace); for (let n = 0; n < 4 && !t.cut && !g.run.lost; n++) go(t.s, 4.3 * side, t.by + T.sawPole - 3, 1, () => t.cut); }
+    const open = t => t.limbs.filter(l => !l.cut), row = f.trees.filter(t => t.side === side && open(t).length).sort((a, b) => (a.s - b.s) * side), tip = t => (open(t).length > 3 ? open(t)[0].y - 0.5 : (open(t)[0].y + open(t).at(-1).y - BLADES) / 2);
+    if (row.length && side < 0) { const up = wireY(POWER.length) + T.sawPole + 6; go(at.s, at.off, up, pace); go(row[0].s + 8, -MIDDLE, up, 4); }
+    for (const t of row) { go(t.s - side * 6, MIDDLE * side, tip(t) + T.sawPole, pace); for (let n = 0; n < 5 && open(t).length; n++) { const y = tip(t) + T.sawPole; go(t.s, MIDDLE * side, y, 1, () => !open(t).length); } }
   }
 }
 test('the saw job: both sides trimmed at a gentle pace, no wire touched, and the crew stays clear', () => {
   const g = startScenario('trim', { ...all, wind: 'light' });
   assert.equal(g.buttonLabel, 'Stop blades');
   trimAll(g);
-  assert.ok(g.did('saw'), `left ${g.field?.trees?.filter(t => !t.cut).length}, run ${JSON.stringify(g.run)}`);
-  assert.ok(g.medals.saw >= 2, `${g.medals.saw} ${JSON.stringify(g.run)} ${g.events.filter(e => e.text).map(e => e.text).slice(-6)}`);
+  assert.ok(g.did('saw'), `left ${JSON.stringify(cutsOf(g.field))}, run ${JSON.stringify(g.run)}`);
+  assert.ok(g.medals.saw === 3, `${g.medals.saw} ${JSON.stringify(g.run)} ${g.events.filter(e => e.text).map(e => e.text).slice(-6)}`);
 });
 test('the saw is laid out ahead of the nose, lifts off without a wild swing, and slides clear on landing', () => {
   const g = onPad('saw'); g.toggleHook(); assert.equal(g.rig, 'saw'); const h = g.heli, b = g.hook, ahead = () => (h.x - b.x) * Math.sin(h.yaw) + (h.z - b.z) * Math.cos(h.yaw);
@@ -1299,15 +1318,22 @@ test('the saw is laid out ahead of the nose, lifts off without a wild swing, and
   settle(g, 2); assert.ok(h.grounded && !g.crashes); assert.ok(Math.hypot(b.x - h.x, b.z - h.z) > T.sawPole - 1.5, 'the pole does not fold under the helicopter');
   g.placeAtPad('mill'); assert.ok(Math.hypot(g.hook.x - g.heli.x, g.hook.z - g.heli.z) > T.sawPole - 2);
 });
-test('the saw: too fast jams, climbing frees it, wires take it, and cut trees stay cut in the save', () => {
-  const g = startScenario('jammed', { ...all, wind: 'off' }), h = g.heli; assert.equal(g.buttonLabel, 'Drop the saw');
-  flyTo(g, powerAt(10, 4.3), () => h.y + 6, () => !g.field?.snag, 40);
-  assert.equal(g.rig, 'saw'); assert.equal(g.run.lost, 0);
-  g.field.trees[3].cut = true;
-  const n = new Game(JSON.parse(JSON.stringify(g.save()))); assert.equal(n.current.id, 'saw'); assert.ok(n.field.trees[3].cut && !n.field.trees[4].cut);
-  const w = startScenario('trim', { ...all, wind: 'off' }); flyTo(w, powerAt(60, -3), () => 44.5 + 26, () => w.rig === 'none', 60, 5);
-  assert.equal(w.run.wires, 1); assert.equal(w.run.lost, 1); assert.equal(judge(w.current, w.run), 1); assert.equal(w.crashes, 0);
-  settle(w, 0.1); w.placeAtPad('base'); settle(w, 0.5); assert.equal(w.buttonLabel, 'Fit saw'); w.toggleHook(); assert.equal(w.rig, 'saw');
+test('the saw: speed never jams it, most of the blades cut, and every tree has branches at several heights', () => {
+  const g = startScenario('trim', { ...all, wind: 'off' }), f = g.field, t = f.trees[0], h = g.heli, b = g.hook; assert.equal(f.trees.length, 16);
+  for (const o of f.trees) { assert.ok(o.limbs.length > 1 && o.h > 11); assert.ok(o.limbs[0].y > groundHeight(o.bx, o.bz) + 6); } assert.ok(f.trees.some(o => o.limbs.at(-1).y - o.limbs[0].y > BLADES));
+  // The pole is held upright at `out` meters off the line and carried past the tree at `pace`.
+  const sweep = (pace, out, tip) => { for (let s = t.s - 5; s < t.s + 5; s += pace * STEP) { const p = powerAt(s, out * t.side); Object.assign(b, p, { y: tip }); Object.assign(h, p, { y: tip + T.sawPole }); FIELD.saw.step(g, f, STEP); } };
+  const low = t.limbs[0].y; f.on = true; f.spin = 1;
+  sweep(3, 5.8, t.limbs.at(-1).y + 2); assert.ok(t.limbs.every(l => !l.cut), 'above them'); sweep(3, 2, low - 1); assert.ok(t.limbs.every(l => !l.cut), 'too close to the wires to reach them');
+  sweep(25, 5.8, low - 1); assert.ok(t.limbs.every(l => !l.cut && l.done > 0.1), 'a rush leaves a notch'); assert.ok(f.on); assert.equal(g.buttonLabel, 'Stop blades');
+  sweep(6, 9, low - BLADES + 0.6); assert.ok(t.limbs[0].cut && !t.limbs[1].cut, 'the upper end of the blades cuts too'); sweep(6, 4, low - 1); assert.ok(t.limbs.every(l => l.cut), 'the others in one pass'); assert.equal(g.run.healthy, 0);
+  sweep(6, 11.5, low - 1); assert.equal(g.run.healthy, 1); assert.equal(judge(g.current, g.run), 2);
+  const n = new Game(JSON.parse(JSON.stringify(g.save()))); assert.equal(n.current.id, 'saw'); assert.ok(n.field.trees[0].limbs.every(l => l.cut) && n.field.trees[1].limbs.every(l => !l.cut));
+  const old = new Game({ ...JSON.parse(JSON.stringify(g.save())), cut: [1, 0, 1] }); assert.deepEqual(old.field.trees.slice(0, 4).map(t => t.limbs.every(l => l.cut)), [true, false, true, false]);
+});
+test('the saw cuts into a wire: the saw stays, one place counts once, and the medal is still within reach', () => {
+  const w = startScenario('sawwire', { ...all, wind: 'off' }); flyTo(w, powerAt(80, 1.5), () => w.heli.y - 1.5, () => w.run.wires > 0, 60, 5);
+  assert.equal(w.rig, 'saw'); assert.ok(w.field.on); assert.equal(w.heli.health, 100); const y = w.heli.y; let t = 0; flyTo(w, powerAt(80, 1.5), () => y, () => (t += STEP) > 4); assert.equal(w.crashes, 0); assert.equal(w.run.wires, 1); assert.equal(judge(w.current, w.run), 2); w.run.wires = 2; assert.equal(judge(w.current, w.run), 1);
   const s = startScenario('trim', { ...all, wind: 'off' }); Object.assign(s.heli, powerAt(20, 0), { y: wireY(20) + 0.2 }); s.step({ ...centred, lever: 0.6 }); assert.equal(s.crashes, 1);
 });
 // Holds the lineman's hands at the wire, spot by spot, watching only what the player can see.
@@ -1369,10 +1395,14 @@ test('the live line: rotor and tail never touch a wire twice, the skids may bump
 });
 test('a saw that hits the wire opens the repair at that very spot, and finishing the saw job opens it too', () => {
   const g = new Game(); g.skipTo('saw'); g.options.wind = 'off'; g.craft = 'medium'; g.placeAtPad('base'); assert.ok(!isOpen(g, jobOf('lineman')));
-  Object.assign(g, startScenario('trim', { ...all, wind: 'off' }), { test: undefined }); flyTo(g, powerAt(60, -3), () => 44.5 + 26, () => g.rig === 'none', 60, 5);
-  assert.match(g.events.findLast(e => e.type === 'saw-lost').text, /new job: Repair a live power line/); assert.ok(isOpen(g, jobOf('lineman')) && !g.did('saw'));
-  const { s, side } = g.fault, n = new Game(JSON.parse(JSON.stringify(g.save()))); assert.deepEqual(n.fault, g.fault); assert.ok(n.pick('lineman'));
+  Object.assign(g, startScenario('sawwire', { ...all, wind: 'off' }), { test: undefined }); flyTo(g, powerAt(80, 1.5), () => g.heli.y - 1.5, () => !!g.fault, 60, 5);
+  assert.match(g.events.findLast(e => e.type === 'wire-cut').text, /job for later: Repair a live power line/); assert.ok(isOpen(g, jobOf('lineman')) && !g.did('saw'));
+  const [{ s, side }] = g.fault, n = new Game(JSON.parse(JSON.stringify(g.save()))); assert.deepEqual(n.fault, g.fault); assert.ok(n.pick('lineman'));
   const cut = n.field.spots.filter(o => o.saw); assert.equal(cut.length, 1); assert.ok(cut[0].side === side && Math.abs(cut[0].s - s) <= 6); assert.match(n.brief, /Your saw/);
+  // An older save knows one cut, and two cuts are two places to mend.
+  assert.equal(newFaults({ s: 60, side: 1 }).filter(o => o.saw).length, 1); const two = [{ s: 60, side: 1 }, { s: 240, side: 1 }]; assert.equal(newFaults(two).filter(o => o.saw).length, 2); assert.equal(newFaults([...two, { s: 66, side: 1 }, { s: 150, side: 1 }]).length, 4);
+  // Somebody calls about it, also when the repair has been flown before.
+  const again = new Game(); again.skipTo('logging'); again.done.push('lineman'); again.calls.rung = ['lineman']; again.startFree(); assert.ok(!waiting(again).some(j => j.id === 'lineman')); again.fault = [{ s, side }]; assert.ok(waiting(again).some(j => j.id === 'lineman')); assert.match(ringLine('lineman', again), /saw/);
   for (let s = 0; s < POWER.length; s += 3) for (const side of [1, -1]) { const all = newFaults({ s, side }); for (const a of all) for (const b of all) assert.ok(a === b || a.side !== b.side || Math.abs(a.s - b.s) > 25, `${s}`); }
   const c = new Game(); c.skipTo('saw'); c.finishJob('', 0); assert.ok(isOpen(c, jobOf('lineman'))); assert.match(c.events.at(-1).text, /Repair a live power line/);
 });

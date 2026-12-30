@@ -2,6 +2,22 @@
 // and keeps the older ones. Each line starts with the mission numbers it is about, so it can be read while play-testing.
 export const RELEASES = [
   {
+    version: '0.68', date: '2026-12-30',
+    notes: [
+      'Load bar: the readout at the top now shows what uses up your lift, each in its own color: fuel, people, floats, hook, bucket, basket or saw, water and load. In VR it is on the instrument panel.',
+      'Fuel: it always had weight, but nothing showed it. In the Hangar you can now have the tank set to 25, 50, 75 or 100%, and it says how much each level lets you lift. The level counts until you finish a mission.',
+      'Fuel: a switch in the Hangar, and under Settings, Controls, General, stops the crew from filling the tank after every landing.',
+      '115: the saw blades have teeth, which blur when they run. They now cover the lower 9 m of the pole and all of them cut.',
+      '115: the trees are up to twice as tall, with two to four branches at different heights. Every fourth tree takes two heights.',
+      '115: the saw never gets stuck. Rushing through a branch leaves a notch, and the next pass goes on from there. It also cuts whichever way the nose points.',
+      '115: touching a wire no longer costs you the saw. It damages the wire there, and the repair (116) waits for you, also when you have flown it before. Silver allows one cut wire, gold none.',
+      '115: the exhaust no longer covers the saw view.',
+      '116: two cuts from your saw are now two places to mend, and you see them on the line until they are.',
+      '103 in the Wren: the patient in the cabin weighed twice as much as they should. Fixed.',
+      'New test flights: 115e, a tree that takes two heights; 115f, lower the saw onto a wire; 116e, the repair after your saw cut the wires twice.',
+    ],
+  },
+  {
     version: '0.67', date: '2026-12-30',
     notes: [
       '104, 207, 212: the light and infrared are two separate switches and work at the same time. I on a keyboard puts the infrared goggles on in any mission.',

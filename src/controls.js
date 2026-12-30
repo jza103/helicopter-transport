@@ -38,7 +38,7 @@ export const trimmed = (trim, v) => { const m = Math.min(1, Math.max(-1, v)); re
 export const defaults = () => ({
   v: 1,
   bind: { cyclic: 's0', look: 's1', ...PEDALS_ON_TRIGGERS, trim: 'b2', trimPedal: 'b1', trimCyclic: 'b10', hook: 'b0', out: '', view: 'b3', sling: '', recentre: 'b11', light: '', heat: '', live: 'b8', pause: 'b9', dev: '', jump: '', again: '', nextTest: '', freeze: '' },
-  dpadPedals: true, dualSense: true, medalList: true, slingView: true, slingMirror: false, noseCue: true, callout: true, invertX: false, invertY: false, cameraFollows: false, cockpitLevel: false,
+  dpadPedals: true, dualSense: true, medalList: true, slingView: true, slingMirror: false, noseCue: true, callout: true, autoFuel: true, invertX: false, invertY: false, cameraFollows: false, cockpitLevel: false,
   assistPad: false, assistVR: false, vrLatch: false, vrWrist: false, vrSnap: false, vrLabels: true, vrMirror: true, vrTablet: false, assistOther: true, swapThumbs: false,
   tune: freshTune(),
 });

@@ -50,7 +50,7 @@ function missionRows(game, at, act, named) {
   const free = listening(game), row = (j, tag, text, click) => { const b = el('button', 'job', el('i', 'todo'), el('strong', '', named(j)), el('b', '', tag), ...(text ? [el('span', '', text)] : [])); b.disabled = !click; b.onclick = click; return b; };
   const rows = available(game, at).map(j => {
     const calls = at === 'valley' && isWaiting(game, j.id), flies = game.current === j && !game.test;
-    return row(j, flies ? 'Flying now' : calls && free ? 'Take the job' : calls ? 'Waiting for you' : 'Open', calls ? ringLine(j.id) : j.about ?? j.brief, calls && free ? () => act.take(j.id) : () => act.job(j.id));
+    return row(j, flies ? 'Flying now' : calls && free ? 'Take the job' : calls ? 'Waiting for you' : 'Open', calls ? ringLine(j.id, game) : j.about ?? j.brief, calls && free ? () => act.take(j.id) : () => act.job(j.id));
   });
   if (at === 'valley') rows.push(...inNeed(game).filter(j => game.calls.seen.includes(j.id)).map(j => row(j, 'Fly there', `${PLACES[j.id].label}. Land near and ask.`, null)));
   const away = MAP_IDS.filter(id => id !== at && (mapOpen(game, id) || game.openAll)).map(id => [id, available(game, id).length]).filter(([, n]) => n);

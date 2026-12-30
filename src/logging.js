@@ -1,6 +1,7 @@
 // Heli-logging: logs that lie on the ground and hang upright under the hook, a crew that can
 // pump fuel out so the helicopter lifts more, and what the crew says. Works on a Game; no rendering here.
 import { TUNE as T } from './tuning.js';
+import { setTank } from './weights.js';
 import { CUT, LOG_YARD, LOG_TRUCKS } from './terrain.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -33,7 +34,6 @@ export function stepLogs(g, dt) {
     const n = g.cargo.filter(o => o.parked).length, at = LOG_TRUCKS[Math.floor(n / 3)], spot = n % 3;
     Object.assign(c, { parked: true, tall: LOG.flat, x: at.x + (spot - 1) * 0.8, y: at.y + 1.5, z: at.z - 3 });
   }
-  if (!canPump(g)) g.pumping = false;
   // On a slope the hook slides away downhill or lands beside the logs, so the crew walks it over.
   const near = guiding(g), b = g.hook;
   if (near) { const d = far(near, b), v = Math.min(GUIDE, d), k = Math.min(1, 10 * dt); if (d > 0.3) { b.vx += ((near.x - b.x) / d * v - b.vx) * k; b.vz += ((near.z - b.z) / d * v - b.vz) * k; } }
@@ -41,18 +41,11 @@ export function stepLogs(g, dt) {
 
 /** On this job, a crew with a fuel truck also takes fuel out. */
 export const canPump = g => logging(g) && g.rig === 'hook' && g.atCrew;
-export const pumpLabel = g => (g.pumping ? 'Refuel' : 'Pump fuel out');
-export function pump(g) { g.pumping = !g.pumping; }
-/** Takes fuel out while parked. True while the crew keeps the tank low. */
-export function drain(g, dt) {
-  if (!g.pumping || !logging(g)) return false;
-  const h = g.heli, full = g.spec.fuelMax, least = full * T.logFuel;
-  if (h.fuel > least) h.fuel = Math.max(least, h.fuel - T.refuelRate * full / 300 * dt);
-  return true;
-}
+export const pumpLabel = g => (g.tank < 1 ? 'Refuel' : 'Pump fuel out');
+export const pump = g => setTank(g, g.tank < 1 ? 1 : T.logFuel);
 const tank = g => `${Math.round(g.heli.fuel / g.spec.fuelMax * 100)}% fuel`;
 /** What the fuel aboard means for the next lift, shown while it goes in or out. */
-export const fuelNote = (g, what) => (logging(g) ? `${what}: ${tank(g)}, enough lift for ${liftAtCut(g)} kg at the cut. Take off when you like` : what);
+export const fuelNote = (g, what) => (logging(g) ? `${what}: ${tank(g)}, enough lift for ${liftAtCut(g)} kg at the cut. Take off when you like` : `${what}: ${tank(g)}`);
 
 /** The nearest logs that can be lifted with a little power to spare, or the lightest when none can. */
 export function nextLogs(g) {

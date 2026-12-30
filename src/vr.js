@@ -8,6 +8,7 @@ import { CockpitView, MIRROR, Sign, fill } from './cockpitview.js';
 import { strainLevel, strainOf } from './comfort.js';
 import { show as valueOf } from './feel.js';
 import { TABLET, Tablet, words } from './tablet.js';
+import { loadSheet } from './weights.js';
 import { load, onLoad, shapeOf } from './rigging.js';
 import { aimsLamp, canLight, canLock, fieldOf, lampLit, seesHeat } from './field.js';
 
@@ -287,6 +288,13 @@ export class VR {
     last.note = note; last.result = result; if (news) this.pit.pulse(null, 0.35, 60);
     return quick ? first.textContent : last.text;
   }
+  /** The parts of the load bar, in steps of 10 kg: the panel is drawn anew whenever a number on it changes, and that costs time. */
+  sheet(game) {
+    if (this.weighed?.game === game && Math.abs(game.time - this.weighed.at) < 0.4) return this.weighed.sheet;
+    const s = loadSheet(game), ten = v => Math.round(v / 10) * 10, parts = s.parts.map(p => ({ ...p, kg: ten(p.kg) }));
+    this.weighed = { game, at: game.time, sheet: { room: ten(s.room), used: parts.reduce((n, p) => n + p.kg, 0), parts } };
+    return this.weighed.sheet;
+  }
   /** The words and numbers for the panel, taken from the page's own readouts. */
   say(game) {
     const cells = [...document.querySelectorAll('#top dl > div')].filter(d => !d.hidden && !d.classList.contains('lift') && !['height', 'speed', 'climb', 'fuel', 'airNow'].includes(d.querySelector('dd').id)).map(d => [d.querySelector('dt').textContent, d.querySelector('dd').textContent, d.classList.contains('bad')]);
@@ -294,12 +302,12 @@ export class VR {
     const toast = $('toast').classList.contains('on'), heat = seesHeat(game), dwell = rules?.dwell?.(game, game.field) ?? 0, feel = strainOf(game), minds = feel && !feel.calm && strainLevel(feel) !== 'fine' ? `${feel.name}. ${feel.tip}` : '';
     // What the player can put right in the cockpit comes before what the people on board mind.
     const blind = ['left', 'right'].find(k => this.pit.holds[k]?.what === 'lever' && this.seen?.[k].blind > 0.8), warn = toast ? $('toast').textContent : $('warn').textContent, calm = warn ? '' : game.frozen ? 'Frozen. Press X on the collective, or Fly on, to go on' : blind ? `The headset cannot see your ${blind} hand. Glance at it, or raise the collective with Lever up` : minds;
-    const lift = $('lifting').parentNode, share = parseFloat($('liftBar').style.width) / 100 || 0, fuel = h.fuel / game.spec.fuelMax, turns = h.rpm, red = '#ff6a4d', gold = '#ffc861';
+    const lift = $('lifting').parentNode, fuel = h.fuel / game.spec.fuelMax, turns = h.rpm, red = '#ff6a4d', gold = '#ffc861';
     const lamp = canLock(game) ? (game.lampOff ? 'Light on' : 'Light off') : canLight(game) ? (game.light ? 'Light off' : 'Light on') : 'No light by day', screenOn = s.slingView && !!look.name;
     this.pit.off = new Set(heat ? ['hook'] : []);
     return {
       warn: warn || calm, calm: !warn && !!calm, brief: $('brief').textContent, frozen: !!game.frozen, mirror: s.vrMirror, air: game.gauge?.air, target: t, lit: lampLit(game) && !h.grounded, gaze: this.byGaze(game), on: { light: lampLit(game) && !h.grounded, heat: !!game.ir, sling: s.slingView, tablet: s.vrTablet, mirror: s.vrMirror },
-      craft: [['FUEL', `${Math.round(fuel * 100)}%`, fuel, fuel < 0.2 ? red : null], ['LOAD', $('lifting').textContent, share, lift.classList.contains('bad') ? red : lift.classList.contains('tight') ? gold : null], ['ROTOR', `${Math.round(turns * 100)}%`, turns / 1.15, turns < 0.92 && !h.grounded ? red : null]],
+      craft: [['FUEL', `${Math.round(fuel * 100)}%`, fuel, fuel < 0.2 ? red : null], ['LOAD', $('lifting').textContent, this.sheet(game), lift.classList.contains('bad') ? red : lift.classList.contains('tight') ? gold : null], ['ROTOR', `${Math.round(turns * 100)}%`, turns / 1.15, turns < 0.92 && !h.grounded ? red : null]],
       data: [...(dwell > 0.02 ? [['Hold it', `${Math.round(dwell * 100)}%`, false]] : []), ...(t ? [[t.label, far + ' m', !!t.heavy]] : []), ...cells], title: [$('job').textContent, $('medals').hidden ? '' : words($('medalNow'))].filter(Boolean).join(' · '), text: this.heard(game),
       screen: look.name ? look.title : '', screenOn, main: heat ? game.buttonLabel : game.buttonLabel || 'Hook',
       names: { hook: heat ? '' : game.buttonLabel, light: $('light').hidden ? '' : 'Light', heat: game.inLesson ? '' : 'Infrared', freeze: game.frozen ? 'Fly on' : h.grounded ? '' : 'Freeze', out: game.canStepOut ? 'Get out' : '' }, ready: { hook: game.buttonReady && !heat, freeze: game.frozen, tablet: !$('result').hidden && $('result').classList.contains('tips') && !s.vrTablet }, lamp,

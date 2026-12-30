@@ -598,6 +598,7 @@ export class View {
     } else {
       const b = game.carry ?? (this.basket.visible ? this.basket.position : game.hook), saw = game.rig === 'saw';
       place(gameCamera(h, { x: b.x, y: b.y + (saw ? BLADES / 2 : 0), z: b.z }, this.feel, saw, (x, z) => Math.max(WATER, groundHeight(x, z))));
+      if (saw) hidden = [...hidden ?? [], this.sawView.smoke.pts]; // its exhaust would cover the blades from above
     }
     return hidden;
   }
