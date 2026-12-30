@@ -29,6 +29,7 @@ import { SCENARIOS, SCENARIO_GROUPS, codeOf, startScenario } from './scenarios.j
 import { LivePanel, TuneMenu } from './tune.js';
 import { Messages, ago } from './messages.js';
 import { VERSION } from './version.js';
+import { RELEASES } from './releases.js';
 import { load, save as packControls, slingNext, slingNow, tokenName, turnSling } from './controls.js';
 import { ControlsMenu, moveFocus, moveGrid, nudge } from './menu.js';
 import { Codex } from './codexview.js';
@@ -224,6 +225,17 @@ function openMessages(from) {
 function closeMessages(flyNow) { $('messagesPanel').hidden = true; if (flyNow || !messagesFrom) pause(false); else $(messagesFrom).hidden = false; }
 $('messagesBtn').onclick = () => openMessages('pause');
 $('messagesDone').onclick = () => closeMessages(false);
+// What changed in each build.
+let releaseFrom = 'pause';
+function openReleases(from) {
+  releaseFrom = from; only('releasePanel');
+  const piece = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+  $('releaseList').replaceChildren(...RELEASES.map(r => { const d = document.createElement('div'); d.className = 'release'; d.append(piece('strong', `v${r.version} · ${r.date}`), ...r.notes.map(n => piece('span', n))); return d; }));
+  $('releaseList').scrollTop = 0; $('releaseDone').focus({ preventScroll: true });
+}
+$('releaseBtn').onclick = () => openReleases('pause');
+$('releaseHome').onclick = () => openReleases('start');
+$('releaseDone').onclick = () => { only(releaseFrom); $(releaseFrom === 'pause' ? 'releaseBtn' : 'releaseHome').focus({ preventScroll: true }); };
 // Test flights
 const options = { fuel: true, damage: true, wind: 'light', night: false };
 /** The same switches for test flights and the saved game. A test flight may bring its own wind. */
@@ -834,7 +846,7 @@ function hud(dt) {
 }
 
 function menus(actions, moves) {
-  const panel = ['start', 'pause', 'settingsPanel', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel', 'mapsPanel', 'messagesPanel', 'codexPanel', 'devPanel', 'statesPanel', 'notesPanel', 'overridePanel', 'pathPanel'].map($).find(p => !p.hidden);
+  const panel = ['start', 'pause', 'settingsPanel', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel', 'mapsPanel', 'messagesPanel', 'codexPanel', 'devPanel', 'statesPanel', 'notesPanel', 'overridePanel', 'pathPanel', 'releasePanel'].map($).find(p => !p.hidden);
   if (panel?.id === 'notesPanel' && (actions.includes('dev') || actions.includes('pause'))) return closeNotes(true);
   if (panel?.id === 'notesPanel' && moves.includes('back')) return closeNotes(false);
   if (panel?.id === 'overridePanel' && actions.includes('pause')) { only(null); return pause(false); }
@@ -842,6 +854,7 @@ function menus(actions, moves) {
   if (panel?.id === 'settingsPanel' && actions.includes('pause')) { only(null); return pause(false); }
   if (panel?.id === 'settingsPanel' && moves.includes('back')) return $('settingsDone').click();
   if (panel?.id === 'start' && started && moves.includes('back')) return only('pause');
+  if (panel?.id === 'releasePanel' && (actions.includes('pause') || moves.includes('back'))) return $('releaseDone').click();
   if (panel?.id === 'pathPanel' && (actions.includes('pause') || moves.includes('back'))) return $('pathDone').click();
   if (panel?.id === 'statesPanel' && (actions.includes('dev') || actions.includes('pause') || moves.includes('back'))) return $('statesDone').click();
   if (panel?.id === 'devPanel') {
@@ -868,6 +881,7 @@ function menus(actions, moves) {
   for (const m of moves) {
     // Nothing to pick in the log, so up and down scroll it.
     if (panel?.id === 'messagesPanel' && (m === 'up' || m === 'down')) { $('messagesList').scrollTop += m === 'up' ? -120 : 120; continue; }
+    if (panel?.id === 'releasePanel' && (m === 'up' || m === 'down')) { $('releaseList').scrollTop += m === 'up' ? -120 : 120; continue; }
     // While reading, up and down scroll, and left and right pick a button.
     if (panel?.id === 'codexPanel' && codex.reading && 'up down left right'.includes(m)) { if (m === 'up' || m === 'down') $('codexList').scrollTop += m === 'up' ? -120 : 120; else moveFocus(panel, m === 'left' ? -1 : 1); continue; }
     if (moveGrid(panel, m)) continue;

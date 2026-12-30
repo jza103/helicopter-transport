@@ -121,6 +121,7 @@ Pause, Settings, then Tune the feel, has presets and a slider for almost everyth
 | `src/storynotes.js` | Notes written while playing the story: rules and screen |
 | `src/tuning.js`, `src/feel.js`, `src/tune.js` | Flight numbers; sliders and presets; the Tune screen |
 | `src/version.js` | The version on screen |
+| `src/releases.js` | The release notes shown in the game, newest first |
 | `src/maps.js` | The list of maps: pads, edges, and what the player stands on or runs into |
 | `src/worldmap.js` | The world map screen: medals per map, what is open and what opens the rest |
 | `src/world.js` | What every map's ground is made of: height grid, trees, solid boxes |
