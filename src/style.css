@@ -26,8 +26,9 @@ dl .bad { background: var(--red); }
 #medalNow, #medalRows > span { display: grid; grid-template-columns: 20px 1fr; align-items: start; } #medalNow { font-weight: 700; } #medalRows > span { opacity: .6; font-weight: 500; } #medalRows > .met { opacity: 1; }
 #medals i, #result i { display: inline-block; width: 13px; height: 13px; margin-top: 3px; border-radius: 50%; }
 #result { display: grid; gap: 2px; background: #fff6e6f2; color: #23313a; } #result strong { font-size: 21px; } #result i { width: 17px; height: 17px; margin: 0 8px 0 0; vertical-align: -2px; } #result span { font-weight: 500; } #result span:nth-child(2) { font-weight: 700; }
-dl .lift { position: relative; min-width: 104px; max-width: 150px; overflow: hidden; } dl .tight { box-shadow: inset 0 0 0 2px var(--gold); } #craft { font-weight: 700; color: var(--gold); } .bad #craft { color: inherit; }
-#liftBar { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--gold); } .bad #liftBar { background: #fff6e6; }
+dl .lift { min-width: 210px; max-width: 250px; } dl .tight { box-shadow: inset 0 0 0 2px var(--gold); } #craft { font-weight: 700; color: var(--gold); } .bad #craft { color: inherit; }
+#liftBar, #liftParts { background: none; padding: 0; max-width: none; border-radius: 0; } #liftBar { position: relative; display: flex; height: 8px; margin: 4px 0 1px; background: #fff6e633; border-radius: 3px; overflow: hidden; } #liftBar u { height: 100%; box-shadow: inset -1px 0 #23313a; } #liftBar b { position: absolute; top: 0; width: 3px; height: 100%; margin-left: -1px; background: #fff; }
+#liftParts { display: flex; flex-wrap: wrap; gap: 0 9px; font-size: 14px; line-height: 1.2; font-weight: 500; font-variant-numeric: tabular-nums; } #liftParts i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
 #marker.heavy #markText { background: var(--red); border-radius: 6px; padding: 2px 8px; white-space: normal; width: max-content; max-width: 210px; margin: 0 auto; }
 .openAll { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; line-height: 1.2; } .openAll b { color: var(--gold); }
 .card .target { display: grid; grid-template-columns: 20px 1fr; } .card .target i { width: 13px; height: 13px; margin-top: 6px; border-radius: 50%; }
@@ -229,6 +230,7 @@ body:not(.playing) :is(#trims, #top, #actions, #sight, #inset, #live, #marker, #
   #actions { right: 12px; bottom: auto; top: 76px; }
   #trims { left: 90px; bottom: auto; top: 194px; }
   #drift { bottom: auto; top: 96px; left: 84px; width: 72px; margin: 0; } #windBox { bottom: auto; top: 96px; left: 164px; width: 72px; margin: 0; } #pedals { bottom: 26px; } #compass { bottom: 56px; } #warn { top: auto; bottom: 82px; }
+  dl .lift { min-width: 104px; max-width: 150px; } #liftParts { display: none; } #liftBar { height: 6px; margin: 2px 0 0; }
   dl div { padding: 4px 7px 5px; flex-grow: 0; } #top dl { gap: 4px; justify-content: flex-start; } dd { font-size: 17px; }
   #gauge { bottom: auto; top: 96px; } #bar { height: 92px; }
   #brief { font-size: 16px; line-height: 1.15; display: block; }
@@ -270,6 +272,7 @@ body:not(.playing) :is(#trims, #top, #actions, #sight, #inset, #live, #marker, #
 /* Phones: smaller buttons and gauges leave more of the view. */
 @media (max-width: 699px), (max-height: 559px) {
   #actions { gap: 7px; } #actions button, #trims button, #menu { min-height: 40px; padding: 0 12px; font-size: 15px; } #actions #hook { min-height: 52px; font-size: 18px; } #trims { gap: 6px; }
+  dl .lift { min-width: 104px; max-width: 150px; } #liftParts { display: none; } #liftBar { height: 6px; margin: 2px 0 0; }
   #job { font-size: 18px; } #brief { font-size: 15px; line-height: 1.2; } #task { padding: 5px 10px 6px; } dt { font-size: 12px; } #top dd { font-size: 16px; } dl div { padding: 3px 7px 4px; } #top dl { gap: 4px; }
   #bar { width: 16px; } #gauge { font-size: 15px; width: 46px; } #drift, #windBox { width: 66px; }
   #callout { gap: 4px; } #callout > div { padding: 3px 8px 4px; } #radar b { font-size: 17px; } #radar span { font-size: 14px; } #feels { width: 140px; } #feels :is(b, span) { font-size: 14px; }
@@ -287,3 +290,6 @@ body:not(.playing) :is(#trims, #top, #actions, #sight, #inset, #live, #marker, #
 
 #result .album { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding-top: 4px; } #result .album img { width: 100%; border-radius: 6px; display: block; }
 @media (max-height: 559px), (max-width: 699px) { #result .album { grid-template-columns: repeat(3, 1fr); } }
+
+/* How full the crew makes the tank, in the Hangar. */
+#hangarList .levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } #hangarList .levels button { white-space: pre-line; min-height: 52px; padding: 4px; line-height: 1.15; } #hangarList .levels [aria-pressed=true] { background: var(--gold); color: #23313a; } #hangarList .levels :disabled { opacity: .6; }

@@ -9,6 +9,7 @@ export const SECTIONS = [
     ['slingView', 'Sling view, or a zoomed spotlight at night'],
     ['slingMirror', 'Sling view style. The sling view button also switches it', 'Mirror (realistic)', 'Game camera'],
     ['callout', 'Height, comfort and temperature beside the helicopter'],
+    ['autoFuel', 'Fill the tank after every landing at a fuel crew'],
     ['noseCue', 'Arrows show the nose when the camera looks another way'],
     ['cockpitLevel', 'First person: keep the horizon level'],
     ['invertX', 'Invert camera left and right'],

@@ -5,13 +5,23 @@ import { hitWires } from './lineman.js';
 import { POWER, LAKE_LINE, powerAt, alongPower, wireY, groundHeight } from './terrain.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-export const BLADES = 6; // m, the lowest part of the pole
-const REACH = 1.7, TREE = 8.5, BRANCH = 4.3, SAFE = 15, CREW = 25;
+export const BLADES = 9; // m, the lowest part of the pole
+const REACH = 1.5, SAFE = 15, CREW = 25, SAME = 15; // m from a branch, to the crew, how far from the line they walk, and along a wire what counts as one cut
+/** Meters off the line: where the trunks stand, and from where to where a branch can be cut. */
+export const TRUNK = 12.5, CUTS = [3.2, 9.8], MIDDLE = 5.8;
 
+/** Tall trees on both sides. Most of their branches hang within one length of blades, but every fourth tree takes two heights. */
 export const newTrees = () => Array.from({ length: 16 }, (_, i) => {
-  const side = i < 8 ? 1 : -1, n = i % 8, s = 16 + n * (POWER.length - 40) / 7 + (side < 0 ? 5 : 0), p = powerAt(s, side * TREE), b = powerAt(s, side * BRANCH);
-  return { s, side, ...p, y: groundHeight(p.x, p.z), h: 10.5 + (i * 7 % 5) * 0.5, bx: b.x, bz: b.z, by: groundHeight(b.x, b.z) + 5 + (i * 3 % 4) * 1.1, cut: false, done: 0 };
+  const side = i < 8 ? 1 : -1, n = i % 8, s = 16 + n * (POWER.length - 40) / 7 + (side < 0 ? 5 : 0), p = powerAt(s, side * TRUNK), b = powerAt(s, side * MIDDLE), low = groundHeight(b.x, b.z) + 6.8 + (i * 3 % 4) * 0.5;
+  const limbs = Array.from({ length: i % 4 === 1 ? 4 : i % 3 ? 3 : 2 }, (_, k) => ({ y: low + k * 3.1, cut: false, done: 0 }));
+  return { s, side, ...p, y: groundHeight(p.x, p.z), h: limbs.at(-1).y - groundHeight(p.x, p.z) + 4.5, bx: b.x, bz: b.z, limbs };
 });
+/** Which branches are down, for the save: one digit each. Older saves knew only one branch for each tree. */
+export const cutsOf = f => f?.trees?.map(t => t.limbs.map(l => +l.cut).join(''));
+export function restoreCuts(f, saved) { f?.trees?.forEach((t, i) => t.limbs.forEach((l, k) => { l.cut = typeof saved?.[i] === 'string' ? saved[i][k] === '1' : !!saved?.[i]; })); }
+
+/** Where the player's saw has cut into the wires and nobody has mended them yet: [{ s, side }]. */
+export const wireCuts = g => [].concat(g.fault ?? []);
 
 /** Where the pole crosses the height of the wires, as distance along and off the line. */
 function crossing(h, b, top) {
@@ -33,13 +43,8 @@ export function stepWires(g, dt) {
   if (g.rig === 'none' || g.zap || (g.rig === 'hoist' && g.winch < 2)) return;
   const c = crossing(h, g.carry ?? g.hook, g.carry ? 1.2 : 0);
   if (!c || !between(c) || !POWER.wires.some(w => Math.abs(c.off - w) < 0.32)) return;
+  if (g.rig === 'saw') return nick(g, c);
   g.zap = 3; g.run.wires++;
-  if (g.rig === 'saw') {
-    // The blades leave a cut in the wire, and somebody has to mend it.
-    const known = g.fault || g.openAll || g.did('lineman');
-    g.fault = { s: c.s, side: c.off < 0 ? -1 : 1 };
-    return loseSaw(g, `The pole touched a wire, and the saw is gone. Fit a new one on a pad.${known ? '' : ' The wire is damaged too, so there is a new job: Repair a live power line.'}`);
-  }
   if (g.carry) { const name = g.carry.name; g.letGo(); g.emit('miss', `The sling caught a wire and dropped the ${name}.`); }
   g.hurt(12, 'The line caught a power wire');
 }
@@ -56,26 +61,40 @@ function lakeWires(g) {
   if (g.carry) { const { name } = g.carry; g.letGo(); g.emit('miss', `The sling caught a wire and dropped the ${name}.`); }
   g.hurt(12, 'The line caught a power wire');
 }
-export function loseSaw(g, text) {
-  const f = g.field;
-  g.rig = 'none'; g.run.lost++; if (f?.trees) { f.on = false; f.snag = null; }
-  g.emit('saw-lost', text);
+/** The blades leave a cut in the wire, and somebody has to mend it. The saw flies on. Staying at one place counts once. */
+function nick(g, c) {
+  const f = g.field, side = c.off < 0 ? -1 : 1, here = f?.nicks ?? [];
+  g.zap = 1.5; g.zapAt = { ...powerAt(c.s, c.off), y: wireY(c.s) };
+  if (here.some(s => Math.abs(s - c.s) < SAME)) return;
+  if (f) f.nicks = [...here, c.s];
+  g.run.wires++;
+  const told = isCut(g);
+  if (!wireCuts(g).some(o => o.side === side && Math.abs(o.s - c.s) < SAME)) g.fault = [...wireCuts(g), { s: c.s, side }];
+  if (g.did('lineman')) g.calls.rung = g.calls.rung.filter(id => id !== 'lineman'); // they call again
+  g.emit('wire-cut', `The saw cut into a wire. Keep going: the saw is fine, but somebody has to mend that wire.${told ? '' : ' That is a job for later: Repair a live power line.'}`);
 }
+const isCut = g => wireCuts(g).length > 0;
 
+const open = t => t.limbs.filter(l => !l.cut);
 const next = (g, f) => {
   const here = alongPower(g.heli.x, g.heli.z), cost = t => Math.abs(t.s - here.s) + (t.side === (here.off < 0 ? -1 : 1) ? 0 : 70);
-  return f.trees.filter(t => !t.cut).sort((a, b) => cost(a) - cost(b))[0];
+  return f.trees.filter(t => open(t).length).sort((a, b) => cost(a) - cost(b))[0];
 };
-const left = f => f.trees.filter(t => !t.cut).length;
-export const aligned = h => Math.abs(-Math.sin(h.yaw) * POWER.ux - Math.cos(h.yaw) * POWER.uz) > Math.cos(40 * Math.PI / 180);
+const count = f => f.trees.reduce((n, t) => n + t.limbs.length, 0), left = f => f.trees.reduce((n, t) => n + open(t).length, 0);
+/** The pole at some height: it leans, so its tip alone does not say where the blades are. */
+function poleAt(g, y) {
+  const b = g.hook, h = g.heli, k = clamp((y - b.y) / Math.max(1, h.y - b.y), 0, 1);
+  return { x: b.x + (h.x - b.x) * k, y, z: b.z + (h.z - b.z) * k };
+}
+/** How high the blades reach. */
+const top = g => { const b = g.hook, h = g.heli; return b.y + BLADES * Math.max(0, h.y - b.y) / (Math.hypot(h.x - b.x, h.y - b.y, h.z - b.z) || 1); };
 
 export const saw = {
   dark: () => 0,
-  start: () => ({ trees: newTrees(), on: false, spin: 0, snag: null, chips: 0 }),
-  label: (g, f) => (f.snag ? 'Drop the saw' : f.on ? 'Stop blades' : 'Start blades'),
-  ready: (g, f) => !!f.snag || !f.on && Math.abs(alongPower(g.heli.x, g.heli.z).off) < 40,
+  start: () => ({ trees: newTrees(), on: false, spin: 0, chips: 0, bites: [], nicks: [] }),
+  label: (g, f) => (f.on ? 'Stop blades' : 'Start blades'),
+  ready: (g, f) => !f.on && Math.abs(alongPower(g.heli.x, g.heli.z).off) < 40,
   button(g, f = g.field) {
-    if (f.snag) return loseSaw(g, 'Saw released. You are free, but you need a new one from a pad.');
     if (!f.on && g.hook.onGround) return g.emit('miss', 'Lift the saw clear of the ground before you start the blades.');
     f.on = !f.on; g.emit(f.on ? 'blades-on' : 'blades-off', f.on ? 'Blades running' : 'Blades stopped');
   },
@@ -83,57 +102,51 @@ export const saw = {
     f.spin += ((f.on ? 1 : 0) - f.spin) * Math.min(1, 1.5 * dt); f.chips = Math.max(0, f.chips - dt);
     const t = next(g, f), b = g.hook, p = alongPower(b.x, b.z);
     if (t) follow(g, t, p);
-    f.near = null;
-    if (g.rig !== 'saw' || g.heli.grounded) { f.on = false; f.snag = null; return; }
+    f.near = false; f.bites = [];
+    if (g.rig !== 'saw' || g.heli.grounded) { f.on = false; return; }
 
-    if (f.on && !f.snag) {
-      const risk = g.crew.some(c => Math.hypot(c.x - b.x, c.z - b.z) < SAFE);
-      if (risk) { f.on = false; g.run.risk++; return g.emit('hurt', 'The saw came too close to the ground crew, so the blades stopped. Move away before you start them again.'); }
-    }
-    if (f.snag) {
-      const k = f.snag, dx = b.x - k.x, dy = b.y - k.y, dz = b.z - k.z;
-      // The limb holds the blades like a stiff spring. Up, or back the way you came, slips them out.
-      b.vx += (-4 * dx - 3 * b.vx) * dt; b.vy += (-2 * dy - 2 * b.vy) * dt; b.vz += (-4 * dz - 3 * b.vz) * dt;
-      if (Math.hypot(dx, dy, dz) > 6) return loseSaw(g, 'The limb tore the saw off the pole. Fit a new one on a pad.');
-      if (dy > 0.9 || dx * k.dx + dz * k.dz < -0.8) { f.snag = null; f.free = 2.5; g.emit('delivered', 'The saw is free. Take the next cut more slowly.'); }
-      return;
-    }
-    f.free = Math.max(0, (f.free ?? 0) - dt);
-    const pace = Math.hypot(b.vx, b.vz), straight = aligned(g.heli);
+    if (f.on && g.crew.some(c => Math.hypot(c.x - b.x, c.z - b.z) < SAFE)) { f.on = false; g.run.risk++; return g.emit('hurt', 'The saw came too close to the ground crew, so the blades stopped. Move away before you start them again.'); }
+    const high = top(g);
     for (const o of f.trees) {
-      if (Math.abs(o.s - p.s) > 6) continue;
-      const low = b.y, tall = b.y + BLADES;
-      if (!o.cut && Math.hypot(b.x - o.bx, b.z - o.bz) < REACH && o.by > low - 0.3 && o.by < tall) {
-        f.near = o;
-        if (!f.on || f.spin < 0.5 || !straight || f.free) continue;
-        if (pace > T.sawSnag) { f.snag = { x: b.x, y: b.y, z: b.z, dx: b.vx / pace, dz: b.vz / pace }; g.run.snags++; return g.emit('snag', 'The saw is stuck in a limb. Ease back and climb to free it.'); }
-        f.chips = 0.3; o.done += dt * (pace < T.sawSnag * 0.67 ? 2.6 : 1.6);
-        if (o.done >= 1) { o.cut = true; o.fell = g.time; const n = left(f); if (n) g.emit('cut', n % 4 ? '' : `${n} trees to go.`); }
+      if (Math.abs(o.s - p.s) > 8) continue;
+      for (const l of o.limbs) {
+        if (l.cut || l.y < b.y - 0.4 || l.y > high + 0.4) continue;
+        const at = poleAt(g, l.y), q = alongPower(at.x, at.z), out = q.off * o.side;
+        if (Math.abs(q.s - o.s) > REACH || out < CUTS[0] || out > CUTS[1]) continue;
+        f.near = true;
+        if (!f.on || f.spin < 0.5) continue;
+        // Any speed cuts. A blade that rushes through only leaves a notch, and the next pass goes on from there.
+        f.chips = 0.3; f.bites.push(at); l.done += dt / T.sawTime;
+        if (l.done < 1) continue;
+        l.cut = true; l.fell = g.time;
+        const n = f.trees.filter(t => open(t).length).length;
+        g.emit('cut', open(o).length || !n || n % 4 ? '' : `${n} trees to go.`);
       }
-      // Blades in the crown behind the marked branch cost a healthy tree.
-      if (f.on && !o.harmed && low < o.y + o.h - 1 && Math.hypot(b.x - o.x, b.z - o.z) < 1.9) { o.harmed = true; g.run.healthy++; g.emit('miss', 'Too deep. That cut into the healthy tree.'); }
+      // Blades in the crown behind the branches cost a healthy tree.
+      if (!f.on || o.harmed) continue;
+      for (let y = Math.max(b.y, o.y); y < Math.min(high, o.y + o.h - 1); y += 1.5) { const at = poleAt(g, y); if (Math.hypot(at.x - o.x, at.z - o.z) < 1.8) { o.harmed = true; g.run.healthy++; g.emit('miss', 'Too deep. That cut into the healthy tree.'); break; } }
     }
   },
   done: (g, f) => !left(f),
   care: () => null,
-  result: g => (g.run.snags + g.run.lost + g.run.healthy ? `Snags: ${g.run.snags}. Saws lost: ${g.run.lost}. Healthy trees cut: ${g.run.healthy}.` : 'Every branch cut cleanly.'),
+  result: g => (g.run.wires + g.run.healthy ? `Wires cut: ${g.run.wires}. Healthy trees cut: ${g.run.healthy}.${isCut(g) ? ' The line needs a repair now.' : ''}` : 'Every branch cut cleanly.'),
   target(g, f) {
-    const t = next(g, f);
-    return t && { x: t.bx, y: t.by, z: t.bz, label: `Trim here, ${left(f)} left` };
+    const t = next(g, f), all = t && open(t), n = left(f);
+    return t && { x: t.bx, y: (all[0].y + all.at(-1).y) / 2, z: t.bz, label: `Trim here, ${n} ${n === 1 ? 'branch' : 'branches'} left` };
   },
   brief(g, f) {
-    const h = g.heli, p = alongPower(h.x, h.z), t = next(g, f);
-    if (f.snag) return 'Stuck. Ease back the way you came and climb. If it will not come free, drop the saw.';
-    if (h.grounded || g.hook.onGround) return 'Climb slowly and ease forward over the saw, until it lifts off and hangs straight below you.';
+    const h = g.heli, b = g.hook, p = alongPower(h.x, h.z), t = next(g, f);
+    if (h.grounded || b.onGround) return 'Climb slowly and ease forward over the saw, until it lifts off and hangs straight below you.';
     if (Math.abs(p.off) > 45 || p.s < -40 || p.s > POWER.length + 40) return 'Fly to the power line southwest of base, with the pole well clear of everything.';
-    if (!f.on) return 'Start the blades, and line your nose up with the wires.';
-    if (!aligned(h)) return 'The blades cut only when your nose points along the wires.';
-    if (f.near && Math.hypot(g.hook.vx, g.hook.vz) > T.sawSnag * 0.8) return 'Slow down, or the saw will stick.';
+    if (!f.on) return f.near ? 'The blades are standing still. Start them.' : 'Start the blades, and fly along the wires.';
     if (f.near) return 'Cutting. Hold it there.';
-    if (t && Math.abs(g.hook.x - t.bx) + Math.abs(g.hook.z - t.bz) < 8) { if (g.hook.y > t.by) return 'Lower the saw to the marked branch.'; if (g.hook.y + BLADES < t.by) return 'Raise the saw to the marked branch.'; }
-    return 'Bring the blades through the orange branches.';
+    if (t && Math.hypot(b.x - t.bx, b.z - t.bz) < 9) {
+      const all = open(t), high = top(g);
+      if (!all.some(l => l.y > b.y - 0.4 && l.y < high + 0.4)) return b.y > all[0].y ? 'Lower the saw to the orange branches.' : 'Raise the saw to the orange branches.';
+    }
+    return 'Bring the blades through the orange branches. The whole lower half of the pole cuts.';
   },
-  gauge: (g, f) => ({ name: 'Trimmed', text: `${f.trees.length - left(f)}/${f.trees.length}`, bad: !!f.snag, extra: g.rig === 'saw' && !g.heli.grounded ? ['Saw speed', Math.round(Math.hypot(g.hook.vx, g.hook.vz) * 3.6) + ' km/h'] : undefined }),
+  gauge: (g, f) => ({ name: 'Branches', text: `${count(f) - left(f)}/${count(f)}`, bad: false, extra: g.rig === 'saw' && !g.heli.grounded ? ['Saw speed', Math.round(Math.hypot(g.hook.vx, g.hook.vz) * 3.6) + ' km/h'] : undefined }),
 };
 
 // The crew walks level with the saw on the other side of the wires. When the work changes

@@ -6,6 +6,7 @@ import { show as valueOf } from './feel.js';
 import { BUTTONS, KNOB, LAMP, LEVER, STICK, STICK_ARM, STICK_LEAN } from './cockpit.js';
 import { FLOOR } from './cabinview.js';
 import { massOf, weightOn } from './flight.js';
+import { paintLoadBar } from './loadbar.js';
 import { swellOf } from './floats.js';
 
 const FONT = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif';
@@ -262,7 +263,7 @@ export class CockpitView {
     this.data.show(JSON.stringify([say.craft, say.data, say.title, say.text, fresh]), (x, W, H) => {
       const pane = (from, wide) => { x.fillStyle = '#10161a'; x.fillRect(from, 0, wide, H); }, bar = (from, y, wide, share, color) => { x.fillStyle = '#2b363d'; x.fillRect(from, y, wide, 14); x.fillStyle = color; x.fillRect(from, y, wide * clamp(share, 0, 1), 14); };
       pane(0, 350); pane(362, 440); pane(814, W - 814);
-      say.craft.forEach(([name, value, share, color], i) => { const y = i * 112; write(x, name, 14, y + 42, 42, '#ffc861', 'left', 130); write(x, value, 336, y + 42, 50, color ?? '#fff6e6', 'right', 200); bar(14, y + 76, 322, share, color ?? '#fff6e6'); });
+      say.craft.forEach(([name, value, share, color], i) => { const y = i * 112; write(x, name, 14, y + 42, 42, '#ffc861', 'left', 130); write(x, value, 336, y + 42, 50, color ?? '#fff6e6', 'right', 200); if (share.parts) paintLoadBar(x, share, 14, y + 68, 322, 34, FONT); else bar(14, y + 76, 322, share, color ?? '#fff6e6'); });
       const rows = say.data.slice(0, 4), tall = H / Math.max(3, rows.length);
       rows.forEach(([name, value, bad], i) => {
         const y = i * tall, part = /^\d+(\.\d+)?%$/.test(value) && tall > 90; if (bad) { x.fillStyle = '#a3301f'; x.fillRect(362, y + 2, 440, tall - 4); }

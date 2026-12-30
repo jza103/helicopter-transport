@@ -76,9 +76,9 @@ export const GROUPS = [
   { id: 'saw', set: 'flight', name: 'Tree saw', items: [
     p('logLine', 'Logging line length', 15, 50, 1, 'm', 'How far the hook hangs below you when logging. Longer keeps the rotor further from the trees, but the logs swing more slowly.'),
     p('logFuel', 'Least fuel for logging', 0.1, 0.5, 0.05, '×', 'How much of a full tank the crew leaves in when you have fuel pumped out. Less fuel lifts more but runs out sooner.'),
-    p('sawPole', 'Saw pole length', 12, 28, 1, 'm', 'From the belly to the tip of the saw. The lowest 6 m cut. A longer pole keeps the rotor further from the wires but swings more slowly.'),
+    p('sawPole', 'Saw pole length', 12, 28, 1, 'm', 'From the belly to the tip of the saw. The lowest 9 m cut. A longer pole keeps the rotor further from the wires but swings more slowly.'),
     p('sawSteady', 'Steady saw at lift-off', 0, 4, 0.1, '', 'How strongly the saw is kept from swinging in the first 5 seconds after it leaves the ground. 0 lets it swing freely if you climb without easing forward over it.'),
-    p('sawSnag', 'Speed that jams the saw', 2, 15, 0.5, 'm/s', 'Pushing the blades through a branch faster than this jams them. Two thirds of it or slower cuts fastest.'),
+    p('sawTime', 'Time to cut a branch', 0.1, 2, 0.05, 's', 'How long the blades have to be in a branch. If you rush through sooner, a notch stays and the next pass goes on from there.'),
   ] },
   { id: 'lineman', set: 'flight', name: 'Live power line', items: [
     p('lineReach', 'Lineman’s reach', 0.5, 3, 0.1, 'm', 'How far the wire can be from the lineman’s hands while they work. Longer forgives more drifting. On a touch screen it is a third longer.'),

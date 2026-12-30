@@ -38,6 +38,8 @@ Beside the sawmill is a rigging yard, where two cranes lift whatever you have st
 
 What hangs under the helicopter stays as it is after a job. A job that needs the cargo hook brings it, and between jobs the Hangar puts it on or takes it off.
 
+The bar at the top shows what uses up the lift: fuel, people, the hook, bucket or saw, water and the load. Fuel is weight, so in the Hangar, parked on a pad, you can have the tank set to 25, 50, 75 or 100%, and switch off that the crew fills it after every landing.
+
 The Mule can wear floats, fitted in the Hangar, and land on water with them. Coast guard jobs lend them.
 
 ## VR
@@ -104,6 +106,8 @@ Pause, Settings, then Tune the feel, has presets and a slider for almost everyth
 | `src/school.js` | Flight school: the ten lessons and how they are graded |
 | `src/saw.js` | Tree saw and power line; drawn by `src/sawview.js` |
 | `src/lineman.js` | Live power line: the lineman, the bond to the wire, exact contact with the wires; drawn by `src/linemanview.js` |
+| `src/weights.js` | What everything on board weighs, for the load bar, and how full the crew makes the tank |
+| `src/loadbar.js` | Drawing the load bar, on the page and on the VR panel |
 | `src/logging.js` | Heli-logging: logs that tip up, fuel pumped out for lift; drawn by `src/logview.js` |
 | `src/codex.js` | The codex: every kind of work in the real world, with its sources |
 | `src/codexview.js` | The codex screen: chapters, entries and links to the missions |

@@ -5,7 +5,7 @@ import { newHeli, stepHeli, massOf, hoverMass } from './flight.js';
 import { windAt } from './wind.js';
 import { aimsLamp, aimsLight, fieldOf, stowHeat } from './field.js';
 import { newCrew, stepCrew } from './crew.js';
-import { stepWires } from './saw.js';
+import { cutsOf, restoreCuts, stepWires } from './saw.js';
 import { setUp, borrow, giveBack } from './school.js';
 import { JOBS, LOADS, MEDALS, flying, jobIndex, jobOf, isOpen, openJobs, allOpen, mapOpen, placeName, newRun, judge, upgrade } from './jobs.js';
 import { board, endTour, stepTour, tourWaiting, tourTarget, tourBrief } from './tours.js';
@@ -14,7 +14,8 @@ import { LODGE, MILL, MULE_SPOT } from './terrain.js';
 import { groundHeight, groundSlope, treesNear, treeReach, useWorld, WATER } from './world.js';
 import { newRain, stepRain, digBrief } from './rain.js';
 import { newSnow, stepSnow, stepBolts, boltBrief } from './snow.js';
-import { stepLogs, canPump, pump, pumpLabel, drain, fuelNote, logBrief, logTarget, logsLeft } from './logging.js';
+import { stepLogs, canPump, pump, pumpLabel, fuelNote, logBrief, logTarget, logsLeft } from './logging.js';
+import { stepTank } from './weights.js';
 import { hooksMiss, partsOf, turnLoad } from './heavyjobs.js';
 import { lendFloats, onFloats, stepFloats, surfaceAt } from './floats.js';
 import { besideRig, strip, tie } from './rigging.js';
@@ -39,6 +40,7 @@ export class Game {
     this.finds = []; this.seek = null; // hidden things found so far, and the one the marker leads to
     this.calls = newCalls(saved?.calls); this.guests = null; // the radio and the people of the open world (calls.js), and tourists to fetch (guests.js)
     this.free = false; this.stones = noStones(); // flying about without a job, and the stones of the ring (trail.js)
+    this.tank = 1; this.autoFuel = true; this.pumping = false; // how full the crew makes the tank, whether they do it unasked after every landing, and an order they are still busy with (weights.js)
     this.floats = false; this.lent = false; // floats for the helicopter that takes them, and whether they came with a job
     this.light = false; // the helicopter's own light, for when it is dark
     this.map = 'valley'; this.movers = []; this.snow = newSnow(); this.rain = newRain(); useWorld(this.place.world);
@@ -46,7 +48,7 @@ export class Game {
     this.craft = 'small'; this.fleet = {}; this.tour = null; this.loan = null; this.schooled = false;
     this.done = []; this.medals = {}; this.wings = {}; this.best = {}; this.run = newRun();
     this.kept = { jobs: [], craft: [] }; // opened under older rules, so it stays open
-    this.fault = null; // where the player's saw has cut into the power line
+    this.fault = null; // where the player's saw has cut into the power line, a list (wireCuts in saw.js)
     this.marshals = []; this.events = []; this.crashed = 0; this.carry = null; this.walk = null; // the pilot, while out of the helicopter
     this.wind = { x: 0, y: 0, z: 0 };
     if (saved) saved = upgrade(saved);
@@ -54,7 +56,7 @@ export class Game {
     if (saved) {
       this.finds = [...saved.finds ?? []];
       this.free = !!saved.free && !saved.job; if (saved.stones?.length === this.stones.length) this.stones = [...saved.stones];
-      this.floats = !!saved.floats; this.lent = !!saved.lent;
+      this.tank = saved.tank ?? 1; this.floats = !!saved.floats; this.lent = !!saved.lent;
       this.kept = saved.kept; this.fault = saved.fault ?? null;
       this.done = JOBS.map(j => j.id).filter(id => saved.done?.includes(id)); this.medals = { ...saved.medals }; this.wings = readWings(saved); this.best = { ...saved.best };
       const j = jobOf(saved.job);
@@ -68,7 +70,7 @@ export class Game {
       this.fires.forEach((f, i) => { f.heat = saved.fires?.[i] ?? f.heat; });
     }
     this.loadCargo();
-    if (saved?.cut) this.field?.trees?.forEach((t, i) => { t.cut = !!saved.cut[i]; });
+    if (saved?.cut) restoreCuts(this.field, saved.cut);
     if (saved) this.cargo.forEach((c, i) => { if (saved.cargo?.[i]) Object.assign(c, saved.cargo[i]); if (c.straps) tie(c); });
     const run = this.run;
     this.placeAtPad();
@@ -167,7 +169,7 @@ export class Game {
     const own = this.loan ?? this;
     if (!this.loan) this.stable();
     return {
-      v: 7, calls: { rung: this.calls.rung, seen: this.calls.seen, heard: this.calls.heard, roam: this.calls.roam }, map: own.map, kept: this.kept, fault: this.fault, openAll: this.openAll, craft: own.craft, fleet: own.fleet, done: this.done, medals: this.medals, wings: this.wings, best: this.best, finds: this.finds, free: this.free, stones: this.stones, floats: this.floats, lent: this.lent, run: this.loan ? {} : this.run, job: this.loan ? this.loan.job : this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: own.lastPad, rig: own.rig, fires: this.fires.map(f => f.heat), cut: this.field?.trees?.map(t => +t.cut),
+      v: 7, calls: { rung: this.calls.rung, seen: this.calls.seen, heard: this.calls.heard, roam: this.calls.roam }, map: own.map, kept: this.kept, fault: this.fault, openAll: this.openAll, craft: own.craft, fleet: own.fleet, done: this.done, medals: this.medals, wings: this.wings, best: this.best, finds: this.finds, free: this.free, stones: this.stones, floats: this.floats, lent: this.lent, tank: this.tank, run: this.loan ? {} : this.run, job: this.loan ? this.loan.job : this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: own.lastPad, rig: own.rig, fires: this.fires.map(f => f.heat), cut: cutsOf(this.field),
       cargo: (this.loan ? [] : this.cargo).map(({ x, y, z, yaw, delivered, health, straps, best }) => ({ x, y, z, yaw, delivered, health, straps, best })),
     };
   }
@@ -208,7 +210,8 @@ export class Game {
     if (c) Object.assign(c, { y: groundHeight(c.x, c.z), vx: 0, vy: 0, vz: 0 }); // set down where it was, not dropped
     this.carry = null; this.walk = null;
     // Crews fill the tank and patch a wreck up enough to fly. Wear stays until the workshop sees it.
-    this.heli = Object.assign(newHeli(p.x, y, p.z, 0, this.craft), { health: Math.max(60, health), wear, floats: onFloats(this) }); this.tuck = 0;
+    this.heli = Object.assign(newHeli(p.x, y, p.z, 0, this.craft), { health: Math.max(60, health), wear, floats: onFloats(this) }); this.tuck = 0; this.pumping = false;
+    if (!this.loan) this.heli.fuel *= this.tank;
     this.held = false;
     if (this.tour) endTour(this);
     this.hook = { x: p.x + 3, y, z: p.z - 1, vx: 0, vy: 0, vz: 0 }; laySaw(this);
@@ -632,9 +635,8 @@ export class Game {
     }
     if (this.lastPad !== p.id && !['shop', 'hospital'].includes(p.id)) { this.lastPad = p.id; this.emit('pad', p.name + ' is now your restart point'); }
     if (h.lever > 0.25) return;
-    const full = this.spec.fuelMax;
-    if (drain(this, dt)) this.servicing = fuelNote(this, 'Pumping fuel out');
-    else if (p.fuel(this) && h.fuel < full) { h.fuel = Math.min(full, h.fuel + T.refuelRate * full / 300 * dt); if (h.fuel < full - 1) this.servicing = fuelNote(this, 'Refueling'); }
+    const says = p.fuel(this) ? stepTank(this, dt) : '';
+    if (says) this.servicing = fuelNote(this, says);
     if (p.repair && (h.health < 100 || h.wear > 0)) {
       this.servicing = h.health < 100 ? 'Repairing the damage' : 'Rebuilding the gearbox';
       if (h.health < 100) h.health = Math.min(100, h.health + T.repairRate * dt); else h.wear = Math.max(0, h.wear - T.repairRate * 0.6 * dt);
@@ -669,6 +671,7 @@ export class Game {
     const j = this.current, first = !this.did(j.id), medal = forced ?? judge(j, this.run, care), before = new Set(allOpen(this)), waiting = Object.keys(AIRCRAFT).filter(id => !this.owns(id)), maps = Object.keys(MAPS).filter(id => !mapOpen(this, id)), old = this.medals[j.id] ?? 0;
     if (j.kind === 'rescue') { resetRig(this); this.heli.cabin = 0; }
     if (first) this.done.push(j.id);
+    if (!this.inLesson) { this.tank = 1; this.pumping = false; } // the next mission starts with a full tank again, unless the player asks for less
     const won = award(this, j, medal);
     this.medals[j.id] = Math.max(old, medal);
     if (this.inLesson) this.best[j.id] = Math.max(this.best[j.id] ?? 0, Math.floor(care));

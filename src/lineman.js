@@ -18,14 +18,16 @@ const OUT = POWER.wires.at(-1);
 
 // Out along one side and home along the other, always flying nose first.
 const FAULTS = [[35, -1, 'loose clamp', 0.8], [118, -1, 'cracked splice', 1], [288, 1, 'broken strands', 1.2], [206, 1, 'worn sleeve', 1]];
-/** The places to mend. A wire the player's own saw has hit takes the place of the nearest one on that side. */
+/** The places to mend. Each cut from the player's own saw takes the place of the nearest one on that side. */
 export function newFaults(hit) {
   const all = FAULTS.map(([s, side, name, long]) => ({ s, side, name, long })), gap = POWER.length / 6;
-  if (hit) {
+  for (const cut of [].concat(hit ?? [])) {
     // Clear of the poles, so there is room for the platform.
-    const pole = Math.round(hit.s / gap) * gap, from = hit.s - pole, s = Math.abs(from) < 6 ? pole + (from < 0 ? -6 : 6) : hit.s;
-    const near = all.filter(o => o.side === hit.side).sort((a, b) => Math.abs(a.s - s) - Math.abs(b.s - s))[0];
-    Object.assign(near, { s: clamp(s, 8, POWER.length - 8), name: 'saw cut', long: 1.2, saw: true });
+    const pole = Math.round(cut.s / gap) * gap, from = cut.s - pole, s = clamp(Math.abs(from) < 6 ? pole + (from < 0 ? -6 : 6) : cut.s, 8, POWER.length - 8), here = all.filter(o => o.side === cut.side);
+    // Two cuts close together are one place to mend, and there are never more than two on a side.
+    if (here.some(o => o.saw && Math.abs(o.s - s) < 26)) continue;
+    const near = here.filter(o => !o.saw).sort((a, b) => Math.abs(a.s - s) - Math.abs(b.s - s))[0];
+    if (near) Object.assign(near, { s, name: 'saw cut', long: 1.2, saw: true });
   }
   return all.map(o => ({ ...o, ...powerAt(o.s, o.side * OUT), y: wireY(o.s), work: 0, done: false }));
 }
@@ -149,7 +151,7 @@ export const lineman = {
       if (AIRCRAFT[g.craft].wheels) return `The ${AIRCRAFT[g.craft].name} has wheels, so the lineman has no skid to stand on. Switch to another helicopter on the pad.`;
       if (f.held > 0) return 'Stay down while the lineman straps in.';
       if (g.rig !== 'none') return 'Take the line off first. The lineman sits where it would swing.';
-      return `${f.spots.some(o => o.saw) ? 'Your saw damaged the power line' : 'A storm has damaged the power line'}, and the town cannot do without it. Land on a pad with a fuel crew to pick up the lineman.`;
+      return `${f.spots.some(o => o.saw) ? 'Your saw has cut into the power line' : 'A storm has damaged the power line'}, and the town cannot do without it. Land on a pad with a fuel crew to pick up the lineman.`;
     }
     const o = f.at, e = f.reach;
     if (away(g) < 60 && f.spots.some(s => s.done) && Math.hypot(e.right, e.ahead) > 28) return o.side === sideOf(alongPower(g.heli.x, g.heli.z)) ? 'Slide away from the wire, then follow the line to the next spot.' : 'The rest is on the other side. Climb over the line and turn around, so the wires are on your right again.';
