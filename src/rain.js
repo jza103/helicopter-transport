@@ -20,7 +20,7 @@ export const newRain = () => ({ here: 0, cells: [] });
 export function stepRain(g, dt) {
   const r = g.rain, h = g.heli;
   if (!g.place.rain) return;
-  r.cells = cells(g.time);
+  r.cells = g.current?.dry ? [] : cells(g.time); // a dry day, for work the rain would stop
   const want = Math.max(g.current?.storm ? 0.4 : 0, ...r.cells.map(c => 1 - smooth(CELL_R * 0.55, CELL_R, far(c, h))));
   r.here += (want - r.here) * Math.min(1, 0.7 * dt);
   if (g.options.wind !== 'off') {

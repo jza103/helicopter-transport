@@ -88,6 +88,7 @@ export const TUNE = {
   rescueRope: 30, // m
   discomfort: 1,
   passengerNerves: 1,
+  firstTourEase: 2, // how much more the first tourists put up with
   comfortGrace: 0.8, // s of rough flying that people forgive before it costs comfort
   patientDrain: 0.22, // % per second
 
@@ -190,7 +191,7 @@ export const TUNE = {
   saltLoss: 0.38, // share of the power a salted engine loses
 
   // On foot
-  walkPace: 4, // m/s
+  walkPace: 6, // m/s
   carryPace: 0.6, // of the walking speed, with a box in the arms
   armTime: 14, // s that arms hold 18 kg
   boxSlide: 1, // how easily a box that is not strapped down slides

@@ -18,7 +18,7 @@ import { CABINS } from './cabin.js';
 import { CabinView } from './cabinview.js';
 import { dropPoint } from './snow.js';
 import { ablaze, aim, fires, onTarget, stowed, rigLine } from './missions.js';
-import { RIG_YARD, HIKER, LAWN, LODGE, AMBULANCE, HOSPITAL, WATER, BASE, RIDGE, CAMP, WORKSHOP, MILL, LANDMARKS, VALLEY, BOULDERS, groundHeight, groundSlope } from './terrain.js';
+import { RIG_YARD, HIKER, LAWN, LODGE, AMBULANCE, HOSPITAL, WATER, BASE, RIDGE, CAMP, WORKSHOP, MILL, MULE_SPOT, LANDMARKS, VALLEY, BOULDERS, groundHeight, groundSlope } from './terrain.js';
 import { useWorld, clearTo, crownsNear, smooth } from './world.js';
 import { floorAt } from './maps.js';
 import { LakeView } from './lakeview.js';
@@ -246,7 +246,7 @@ export class View {
 
     this.bucket = bucketModel(); this.basket = basketModel(); this.s.add(this.bucket, this.basket);
     this.hiker = person(0xf2c230); put(this.s, this.hiker, HIKER.x + 1.6, HIKER.y, HIKER.z); cast(this.hiker);
-    this.smoke = new Puffs(this.s, 150, 0x6b6460, 9, 0.34); this.flare = new Puffs(this.s, 40, 0xff7a3c, 2.2, 0.5);
+    this.smoke = new Puffs(this.s, 150, 0x6b6460, 9, 0.34); this.flare = new Puffs(this.s, 100, 0xff7a3c, 3.2, 0.5);
     this.water = new Puffs(this.s, 220, 0xbfe6ee, 0.7, 0.75);
     const flame = new THREE.ConeGeometry(1, 1, 5); flame.translate(0, 0.5, 0);
     this.flames = [0xf2622a, 0xffc861].map(c => { const m = new THREE.InstancedMesh(flame, new THREE.MeshBasicMaterial({ color: c }), 70); m.frustumCulled = false; this.s.add(m); return m; });
@@ -318,7 +318,7 @@ export class View {
     put(g, box(1.6, 0.9, 7, dark), -19, 0.45, 5); this.saw = cyl(1.3, 1.3, 0.08, steel, 18); this.saw.rotation.z = Math.PI / 2; put(g, this.saw, -19, 1.1, 5);
     for (let i = 0; i < 4; i++) put(g, box(3, 0.4, 5, i % 2 ? wood : pale), 31, 0.3 + i * 0.42, -9);
     // The Mule waits here until it is yours.
-    this.mule = helicopter('medium').g; put(g, this.mule, 3, 0, -21).rotation.y = 0.5;
+    this.mule = helicopter('medium').g; put(g, this.mule, MULE_SPOT.x - MILL.x, 0, MULE_SPOT.z - MILL.z).rotation.y = MULE_SPOT.yaw;
     this.land.add(cast(g)); this.sock(-12, 14, MILL);
   }
 
@@ -428,6 +428,25 @@ export class View {
     this.eye = null; this.close = 1;
   }
 
+  /** A small picture from just outside the helicopter, out of the side the sight is on. Not in VR. */
+  snapshot(game, at, side = 'right') {
+    if (this.vr || !this.heli) return null;
+    const h = game.heli, out = side === 'left' ? -1 : 1;
+    const cam = (this.photoCam ??= new THREE.PerspectiveCamera(42, 1, 0.5, 3000));
+    cam.position.set(h.x + Math.cos(h.yaw) * out * 2.5, h.y + 2.2, h.z - Math.sin(h.yaw) * out * 2.5);
+    cam.lookAt(at ? new THREE.Vector3(at.x, groundHeight(at.x, at.z) + (at.h ?? 6), at.z) : new THREE.Vector3(h.x + Math.cos(h.yaw) * out * 80, h.y - 15, h.z - Math.sin(h.yaw) * out * 80));
+    const seen = this.heli.g.visible, size = this.r.getSize(new THREE.Vector2());
+    this.heli.g.visible = false; this.dome.position.copy(cam.position);
+    const c = document.createElement('canvas'); c.width = 384; c.height = 216;
+    // The middle of the screen, cut to the shape of the picture.
+    const from = this.r.domElement, w = Math.min(from.width, from.height * 16 / 9), t = w * 9 / 16;
+    cam.aspect = size.x / size.y; cam.updateProjectionMatrix(); this.r.render(this.s, cam);
+    c.getContext('2d').drawImage(from, (from.width - w) / 2, (from.height - t) / 2, w, t, 0, 0, 384, 216);
+    this.heli.g.visible = seen; this.dome.position.copy(this.cam.position);
+    this.r.render(this.s, this.cam);
+    return c.toDataURL('image/jpeg', 0.8);
+  }
+
   update(game, dt) {
     this.showMap(game);
     const h = game.heli, t = game.time;
@@ -436,11 +455,16 @@ export class View {
     // A gold medal on any passenger flight earns the operator a gold stripe.
     band.material.color.set(['scenic', 'peaks', 'canyon'].some(id => game.medals[id] === 3) ? 0xffc02e : C.cream);
     g.visible = !game.crashed || Math.floor(t * 8) % 2 === 0;
-    g.position.set(h.x, h.y - (h.afloat ? DRAFT : 0), h.z); if (this.heli.floats) this.heli.floats.visible = h.floats; g.rotation.set(h.pitch, h.yaw, h.roll, 'YXZ');
+    // The model turns about a point between the skids, so a lean on the ground would push one of them into it.
+    const lift = h.grounded && !h.afloat ? (Math.abs(Math.sin(h.roll)) * 1.15 + Math.abs(Math.sin(h.pitch)) * 1.9) * AIRCRAFT[h.craft].look.scale : 0;
+    g.position.set(h.x, h.y + lift - (h.afloat ? DRAFT : 0), h.z); if (this.heli.floats) this.heli.floats.visible = h.floats; g.rotation.set(h.pitch, h.yaw, h.roll, 'YXZ');
     if (game.crashed) g.rotation.z += 0.9;
     rotor.rotation.y += dt * 34 * h.rpm; tail.rotation.x += dt * 50; if (this.heli.aft) this.heli.aft.rotation.y -= dt * 34 * h.rpm;
     const door = g.userData.ramp; if (door) door.rotation.x += ((game.current?.kind === 'ramp' && (game.field.high < 6 || game.field.held > 0) ? 0.3 : -0.75) - door.rotation.x) * Math.min(1, dt * 2);
 
+    const left = game.parked;
+    if (left && !this.left) { this.left = helicopter(left.craft).g; this.s.add(this.left); }
+    if (this.left) { this.left.visible = !!left && this.map === 'valley'; if (left) { this.left.position.set(left.x, groundHeight(left.x, left.z), left.z); this.left.rotation.y = left.yaw; } }
     this.mule.visible = !game.did('lumber') && h.craft !== 'medium'; if (game.did('survey')) this.saw.rotation.x += dt * 9;
 
     // Cargo
@@ -630,8 +654,8 @@ export class View {
     if (f0) { this.aimRing.position.set(f0.x, f0.y + 1, f0.z); this.aimRing.scale.setScalar(5); this.aimRing.material.color.set(fieldOf(game).ready(game, game.field) ? 0x8dff7a : 0x2f9fe0); }
     if (aiming) { const a = aim(game); this.aimRing.position.set(a.x, groundHeight(a.x, a.z) + 1, a.z); this.aimRing.scale.setScalar(a.r); this.aimRing.material.color.set(onTarget(game, a) ? 0x8dff7a : 0x6fd6f0); }
     this.smoke.update(dt, 0.8, game.wind);
-    if (game.current?.kind === 'rescue' && !game.aboard && !game.resting && Math.random() < dt * 8) this.flare.add({ life: 4, x: HIKER.x + 3.2, y: HIKER.y + 0.5, z: HIKER.z - 1, vx: rnd(0.6), vy: 3.4, vz: rnd(0.6) });
-    this.flare.update(dt, 0.2, game.wind);
+    if (game.current?.kind === 'rescue' && !game.aboard && !game.resting && Math.random() < dt * 8) this.flare.add({ life: 11, x: HIKER.x + 3.2, y: HIKER.y + 0.5, z: HIKER.z - 1, vx: rnd(0.6), vy: 7, vz: rnd(0.6) });
+    this.flare.update(dt, 0.08, { x: game.wind.x * 0.35, z: game.wind.z * 0.35 });
     const b = game.hook;
     if (dt && game.open) for (let i = 0; i < 5; i++) this.water.add({ life: 2.6, x: b.x + rnd(1.2), y: b.y, z: b.z + rnd(1.2), vx: b.vx + rnd(5), vy: b.vy - 2 - Math.random() * 3, vz: b.vz + rnd(5) });
     else if (dt && game.dipped && game.water < game.spec.bucketSize) this.water.add({ life: 0.6, x: b.x + rnd(2), y: WATER, z: b.z + rnd(2), vx: rnd(3), vy: 3.5, vz: rnd(3) });

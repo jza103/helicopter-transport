@@ -36,13 +36,27 @@ const at = (x, z) => ({ x, z, y: groundHeight(x, z) });
 const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 const towards = (a, b) => COMPASS[(Math.round(Math.atan2(b.x - a.x, a.z - b.z) / (Math.PI / 4)) + 8) % 8];
 
+/** Where a light that has been locked points: it stays put beside the helicopter, and moves and turns with it. */
+function locked(g) {
+  const k = g.lampLock, h = g.heli; if (!k || !aimsLamp(g)) return null;
+  const x = h.x + k.right * Math.cos(h.yaw) - k.ahead * Math.sin(h.yaw), z = h.z - k.right * Math.sin(h.yaw) - k.ahead * Math.cos(h.yaw);
+  return { x, z, y: Math.max(WATER, groundHeight(x, z)) };
+}
+/** Locks the light on the spot it falls on now, or gives it back to the view. */
+export function lockLamp(g) {
+  if (g.lampLock) g.lampLock = null;
+  else { const h = g.heli, l = lamp(g), dx = l.x - h.x, dz = l.z - h.z; g.lampLock = { right: dx * Math.cos(h.yaw) - dz * Math.sin(h.yaw), ahead: -dx * Math.sin(h.yaw) - dz * Math.cos(h.yaw) }; }
+  g.emit('light', g.lampLock ? 'Light on' : 'Light off');
+}
+/** A lamp that the player aims, and can lock. A camera has no lock. */
+export const canLock = g => aimsLamp(g) && !fieldOf(g).noLight;
 /**
  * Where the searchlight falls. It shines from the helicopter at the middle of the view
  * (g.sight). Close in it is small and bright, far away wide and weak.
  * Outside a job that needs it for more, it follows whatever hangs below, so it lights the winch and the load.
  */
 export function lamp(g) {
-  const h = g.heli, look = g.field?.look, low = ownLight(g) ? hanging(g) : null, s = g.field?.hold ?? look ?? low ?? g.sight ?? at(h.x - Math.sin(h.yaw) * 40, h.z - Math.cos(h.yaw) * 40);
+  const h = g.heli, look = g.field?.look, low = ownLight(g) ? hanging(g) : null, s = g.field?.hold ?? look ?? low ?? locked(g) ?? g.sight ?? at(h.x - Math.sin(h.yaw) * 40, h.z - Math.cos(h.yaw) * 40);
   let { x, z } = s, { y } = look ?? low ?? (g.field?.hold ? {} : s);
   // With no way to steer the light by thumb, a crew member at the lamp helps out.
   if (g.crewLight && !g.ir) { const near = (g.field?.hold ? [] : g.field?.hot ?? []).filter(o => far(o, s) < 45).sort((a, b) => far(a, s) - far(b, s))[0]; if (near) { ({ x, z } = near); y = undefined; } else if (g.glint && !low) ({ x, y, z } = g.glint); }
@@ -74,7 +88,7 @@ const share = f => (f.total > 0 ? 100 * f.lit / f.total : 100);
 // Two people are out there. The first one tells where the second went.
 const PARTIES = [
   { area: SEARCH, rocks: ROCKS, brief: 'Someone is lost on the hills east of the river. Infrared shows anything warm, but not through rock.' },
-  { area: SEARCH2, rocks: ROCKS2, brief: 'Her brother went for help at the lake. Follow the river through the Narrows, then search the hills west of the water.' },
+  { area: SEARCH2, rocks: ROCKS2, brief: 'Her brother set off north along the river for help, and never reached the lodge. Search the hills up the river, short of the gorge.' },
 ];
 const search = {
   ...light, dark: () => 1,
@@ -94,7 +108,7 @@ const search = {
       f.total += dt; if (f.on) f.lit += dt;
       // The ground team walks to the light, and stumbles along without it.
       f.team = Math.min(1, f.team + dt / T.teamTime * (f.on ? 1 : 0.35));
-      if (f.team >= 1 && !f.n) { Object.assign(f, this.party(1)); g.emit('delivered', 'She is safe, but her brother walked on up the river to the lake for help, hours ago. Go and find him.'); }
+      if (f.team >= 1 && !f.n) { Object.assign(f, this.party(1)); g.emit('delivered', 'She is safe, but her brother set off north for help hours ago, and never arrived. Go and find him, up the river.'); }
       return;
     }
     // Nobody can tell what a warm shape is in passing. The light has to rest on it, whatever it is.
@@ -103,7 +117,7 @@ const search = {
     f.seen = o ? o.held / T.spotHold : 0;
     if (f.seen >= 1) {
       o.known = true; f.seen = 0;
-      if (o === k) { f.found = true; f.teamFrom = spot(k, 55, 75); return g.emit('delivered', f.n ? 'That is her brother! Keep the light on him so the people from the lodge can find the way.' : 'That is the hiker! Keep the light on them so the ground team can find the way.'); }
+      if (o === k) { f.found = true; f.teamFrom = spot(k, 55, 75); return g.emit('delivered', f.n ? 'That is her brother! Keep the light on him so the ground team can find the way.' : 'That is the hiker! Keep the light on them so the ground team can find the way.'); }
       f.checked++;
       g.emit('miss', (o.kind === 'deer' ? 'Only a deer.' : 'An old campfire, still warm.') + (f.checked === 2 ? ' The hiker will be out of the wind. Look behind the rocks.' : ' Keep looking.'));
     }
@@ -119,7 +133,7 @@ const search = {
     if (g.ir) return 'Warm things glow white. Put one in the middle of the view, then switch to the searchlight.';
     return f.seen > 0.05 ? 'Something is there. Hold the light on it until you can tell what it is.' : 'The light points at the middle of your view. Rest it on anything warm. Rocks hide whoever sits behind them.';
   },
-  gauge: (g, f) => (f.found ? { name: 'Light on', text: Math.round(share(f)) + '%', bad: !f.on } : null),
+  gauge: (g, f) => (f.found ? { name: 'Time lit', text: Math.round(share(f)) + '%', bad: !f.on, extra: ['Right now', f.on ? 'lit' : 'not lit'] } : null),
   dwell: (g, f) => (f.found ? 0 : f.seen),
 };
 
@@ -204,7 +218,7 @@ const chase = {
     const turn = f.car.next !== f.car.way && GRID.gap - f.car.at < 40;
     return turn ? `It is braking for a turn to the ${['north', 'east', 'south', 'west'][f.car.next]}.` : 'Good. Match its speed, and be ready for a turn at the next corner.';
   },
-  gauge: (g, f) => (f.phase === 'wait' ? null : { name: 'Light on', text: Math.round(share(f)) + '%', bad: !f.on }),
+  gauge: (g, f) => (f.phase === 'wait' ? null : { name: 'Time lit', text: Math.round(share(f)) + '%', bad: !f.on, extra: ['Right now', f.on ? 'lit' : 'not lit'] }),
 };
 
 // The orchard is a grid of blocks, each with its own temperature.

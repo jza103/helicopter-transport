@@ -28,7 +28,7 @@ const boxOf = g => (errandOf(g) ? g.field?.box ?? null : null);
 export const onErrand = g => !!boxOf(g);
 const goal = g => PLACES[g.current.id];
 
-/** Where things are worked on beside the helicopter: the loading step on the pilot's side, and a strap or belt above it. */
+/** Where things are worked on beside the helicopter: the loading step on the pilot's side, and a strap above it. */
 export function sill(g, up = 0, along = 0) {
   const h = g.heli, k = size(g), s = Math.sin(h.yaw), c = Math.cos(h.yaw), side = g.side ?? 1, x = side * 1.22 * k, z = 0.25 * k + along;
   return { x: h.x + x * c + z * s, y: h.y + 0.85 * k + up, z: h.z - x * s + z * c };
@@ -109,6 +109,10 @@ function byHand(g, f, b) {
 }
 
 /* ---- The job ---- */
+/** The pilot is out, and both they and the helicopter are a flight away from the box. */
+const tooFar = (g, b) => !!g.walk && b.at === 'ground' && far(g.walk, b) > NEAR && far(g.heli, b) > NEAR;
+/** Five blocks that empty as the arms tire. They read the same on the page and in VR. */
+const blocks = k => '■'.repeat(Math.ceil(k * 5)) + '□'.repeat(5 - Math.ceil(k * 5));
 const crewHere = (g, f) => {
   const b = f.box;
   if (!f.crew || g.walk || !g.heli.grounded || g.heli.lever > 0.25) return '';
@@ -151,6 +155,7 @@ export const errand = {
   result: (g, f) => `The ${f.box.name} arrived at ${pct(f.box)}.`,
   target(g, f) {
     const b = f.box, p = goal(g), who = PEOPLE[p.who].name;
+    if (tooFar(g, b)) return { x: g.heli.x, y: g.heli.y + 1, z: g.heli.z, label: `Get in and fly to the ${b.name}` };
     if (b.at === 'ground') return { x: b.x, y: b.y + 1, z: b.z, label: g.walk ? `The ${b.name}` : `Land near the ${b.name}` };
     if (b.at === 'cabin' && !(g.walk && arrived(g))) return { x: p.x, y: p.y + 2, z: p.z, label: `Bring it to ${who}` };
     if (b.at === 'cabin') return { x: g.heli.x, y: g.heli.y + 1, z: g.heli.z, label: 'Take the box out' };
@@ -160,6 +165,7 @@ export const errand = {
     const b = f.box, e = errandOf(g), p = goal(g), who = PEOPLE[p.who].name, crew = crewHere(g, f);
     if (crew) return crew === 'load' ? `Someone here can load the ${b.name} and strap it down for you, or do it yourself.` : `${who} can take it from here, or carry it over yourself.`;
     if (g.walk) {
+      if (tooFar(g, b)) return `The ${b.name} is at ${e.store}, too far to walk. Get back in, fly there and land near it.`;
       if (b.at === 'hand') return b.arms < 0.35 ? 'Your arms are getting tired. Set it down for a moment.' : arrived(g) ? `Carry it to ${who}. Set it down when your arms tire.` : far(b, g.heli) > NEAR * 2 ? 'That is a long way to carry it.' : 'Carry it to the side of the helicopter and load it.';
       if (b.at === 'ground') return far(g.walk, b) < LIFT ? `Lift the ${b.name}.${g.walk.hands ? ' Take it with both hands.' : ''}` : `Walk to the ${b.name}.`;
       if (arrived(g)) return `Take the ${b.name} out and carry it to ${who}.`;
@@ -169,5 +175,5 @@ export const errand = {
     if (arrived(g)) return `You are ${Math.round(far(g.heli, p))} m from ${who}. Get out, or land closer.`;
     return far(g.heli, p) < 170 ? e.easy : b.tight < 1 ? `The ${b.name} is loose. Fly level, or land and pull the strap tight.` : `The ${b.name} sits tight. Fly it to ${who}.`;
   },
-  gauge: (g, f) => ({ name: errandOf(g).short, whole: true, text: pct(f.box), bad: f.box.health < 70 || (f.box.at === 'cabin' && f.box.tight < 1) || (f.box.at === 'hand' && f.box.arms < 0.35) }),
+  gauge: (g, f) => ({ name: errandOf(g).short, whole: true, text: pct(f.box), extra: f.box.at === 'hand' || f.box.arms < 0.99 ? ['Arms', blocks(f.box.arms)] : null, bad: f.box.health < 70 || (f.box.at === 'cabin' && f.box.tight < 1) || (f.box.at === 'hand' && f.box.arms < 0.35) }),
 };

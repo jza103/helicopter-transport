@@ -6,7 +6,7 @@ import { AIRCRAFT, loudness } from './aircraft.js';
 import { discomfort } from './missions.js';
 import { groundHeight } from './world.js';
 
-const CELL = 20, WIDE = 13, LEAN = 0.3, WET = 0.4; // m along a line, m to either side, rad, how much rain blinds the laser
+const CELL = 20, WIDE = 17, LEAN = 0.3, WET = 0.4; // m along a line, m to either side, rad, how much rain blinds the laser
 const N = SCAN.long / CELL;
 export const lineZ = i => SCAN.z + (i - (SCAN.lines - 1) / 2) * SCAN.gap;
 const kmh = v => Math.round(v * 3.6 / 5) * 5;

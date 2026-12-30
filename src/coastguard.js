@@ -14,7 +14,9 @@ const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const pace = h => Math.hypot(h.vx, h.vz);
 const PERSON = 85, BASKET = 5, STRAPPED = 4, SEEN = 2, HANDOVER = 3; // kg, m to the basket, s to climb into it, s of light, s on land
 /** m from the middle of the helicopter where someone can still reach the floats. A raft is wide, so it can lie further off. */
-export const REACH = { swimmer: 5.5, raft: 7 };
+export const REACH = { swimmer: 9, raft: 7 };
+const SWIM = { from: 16, to: 5, pace: 0.8 }; // m: swimmers make for a helicopter that waits on its floats, and stop short
+const DISC = 1.3; // m of air a swimmer needs under the rotor
 export const SAILBOAT = { x: 470, z: 330 };
 /** A yacht that turned over further out, in waves that nobody can land in. */
 export const ROUGH = { x: 600, z: 40 };
@@ -28,6 +30,12 @@ const nearest = (g, f) => f.groups.filter(o => o.n).sort((a, b) => far(a, g.heli
 /** Lying beside the pontoon, or resting on it. */
 const berthed = g => g.heli.grounded && g.heli.y < PONTOON.top + 0.3 && g.heli.x < PONTOON.x + 17 && Math.abs(g.heli.z - PONTOON.z) < PONTOON.d / 2 + 6;
 
+/** Whether the rotor has come down to somebody in the water: leaning towards them dips the disc that way. */
+function struck(g, o) {
+  const h = g.heli, dx = o.x - h.x, dz = o.z - h.z, s = Math.sin(h.yaw), c = Math.cos(h.yaw), right = dx * c - dz * s, ahead = -dx * s - dz * c, R = g.spec.rotorRadius;
+  const d = Math.hypot(right, ahead); if (d > R + 0.3 || d < 1) return false;
+  return h.y + g.spec.rotorHeight + right * Math.sin(h.roll) + ahead * Math.sin(h.pitch) - surfaceAt(g, o.x, o.z).y < DISC;
+}
 /** Everyone in the water moves with it, and away from a helicopter that hovers low over them. */
 function drift(g, f, dt) {
   const h = g.heli, s = swellOf(g), low = 13 * downwash(g.craft); f.blown = false;
@@ -36,6 +44,7 @@ function drift(g, f, dt) {
     if (s && f.phase !== 'board') { o.x += Math.sin(s.from) * 0.25 * dt; o.z += Math.cos(s.from) * 0.25 * dt; }
     const d = far(o, h) || 0.1, up = h.y - WATER, push = h.afloat || h.grounded || d > 1.3 * low ? 0 : clamp(1 - up / low, 0, 1);
     if (push > 0.1) { f.blown = true; o.x += (o.x - h.x) / d * push * 1.6 * dt; o.z += (o.z - h.z) / d * push * 1.6 * dt; }
+    if (o.kind === 'swimmer' && h.afloat && pace(h) < 1.2 && h.lever < 0.45 && d > SWIM.to && d < SWIM.from) { o.x += (h.x - o.x) / d * SWIM.pace * dt; o.z += (h.z - o.z) / d * SWIM.pace * dt; }
     // The floats must not run anyone over.
     if (h.afloat && d < (o.kind === 'raft' ? 4.5 : 2.6)) {
       o.x += (o.x - h.x) / d * 2.5 * dt; o.z += (o.z - h.z) / d * 2.5 * dt;
@@ -88,6 +97,7 @@ const rescue = o => ({
     if (f.begun) f.left -= T.seaChill * (0.2 + 0.8 * inSea(f) / f.all) * (f.blown ? 1.8 : 1) * dt;
     if (f.safe) f.left -= ((h.afloat || !stowed(g) ? 0 : discomfort(g)) + (g.tuck > 0.3 ? 6 * g.tuck : 0)) * dt + bump;
     if (f.phase !== 'home') drift(g, f, dt);
+    if (f.phase !== 'home' && g.options.damage && f.groups.some(p => p.n && struck(g, p))) { g.emit('job-failed', 'The rotor came down to the people in the water. A lifeboat took over. Go again, and do not lean towards them.'); return g.placeAtPad('base'); }
     if (o.search) o.search(g, f, dt);
     if (f.phase === 'board' || f.phase === 'lift') {
       if (o.winch) upWinch(g, f, dt); else overFloats(g, f, dt);
@@ -118,11 +128,12 @@ const rescue = o => ({
     const p = nearest(g, f), d = p ? far(p, h) : 0, raft = p?.kind === 'raft', them = raft ? 'the raft' : 'them';
     if (h.afloat) {
       if (f.at) return h.lever > 0.45 ? 'Lower the collective, so they can come close.' : pace(h) > 1.2 ? 'Stop here.' : 'Hold still. They are climbing onto the floats.';
-      return d < 60 ? `Taxi to ${them}, ${Math.round(d)} m, slower than 9 km/h. About 40% collective, and a little cyclic.` : `Too far to taxi. Take off and land closer to ${them}.`;
+      return d < 60 ? `Taxi ${raft ? 'until your floats are right beside the raft' : 'to them'}, ${Math.round(d)} m, slower than 9 km/h. About 40% collective, and a little cyclic.` : `Too far to taxi. Take off and land closer to ${them}.`;
     }
     if (g.rig === 'hoist' && !stowed(g)) return `Down to the water, within ${BASKET} m of ${them}.`;
     if (d > 150) return o.go;
     if (f.blown) return `Your downwash blows ${them} away. ${o.winch ? 'Stay 15 to 20 m up and use a long cable.' : 'Land 15 to 30 m off, then taxi over.'}`;
+    if (!o.winch && d < 25 && h.afloat === false && h.agl < 6 && !raft) return 'Careful with the rotor near them. Do not lean towards them.';
     if (o.winch) return d > 12 ? 'Stop in a hover 15 to 20 m above them. Do not go near the water.' : 'Lower the basket beside them.';
     if (!onFloats(g)) return 'You need floats for this. The Mule can wear them.';
     if (h.agl > 25 || pace(h) > 8) return `Land on the water 15 to 30 m from ${them}.`;
@@ -170,7 +181,7 @@ export const liferaft = {
       if (f.phase !== 'search') return;
       const l = (f.lamp = lamp(g)); f.on = l.power > 0 && !h.grounded && far(raft, l) < l.r + 2.5;
       f.seen = clamp(f.seen + (f.on ? dt : -dt), 0, SEEN);
-      if (f.seen >= SEEN || (h.afloat && far(h, raft) < 15)) { f.phase = 'lift'; f.on = false; f.flare = null; f.hold = raft; g.emit('delivered', 'There is the raft! The crew keeps the light on it.'); }
+      if (f.seen >= SEEN || (h.afloat && far(h, raft) < 15)) { f.phase = 'lift'; f.on = false; f.flare = null; f.hold = raft; g.emit('delivered', `There is the raft! The crew keeps the light on it. The waves come from the ${swellFrom(g)}. Land beside it, and bring your floats right up to it.`); }
     },
     searchBrief(g, f) {
       if (far(g.heli, MAYDAY) > MAYDAY.r + 40) return 'A yacht went down in the night, and four people are in a life raft. Fly to where they last called from.';
@@ -178,7 +189,7 @@ export const liferaft = {
       if (!(f.lamp?.power > 0)) return 'Too far away for the light. Fly lower.';
       return f.seen > 0.2 ? 'Something orange down there. Hold the light still.' : f.flares ? 'Sweep the sea with the light. The button asks the raft for a flare, and they have only a few.' : 'No flares left. Look for the blinking light on the raft.';
     },
-    go: 'The raft is drifting with the swell. Get close to it.',
+    go: 'The raft is drifting with the swell. Land near it and bring your floats right beside it.',
     aboard: 'All four are aboard. Take them to the heliport.',
     failed: 'They were too cold to wait any longer, so a ship took them in. Go again.', homeBrief: padBrief,
   }), ...raftSearch,

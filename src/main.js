@@ -13,7 +13,8 @@ import { TOURS, photoStop } from './tours.js';
 import { fireLeft, RIGS } from './missions.js';
 import { pullStrap, strapAtHand } from './rigging.js';
 import { door } from './foot.js';
-import { canLight, fieldOf, seesHeat } from './field.js';
+import { tailWarning } from './guests.js';
+import { canLight, canLock, fieldOf, seesHeat } from './field.js';
 import { accept, callBrief, isWaiting, listening } from './calls.js';
 import { findBrief, freeBrief, quarry, toggleLight } from './finds.js';
 import { canFloat, fitFloats, floatWarning } from './floats.js';
@@ -105,7 +106,7 @@ function drawNotes() {
 
 
 // How a finished job went. It stays until it is tapped, the next job is picked, or half a minute of flying.
-let resultFor = 0;
+let resultFor = 0, photos = []; // pictures taken for the passengers on this flight
 function showResult(r) {
   resultFor = r ? (r.find ? 60 : 30) : 0; $('result').hidden = !r; $('result').className = '';
   if (!r) return;
@@ -113,7 +114,10 @@ function showResult(r) {
   messages.note(`${title}. ${[r.title, ...r.lines].map(l => l.replace(/\.?$/, '.')).join(' ')}`, { about: about() });
   const line = t => Object.assign(document.createElement('span'), { textContent: t }), head = document.createElement('strong');
   head.append(...(r.find ? [] : [dot(r.medal)]), r.find ? `Found, ${game.finds.length} of ${FINDS.length}` : title);
-  $('result').replaceChildren(head, line(r.find ? dev.named({ id: r.find, title: r.title }) : r.id ? dev.named(jobOf(r.id)) : r.title), ...(r.ring === undefined ? [] : [ringSketch(r.ring)]), ...r.lines.map(line));
+  const album = !r.find && jobOf(r.id)?.kind === 'tour' && photos.length ? [Object.assign(document.createElement('span'), { className: 'album' })] : [];
+  album[0]?.append(...photos.map(p => Object.assign(document.createElement('img'), { src: p.url, alt: 'A picture from the flight' })));
+  if (album.length) { photos = []; resultFor = 60; }
+  $('result').replaceChildren(head, line(r.find ? dev.named({ id: r.find, title: r.title }) : r.id ? dev.named(jobOf(r.id)) : r.title), ...(r.ring === undefined ? [] : [ringSketch(r.ring)]), ...r.lines.map(line), ...album);
 }
 /** What to know before a job, once for each job. A medal that is still on screen goes first. */
 const tipped = new Set();
@@ -298,6 +302,7 @@ function openJobs(from, school = game.schooled || game.inLesson, map = school ? 
       if (open && suited(j).length) lines.push({ wings: j });
       if (open && !game.did(j.id) && leadsText(game, j)) lines.splice(1, 0, leadsText(game, j));
       if (open && suitText(game, j)) lines.splice(1, 0, suitText(game, j));
+      if (j.bonus) lines.unshift('A bonus find. Nothing else waits for it.');
       card(dev.named(j), lines, !open ? (j.found ? 'Not found yet' : 'Locked') : here ? 'Start over' : medal ? 'Fly again' : isWaiting(game, j.id) ? 'Waiting for you' : 'Start', open && can ? () => { if (game.pick(j.id)) { showResult(null); saveGame(); closeJobs(true); clearToasts(); if (!game.inLesson) toast(better(game, j) ? `${j.title}. The ${better(game, j)} suits this job better. Switch in the Hangar.` : j.title); } } : null, medal);
     }
   }
@@ -365,8 +370,8 @@ function openHangar(from) {
     const own = game.owns(id), near = game.isHere(id), here = game.craft === id, s = game.fleet[id], worn = s && [s.health < 99.5 && `condition ${Math.ceil(s.health)}%`, s.wear >= 1 && `gearbox ${Math.round(100 - s.wear)}%`].filter(Boolean).join(', ');
     const suits = now && verdict(now, id), says = suits && (suits.level === 'best' ? `Suits this job. ${suits.why} Its medal here: ${MEDALS[wing(game, now, id)].toLowerCase() || 'none yet'}.` : suits.level === 'no' ? suits.why : `For this job: ${suits.why}`);
     card(`${a.name}, ${a.kind.toLowerCase()}`, [...(says ? [says] : []), a.about, `Lifts ${rated(id, BASE.y)} kg near base with a full tank, ${rated(id, RIDGE.y)} kg up at the ridge, and more as fuel burns off. ${a.seats} seats.${a.hoist ? '' : ' No winch, so a rescued patient flies on a rope below.'}`, ...(own ? [wonBy(id)] : []), ...(worn ? [`Needs the workshop: ${worn}.`] : [])],
-      here ? 'Flying now' : own ? (!near ? 'At the sawmill' : ready ? 'Switch' : 'Parked') : `Arrives ${craftWait(game, id)}`,
-      own && near && !here && ready ? () => { if (game.switchTo(id)) { input.setLever(0); input.clearTrim(); saveGame(); closeHangar(true); } } : null);
+      here ? 'Flying now' : own ? (!near ? 'At the sawmill' : id === 'medium' && game.offered ? 'Walk over to it' : ready ? 'Switch' : 'Parked') : `Arrives ${craftWait(game, id)}`,
+      own && near && !here && ready && !(id === 'medium' && game.offered) ? () => { if (game.switchTo(id)) { input.setLever(0); input.clearTrim(); saveGame(); closeHangar(true); } } : null);
     if (here && canFloat(id) && !game.loan) card('Floats for the ' + a.name, [`Long air-filled floats on the skids. With them you can land on the sea and on rivers. They weigh ${Math.round(T.floatMass)} kg and slow you down in the air.`, 'Touch down slowly. If you have to land with speed, hold the nose a little up and the power on until you are slower than 9 km/h, or the floats dig in.', ...(game.current?.floats ? ['This job comes with floats.'] : [])],
       !ready ? (game.floats ? 'Fitted' : 'On a pad') : game.floats ? 'Take off' : 'Fit', ready ? () => { fitFloats(game); saveGame(); openHangar(hangarFrom); } : null);
   }
@@ -381,7 +386,7 @@ $('hangarBtn').onclick = () => openHangar('pause');
 $('switch').onclick = () => openHangar(null);
 $('hangarDone').onclick = () => closeHangar(false);
 function fly(next) {
-  showResult(null); clearToasts(); game = next; useOptions(); view.grow = null; view.eye = null; view.recentre(game.heli.yaw);
+  showResult(null); clearToasts(); photos = []; game = next; useOptions(); view.grow = null; view.eye = null; view.recentre(game.heli.yaw);
   input.clearTrim(); input.setLever(game.heli.lever);
 }
 let testsTab = null;
@@ -603,11 +608,14 @@ function handHint(what) {
     gamepad: { lever: `${tokenName(b.colUp)} raises it, ${tokenName(b.colDown)} lowers it.`, cyclic: `Use the ${tokenName(b.cyclic).toLowerCase()}.`, yaw: `${tokenName(b.pedalL)} turns left, ${tokenName(b.pedalR)} turns right.` },
   })[input.device]?.[what] ?? (what === 'all' && game.heli.grounded ? all : '');
 }
+const touched = {};
 function handleEvents() {
   for (const e of game.events.splice(0)) {
+    if (e.type === 'photo') { const url = view.snapshot(game, e.at, e.side); if (url) { photos = photos.filter(p => p.stop !== game.stop); photos.push({ stop: game.stop, url }); } }
     if (e.result) showResult(e.result);
     else if (e.type === 'light') reply(e.text);
     else if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'job-failed', 'respawn', 'missed', 'cargo-lost', 'hurt', 'snag', 'saw-lost', 'bond-broke', 'said'].includes(e.type), e.type === 'crash');
+    if (e.type === 'touch' && game.time - (touched.at ?? -9) > 1.5) { touched.at = game.time; sound.tone(70, 0.16, 0.4, 'sine', 40); input.rumble(0.3, 70); }
     if (e.type === 'out') { sound.tone(220, 0.12, 0.2, 'triangle', 140); if (footHint.told !== input.device) { footHint.told = input.device; toast(footHint() + (game.cargo.some(c => c.straps) ? STRAP_HINTS[input.device] ?? ' D-pad left and right shorten and lengthen a strap.' : ''), true); } }
     if (e.type === 'crane') { sound.tone(70, 1.1, 0.2, 'sawtooth', 120); input.rumble(0.2, 200); }
     if (e.type === 'creak') { sound.tone(260, 0.5, 0.16, 'sawtooth', 180); setTimeout(() => sound.tone(310, 0.4, 0.14, 'sawtooth', 210), 350); }
@@ -762,6 +770,7 @@ function hud(dt) {
   else if (h.fuel < game.spec.fuelMax * 0.1 && !h.grounded) text = 'Fuel low: land at a pad';
   else if (risk && h.sinkRatio > T.vrsEnter) text = 'Sinking too fast';
   else if (game.spin > 2.5 && game.aboard && (vr.on || !input.settings.callout)) text = game.stalled ? 'Basket spinning, winch stopped: fly forward or lower it' : 'Basket spinning: fly forward or lower it';
+  else if (tailWarning(game)) text = tailWarning(game);
   else if (game.outside) text = game.place.leaving;
   else if (!input.assist && !h.grounded && h.pedalNeed < -0.97) text = 'Tail rotor at its limit: lower the collective';
   // The headset has no readouts beside the helicopter, so there the panel says what upsets the passengers.
@@ -778,7 +787,7 @@ function hud(dt) {
   num('camera', game.walk ? (view.foot.inside ? 'From behind' : 'First person') : { chase: 'First person', cockpit: 'Look down', down: 'Chase view' }[view.mode]);
   document.body.classList.toggle('onfoot', !!game.walk);
   $('out').hidden = !game.canStepOut;
-  const dark = !game.walk && canLight(game); $('light').hidden = !dark; if (dark) num('light', game.light ? 'Light off' : 'Light on');
+  const lock = !game.walk && canLock(game), dark = !game.walk && canLight(game); $('light').hidden = !(dark || lock); if (lock) num('light', game.lampLock ? 'Free light' : 'Lock light'); else if (dark) num('light', game.light ? 'Light off' : 'Light on');
   num('hook', game.buttonLabel); $('hook').hidden = !game.buttonLabel;
   $('hook').classList.toggle('ready', game.buttonReady);
   $('switch').hidden = !game.canSwitch;
@@ -877,7 +886,7 @@ function frame(now) {
   const dt = Math.min(0.1, last ? (now - last) / 1000 : 0.016);
   last = now;
   if (vr.on) vr.read(dt);
-  input.live = live.open && flying(); input.walk(!!game.walk); input.canStepOut = game.canStepOut; input.canLight = !game.walk && canLight(game); input.heading = vr.on ? vr.heading : view.foot.yaw;
+  input.live = live.open && flying(); input.walk(!!game.walk); input.canStepOut = game.canStepOut; input.canLight = !game.walk && (canLight(game) || canLock(game)); input.heading = vr.on ? vr.heading : view.foot.yaw;
   if (flying()) sync(game, input);
   input.update(flying() ? dt : 0);
   if (game.walk) { game.walk.at = vr.on ? vr.pit.strap : -1; game.walk.hands = vr.on && flying() ? vr.hands() : null; } // in VR the hands say which strap, and carry things

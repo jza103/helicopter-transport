@@ -17,7 +17,7 @@ export const LODGE = { x: 200, z: -1190, y: 4 };
 /** 0 in the middle of the lake, 1 at its shore, more on land. */
 export const lakeShore = (x, z) => Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz);
 // The lawn beside the lodge pad, where a patient on a rope is set down.
-export const LAWN = { x: LODGE.x + 26, z: LODGE.z + 6, r: 7 };
+export const LAWN = { x: LODGE.x + 26, z: LODGE.z + 6, r: 10 };
 const CLIFF = 1660; // m north, where the lake country ends
 
 // Patients are handed over here, beside the ambulance.
@@ -28,6 +28,8 @@ export const HOSPITAL = { x: 215, z: 440, y: 6 };
 
 // A hillside clearing halfway to the ridge. The Mule lives here until the ridge is built.
 export const MILL = { x: -150, z: 90, y: 60 };
+/** Where the Mule waits at the sawmill until it is yours. */
+export const MULE_SPOT = { x: MILL.x + 3, z: MILL.z - 13, yaw: 0.5 };
 
 /** Beside the sawmill, two cranes lift whatever the pilot has rigged (yard.js). Each load lies in its own place, along the x axis. */
 export const RIG_YARD = { x: MILL.x, z: MILL.z - 30, y: MILL.y, bays: { bench: [-9, 4.5], engine: [-1.7, 4.5], windows: [7, 4.5], beam: [-1.4, -4.5] } };
@@ -54,9 +56,9 @@ export function inCanyon(x, z) {
 export const SEARCH = { x: 305, z: -205, r: 125 };
 // Small groups of rocks on those hills. Someone who is cold sits on the far side of one, out of the wind from the valley.
 export const ROCKS = [[290, -268], [345, -242], [372, -190], [262, -128], [312, -148]].map(([x, z]) => ({ x, z, lee: { x: x + 0.5, z: z - 4.6 } }));
-// The same again on the hills west of the lake.
-export const SEARCH2 = { x: -285, z: -1275, r: 110 };
-export const ROCKS2 = [[-290, -1350], [-255, -1300], [-335, -1245], [-245, -1200]].map(([x, z]) => ({ x, z, lee: { x: x + 0.5, z: z - 4.6 } }));
+// The same again further up the river, short of the Narrows, so the second search is not a long flight of its own.
+export const SEARCH2 = { x: 225, z: -515, r: 90 };
+export const ROCKS2 = [[200, -550], [255, -525], [190, -480], [265, -470]].map(([x, z]) => ({ x, z, lee: { x: x + 0.5, z: z - 4.6 } }));
 export const FARM = { x: -95, z: -190, y: 18 };
 export const LOADING = { x: FARM.x + 34, z: FARM.z + 8, r: 9 }; // beside the truck
 // A wildfire burns along the hillside east of the river, in a long line.
@@ -197,6 +199,9 @@ for (let n = 0, put = 0; n < 400 && put < 22; n++) {
 
 LAKE_LINE.poles = Array.from({ length: SPANS + 1 }, (_, i) => { const p = LAKE_LINE.at(i * LAKE_LINE.length / SPANS, 0); return { ...p, y: groundHeight(p.x, p.z) }; });
 LAKE_LINE.y = s => sag(LAKE_LINE, s);
+
+// No tree of the old forest stands against the rocks of the second search.
+for (let i = trees.length - 1; i >= 0; i--) if (ROCKS2.some(r => Math.hypot(trees[i][0] - r.x, trees[i][1] - r.z) < 15)) trees.splice(i, 1);
 
 // The forest around the lake comes last, so that every tree of the old valley stays where it was.
 for (let n = 0, put = 0; n < 4200 && put < 750; n++) {

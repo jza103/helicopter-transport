@@ -11,13 +11,14 @@ import { found, isFound } from './finds.js';
 import { fieldOf } from './field.js';
 import { callTarget, talkWork } from './calls.js';
 import { boxWork, burden, noteSide, onErrand } from './errands.js';
-import { fetching, guestBrief, guestTarget, guestWork } from './guests.js';
-import { groundSlope, treesNear, WATER } from './world.js';
+import { behind, fetching, guestBrief, guestTarget, guestWork, halt, walking } from './guests.js';
+import { groundHeight, groundSlope, treesNear, WATER } from './world.js';
+import { MULE_SPOT } from './terrain.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const GRIP = 2, ARM = 1.3; // m from the hook, and from the side of a load
-const LEASH = 45, STEP = 0.7, HEAD = 1.8; // m from the helicopter, up or down in one step, and how tall
+const LEASH = 45, ROAM = 260, STEP = 0.7, HEAD = 1.8; // m from the helicopter to a load worth fetching and as far as a walk goes, up or down in one step, and how tall
 const IDLE = { fwd: 0, right: 0, yaw: 0, lever: 0 };
 const SIT = 2; // m from a seat
 /** Seats on this map that the pilot can sit down on. */
@@ -79,10 +80,14 @@ function nearLoad(g, reach) {
 const inArm = (g, c) => waits(c) && !c.straps && c.onGround !== false && Math.abs(c.y - g.walk.y) < 2.5 && gapTo(c, g.walk) < ARM;
 const what = c => (c.long ? 'Clip both hooks on' : 'Clip the hook on');
 
+/** On the job that needs the Mule, while the pilot is out at the sawmill. */
+export const muleWaits = g => g.current?.id === 'lumber' && g.craft === 'small' && g.isHere('medium') && g.pad?.id === 'mill';
+const byMule = g => muleWaits(g) && far(g.walk, MULE_SPOT) < 4.5;
 /** What the button does for a pilot on foot: whatever is closest at hand. */
 function atHand(g) {
   const w = g.walk, strap = strapWork(g);
   if (w.sit) return { label: 'Stand up', act: standUp };
+  if (byMule(g) && !w.hook && !g.carry) return { label: 'Get in the Mule', ready: true, act: g => g.takeMule() };
   if (w.hook) {
     if (strap) return strap;
     const c = g.cargo.filter(c => inArm(g, c)).sort((a, b) => gapTo(a, w) - gapTo(b, w))[0];
@@ -151,12 +156,14 @@ export function stepWalk(g, input, dt) {
   for (const o of g.cargo) if (!o.lost && Math.abs(o.y - w.y) < 2) aroundLoad(o, w);
   for (const o of walls(g, w.x, w.z, w.y, 0.4, HEAD)) { w.x += o.nx * T.walkPace * dt; w.z += o.nz * T.walkPace * dt; }
   // The line only reaches so far, and nobody wanders off into the forest.
-  const drop = h.y - w.y, leash = w.hook ? Math.sqrt(Math.max(1, (g.line - 0.5) ** 2 - drop * drop)) : LEASH, d = far(w, h);
-  if (d > leash) { w.x = h.x + (w.x - h.x) / d * leash; w.z = h.z + (w.z - h.z) / d * leash; if (w.hook && (w.told ?? -99) < g.time - 6) { w.told = g.time; g.emit('miss', `The line is only ${Math.round(g.line)} m long. Put the hook down and land closer to the load.`); } }
+  const drop = h.y - w.y, leash = w.hook ? Math.sqrt(Math.max(1, (g.line - 0.5) ** 2 - drop * drop)) : ROAM, d = far(w, h);
+  if (d > leash) { w.x = h.x + (w.x - h.x) / d * leash; w.z = h.z + (w.z - h.z) / d * leash; if ((w.told ?? -99) < g.time - 6) { w.told = g.time; g.emit('miss', w.hook ? `The line is only ${Math.round(g.line)} m long. Put the hook down and land closer to the load.` : 'That is a long way from the helicopter. Fly closer, then walk.'); } }
   // Not into water, up a cliff or over the edge of a roof. Along it is fine.
   const open = (x, z) => { const y = floorAt(g, x, z, w.y + 0.5), s = groundSlope(x, z, w.y + 0.5); return y > WATER + 0.3 && Math.abs(y - w.y) < STEP && Math.hypot(s.x, s.z) < 0.8; };
   const to = [[w.x, w.z], [w.x, from.z], [from.x, w.z]].find(p => open(...p)) ?? [from.x, from.z];
   w.x = to[0]; w.z = to[1];
+  // With guests in tow, the pilot does not lead the way past the tail rotor either.
+  if (walking(g) && behind(g, w) && !behind(g, from)) { w.x = from.x; w.z = from.z; halt(g); }
   w.y = floorAt(g, w.x, w.z, w.y + 0.5);
   return IDLE;
 }
@@ -179,6 +186,7 @@ export function footBrief(g) {
   if (onErrand(g)) return g.field && fieldOf(g).brief(g, g.field);
   if (fetching(g)) return guestBrief(g);
   const w = g.walk, c = g.carry, near = nearLoad(g, LEASH);
+  if (muleWaits(g) && !w.hook) return byMule(g) ? 'Climb into the Mule.' : 'Walk over to the Mule and get in.';
   if (w.hook) return near && !near.straps ? (inArm(g, near) ? `Clip the hook to the ${near.name}.` : `Bring the hook to the ${near.name}. The line is ${Math.round(g.line)} m long.`) : 'There is no load near here. Put the hook down.';
   if (c) return placed(g, c) && c.onGround ? `The ${c.name} is where it belongs. Unhook the line by hand, or get in and release it.` : `The ${c.name} is on the line. ${back}`;
   if (inLine(g)) return `To hook up the ${inLine(g).name} yourself, take the hook at the end of the line and carry it over.`;
@@ -188,7 +196,8 @@ export function footBrief(g) {
 export function footTarget(g) {
   if (onErrand(g)) return fieldOf(g).target(g, g.field);
   if (fetching(g)) return guestTarget(g);
-  const caller = callTarget(g); if (caller && far(caller, g.walk) < LEASH) return caller;
+  if (muleWaits(g) && !g.walk.hook) return byMule(g) ? null : { x: MULE_SPOT.x, y: groundHeight(MULE_SPOT.x, MULE_SPOT.z) + 2, z: MULE_SPOT.z, label: 'Get in the Mule' };
+  const caller = callTarget(g); if (caller && far(caller, g.walk) < ROAM) return caller;
   const w = g.walk, h = g.heli, c = inLine(g), door = { x: h.x, y: h.y + 1, z: h.z, label: 'Get back in' };
   const goal = w.hook ? c && { x: c.x, y: c.y + (c.tall ?? 1.2), z: c.z, label: `Hook up the ${c.name}` } : c ? { x: g.hook.x, y: g.hook.y, z: g.hook.z, label: 'Take the hook' } : door;
   return goal && far(goal, w) > 3.5 ? goal : null;

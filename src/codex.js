@@ -329,10 +329,10 @@ export const CODEX = [
   },
   {
     id: 'pilot', chapter: 'people', title: 'The harbor pilot', short: 'Climbing aboard a ship that will not stop', jobs: ['ship'],
-    real: ['Big ships take a local pilot on board to bring them in. By helicopter, the ship keeps its speed. The winch operator lowers the pilot about 11 m on a wire. Any longer, and they would swing too much.', 'In heavy seas the ship turns until the wind comes from ahead or behind, which steadies the deck.'],
+    real: ['Big ships take a local pilot on board to bring them in. By helicopter, the ship keeps its speed. Where the deck has a clear place to land, the helicopter sets down and the pilot steps out. Where it has none, a winch operator lowers the pilot about 11 m on a wire. Any longer, and they would swing too much.', 'In heavy seas the ship turns until the wind comes from ahead or behind, which steadies the deck.'],
     story: 'At the mouth of the Columbia River in Oregon they have done this since a trial in 1997. When it was described in 2014, the helicopter did about 70% of 3,500 transfers a year, and could have a pilot on a ship in about 12 minutes.',
-    game: 'You fly and work the winch at the same time.',
-    links: [['Professional Mariner', 'https://professionalmariner.com/helicopter-or-boat-for-bar-pilots-its-all-about-safe-transfers/']],
+    game: 'You set down on the open deck while matching the ship’s speed.',
+    links: [['Professional Mariner', 'https://professionalmariner.com/helicopter-or-boat-for-bar-pilots-its-all-about-safe-transfers/'], ['Civil Aviation Safety Authority, Australia', 'https://www.casa.gov.au/sites/default/files/2022-07/annex-d-to-advisory-circular-138-05-guidance-on-operational-risk-considerations-marine-pilot-transfer-class-d-external-load-operations.pdf']],
   },
   {
     id: 'news', chapter: 'people', title: 'The news helicopter', short: 'Live, from above', jobs: ['news'],

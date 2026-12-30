@@ -100,7 +100,7 @@ const JOB_FLIGHTS = {
   search: [
     { id: 'search', name: 'From the pad' },
     { id: 'infrared', name: 'Search the hills with infrared', face: SEARCH, ir: true, at: { x: SEARCH.x - 95, z: SEARCH.z + 60, up: 70 } },
-    { id: 'brother', name: 'Search for her brother at the lake', face: SEARCH2, party: 1, at: { x: SEARCH2.x + 190, z: SEARCH2.z + 60, up: 70 } },
+    { id: 'brother', name: 'Search for her brother up the river', face: SEARCH2, party: 1, at: { x: SEARCH2.x - 120, z: SEARCH2.z + 60, up: 70 } },
   ],
   courier: [
     { id: 'courier', name: 'From the heliport, in the Wren', craft: 'small' },
@@ -144,7 +144,7 @@ const JOB_FLIGHTS = {
   ],
   ship: [
     { id: 'ship', name: 'From the heliport' },
-    { id: 'shipdeck', name: 'Lower the pilot onto the moving ship', rig: 'hoist', aboard: 'pilot', speed: 5, turn: 0, at: { x: LANE.x, z: LANE.from - 90, up: 22, over: 5 } },
+    { id: 'shipdeck', name: 'Set down on the moving ship', aboard: 'pilot', speed: 5, turn: 0, at: { x: LANE.x, z: LANE.from - 90, up: 22, over: 5 } },
   ],
   overboard: [
     { id: 'overboard', name: 'From the heliport' },
@@ -455,6 +455,7 @@ export function startScenario(id, options) {
   if (s.salted) { const f = g.field; f.groups[0].n = 0; Object.assign(f, { phase: 'home', safe: 6, begun: true, left: 90 }); h.cabin = 510; h.salt = T.saltLoss; h.fuel *= 0.8; }
   if (s.landed) { Object.assign(g.hook, { x: h.x + 3, z: h.z - 1, y: groundHeight(h.x + 3, h.z - 1) }); if (s.set) Object.assign(g.field, structuredClone(s.set)); if (s.yard !== undefined) visit(g, s.yard); if (s.cabin) h.cabin = s.cabin; return g; }
   h.grounded = false;
+  if (g.field && 'fitted' in g.field) g.field.fitted = true; // the camera is already on in the air
   const v = s.speed ?? 0;
   h.vx = -Math.sin(h.yaw) * v; h.vz = -Math.cos(h.yaw) * v;
   h.yaw += s.skid ?? 0; // nose off to the left of the flight path
@@ -463,7 +464,7 @@ export function startScenario(id, options) {
   for (const c of g.cargo.slice(0, s.sent ?? 0)) { const p = g.current.spots?.[0] ?? g.current.drop; Object.assign(c, { x: p.x, z: p.z, y: groundHeight(p.x, p.z), delivered: true }); }
   if (s.rig) { fit(g, s.rig); g.events = []; }
   if (s.water) g.water = g.spec.bucketSize * s.water;
-  if (s.aboard === 'pilot') { g.aboard = true; Object.assign(g.field, { phase: 'fly', z: LANE.from - 100, speed: T.shipSpeed }); }
+  if (s.aboard === 'pilot') { g.heli.cabin = 85; Object.assign(g.field, { phase: 'fly', z: LANE.from - 100, speed: T.shipSpeed }); }
   else if (s.aboard) { g.aboard = true; if (s.rig === 'hoist') { g.winch = 9; g.winchDir = -1; g.spin = 5; } }
   const below = { x: h.x, z: h.z, vx: h.vx, vy: 0, vz: h.vz };
   if (s.carry) {

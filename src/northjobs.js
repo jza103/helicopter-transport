@@ -73,6 +73,8 @@ const ices = f => f.spots.find(s => !s.done) ?? null;
 const unbroken = f => 100 - f.spots.reduce((n, s) => n + s.cracked, 0) * 100 / f.spots.length;
 export const ice = {
   dark: () => 0,
+  // Until the flight is on its way, another helicopter can be brought out at the village and the two climb over.
+  swap: (g) => g.pad?.id === 'base',
   start: () => ({ phase: 'board', held: 0, load: 0, spots: THIN.map(p => ({ ...p, crack: 0, cracked: 0, work: 0, done: false })) }),
   step(g, f, dt) {
     const h = g.heli, s = ices(f);

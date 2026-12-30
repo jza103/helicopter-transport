@@ -3,6 +3,7 @@
 // helicopter's own directions: x right, y up, z towards the tail. A hand is
 // { p: [x, y, z], q: [x, y, z, w], tip: [x, y, z], squeeze, trigger, low, high, press, x, y }: where it is, how it is turned,
 // where its fingertip is, how far each trigger is pulled, the lower and upper button, and the thumbstick.
+import { trimmed } from './controls.js';
 import { FEEL_DEFAULTS, GROUPS, respond } from './feel.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -142,8 +143,8 @@ export class Cockpit {
     this.knob(input);
     const l = this.holder('lamp'), hold = l && this.holds[l], hand = l && this.hands[l];
     if (hand) { const a = aimOf(hold.q, hand.q, hold.lamp); this.lamp.yaw = clamp(a.yaw, -2.8, 2.8); this.lamp.pitch = clamp(a.pitch, -1.5, 0.35); this.tick('lamp', this.lamp.yaw + this.lamp.pitch, 0.1, l, 0.12); }
-    input.fwd = clamp(this.shape(f, 'fwd') + input.trim.fwd, -1, 1); input.right = clamp(this.shape(f, 'right') + input.trim.right, -1, 1);
-    input.yaw = clamp(respond(this.raw.twist, 1, f.vrTwistCurve, Math.min(0.9, f.vrTwistDead / f.vrTwist)) + input.trim.yaw, -1, 1);
+    input.fwd = trimmed(input.trim.fwd, this.shape(f, 'fwd')); input.right = trimmed(input.trim.right, this.shape(f, 'right'));
+    input.yaw = trimmed(input.trim.yaw, respond(this.raw.twist, 1, f.vrTwistCurve, Math.min(0.9, f.vrTwistDead / f.vrTwist)));
     const s = this.holder('cyclic');
     if (s) { this.tick('tilt', Math.hypot(input.fwd, input.right), 0.12, s, 0.14); this.tick('pedal', input.yaw, 0.1, s, 0.3, 14); }
   }

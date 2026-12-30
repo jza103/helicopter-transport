@@ -1,6 +1,6 @@
 // Touch, controller and keyboard all end up as the same numbers: lever (the
 // collective, 0..1, stays where you leave it) and yaw, fwd and right (-1..1).
-import { rebind } from './controls.js';
+import { rebind, trimmed } from './controls.js';
 import { respondAs } from './feel.js';
 import { DualSense } from './dualsense.js';
 
@@ -291,9 +291,9 @@ export class Input {
     if (this.trimHeld !== null && (this.trimHeld += dt) > HOLD_TO_CLEAR) { this.clearTrim(this.trimWhich); this.trimHeld = null; this.actions.push('cleared'); }
     if (this.wait.cyclic) { if (Math.hypot(fwd, right) < 0.08) this.wait.cyclic = false; fwd = right = 0; }
     if (this.wait.yaw) { if (Math.abs(yaw) < 0.08) this.wait.yaw = false; yaw = 0; }
-    this.fwd = clamp(fwd + this.trim.fwd, -1, 1);
-    this.right = clamp(right + this.trim.right, -1, 1);
-    this.yaw = clamp(yaw + this.trim.yaw, -1, 1);
+    this.fwd = trimmed(this.trim.fwd, fwd);
+    this.right = trimmed(this.trim.right, right);
+    this.yaw = trimmed(this.trim.yaw, yaw);
   }
 
   take() { const a = this.actions; this.actions = []; return a; }

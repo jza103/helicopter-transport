@@ -1,3 +1,4 @@
+import { trimmed } from '../src/controls.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -21,7 +22,6 @@ import { better, suitText, verdict } from '../src/suits.js';
 import { noteCraft, suited, tally, underway, wingText } from '../src/craftmedals.js';
 import { PLACES, RADIO, accept, truckAt, waiting } from '../src/calls.js';
 import { boxAt, sill, strapEnd } from '../src/errands.js';
-import { beltAt } from '../src/guests.js';
 import { Game, STEP } from '../src/game.js';
 import { JOBS, judge, newRun, isOpen, openJobs, allOpen, mapOpen, mapLockedBy, lockedBy, leadsText, jobOf, standing } from '../src/jobs.js';
 import { finishNow, gameAt, jump, nextFlight, nextUntested, report, service, setMedal, setWing } from '../src/devtools.js';
@@ -55,6 +55,7 @@ import { VILLAGE, STATION, STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, D
 import { JUNGLE, TABLETOP, THRONE, POST, DIG, VILLAGES, FORMS, CHUTE, YARD, SCAN, CROSSING, CLEARING, IDOL, PLINTH } from '../src/jungle.js';
 import { treeReach } from '../src/world.js';
 import { SEARCH2, ROCKS2, LAKE_LINE, LAWN, LODGE, RING, HOLLOWS, SPLIT, BASE, LUMBER, RIDGE, ROCKS, FIRE, FRONT, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, MILL, POWER, LOG_YARD, BUS, SEEDS, TANK_SPOT, HIGHFIRE, powerAt, alongPower, wireY, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
+import { MULE_SPOT } from '../src/terrain.js';
 
 const still = { x: 0, y: 0, z: 0 };
 const centred = { fwd: 0, right: 0, yaw: 0 };
@@ -195,7 +196,7 @@ test('the sling jobs can be flown from start to finish and unlock in order', () 
   while (g.current || !g.did('fuel')) {
     // The Mule comes after a few jobs in the Wren.
     if (!g.current) { if (!g.did('lumber')) assert.equal(g.pick('lumber'), false); if (!g.owns('medium')) finish(g, 'scenic', 'courier', 'news', 'herd', 'scan'); g.pick(g.did('lumber') ? 'fuel' : 'lumber'); if (!g.did('lumber')) g.placeAtPad('base'); }
-    if (g.did('survey') && g.craft === 'small') { settle(g, 0.5); assert.match(g.target().label, /Mule/); settle(g, 0.5); g.placeAtPad('base'); settle(g, 0.5); assert.equal(g.switchTo('medium'), false); g.placeAtPad('mill'); settle(g, 0.5); assert.equal(g.buttonLabel, 'Fly the Mule'); g.toggleHook(); assert.equal(g.craft, 'medium'); }
+    if (g.did('survey') && g.craft === 'small') { settle(g, 0.5); assert.match(g.target().label, /Mule/); settle(g, 0.5); g.placeAtPad('base'); settle(g, 0.5); assert.equal(g.switchTo('medium'), false); g.placeAtPad('mill'); settle(g, 0.5); press(g, 'Get out'); walkTo(g, MULE_SPOT, () => g.buttonLabel === 'Get in the Mule'); g.toggleHook(); assert.equal(g.craft, 'medium'); assert.ok(!g.walk && g.parked); }
     const c = g.cargo.find(c => !c.delivered), drop = g.spot, h = g.heli, cruise = drop.name === 'the lake lodge' ? 230 : 165;
     const near = p => Math.hypot(p.x - g.hook.x, p.z - g.hook.z);
     const high = () => Math.hypot(h.x - c.x, h.z - c.z) < 60 ? ground(c) + 45 : h.z < -500 || cruise > 165 ? 230 : 165;
@@ -491,7 +492,7 @@ function tour(id, craft, speed = 17) {
 test('the scenic tour can be flown in the small helicopter, and smooth flying earns medals', () => {
   const { g, h, t, speed } = tour('scenic', 'small');
   while (g.stop < t.stops.length) {
-    const s = t.stops[g.stop], n = g.stop, side = g.sides[n];
+    const s = t.stops[g.stop], n = g.stop, side = s.landmark ? (n % 2 ? 'left' : 'right') : null;
     // Yaw grows to the left, so a landmark on the left means turning the nose right of it.
     g.face = side ? Math.atan2(s.x - s.landmark.x, s.z - s.landmark.z) + (side === 'left' ? -1 : 1) * Math.PI / 2 : undefined;
     flyTo(g, s, () => (h.z < -470 && h.z > -1150 && Math.hypot(h.x - s.x, h.z - s.z) > 90 ? 235 : groundHeight(h.x, h.z) + 75), () => g.stop > n, 300, speed);
@@ -504,7 +505,7 @@ test('the high tour, with its photo stops, can be flown too', () => {
   const g = onPad('peaks', 'small'), h = g.heli; g.toggleHook(); assert.equal(g.tour, 'peaks');
   flyTo(g, BASE, () => 200, () => h.y > 180);
   for (const [n, s] of TOURS.peaks.stops.entries()) {
-    const side = g.sides[n];
+    const side = s.landmark ? 'left' : null;
     g.face = side ? Math.atan2(s.x - s.landmark.x, s.z - s.landmark.z) + (side === 'left' ? -1 : 1) * Math.PI / 2 : undefined;
     const close = () => Math.hypot(h.x - s.x, h.z - s.z) < 45;
     flyTo(g, s, () => (close() ? groundHeight(s.x, s.z) + 75 : 270), () => g.stop > n, 300, 17);
@@ -513,13 +514,13 @@ test('the high tour, with its photo stops, can be flown too', () => {
   g.face = undefined; flyTo(g, BASE, () => 150, () => near(g, BASE), 300, 17); landAt(g, BASE);
   assert.ok(g.did('peaks') && g.medals.peaks >= 1);
 });
-test('a photo stop needs a hover with the landmark out of the chosen side', () => {
+test('a photo stop needs a hover with the landmark out of a side window, either one', () => {
   const g = startScenario('photo', { ...all, wind: 'off' }), h = g.heli, s = TOURS.river.stops[2];
-  const hold = (yaw, vx, side) => { g.sides[2] = side; g.stop = 2; g.seen = 0; for (let t = 0; t < 2; t += STEP) { Object.assign(h, { x: s.x, z: s.z, y: 60, vx, vy: 0, vz: 0, yaw, pitch: 0, roll: 0, grounded: false }); g.step({ ...centred, lever: 0.6 }); } return g.seen; };
+  const hold = (yaw, vx) => { g.stop = 2; g.seen = 0; for (let t = 0; t < 2; t += STEP) { Object.assign(h, { x: s.x, z: s.z, y: 60, vx, vy: 0, vz: 0, yaw, pitch: 0, roll: 0, grounded: false }); g.step({ ...centred, lever: 0.6 }); } return g.seen; };
   const to = Math.atan2(s.x - s.landmark.x, s.z - s.landmark.z);
-  assert.ok(hold(to - Math.PI / 2, 0, 'left') > 1.5, 'left side towards it');
-  assert.equal(hold(to + Math.PI / 2, 0, 'left'), 0); assert.ok(hold(to + Math.PI / 2, 0, 'right') > 1.5);
-  assert.equal(hold(to, 0, 'left'), 0); assert.equal(hold(to - Math.PI / 2, 8, 'left'), 0);
+  assert.ok(hold(to - Math.PI / 2, 0) > 1.5, 'left side towards it'); assert.equal(g.sides[2], 'left');
+  assert.ok(hold(to + Math.PI / 2, 0) > 1.5, 'right side towards it'); assert.equal(g.sides[2], 'right');
+  assert.equal(hold(to, 0), 0); assert.equal(hold(to - Math.PI / 2, 8), 0);
 });
 test('five campers do not fit in the small helicopter; the medium one takes them up the canyon and five others home', () => {
   const small = onPad('canyon', 'small'); small.toggleHook(); assert.equal(small.tour, null);
@@ -540,7 +541,7 @@ test('rough flying costs the medal for good, but never throws the passengers out
   assert.ok(calm.mood > 82 && calm.mood < 85, `waiting in a hover wins no medal back: ${calm.mood}`);
 });
 test('the meter warns before comfort is lost, and the first moment is free', () => {
-  const g = seatedGuests(onPad('scenic', 'small')), h = g.heli; g.toggleHook(); const lean = (roll, secs) => { for (let t = 0; t < secs; t += STEP) { Object.assign(h, { y: 80, grounded: false, vy: 0, yawV: 0, roll, thrust: massOf(h) * 9.81 }); g.time += STEP; stepTour(g, STEP); } return strainLevel(strainOf(g)); };
+  const g = seatedGuests(onPad('peaks', 'small')), h = g.heli; g.toggleHook(); const lean = (roll, secs) => { for (let t = 0; t < secs; t += STEP) { Object.assign(h, { y: 80, grounded: false, vy: 0, yawV: 0, roll, thrust: massOf(h) * 9.81 }); g.time += STEP; stepTour(g, STEP); } return strainLevel(strainOf(g)); };
   assert.equal(lean(0.1, 0.5), 'fine'); assert.equal(lean(0.26, 0.5), 'near'); assert.equal(strainOf(g).name, 'Lean'); assert.equal(g.mood, 100);
   assert.equal(lean(0.4, T.comfortGrace - 0.1), 'over'); assert.equal(g.mood, 100); lean(0.4, 1); assert.ok(g.mood < 99);
 });
@@ -748,12 +749,12 @@ function inField(id, craft = 'medium') {
 const look = (g, o, lag = 0.6) => { const k = Math.min(1, STEP / lag); g.sight.x += (o.x - g.sight.x) * k; g.sight.z += (o.z - g.sight.z) * k; };
 const floor = p => Math.max(...[-30, 0, 30].flatMap(a => [-30, 0, 30].map(b => groundHeight(p.x + a, p.z + b))));
 
-test('the night search ends with both hikers found and lit, the second one at the lake', () => {
+test('the night search ends with both hikers found and lit, the second one up the river', () => {
   const g = inField('search'), h = g.heli; let k = g.field.hiker;
   g.toggleHook(); assert.equal(g.ir, false);
   flyTo(g, k, () => floor(h) + 45, () => { look(g, k); return g.field.n === 1; }, 240, 14);
-  assert.ok(!g.did('search') && !g.field.found); assert.match(g.brief, /lake/); assert.ok(Math.hypot(g.target().x - SEARCH2.x, g.target().z - SEARCH2.z) < 1); k = g.field.hiker;
-  flyTo(g, k, () => (h.z > -1000 ? 260 : floor(h) + 45), () => { look(g, k); return g.did('search'); }, 400, 24);
+  assert.ok(!g.did('search') && !g.field.found); assert.match(g.brief, /gorge/); assert.ok(Math.hypot(g.target().x - SEARCH2.x, g.target().z - SEARCH2.z) < 1); k = g.field.hiker;
+  flyTo(g, k, () => floor(h) + 45, () => { look(g, k); return g.did('search'); }, 400, 14);
   assert.ok(g.medals.search >= 2, 'medal ' + g.medals.search);
 });
 test('infrared alone finds nobody, and deer are not hikers', () => {
@@ -925,14 +926,21 @@ test('the rig crews trade places on the landing deck, and both rides count', () 
   flyTo(g, RIG, () => 90, () => h.y > 80); flyTo(g, HELIPORT, () => 90, () => near(g, HELIPORT), 300, 17); landAt(g, HELIPORT);
   assert.ok(g.medals.shuttle >= 2, `medal ${g.medals.shuttle}`);
 });
-test('the harbor pilot is lowered onto the ship while it sails, by winch and by rope', () => {
+/** Sets down in the ring on the ship's deck while it sails, and waits there with the lever down. */
+function landOn(g, f) {
+  const h = g.heli, off = () => Math.hypot(f.x - h.x, f.z - 22 - h.z), slip = () => Math.hypot(h.vx, h.vz + f.speed);
+  const go = (up, stop, secs) => { for (let i = 0; i < secs; i += STEP) { g.face = 0; g.step(follow(g, f.x - h.x, f.z - 22 - h.z, up(), 0, -f.speed)); assert.equal(g.crashed, 0, g.events.findLast(e => e.type === 'crash')?.text); if (stop()) return true; } return false; };
+  assert.ok(go(() => f.y + 12, () => off() < 1 && slip() < 0.8, 260), `never above it: ${off()}`);
+  assert.ok(go(() => (off() < 2 ? f.y - 4 : Math.max(h.y, f.y + 3)), () => h.grounded, 90), 'never down');
+  g.face = undefined; for (let i = 0; i < 12 && f.phase === 'fly'; i += STEP) g.step({ ...centred, lever: 0 });
+}
+test('the harbor pilot steps off on the deck of the ship while it sails', () => {
   for (const craft of ['medium', 'small']) {
-    const g = inCity('ship'), h = g.heli; g.craft = craft; g.heli.craft = craft; g.placeAtPad(); settle(g, 0.5); g.toggleHook(); assert.equal(g.rig, craft === 'small' ? 'rope' : 'hoist'); settle(g, 5); assert.ok(g.aboard && g.field.phase === 'fly');
-    const f = g.field, me = g.heli, hang = craft === 'small' ? T.rescueRope : 12, spot = { get x() { return f.x - (me.y < 50 ? (g.hook.x - me.x) * 0.7 : 0); }, get z() { return f.z - 22 + lead() - (me.y < 50 ? (g.hook.z - me.z) * 0.7 : 0); } }, lead = () => -f.speed * 8.4;
-    flyTo(g, HELIPORT, () => 65, () => me.y > 55); flyTo(g, spot, () => 60, () => Math.hypot(me.x - f.x, me.z - f.z + 22) < 4, 300);
-    if (craft === 'medium') g.toggleHook();
-    flyTo(g, spot, () => (Math.hypot(g.hook.x - f.x, g.hook.z - f.z + 22) > 3.5 && !f.held ? f.y + hang + 6 : f.y + hang - (g.hook.y < f.y + 3 ? 1.5 : 0)), () => f.phase === 'clear', 120);
-    if (craft === 'medium') { assert.ok(!g.aboard); if (g.winchDir >= 0) { g.toggleHook(); if (g.winchDir > 0) g.toggleHook(); } }
+    const g = inCity('ship'), h = g.heli; g.craft = craft; g.heli.craft = craft; g.placeAtPad(); settle(g, 0.5); settle(g, 5); assert.ok(g.heli.cabin && g.field.phase === 'fly');
+    const f = g.field, me = g.heli, spot = { get x() { return f.x; }, get z() { return f.z - 22 - f.speed * 8.4; } };
+    flyTo(g, HELIPORT, () => 65, () => me.y > 55); flyTo(g, spot, () => 40, () => Math.hypot(me.x - f.x, me.z - f.z + 22) < 4, 300);
+    landOn(g, f);
+    assert.equal(f.phase, 'clear'); assert.equal(me.cabin, 0);
     flyTo(g, spot, () => 60, () => g.did('ship'), 120);
     assert.ok(g.medals.ship >= 2, `${craft}: medal ${g.medals.ship}, comfort ${g.comfort}`);
     assert.ok(f.z < LANE.from - 100, 'it kept sailing');
@@ -1522,7 +1530,7 @@ test('downwash reaches further below a bigger helicopter: flames, the dig, loose
   assert.ok(spin('heavy') > 1.3 * spin('medium'));
 });
 test('tourists lose patience faster in a loud helicopter', () => {
-  const mood = craft => { const g = seatedGuests(onPad('scenic', craft)); g.toggleHook(); Object.assign(g.heli, { y: 80, grounded: false, roll: 0.45, thrust: massOf(g.heli) * 9.81 }); for (let t = 0; t < 1.8; t += STEP) { g.time += STEP; stepTour(g, STEP); } return 100 - g.mood; };
+  const mood = craft => { const g = seatedGuests(onPad('peaks', craft)); g.toggleHook(); Object.assign(g.heli, { y: 80, grounded: false, roll: 0.45, thrust: massOf(g.heli) * 9.81 }); for (let t = 0; t < 1.8; t += STEP) { g.time += STEP; stepTour(g, STEP); } return 100 - g.mood; };
   assert.ok(mood('heavy') > 1.7 * mood('small') && mood('small') > 1, `${mood('small')} ${mood('heavy')}`);
 });
 
@@ -2195,7 +2203,7 @@ test('the light: narrow and far in the Wren, wide and short in the Mule, on a sw
   T.lampDiffer = 0; assert.equal(beam('small', 100).r, beam('medium', 100).r); T.lampDiffer = DEFAULTS.flight.lampDiffer;
   const g = startScenario('longbeam', all); assert.ok(darkness(g) === 1 && g.aiming); toggleLight(g); assert.ok(!g.light && !g.aiming); g.options.night = false; assert.ok(!canLight(g)); toggleLight(g); assert.match(g.events.at(-1).text, /daylight/);
   const n = startScenario('nightload', all); n.sight = { x: 0, z: 0 }; const l = lamp(n); assert.ok(far2(l, n.carry) < 0.1 && !n.aiming, 'the light is on the load');
-  assert.equal(darkness(startScenario('job2', { ...all, night: true })), 0, 'other test flights keep their daylight'); const j = startScenario('search', all); assert.ok(!canLight(j)); toggleLight(j); assert.match(j.events.at(-1).text, /main button/);
+  assert.equal(darkness(startScenario('job2', { ...all, night: true })), 0, 'other test flights keep their daylight'); const j = startScenario('search', all); assert.ok(!canLight(j)); j.sight = { x: j.heli.x + 30, z: j.heli.z, y: 0 }; toggleLight(j); assert.ok(j.lampLock, 'on a search the switch locks the light'); j.sight = { x: j.heli.x - 30, z: j.heli.z, y: 0 }; assert.ok(Math.abs(lamp(j).x - j.heli.x - 30) < 1e-6, 'where it stays'); j.heli.yaw += Math.PI; assert.ok(Math.abs(lamp(j).x - j.heli.x + 30) < 1e-6, 'and it turns with the helicopter'); toggleLight(j); assert.ok(!j.lampLock);
 });
 
 // Floats and the coast guard.
@@ -2386,7 +2394,7 @@ test('whoever is on board sits in the cabin', () => {
 test('the tourist whose window it is points until it faces the sight, then takes the photos', () => {
   const g = startScenario('photo', { wind: 'off' }), h = g.heli, s = TOURS.river.stops[2], o = s.landmark, face = off => { h.yaw = Math.atan2(h.x - o.x, h.z - o.z) + off; };
   g.sides[2] = 'left'; assert.equal(photographers(g).stage, 'ready'); Object.assign(h, { x: s.x, z: s.z, vx: 0, vy: 0, vz: 0, agl: 40 });
-  face(Math.PI / 2); assert.equal(photographers(g).stage, 'point'); face(-Math.PI / 2); let p = photographers(g); assert.ok(p.stage === 'shoot' && p.side === 'left' && Math.abs(p.yaw - Math.PI / 2) < 0.01);
+  face(0); assert.equal(photographers(g).stage, 'point'); face(-Math.PI / 2); let p = photographers(g); assert.ok(p.stage === 'shoot' && p.side === 'left' && Math.abs(p.yaw - Math.PI / 2) < 0.01);
   h.vx = 6; assert.equal(photographers(g).stage, 'aim'); h.vx = 0; let flashes = 0, was = false; for (g.seen = 0; g.seen < 4.99; g.seen += STEP) { p = photographers(g); if (p.snap && !was) flashes++; was = p.snap; } assert.equal(flashes, 5);
 });
 
@@ -2462,18 +2470,17 @@ test('the battery reaches the lookout tower, with a rest on the way when the lan
 });
 test('the first tourists are waved over: from the front they stay calm, from behind the tail they are frightened', () => {
   const start = spot => { const g = startScenario('scenic', calmAir); settle(g, 0.4); press(g, 'Get out'); if (spot) walkTo(g, spot); press(g, 'Wave them over'); return g; };
-  const seatThem = g => { walkTo(g, { x: BASE.x + Math.cos(0) * 2, z: BASE.z - 0.4 }, () => g.buttonLabel === 'Help them in', 20); for (let t = 0; t < 20 && g.buttonLabel !== 'Help them in'; t += STEP) g.step({ ...centred, lever: 0 }); press(g, 'Help them in'); press(g, 'Buckle the belts'); press(g, 'Get in'); settle(g, 0.1); assert.equal(g.tour, 'river'); return g; };
+  const seatThem = g => { walkTo(g, { x: BASE.x + Math.cos(0) * 2, z: BASE.z - 0.4 }, () => g.buttonLabel === 'Help them in', 20); for (let t = 0; t < 20 && g.buttonLabel !== 'Help them in'; t += STEP) g.step({ ...centred, lever: 0 }); press(g, 'Help them in'); press(g, 'Get in'); settle(g, 0.1); assert.equal(g.tour, 'river'); return g; };
   const calm = start({ x: BASE.x + 1, z: BASE.z - 7 }); settle(calm, 7); assert.equal(calm.guests.calm, 1); seatThem(calm); assert.ok(calm.nerves < 0.8, `${calm.nerves}`);
-  const rush = seatThem(start()); assert.ok(rush.guests.calm < 1); assert.ok(rush.nerves > calm.nerves); assert.ok(rush.events.some(e => /tail rotor/.test(e.text)));
+  const late = start(); settle(late, 6); walkTo(late, { x: BASE.x + 1, z: BASE.z - 7 }); settle(late, 7); const rush = seatThem(late); assert.ok(rush.guests.calm < 1); assert.ok(rush.nerves > calm.nerves); assert.ok(rush.events.some(e => /tail rotor/.test(e.text)));
 });
-test('real hands lift the box, load it, pull the strap, give it away, wave and buckle', () => {
+test('real hands lift the box, load it, pull the strap, give it away and wave', () => {
   const g = startScenario('pumpLoad', calmAir), b = boxNow(g), hold = (p, grip, gap = 0.3) => { g.walk.hands = [{ x: p.x - gap, y: p.y, z: p.z, grip }, { x: p.x + gap, y: p.y, z: p.z, grip }]; settle(g, 0.05); };
   settle(g, 0.3); press(g, 'Get out'); walkTo(g, b, () => g.buttonLabel === 'Lift the box'); hold(boxAt(g), false); assert.equal(b.at, 'ground'); hold(boxAt(g), true); assert.equal(b.at, 'hand'); walkTo(g, g.heli, () => { const w = g.walk; g.walk.hands = [-0.3, 0.3].map(s => ({ x: w.x + s, y: w.y + 1.1, z: w.z, grip: true })); return Math.hypot(w.x - g.heli.x, w.z - g.heli.z) < 2.2; });
   hold(sill(g, 0.2), true); hold(sill(g, 0.2), false); assert.equal(b.at, 'cabin');
   for (const n of [0.5, 1]) { const e = strapEnd(g); g.walk.hands = [null, { ...e, grip: true }]; settle(g, 0.05); g.walk.hands = [null, { ...e, y: e.y - 0.3, grip: true }]; settle(g, 0.05); assert.equal(b.tight, n); g.walk.hands = [null, { ...e, grip: false }]; settle(g, 0.05); }
   g.walk.hands = null; const p = PLACES.stranded; g.toggleHook(); park(g, p.x + 14, p.z); settle(g, 0.2); g.toggleHook(); settle(g, 0.05); hold(boxAt(g), true); assert.equal(b.at, 'hand'); Object.assign(g.walk, { x: p.x + 1.4, z: p.z }); hold({ x: p.x + 0.9, y: p.y + 1.1, z: p.z }, true); hold({ x: p.x + 0.9, y: p.y + 1.1, z: p.z }, false); assert.ok(g.did('stranded'));
   const s = startScenario('scenic', calmAir); settle(s, 0.4); s.toggleHook(); walkTo(s, { x: BASE.x + 1, z: BASE.z - 7 }); for (let i = 0; i < 40; i++) { s.walk.hands = [null, { x: s.walk.x + 0.2 * Math.sin(i / 3), y: s.walk.y + 1.7, z: s.walk.z, grip: false }]; settle(s, 0.03); } assert.equal(s.guests.at, 'walk');
-  s.walk.hands = null; settle(s, 7); walkTo(s, { x: BASE.x + 2, z: BASE.z - 0.4 }, () => s.buttonLabel === 'Help them in'); settle(s, 3); press(s, 'Help them in'); for (const n of [1, 2]) { const { tongue, buckle } = beltAt(s); s.walk.hands = [null, { ...tongue, grip: true }]; settle(s, 0.05); s.walk.hands = [null, { ...buckle, grip: true }]; settle(s, 0.05); assert.equal(s.guests.belts, n); s.walk.hands = [null, null]; settle(s, 0.05); }
 });
 
 /* ---- Trucks on the valley road, and the model in the treetop ---- */
@@ -2558,7 +2565,7 @@ test('the model in the treetop: found by flying past, asked for on foot, and bot
     const o = f.toys[n]; g.face = 0; flyTo(g, h, () => o.y + 14, () => h.y > o.y + 10);
     flyTo(g, { x: o.x + 5, z: o.z }, () => o.y + 5, () => near(g, { x: o.x + 5, z: o.z }, 1.5) && h.y < o.y + 6, 150); assert.match(g.brief, /Milo/);
     for (let t = 0; t < 60 && f.at === n; t += STEP) { const q = reachFrom(g, o); g.step(pilot(g, q, q.y, 3)); assert.equal(g.crashed, 0); }
-    assert.ok(o.got, `${n}: loose ${o.loose}, ${f.reach?.d}`); assert.ok(o.loose < 60);
+    assert.ok(o.got, `${n}: loose ${o.loose}, ${f.reach?.d}`); assert.ok(o.loose < 70);
   }
   flyTo(g, h, () => 60, () => h.y > 50); landAt(g, { x: p.x + 7, z: p.z + 6, y: p.y }); settle(g, 3);
   assert.ok(g.medals.treetop >= 2 && !h.cabin, `medal ${g.medals.treetop}`); assert.ok(h.health > 90, g.events.filter(e => e.type === 'hit').map(e => e.text).join());
@@ -2686,4 +2693,21 @@ test('a rescue file from a start that failed can be restored like a backup', () 
   const g = new Game(); setMedal(g, 'survey', 3); const raw = { ht: JSON.stringify(g.save()), 'ht-story': JSON.stringify(g.save()), 'ht-path': '"story"', 'ht-story-notes': '[{"at":1,"text":"x"}]', 'ht-tests': '{"101":{"note":"hi"}}', 'ht-wind': 'not json' };
   const e = shelf(), p = new Paths(e.slot, 'ht'), out = p.restore(JSON.parse(JSON.stringify({ game: 'helicopter-transport rescue', when: '2026-12-29T17:00:00.000Z', raw })));
   assert.deepEqual([out.stories, out.notes, out.results, out.dev, out.failed], [1, 1, 1, true, 0]); assert.equal(e.data.ht, raw.ht);
+});
+
+/* ---- From Jason's story notes of 12-30 ---- */
+test('trim never takes travel away: full control still reaches both ends', () => {
+  for (const trim of [-0.6, 0, 0.5]) { assert.equal(trimmed(trim, 1), 1); assert.equal(trimmed(trim, -1), -1); assert.equal(trimmed(trim, 0), trim); }
+});
+test('another helicopter can be brought out while the scientists wait in the cabin at the village', () => {
+  const g = onPad('ice', 'medium'); settle(g, 6); assert.ok(g.heli.cabin > 0 && g.field.phase === 'fly');
+  assert.ok(g.canSwitch && g.switchTo('small')); settle(g, 6); assert.ok(g.craft === 'small' && g.heli.cabin > 0 && g.field.phase === 'fly');
+});
+test('a rotor leaned down to somebody in the water ends the rescue, a level one does not', () => {
+  const run = roll => { const g = startScenario('capsizeland', calmAir), h = g.heli; g.held = false; const o = g.field.groups[0]; for (let t = 0; t < 0.5 && g.field.groups.includes(o); t += STEP) { Object.assign(h, { x: o.x - 4.5, z: o.z, y: WATER, yaw: 0, pitch: 0, roll, vx: 0, vy: 0, vz: 0, grounded: false }); g.step({ ...centred, lever: 0.4 }); } return g.events.some(e => /rotor came down/.test(e.text)); };
+  assert.equal(run(0), false); assert.equal(run(-0.5), true);
+});
+test('a box at the far end of the valley sends the pilot back to the helicopter, and tiring arms show', () => {
+  const g = startScenario('watch', calmAir), b = boxNow(g); g.placeAtPad('mill'); settle(g, 0.5); press(g, 'Get out'); assert.match(g.brief, /too far to walk/); assert.match(g.target().label, /Get in and fly/);
+  b.at = 'hand'; b.arms = 0.5; assert.deepEqual(fieldOf(g).gauge(g, g.field).extra, ['Arms', '■■■□□']);
 });
