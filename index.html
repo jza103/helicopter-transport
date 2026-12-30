@@ -6,7 +6,7 @@
 <meta name="claude:search" content="A 3D helicopter flying game in a low-poly autumn mountain valley. The player sling-loads cargo to a ridge, fights a forest fire with a water bucket and rescues a hiker with a hoist or a long rope, flies tourists on scenic tours and shuttles campers up a windy canyon. A world map shows the medals won in four places, and jobs in one place open jobs in others. One is a harbor city with towers, a loading dock and an oil rig: roof lifts, a police chase, and a pilot lowered onto a moving ship. Jobs earn medals and open a choice of branches and larger helicopters. Hovering, mountain wind, swinging loads and engine limits are the challenge, with sliders to tune the feel. Plays with touch, a controller or a keyboard. Similar in spirit to SnowRunner, as a flight sim.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="src/style.css?v=0.65">
+<link rel="stylesheet" href="src/style.css?v=0.66">
 <script type="importmap">{"imports":{"./vendor/three.min.js":"./vendor/three.min.js?v=0.186.1"}}</script>
 </head>
 <body>
@@ -122,6 +122,7 @@
   <button id="go" class="main" disabled>Loading…</button>
   <button id="goOther" hidden></button>
   <button id="pathBtn" hidden>Saves and backups</button>
+  <button id="releaseHome">Release notes</button>
   <details id="howTo" open><summary>How to fly</summary>
   <div class="how touch"><p><b id="leverThumb">Left thumb</b> Slide up or down for collective, sideways for the tail rotor.</p><p><b id="stickThumb">Right thumb</b> Cyclic. Letting go levels you, but you keep drifting.</p></div>
   <div class="how keys"><p><b>Controller</b> Left stick for cyclic, triggers for the tail rotor, bumpers for collective, right stick for the camera, Y to change the view, or hold Y for the sling view, again for its mirror and again to close it. X trims both, B trims the tail rotor, a left stick click trims the cyclic, a right stick click centers the camera, and held at night it switches the light, D-pad left and right nudge the tail rotor trim, A hooks, and held after landing it lets you get out. A DualSense can add pedal resistance to the triggers. Change these under Pause, Settings, Controls.</p><p><b>Keyboard</b> W and S for collective, A and D for the tail rotor, arrows for cyclic, T to trim both, G for the tail rotor, F for the cyclic, Space to hook, C to change the view, V for the sling view, its mirror and off, M for the message log, H for the light at night. X to get out once you have landed, and back in. For testing, the key left of 1 opens the developer tools, or your notes in the story, J jumps to the target, L starts the mission over and N goes to the next test flight. On foot, W, A, S and D walk, and Q and E shorten or lengthen a strap.</p></div>
@@ -160,6 +161,7 @@
   <div class="menu last">
     <button id="settingsBtn">Settings</button>
     <button id="homeBtn">Main screen</button>
+    <button id="releaseBtn">Release notes</button>
   </div>
 </section>
 
@@ -179,6 +181,13 @@
   <p id="messagesNote"></p>
   <div id="messagesList" class="rows" tabindex="-1"></div>
   <button id="messagesDone" class="main">Back</button>
+</section>
+
+<section id="releasePanel" class="sheet" hidden>
+  <h2>Release notes</h2>
+  <p>Newest first. The numbers are mission numbers.</p>
+  <div id="releaseList" class="rows" tabindex="-1"></div>
+  <button id="releaseDone" class="main">Back</button>
 </section>
 
 <section id="controlsPanel" class="sheet" hidden>
@@ -266,6 +275,6 @@
   <div id="testList" class="rows"></div>
   <button id="testDone" class="main">Back</button>
 </section>
-<script type="module" src="play/helicopter.js?v=0.65"></script>
+<script type="module" src="play/helicopter.js?v=0.66"></script>
 </body>
 </html>

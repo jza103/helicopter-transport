@@ -1,4 +1,6 @@
 import { trimmed } from '../src/controls.js';
+import { RELEASES } from '../src/releases.js';
+import { VERSION } from '../src/version.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -2710,4 +2712,8 @@ test('a rotor leaned down to somebody in the water ends the rescue, a level one 
 test('a box at the far end of the valley sends the pilot back to the helicopter, and tiring arms show', () => {
   const g = startScenario('watch', calmAir), b = boxNow(g); g.placeAtPad('mill'); settle(g, 0.5); press(g, 'Get out'); assert.match(g.brief, /too far to walk/); assert.match(g.target().label, /Get in and fly/);
   b.at = 'hand'; b.arms = 0.5; assert.deepEqual(fieldOf(g).gauge(g, g.field).extra, ['Arms', '■■■□□']);
+});
+test('every build has release notes, newest first', () => {
+  assert.equal(RELEASES[0].version, VERSION);
+  for (const [i, r] of RELEASES.entries()) { assert.ok(r.notes.length, r.version); if (i) assert.ok(Number(r.version) < Number(RELEASES[i - 1].version), r.version); }
 });
