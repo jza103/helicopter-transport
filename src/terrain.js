@@ -32,7 +32,7 @@ export const MILL = { x: -150, z: 90, y: 60 };
 export const MULE_SPOT = { x: MILL.x + 3, z: MILL.z - 13, yaw: 0.5 };
 
 /** Beside the sawmill, two cranes lift whatever the pilot has rigged (yard.js). Each load lies in its own place, along the x axis. */
-export const RIG_YARD = { x: MILL.x, z: MILL.z - 30, y: MILL.y, bays: { bench: [-9, 4.5], engine: [-1.7, 4.5], windows: [7, 4.5], beam: [-1.4, -4.5] } };
+export const RIG_YARD = { x: MILL.x, z: MILL.z - 30, y: MILL.y, bays: { bench: [-9, 4.5], engine: [-1.7, 4.5], windows: [7, 4.5], girder: [-10.5, -4.5], beam: [-1.4, -4.5], pump: [10.5, -4.5] } };
 export const CRANES = [-8.5, 8.5].map(x => ({ x: RIG_YARD.x + x, z: RIG_YARD.z - 12, y: MILL.y }));
 
 /** The first load of the Mule, near enough to the pad there to hook up by hand. */

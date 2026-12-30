@@ -2,6 +2,19 @@
 // and keeps the older ones. Each line starts with the mission numbers it is about, so it can be read while play-testing.
 export const RELEASES = [
   {
+    version: '0.69', date: '2026-12-30',
+    notes: [
+      '123: Robin now says what they are trying to do, which is what you just showed: hold 10 m, stay above a ring, or keep the nose on a marker. A marker shows where, and after you put a mistake right, Robin goes back to it.',
+      '123: a little longer where you fly: a third ring with the cyclic, a third turn with the pedals, and two rings with all controls before the landing. Robin makes one mistake fewer with the stick.',
+      '124: Robin’s plan for each part of the circuit is on screen, with a marker on the place they are heading for.',
+      '125: the radio call now says it is a rigging lesson.',
+      '125: the red crane and the blue crane are painted, and on a long load each keeps to its own strap place: red the one nearer the red end. A third place is refused, and clipping on says which crane took it.',
+      '125: a new even girder teaches two cranes before the winch beam, and a bonus pump set with less help comes last. The medal does not wait for the bonus.',
+      '125: clearer verdicts, help with the numbers from the third try, and a word that dead level is not always possible. What the lesson says stays up twice as long and is kept in the message log.',
+      'New test flights: 125f, the even girder; 125g, the bonus pump set.',
+    ],
+  },
+  {
     version: '0.68', date: '2026-12-30',
     notes: [
       'Load bar: the readout at the top now shows what uses up your lift, each in its own color: fuel, people, floats, hook, bucket, basket or saw, water and load. In VR it is on the instrument panel.',

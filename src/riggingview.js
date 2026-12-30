@@ -1,7 +1,7 @@
 // Draws the pilot on foot, the stone jaguar, its straps and ring, and the clearing it lies in.
 import * as THREE from '../vendor/three.min.js';
 import { C, mat, box, cyl, put, cast, person, pile } from './parts.js';
-import { SHAPES, atPoint, load, onLoad, shapeOf } from './rigging.js';
+import { SHAPES, atPoint, craneOf, load, onLoad, shapeOf } from './rigging.js';
 import { TUNE as T } from './tuning.js';
 import { CLEARING, PLINTH } from './jungle.js';
 import { landHeight, hash } from './world.js';
@@ -33,7 +33,7 @@ export class RiggingView {
     p.children[1].visible = false; // the plain legs, now that these can walk
     this.g.add(cast(p));
     // A strap is orange, gray while it hangs slack, and red when it pulls too flat.
-    this.cloth = { fine: mat(0xf2a22e), slack: mat(0x9aa0a0), flat: mat(0xe0301e) }; this.steel = mat(0xd5dbe0); this.red = new THREE.MeshBasicMaterial({ color: 0xff4a2e }); this.sets = [];
+    this.cloth = { fine: mat(0xf2a22e), slack: mat(0x9aa0a0), flat: mat(0xe0301e) }; this.steel = mat(0xd5dbe0); this.painted = [mat(0xd9412b), mat(0x2f6fb0)]; this.red = new THREE.MeshBasicMaterial({ color: 0xff4a2e }); this.sets = [];
   }
   /** What one load with straps needs: the straps, their rings, a mark at each place, the chalk cross and the string that hangs from the ring. */
   set(i, n) {
@@ -69,16 +69,17 @@ export class RiggingView {
   rig(o, c, game, cam) {
     const w = game.walk, mine = load(game) === c, now = mine ? atPoint(game) : -1, sling = c.lost ? null : c.sling, shape = shapeOf(c), rings = sling?.rings.map(r => onLoad(c, r)) ?? [];
     o.g.visible = !c.lost; if (c.lost) return;
-    o.rings.forEach((m, k) => { const r = rings[k]; m.visible = !!r; if (r) { m.position.set(r.x, r.y, r.z); m.rotation.y = c.yaw; } });
-    const chalk = c.chalk || c.tries > 0; o.chalk.visible = chalk;
+    const first = c.straps.findIndex(Boolean) >> 1;
+    o.rings.forEach((m, k) => { const r = rings[k]; m.visible = !!r; if (r) { m.material = shape.hooks > 1 ? this.painted[rings.length > 1 ? k : craneOf(c, first)] : this.steel; m.position.set(r.x, r.y, r.z); m.rotation.y = c.yaw; } });
+    const chalk = (c.chalk || c.tries > 0) && !c.blind; o.chalk.visible = chalk;
     if (chalk) { const p = onLoad(c, { ...shape.balance, y: shape.chalk ?? 1.18 }); o.chalk.position.set(p.x, p.y, p.z); o.chalk.quaternion.setFromAxisAngle(UP, c.yaw).multiply(turn.setFromUnitVectors(a.set(c.lean.x, c.lean.y, c.lean.z), UP)); }
     // In the yard, a string hangs from the ring, or from halfway between two of them where the balance point is, down through the load.
-    const hung = !!c.held && game.field?.up > 0.05 && rings.length > 0; o.string.visible = o.spot.visible = hung;
+    const hung = !!c.held && game.field?.up > 0.05 && rings.length > 0; o.string.visible = hung; o.spot.visible = hung && !c.blind;
     if (hung) {
       const t = sling.shares[1] ?? 0, top = rings[1] ? { x: rings[0].x + (rings[1].x - rings[0].x) * t, y: rings[0].y + (rings[1].y - rings[0].y) * t, z: rings[0].z + (rings[1].z - rings[0].z) * t } : rings[0], low = c.y - 0.1, m = onLoad(c, shape.balance);
       o.string.position.set(top.x, (top.y + low) / 2, top.z); o.string.scale.y = top.y - low; o.spot.position.set(m.x, m.y, m.z);
     }
-    const flat = sling && sling.steep < T.flatStrap && (c.kind === 'idol' || c.kind === 'windows') && (c.held ? game.field.up > 0 : c === game.carry && !c.onGround), first = c.straps.findIndex(Boolean) >> 1;
+    const flat = sling && sling.steep < T.flatStrap && (c.kind === 'idol' || c.kind === 'windows') && (c.held ? game.field.up > 0 : c === game.carry && !c.onGround);
     shape.points.forEach((p, i) => {
       const s = o.straps[i], m = o.marks[i], on = !!c.straps[i]; s.visible = on; m.visible = !!w && mine && !w.hook && !c.held; if (!on && !m.visible) return;
       const q = onLoad(c, p);

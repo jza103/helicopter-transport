@@ -152,7 +152,7 @@ function cargoModel(kind, c) {
     const bent = put(g, new THREE.Group(), -0.8, 1.2, 0); put(bent, box(1.6, 0.08, 1.3, blue), -0.8, 0, 0); bent.rotation.z = 0.75; // the other wing broke in the fall
     for (const [x, z] of [[0.5, 0.76], [-0.4, 0.76], [0.2, -0.76]]) put(g, box(0.4, 0.5, 0.05, dark), x, 1, z);
   } else if (kind === 'idol') return jaguar();
-  else if (['bench', 'engine', 'windows', 'beam'].includes(kind)) return yardLoad(kind);
+  else if (['bench', 'engine', 'windows', 'girder', 'beam', 'pump'].includes(kind)) return yardLoad(kind);
   else if (kind === 'skip') {
     const steel = mat(0xe0a526), dark = mat(C.dark);
     put(g, cyl(0.85, 0.85, 0.75, steel, 10), 0, 1.25, 0); put(g, cyl(0.85, 0.3, 0.7, steel, 10), 0, 0.53, 0); put(g, cyl(0.28, 0.28, 0.2, dark, 8), 0, 0.12, 0);

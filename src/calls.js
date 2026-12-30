@@ -33,7 +33,7 @@ export const CALLS = {
   circuit: { ring: 'It is me again. I think I can fly a whole circuit. Would you sit beside me?', who: 'student', yes: 'I have been practicing in my head all night.' },
   flatbed: { ring: `${PEOPLE.grower.name} from the orchard has a new truck with a landing pad on top, and nobody who dares to land on it.`, who: 'grower', yes: 'Finally, somebody with nerve! I park it on the valley road. Mind the edges, it is only a truck.' },
   loading: { ring: `The river took the old bridge, and ${PEOPLE.sawyer.name} has two trucks waiting on the wrong side of it. She says it is like stacking a shelf.`, who: 'sawyer', yes: 'My people hold the tag lines and turn each load for you. Hold it low and still, and it will lie like a book on a shelf.' },
-  rigyard: { ring: `${PEOPLE.sawyer.name} has set up two cranes and a yard full of odd things. She says we could both learn something.`, who: 'sawyer', yes: 'Try whatever you like. My cranes are patient, and so am I.' },
+  rigyard: { ring: `A rigging lesson! ${PEOPLE.sawyer.name} will teach us to strap up a load so that it hangs straight. Two cranes are waiting beside the sawmill.`, who: 'sawyer', yes: 'So you want to learn rigging. Good. My cranes are patient, and so am I.' },
 };
 
 export const newCalls = c => ({ rung: [...c?.rung ?? []], seen: [...c?.seen ?? []], heard: [...c?.heard ?? []], roam: c?.roam ?? 0, next: T.callPause, ring: null, crashes: 0, scolded: 0, truck: { z: 285, way: -1, v: 0 } });

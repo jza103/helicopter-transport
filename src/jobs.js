@@ -51,10 +51,10 @@ export const JOBS = [
   {
     id: 'student', branch: 'start', needs: [], kind: 'teach', title: `Give ${STUDENT} a first lesson`, about: `Your first job is flight instructor. Show ${STUDENT} one control at a time, let them try, and put their mistakes right. New to flying? Then this teaches you too.`,
     done: `${STUDENT} wants to come back. And you can fly.`, medal: comfort(60, 85, `${STUDENT}’s confidence`),
-    tips: [`${STUDENT} has never flown. You teach one control at a time: first you show it, then ${STUDENT} tries.`, 'When it goes wrong, just move that control yourself. You have it at once, and they get it back when you let go.', 'Catch a mistake early and their confidence stays high. If you know how to fly, you can skip this under Pause, Jobs and medals.'],
+    tips: [`${STUDENT} has never flown. You teach one control at a time: first you show it, then ${STUDENT} tries to do the same thing, and a marker shows where.`, 'When it goes wrong, just move that control yourself. You have it at once, and they get it back when you let go.', 'Catch a mistake early and their confidence stays high. If you know how to fly, you can skip this under Pause, Jobs and medals.'],
   },
   {
-    id: 'circuit', branch: 'passengers', needs: ['student', 'scenic'], kind: 'teach', title: `Talk ${STUDENT} around the circuit`, about: `${STUDENT} flies two whole circuits: off the pad, around, and back down. Say what is wrong, or take the controls before it gets dangerous.`,
+    id: 'circuit', branch: 'passengers', needs: ['student', 'scenic'], kind: 'teach', title: `Talk ${STUDENT} around the circuit`, about: `${STUDENT} flies two whole circuits: off the pad, around, and back down, with a marker on each place they are heading for. Say what is wrong, or take the controls before it gets dangerous.`,
     done: `${STUDENT} landed it, twice.`, medal: comfort(60, 85, `${STUDENT}’s confidence`),
     tips: [`The button tells ${STUDENT} what is wrong. That needs a moment to work.`, 'If there is no time for words, move the control yourself. Some mistakes frighten a student so much that only that helps.', `Watch the nose, the speed and the climb, because the screen tells you late, and later still on the second circuit. Speaking up or grabbing the controls when all is well costs 5% confidence.`],
   },
@@ -99,8 +99,8 @@ export const JOBS = [
   },
   // On foot beside the sawmill, with cranes in place of a helicopter (yard.js). It teaches what the stone jaguar asks for.
   {
-    id: 'rigyard', branch: 'lift', needs: ['lumber'], kind: 'yard', onFoot: true, title: 'Learn to rig a load', about: 'Four loads in the yard beside the sawmill, and two cranes to lift them. Clip the straps on, have the crane lift it, and see at once how it hangs. Then lower it and change something. Try as often as you like.',
-    tips: ['A crane does the lifting here, so you see at once what your straps do. Nothing breaks, and nobody counts how often you try.', 'The one rule of rigging: a load swings until its balance point hangs right below the ring that joins the straps.', 'Stand beside a strap place to clip a strap on or off, or to change its length. Step back from the load, and the button works the crane.'],
+    id: 'rigyard', branch: 'lift', needs: ['lumber'], kind: 'yard', onFoot: true, title: 'Learn to rig a load', about: 'A rigging lesson: five loads in the yard beside the sawmill, a bonus one, and two cranes to lift them. Clip the straps on, have the crane lift it, and see at once how it hangs. Then lower it and change something. Try as often as you like.',
+    tips: ['A crane does the lifting here, so you see at once what your straps do. Nothing breaks, and nobody counts how often you try.', 'The one rule of rigging: a load swings until its balance point hangs right below the ring that joins the straps.', 'Stand beside a strap place to clip a strap on or off, or to change its length. Step back from the load, and the button works the crane.', 'The first loads take one crane. The long ones take both: the red crane serves the place nearer the red end, the blue crane the other.'],
     medal: { silver: `every load hangs within ${BAR.silver}° of level`, gold: `every load hangs within ${BAR.gold}° of level` }, done: 'You can rig anything now. Somewhere in the jungle lies a stone jaguar that needs it.',
     cargo: YARD_LOADS.map(({ kind, name, mass }) => ({ kind, name, mass, yaw: Math.PI / 2, x: RIG_YARD.x + RIG_YARD.bays[kind][0], z: RIG_YARD.z + RIG_YARD.bays[kind][1] })),
   },
