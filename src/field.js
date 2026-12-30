@@ -42,6 +42,14 @@ function locked(g) {
   const x = h.x + k.right * Math.cos(h.yaw) - k.ahead * Math.sin(h.yaw), z = h.z - k.right * Math.sin(h.yaw) - k.ahead * Math.cos(h.yaw);
   return { x, z, y: Math.max(WATER, groundHeight(x, z)) };
 }
+/* ---- Infrared ---- */
+/** Infrared goggles, on or off. The light has its own switch, so both can be on. `worn` means the player put them on with a control of their own, and then nothing else takes them off. */
+export function wearHeat(g, worn = false) { g.ir = !g.ir; g.goggles = g.ir && worn; }
+/** The job no longer needs infrared. */
+export function stowHeat(g) { if (!g.goggles) g.ir = false; }
+export function heatLabel(g) { return g.ir ? 'Infrared off' : 'Infrared'; }
+/** Why the light does not reach what is below. `move` is what helps against the distance. */
+export function tooDim(g, move = 'Move closer') { return g.lampOff ? 'Your searchlight is off. Switch it on.' : `Too far away for the light. ${move}.`; }
 /** Locks the light on the spot it falls on now, or gives it back to the view. */
 export function lockLamp(g) {
   if (g.lampLock) g.lampLock = null;
@@ -59,13 +67,13 @@ export function lamp(g) {
   const h = g.heli, look = g.field?.look, low = ownLight(g) ? hanging(g) : null, s = g.field?.hold ?? look ?? low ?? locked(g) ?? g.sight ?? at(h.x - Math.sin(h.yaw) * 40, h.z - Math.cos(h.yaw) * 40);
   let { x, z } = s, { y } = look ?? low ?? (g.field?.hold ? {} : s);
   // With no way to steer the light by thumb, a crew member at the lamp helps out.
-  if (g.crewLight && !g.ir) { const near = (g.field?.hold ? [] : g.field?.hot ?? []).filter(o => far(o, s) < 45).sort((a, b) => far(a, s) - far(b, s))[0]; if (near) { ({ x, z } = near); y = undefined; } else if (g.glint && !low) ({ x, y, z } = g.glint); }
+  if (g.crewLight && !(g.ir && fieldOf(g)?.noLight)) { const near = (g.field?.hold ? [] : g.field?.hot ?? []).filter(o => far(o, s) < 45).sort((a, b) => far(a, s) - far(b, s))[0]; if (near) { ({ x, z } = near); y = undefined; } else if (g.glint && !low) ({ x, y, z } = g.glint); }
   y ??= Math.max(WATER, groundHeight(x, z));
   const { wide, far: reach } = lightOf(g.craft), d = Math.hypot(x - h.x, y - h.y, z - h.z);
-  return { x, y, z, d, r: 2 + d * Math.tan(wide * Math.PI / 360), power: clamp(1.25 - d / reach, 0, 1) };
+  return { x, y, z, d, r: 2 + d * Math.tan(wide * Math.PI / 360), power: g.lampOff && aimsLamp(g) ? 0 : clamp(1.25 - d / reach, 0, 1) };
 }
 // A building in between keeps the light off, even when the beam is wide.
-const lights = (g, o, l) => !g.ir && l.power > 0 && far(o, l) < l.r + 0.8 && clearTo(g.heli, { x: o.x, y: groundHeight(o.x, o.z) + 1, z: o.z }) >= 1;
+const lights = (g, o, l) => l.power > 0 && far(o, l) < l.r + 0.8 && clearTo(g.heli, { x: o.x, y: groundHeight(o.x, o.z) + 1, z: o.z }) >= 1;
 
 /** Walks about near home, slowly. */
 function wander(o, speed, dt, roam = 14) {
@@ -82,7 +90,7 @@ function spot(from, least, most, apart = []) {
   }
   return at(from.x, from.z);
 }
-const light = { lamp: true, button: g => { g.ir = !g.ir; }, label: g => (g.ir ? 'Searchlight' : 'Infrared') };
+const light = { lamp: true, button: g => wearHeat(g), label: heatLabel };
 const share = f => (f.total > 0 ? 100 * f.lit / f.total : 100);
 
 // Two people are out there. The first one tells where the second went.
@@ -128,9 +136,9 @@ const search = {
   result: (g, f) => `Both are safe. Light on them ${Math.round(share(f))}% of the time.`,
   target: (g, f) => (f.found ? { ...f.hiker, label: 'Hold the light here' } : far(g.heli, f.area) > f.area.r + 40 ? { x: f.area.x, z: f.area.z, y: groundHeight(f.area.x, f.area.z) + 10, label: 'Search area' } : null),
   brief(g, f) {
-    if (f.found) return f.on ? `Hold it there. The ground team is ${Math.ceil(70 * (1 - f.team))} m away.` : f.lamp?.power > 0 ? 'The light slipped off. Bring it back to the hiker.' : 'Too far away for the light. Move closer.';
+    if (f.found) return f.on ? `Hold it there. The ground team is ${Math.ceil(70 * (1 - f.team))} m away.` : f.lamp?.power > 0 ? 'The light slipped off. Bring it back to the hiker.' : tooDim(g);
     if (far(g.heli, f.area) > f.area.r + 40) return PARTIES[f.n].brief;
-    if (g.ir) return 'Warm things glow white. Put one in the middle of the view, then switch to the searchlight.';
+    if (g.ir && !f.seen) return 'Warm things glow white. Rest the light on one to see what it is.';
     return f.seen > 0.05 ? 'Something is there. Hold the light on it until you can tell what it is.' : 'The light points at the middle of your view. Rest it on anything warm. Rocks hide whoever sits behind them.';
   },
   gauge: (g, f) => (f.found ? { name: 'Time lit', text: Math.round(share(f)) + '%', bad: !f.on, extra: ['Right now', f.on ? 'lit' : 'not lit'] } : null),
@@ -210,9 +218,8 @@ const chase = {
     if (f.gone > 3) return 'Lost them. Search from where they were last seen. Infrared helps.';
     if (!f.on) {
       const o = f.runner ?? f.car;
-      if (g.ir) return 'Infrared only finds them. Switch back to the searchlight.';
       if (clearTo(g.heli, { x: o.x, y: groundHeight(o.x, o.z) + 1, z: o.z }) < 1) return 'A building is in the way. Climb, or get above the street.';
-      return f.lamp?.power > 0 ? 'Put the middle of your view on the suspect.' : 'Too far away for the light. Move closer.';
+      return f.lamp?.power > 0 ? 'Put the middle of your view on the suspect.' : tooDim(g);
     }
     if (f.runner) return 'Good. The officers are closing in on foot.';
     const turn = f.car.next !== f.car.way && GRID.gap - f.car.at < 40;
@@ -302,8 +309,8 @@ export const fieldOf = g => FIELD[g.current?.kind] ?? null;
 export const aimsLamp = g => { const o = fieldOf(g); return !!o?.lamp && (o.searching?.(g.field) ?? true); };
 /** The searchlight is lit: aimed by the player, or held on someone. */
 /** Whether the main button turns infrared on and off right now. */
-export const seesHeat = g => !g.crashed && !g.walk && !!g.toolOn && (g.ir || g.buttonLabel === 'Infrared');
-export const lampLit = g => (aimsLamp(g) && !fieldOf(g).noLight) || !!g.field?.hold || ownLight(g);
+export const seesHeat = g => !g.crashed && !g.walk && !!g.toolOn && /^Infrared/.test(g.buttonLabel);
+export const lampLit = g => (aimsLamp(g) && !fieldOf(g).noLight && !g.lampOff) || !!g.field?.hold || ownLight(g);
 /** 0 in daylight, 1 at night. A job with a time of day of its own keeps it, the others go by the player's choice. */
 export const darkness = g => { const f = fieldOf(g); return f && (f.lamp || g.inLesson || g.current.kind === 'frost') ? f.dark(g, g.field) : g.options.night ? 1 : 0; };
 /** The player can switch the helicopter's own light on: it is dark, and the job in hand does not work the lamp itself. */

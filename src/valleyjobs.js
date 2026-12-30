@@ -3,6 +3,7 @@
 // there is no rendering here.
 import { TUNE as T } from './tuning.js';
 import { AIRCRAFT, downwash } from './aircraft.js';
+import { heatLabel, wearHeat } from './field.js';
 import { fansBelow, fireLeft, onTarget } from './missions.js';
 import { callOut } from './snow.js';
 import { BURNT, LAKE_LINE, BUS, CAMP, FRONT, HIGHFIRE, POWER, SEEDS, TANK_SPOT, canyonZ, powerAt, riverX, wireY } from './terrain.js';
@@ -190,7 +191,7 @@ export const REACH = 48; // m the camera sees a hot joint from
 const nameOf = { near: 'Too close', far: 'Too far', fast: 'Too fast', frame: 'Off the line' };
 export const inspect = {
   lamp: true, noLight: true, dark: () => 0,
-  button: g => { g.ir = !g.ir; }, label: g => (g.ir ? 'Normal view' : 'Infrared'),
+  button: g => wearHeat(g), label: heatLabel,
   start() {
     const lines = [{ length: POWER.length, at: powerAt, y: wireY }, LAKE_LINE], line = [], hot = [];
     lines.forEach(({ length, at, y }, n) => {

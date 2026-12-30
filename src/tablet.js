@@ -10,7 +10,7 @@ export const TABLET = { wide: 0.3, tall: 0.3 * H / W };
 
 const tidy = t => t.replace(/\s+/g, ' ').trim();
 /** Text of an element with a space between its parts, which on the page are apart only by their layout. */
-const words = e => (e.childNodes.length ? tidy([...e.childNodes].map(n => (n.nodeType === 3 ? n.data : n.nodeType === 1 && !n.hidden ? words(n) : '')).join(' ')) : '');
+export const words = e => (e.childNodes.length ? tidy([...e.childNodes].map(n => (n.nodeType === 3 ? n.data : n.nodeType === 1 && !n.hidden ? words(n) : '')).join(' ')) : '');
 const shown = e => !e.hidden && (e.checkVisibility?.() ?? true);
 
 /** What a menu holds, in reading order: titles, texts, buttons and sliders. */

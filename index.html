@@ -6,7 +6,7 @@
 <meta name="claude:search" content="A 3D helicopter flying game in a low-poly autumn mountain valley. The player sling-loads cargo to a ridge, fights a forest fire with a water bucket and rescues a hiker with a hoist or a long rope, flies tourists on scenic tours and shuttles campers up a windy canyon. A world map shows the medals won in four places, and jobs in one place open jobs in others. One is a harbor city with towers, a loading dock and an oil rig: roof lifts, a police chase, and a pilot lowered onto a moving ship. Jobs earn medals and open a choice of branches and larger helicopters. Hovering, mountain wind, swinging loads and engine limits are the challenge, with sliders to tune the feel. Plays with touch, a controller or a keyboard. Similar in spirit to SnowRunner, as a flight sim.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="src/style.css?v=0.66">
+<link rel="stylesheet" href="src/style.css?v=0.67">
 <script type="importmap">{"imports":{"./vendor/three.min.js":"./vendor/three.min.js?v=0.186.1"}}</script>
 </head>
 <body>
@@ -96,6 +96,10 @@
 <svg id="drift" viewBox="-44 -44 88 88" role="img" aria-label="Drift direction">
   <circle r="42" class="disc"/><circle r="34" class="ring"/><circle r="8" class="ring"/>
   <path d="M0-41l4 7h-8z" class="nose"/><line id="trail" x1="0" y1="0" x2="0" y2="0"/><path id="trimMark" d="M0-6L6 0 0 6-6 0z"/><circle id="dot" r="5"/>
+</svg>
+<svg id="compass" viewBox="-86 -10 172 20" role="img" aria-label="Compass: which way the nose points">
+  <rect x="-86" y="-10" width="172" height="20" rx="5" class="disc"/><g id="rose"></g>
+  <path id="toSwell" d="M-7-7q3.5 4 7 0t7 0M-7-3q3.5 4 7 0t7 0"/><path id="toGoal" d="M0-3L6-10H-6z"/><path d="M0 4L4 10H-4z" class="nose"/>
 </svg>
 <div id="windBox">
   <svg viewBox="-44 -44 88 88" role="img" aria-label="Wind direction, seen from above with the nose at the top">
@@ -275,6 +279,6 @@
   <div id="testList" class="rows"></div>
   <button id="testDone" class="main">Back</button>
 </section>
-<script type="module" src="play/helicopter.js?v=0.66"></script>
+<script type="module" src="play/helicopter.js?v=0.67"></script>
 </body>
 </html>

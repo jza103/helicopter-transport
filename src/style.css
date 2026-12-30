@@ -62,6 +62,9 @@ body:has(#live:not([hidden])) #notes { right: 366px; }
 #drift .disc { fill: var(--panel); } #drift .ring { fill: none; stroke: #fff6e666; stroke-width: 1.5; } #drift .nose { fill: var(--ink); }
 #trail { stroke: var(--gold); stroke-width: 3; } #dot { fill: var(--gold); }
 
+#compass { position: fixed; bottom: 122px; left: 50%; width: 172px; height: 20px; margin-left: -86px; pointer-events: none; }
+#compass .disc { fill: var(--panel); } #compass .nose { fill: #fff6e6; } #compass text { fill: #fff6e6; font: 700 13px "Barlow Condensed", "Arial Narrow", Arial, sans-serif; text-anchor: middle; } #compass .north { fill: #ff8a70; } #compass line { stroke: #fff6e688; stroke-width: 1.2; }
+#toGoal { fill: var(--gold); } #toSwell { fill: none; stroke: #7fb0ff; stroke-width: 1.8; }
 #windBox { position: fixed; bottom: 34px; left: 50%; width: 84px; margin-left: 4px; pointer-events: none; }
 #windBox svg { display: block; } #windBox .disc { fill: var(--panel); }
 #windBox .craft { fill: #fff6e6; }
@@ -205,7 +208,7 @@ h1, h2 { margin: 0; font-size: 42px; line-height: 1; font-weight: 700; }
 .how { display: grid; gap: 8px; border-top: 1px solid #fff6e633; padding-top: 10px; }
 .sheet button { background: #fff6e61f; } .sheet .main { background: var(--red); min-height: 56px; font-size: 23px; }
 [data-device=touch] .keys, body:not([data-device=touch]) .touch { display: none; }
-body:not(.playing) :is(#trims, #top, #actions, #sight, #inset, #live, #marker, #gauge, #drift, #windBox, #pedals, #warn, #toast, #callout) { visibility: hidden; }
+body:not(.playing) :is(#trims, #top, #actions, #sight, #inset, #live, #marker, #gauge, #drift, #compass, #windBox, #pedals, #warn, #toast, #callout) { visibility: hidden; }
 
 #live { position: fixed; right: 20px; top: 84px; width: 330px; max-height: calc(100% - 310px); display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 6px; background: #23313ae0; border-radius: 12px; padding: 10px; }
 #live button { background: #fff6e61f; min-height: 40px; }
@@ -225,7 +228,7 @@ body:not(.playing) :is(#trims, #top, #actions, #sight, #inset, #live, #marker, #
   #gauge, #actions { bottom: 14px; }
   #actions { right: 12px; bottom: auto; top: 76px; }
   #trims { left: 90px; bottom: auto; top: 194px; }
-  #drift { bottom: auto; top: 96px; left: 84px; width: 72px; margin: 0; } #windBox { bottom: auto; top: 96px; left: 164px; width: 72px; margin: 0; } #pedals { bottom: 26px; } #warn { top: auto; bottom: 58px; }
+  #drift { bottom: auto; top: 96px; left: 84px; width: 72px; margin: 0; } #windBox { bottom: auto; top: 96px; left: 164px; width: 72px; margin: 0; } #pedals { bottom: 26px; } #compass { bottom: 56px; } #warn { top: auto; bottom: 82px; }
   dl div { padding: 4px 7px 5px; flex-grow: 0; } #top dl { gap: 4px; justify-content: flex-start; } dd { font-size: 17px; }
   #gauge { bottom: auto; top: 96px; } #bar { height: 92px; }
   #brief { font-size: 16px; line-height: 1.15; display: block; }

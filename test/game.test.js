@@ -38,7 +38,7 @@ import { FIELD } from '../src/field.js';
 import { CHAPTERS, CODEX, entryOf } from '../src/codex.js';
 import { FINDS, TRAILS, findOf, findsOn, stepsOf } from '../src/findlist.js';
 import { STONES } from '../src/trail.js';
-import { canShow, findBrief, findTarget, freeBrief, nextStep as nextPage, isFound, quarry, siteOf, toggleLight } from '../src/finds.js';
+import { canShow, findBrief, findTarget, freeBrief, nextStep as nextPage, isFound, quarry, siteOf, toggleLight, switchLamp } from '../src/finds.js';
 import { canLight, darkness, lamp } from '../src/field.js';
 import { GARDEN, WALK, fansWithin } from '../src/followups.js';
 import { canGetOut, door, footLabel, gapTo } from '../src/foot.js';
@@ -760,11 +760,12 @@ test('the night search ends with both hikers found and lit, the second one up th
   assert.ok(g.medals.search >= 2, 'medal ' + g.medals.search);
 });
 test('infrared alone finds nobody, and deer are not hikers', () => {
-  const g = inField('search'), h = g.heli, k = g.field.hiker; g.ir = true;
+  const g = inField('search'), h = g.heli, k = g.field.hiker; g.ir = g.lampOff = true;
   Object.assign(h, { x: k.x + 20, z: k.z, y: k.y + 40, vx: 0, vz: 0 });
-  const hold = (o, secs) => { for (let t = 0; t < secs; t += STEP) { g.sight = { x: o.x, z: o.z }; h.x = o.x + 20; h.z = o.z; h.y = o.y + 40; h.vx = h.vy = h.vz = 0; g.step({ ...centred, lever: 0.6 }); } };
-  hold(k, 5); assert.ok(!g.field.found);
-  g.ir = false; const deer = g.field.hot.find(o => o.kind === 'deer'); hold(deer, 1.5); assert.ok(!deer.known); assert.match(g.brief, /Hold the light on it/); hold(deer, 3); assert.ok(!g.field.found && deer.known);
+  // From the side away from the nearest rock, which would hide them.
+  const hold = (o, secs) => { for (let t = 0; t < secs; t += STEP) { const r = ROCKS.reduce((a, b) => (Math.hypot(b.x - o.x, b.z - o.z) < Math.hypot(a.x - o.x, a.z - o.z) ? b : a)), d = Math.hypot(o.x - r.x, o.z - r.z) || 1; g.sight = { x: o.x, z: o.z }; h.x = o.x + (o.x - r.x) / d * 20; h.z = o.z + (o.z - r.z) / d * 20; h.y = o.y + 40; h.vx = h.vy = h.vz = 0; g.step({ ...centred, lever: 0.6 }); } };
+  hold(k, 5); assert.ok(!g.field.found); assert.match(g.brief, /light/);
+  switchLamp(g); assert.ok(g.ir && !g.lampOff, 'both at once'); const deer = g.field.hot.filter(o => o.kind === 'deer').sort((a, b) => Math.hypot(b.x - k.x, b.z - k.z) - Math.hypot(a.x - k.x, a.z - k.z))[0]; hold(deer, 1.5); assert.ok(!deer.known); assert.match(g.brief, /Hold the light on it/); hold(deer, 3); assert.ok(!g.field.found && deer.known);
   hold(k, 1.5); assert.ok(!g.field.found && fieldOf(g).dwell(g, g.field) > 0.3); hold(k, 3); assert.ok(g.field.found);
 });
 test('the lost hiker sits behind a rock, hidden from the valley side and lit from the other', () => {

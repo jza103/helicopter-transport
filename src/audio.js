@@ -48,6 +48,14 @@ export class Sound {
     s.connect(f).connect(g).connect(this.out); s.start(t); s.stop(t + 1.2);
   }
 
+  /** Skids on something firm: a short knock that small speakers can play too. */
+  knock() {
+    this.tone(210, 0.1, 0.3, 'triangle', 95); if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.noiseBuf; f.type = 'bandpass'; f.frequency.value = 750; g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    s.connect(f).connect(g).connect(this.out); s.start(t, Math.random()); s.stop(t + 0.18);
+  }
+
   /** An avalanche running out, after the bang. */
   rumble(vol) {
     if (!this.ctx) return;

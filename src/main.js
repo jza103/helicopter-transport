@@ -14,10 +14,10 @@ import { fireLeft, RIGS } from './missions.js';
 import { pullStrap, strapAtHand } from './rigging.js';
 import { door } from './foot.js';
 import { tailWarning } from './guests.js';
-import { canLight, canLock, fieldOf, seesHeat } from './field.js';
+import { canLight, canLock, fieldOf, wearHeat } from './field.js';
 import { accept, callBrief, isWaiting, listening } from './calls.js';
-import { findBrief, freeBrief, quarry, toggleLight } from './finds.js';
-import { canFloat, fitFloats, floatWarning } from './floats.js';
+import { findBrief, freeBrief, quarry, switchLamp, toggleLight } from './finds.js';
+import { canFloat, fitFloats, floatWarning, swellOf } from './floats.js';
 import { FINDS, findOf } from './findlist.js';
 import { crewSays } from './marshal.js';
 import { drawCallout } from './callout.js';
@@ -143,10 +143,10 @@ function setView(mode) {
   view.mode = mode;
   if (mode !== 'down') lastView.set(mode);
 }
-/** From the headset, the light's handle and button also switch infrared, on the jobs that have it. */
-function switchHeat() {
-  game.toggleHook(); if (game.ir && !input.settings.slingView) toggleSling();
-  reply(game.ir ? 'Infrared: look at the screen on your right. Warm things are white' : 'Infrared off');
+/** Infrared goggles, on any flight. The light has its own switch, and both can be on. */
+function goggles() {
+  if (game.walk || game.inLesson || game.crashed) return reply('Infrared goggles are for flying.');
+  wearHeat(game, true); sound.tone(game.ir ? 900 : 600, 0.08, 0.06, 'sine', game.ir ? 1300 : 400); reply(game.ir ? 'Infrared on. Warm things are white' : 'Infrared off');
 }
 function toggleSling() {
   if (vr.on) { input.settings.slingView = !input.settings.slingView; return menu.save(); } // the cockpit screen has no mirror
@@ -188,7 +188,7 @@ let flatView = null;
 vr = new VR({
   get game() { return game; }, input, view, flying, frame: t => { try { frame(t); } catch (e) { report(e); } },
   panel: () => sheets() ?? (live.open ? $('live') : null), settings: () => live.show(), menu: () => { if (running) pause(true); }, resume: () => { only(null); pause(false); }, use: () => game.toggleHook(),
-  began: () => { $('goVR').hidden = $('pauseVR').hidden = true; flatView = view.mode; view.mode = 'cockpit'; only(null); pause(false); },
+  began: () => { game.lampLock = null; $('goVR').hidden = $('pauseVR').hidden = true; flatView = view.mode; view.mode = 'cockpit'; only(null); pause(false); },
   ended: () => { $('goVR').hidden = $('pauseVR').hidden = false; view.mode = flatView ?? 'chase'; view.eye = null; view.recentre(game.heli.yaw); view.resize(); if (running) pause(true); requestAnimationFrame(tick); },
 });
 const enterVR = () => vr.start().catch(e => report(`VR did not start: ${e.message}`));
@@ -592,11 +592,11 @@ document.addEventListener('contextmenu', e => { if (!e.target.matches('textarea'
 
 const FOOT_HINTS = {
   touch: 'Left thumb walks, right thumb looks around. The button does whatever is closest at hand.',
-  vr: 'The left stick walks and the right one turns you. Pull a trigger to use whatever is at hand. The tablet is on your left wrist.',
+  vr: 'The left stick walks and the right one turns you. Pull a trigger to use whatever is at hand. Look at the back of your left wrist to see the job, or tap B or Y for the menu.',
   keyboard: 'Walk with W, A, S and D, and drag the mouse to look around. Space does whatever is closest at hand, X gets back in.',
 };
 const footHint = () => { const b = input.settings.bind; return FOOT_HINTS[input.device] ?? `Walk with the ${tokenName(b.cyclic).toLowerCase()}, look with the ${tokenName(b.look).toLowerCase()}. ${tokenName(b.hook)} does whatever is closest at hand.`; };
-const STRAP_HINTS = { touch: '', vr: ' Touch a strap place and pull the trigger to clip a strap on or off. Squeeze the grip there and pull down to shorten it, or let it up to lengthen it.', keyboard: ' Q and E shorten and lengthen a strap.' };
+const STRAP_HINTS = { touch: '', vr: ' Reach for a strap place and pull the trigger to clip a strap on or off. With a strap in reach, A or X makes it shorter and B or Y longer. You can also squeeze the grip there and pull it down or let it up.', keyboard: ' Q and E shorten and lengthen a strap.' };
 function hint(step) {
   const b = input.settings.bind, swap = input.settings.swapThumbs, lever = swap ? 'right' : 'left', stick = swap ? 'left' : 'right';
   const lines = {
@@ -627,7 +627,7 @@ function handleEvents() {
     if (e.result) showResult(e.result);
     else if (e.type === 'light') reply(e.text);
     else if (e.text && e.type !== 'hit') toast(e.text, ['crash', 'job', 'job-failed', 'respawn', 'missed', 'cargo-lost', 'hurt', 'snag', 'saw-lost', 'bond-broke', 'said'].includes(e.type), e.type === 'crash');
-    if (e.type === 'touch' && game.time - (touched.at ?? -9) > 1.5) { touched.at = game.time; sound.tone(70, 0.16, 0.4, 'sine', 40); input.rumble(0.3, 70); }
+    if (e.type === 'touch' && game.time - (touched.at ?? -9) > 1.5) { touched.at = game.time; sound.tone(70, 0.16, 0.4, 'sine', 40); sound.knock(); input.rumble(0.5, 90); }
     if (e.type === 'out') { sound.tone(220, 0.12, 0.2, 'triangle', 140); if (footHint.told !== input.device) { footHint.told = input.device; toast(footHint() + (game.cargo.some(c => c.straps) ? STRAP_HINTS[input.device] ?? ' D-pad left and right shorten and lengthen a strap.' : ''), true); } }
     if (e.type === 'crane') { sound.tone(70, 1.1, 0.2, 'sawtooth', 120); input.rumble(0.2, 200); }
     if (e.type === 'creak') { sound.tone(260, 0.5, 0.16, 'sawtooth', 180); setTimeout(() => sound.tone(310, 0.4, 0.14, 'sawtooth', 210), 350); }
@@ -669,6 +669,17 @@ function handleEvents() {
   }
 }
 
+// The compass is a strip of 100 degrees around the nose, or around where a pilot on foot looks.
+const WIDE = 1.72, ROSE = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], round = d => ((d % 360) + 540) % 360 - 180;
+$('rose').innerHTML = Array.from({ length: 24 }, (_, i) => (i % 3 ? '<line y1="-3" y2="3"/>' : `<text y="5"${i ? '' : ' class="north"'}>${ROSE[i / 3]}</text>`)).join('');
+function drawCompass(yaw, from, to) {
+  const nose = -yaw * 180 / Math.PI, x = d => round(d - nose) * WIDE, sea = game.walk ? null : swellOf(game), place = (e, at) => { e.style.display = Math.abs(at) < 80 ? '' : 'none'; e.setAttribute('transform', `translate(${at.toFixed(1)})`); };
+  [...$('rose').children].forEach((e, i) => place(e, x(i * 15)));
+  // A target behind you waits at the edge on its side.
+  $('toGoal').style.display = to ? '' : 'none'; if (to) $('toGoal').setAttribute('transform', `translate(${Math.max(-79, Math.min(79, x(Math.atan2(to.x - from.x, from.z - to.z) * 180 / Math.PI)))})`);
+  if (sea) place($('toSwell'), x(-sea.from * 180 / Math.PI)); else $('toSwell').style.display = 'none';
+}
+
 const num = (id, v) => { if ($(id).textContent !== v) $(id).textContent = v; };
 function hud(dt) {
   const h = game.heli, j = game.current, sought = quarry(game), hunt = findOf(game.hunt), flight = game.test && !j && SCENARIOS.find(s => s.id === game.test), spied = !game.inLesson && findBrief(game);
@@ -678,7 +689,7 @@ function hud(dt) {
   const calls = callBrief(game);
   if (game.free && (!hunt || !quarry(game))) line = calls && (game.near || Math.floor(game.time / 14) % 2 || /Land close|calling/.test(calls)) ? calls : freeBrief(game);
   if (game.held) line = game.inLesson ? game.brief + (game.heli.grounded ? '' : ' Move any control to start.') : `${game.test ? 'Test flight. ' : ''}Move any control to start.`;
-  else if (game.frozen) line = input.device === 'vr' ? 'Frozen in a steady hover. Hold the upper button on a control and move its thumbstick to change settings, or press Settings on the tablet.' : `Frozen in a steady hover. ${input.device === 'gamepad' && input.settings.bind.freeze ? tokenName(input.settings.bind.freeze) : 'K'} flies on.`;
+  else if (game.frozen) line = input.device === 'vr' ? 'Frozen in a steady hover. Hold the upper button on a control and move its thumbstick to change settings, or press Settings beside the collective.' : `Frozen in a steady hover. ${input.device === 'gamepad' && input.settings.bind.freeze ? tokenName(input.settings.bind.freeze) : 'K'} flies on.`;
   else if (game.calls.ring && calls) line = calls;
   else if (spied && (game.near || sought || !j)) line = spied;
   else if (game.walk) line = calls || game.brief;
@@ -745,6 +756,8 @@ function hud(dt) {
   $('windMark').style.display = blow > 0.5 ? '' : 'none';
   $('windMark').setAttribute('transform', `rotate(${Math.atan2(w.x * c - w.z * s, -(w.x * s + w.z * c)) * 180 / Math.PI + 180})`);
   $('windMark').style.strokeWidth = 3 + Math.min(5, blow / 2);
+
+  drawCompass(game.walk ? view.foot.yaw : h.yaw, game.walk ?? h, game.target());
 
   // Photo stops: the wedge is where the landmark should be, the gold dot where it is.
   const shot = photoStop(game), deg = 180 / Math.PI;
@@ -910,7 +923,9 @@ function frame(now) {
       if (a === 'pause') { pause(true); break; }
       if (a === 'hook') game.toggleHook();
       if (a === 'out') door(game);
-      if (a === 'light') vr.on && seesHeat(game) ? switchHeat() : toggleLight(game);
+      if (a === 'light') vr.on ? switchLamp(game) : toggleLight(game);
+      if (a === 'heat') goggles();
+      if (a === 'tablet') { input.settings.vrTablet = !input.settings.vrTablet; menu.save(); }
       if (a === 'freeze') { reply(freeze(game, input)); sound.tone(game.frozen ? 520 : 700, 0.07, 0.08); }
       if (a === 'mirror') { input.settings.vrMirror = !input.settings.vrMirror; menu.save(); }
       if (a === 'messages') { openMessages(null); break; }

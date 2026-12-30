@@ -42,6 +42,8 @@ function deer() {
   return g;
 }
 
+const FAINT = 0.16; // how bright the light still looks past its reach, of 1
+
 export class FieldView {
   /** land holds what stands in the valley; scene holds whoever comes along with a job. */
   constructor(scene, land) {
@@ -144,7 +146,7 @@ export class FieldView {
     // Infrared
     const size = { deer: [0.55, 0.75, 1, 1], hiker: [0.5, 1.05, 0.5, 1], runner: [0.5, 1.05, 0.5, 1], rock: [1.1, 0.6, 0.8, 0.4], embers: [0.6, 0.35, 0.6, 0.3], car: [1, 0.55, 1.5, 0.8], sailor: [0.5, 0.45, 0.5, 0.3], seal: [0.5, 0.35, 1, 0.1], joint: [0.5, 0.5, 0.5, 0] };
     const hot = ir && f?.hot ? f.hot : [];
-    this.heat.forEach((m, i) => { const o = hot[i]?.done ? null : hot[i], s = o && size[o.kind]; m.visible = !!o; if (o) { m.scale.set(s[0] * 1.5, s[1] * 1.4, s[2] * 1.5); m.position.set(o.x, o.kind === 'joint' ? o.y : Math.max(WATER, groundHeight(o.x, o.z)) + s[3], o.z); } });
+    this.heat.forEach((m, i) => { const o = hot[i]?.done ? null : hot[i], s = o && (size[o.kind] ?? [0.9, 0.5, 0.9, 0.4]); m.visible = !!o; if (o) { m.scale.set(s[0] * 1.5, s[1] * 1.4, s[2] * 1.5); m.position.set(o.x, o.kind === 'joint' ? o.y : Math.max(WATER, groundHeight(o.x, o.z)) + s[3], o.z); } });
 
     const warm = ir && game.map === 'valley';
     for (const m of this.houses) { const { x, z, up } = m.userData.at; m.visible = warm; if (warm) { m.scale.set(1.1, 0.8, 1.1); m.position.set(x, groundHeight(x, z) + up, z); } }
@@ -153,10 +155,11 @@ export class FieldView {
     this.people.forEach((m, i) => { const p = folk[i]; m.visible = !!p; if (p) { m.scale.set(0.38, 0.95, 0.38); m.position.set(p.x, groundHeight(p.x, p.z) + 1.1, p.z); } });
 
     // Searchlight
-    const lit = lampLit(game) && dark > 0.3 && !ir && !h.grounded && !game.crashed, l = lit ? lamp(game) : null;
-    this.beam.visible = lit && l.power > 0; this.spot.intensity = lit ? (game.map === 'arctic' ? 3.2 : 9) * l.power : 0; // snow throws most of it back
+    const lit = lampLit(game) && dark > 0.3 && !h.grounded && !game.crashed, l = lit ? lamp(game) : null, shine = lit ? Math.max(FAINT, l.power) : 0;
+    // Too far away to be of use, it is still a faint pool on the ground, so nobody thinks it went out.
+    this.beam.visible = lit; this.spot.intensity = lit ? (game.map === 'arctic' ? 3.2 : 9) * shine : 0; // snow throws most of it back
     // On foot in the dark, the pilot carries a torch that points where they look.
-    const w = dark > 0.3 && !ir && !game.crashed && game.walk;
+    const w = dark > 0.3 && !game.crashed && game.walk;
     if (w) {
       const p = gaze.pitch - 0.05; this.spot.intensity = 5; this.spot.angle = 0.42; this.spot.position.set(w.x, w.y + 1.5, w.z);
       this.spot.target.position.set(w.x - Math.sin(gaze.yaw) * Math.cos(p) * 10, w.y + 1.5 + Math.sin(p) * 10, w.z - Math.cos(gaze.yaw) * Math.cos(p) * 10); this.spot.target.updateMatrixWorld();
@@ -164,7 +167,7 @@ export class FieldView {
     if (!lit) return;
     const y = h.y + 0.3;
     this.spot.position.set(h.x, y, h.z); this.spot.target.position.set(l.x, l.y, l.z); this.spot.target.updateMatrixWorld(); this.spot.angle = Math.min(1.2, Math.atan(l.r / Math.max(1, l.d)) * 1.15);
-    this.beam.position.copy(this.spot.position); this.beam.scale.set(l.r, l.d, l.r); this.beam.material.opacity = 0.03 + 0.06 * l.power;
+    this.beam.position.copy(this.spot.position); this.beam.scale.set(l.r, l.d, l.r); this.beam.material.opacity = 0.03 + 0.06 * shine;
     this.beam.quaternion.setFromUnitVectors(this.down ??= new THREE.Vector3(0, -1, 0), new THREE.Vector3(l.x - h.x, l.y - y, l.z - h.z).normalize());
   }
 }

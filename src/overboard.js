@@ -3,7 +3,7 @@
 import { TUNE as T } from './tuning.js';
 import { ROOFS } from './city.js';
 import { WATER } from './world.js';
-import { lamp } from './field.js';
+import { heatLabel, lamp, stowHeat, tooDim, wearHeat } from './field.js';
 import { discomfort, stowed } from './missions.js';
 import { roofAdvice, settled, tooHeavy } from './cityjobs.js';
 
@@ -18,9 +18,9 @@ export const overboard = {
   restart: true, lamp: true, dark: () => 1,
   /** The light is aimed by the view only while searching. After that the crew holds it. */
   searching: f => f.phase === 'search',
-  button: g => { g.ir = !g.ir; }, label: g => (g.ir ? 'Searchlight' : 'Infrared'),
+  button: g => wearHeat(g), label: heatLabel,
   start(g) {
-    g.ir = false;
+    stowHeat(g);
     const a = Math.random() * 6.283, sailor = float('sailor', a, 40 + Math.random() * 70);
     const seals = [1, 2, 3].map(i => float('seal', a + i * 1.57 + Math.random() * 0.5, 35 + Math.random() * 90, { swims: 1.4 }));
     return { phase: 'search', left: 100, seen: 0, held: 0, begun: false, sailor, hot: [sailor, ...seals], hold: null };
@@ -37,10 +37,10 @@ export const overboard = {
     if (f.begun) f.left -= T.coldWater * (f.phase === 'home' ? 0.25 : 1) * dt;
     if (f.phase === 'search') {
       const l = (f.lamp = lamp(g));
-      f.on = !g.ir && l.power > 0 && far(s, l) < l.r + 0.8;
+      f.on = l.power > 0 && far(s, l) < l.r + 0.8;
       f.seen = clamp(f.seen + (f.on ? dt : -dt), 0, SEEN);
-      if (f.seen >= SEEN) { f.phase = 'lift'; f.on = false; f.hold = s; g.ir = false; g.emit('delivered', `There! The crew keeps the light on them. ${g.rig === 'rope' ? 'Bring the stretcher down beside them.' : 'Lower the basket beside them.'}`); return; }
-      const seal = f.hot.find(o => o.swims && !(o.held > 1.5) && !g.ir && l.power > 0 && far(o, l) < l.r + 0.5);
+      if (f.seen >= SEEN) { f.phase = 'lift'; f.on = false; f.hold = s; stowHeat(g); g.emit('delivered', `There! The crew keeps the light on them. ${g.rig === 'rope' ? 'Bring the stretcher down beside them.' : 'Lower the basket beside them.'}`); return; }
+      const seal = f.hot.find(o => o.swims && !(o.held > 1.5) && l.power > 0 && far(o, l) < l.r + 0.5);
       if (seal && (seal.held = (seal.held ?? 0) + dt) > 1.5) { f.hot = f.hot.filter(o => o !== seal); g.emit('miss', 'Only a seal, and it dives away. Keep looking.'); }
     }
     if (f.phase === 'lift') {
@@ -79,8 +79,9 @@ export const overboard = {
       return stowed(g) ? 'Hover here and lower the basket to the water.' : d > REACH ? `They cannot swim far. The ${g.rig === 'rope' ? 'stretcher' : 'basket'} is ${Math.round(d)} m away.` : 'Down to the water, beside them.';
     }
     if (far(g.heli, DRIFT) > DRIFT.r + 30) return 'A sailor went overboard east of the docks, and the water is cold. Infrared shows anything warm.';
-    if (g.ir) return 'Warm things glow white. Put one in the middle of the view, then switch to the searchlight.';
-    if (!(f.lamp?.power > 0)) return 'Too far away for the light. Move closer.';
+    if (g.lampOff && g.ir) return 'Warm things glow white. Switch your searchlight on and hold it on one.';
+    if (!(f.lamp?.power > 0)) return tooDim(g);
+    if (g.ir && f.seen <= 0.2) return 'Warm things glow white. Hold the light on one to see what it is.';
     return f.seen > 0.2 ? 'Someone is waving. Hold the light still.' : 'The light points at the middle of your view. Seals are warm too, so check what you find.';
   },
   gauge: (g, f) => (f.begun ? { name: 'Warmth', whole: true, text: `${Math.round(clamp(f.left, 0, 100))}%`, bad: f.left < 45 } : null),

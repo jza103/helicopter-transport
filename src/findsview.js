@@ -268,7 +268,7 @@ export class FindsView {
   update(game, dt) {
     this.maps[game.map] ??= this.build(game.map);
     for (const id in this.maps) this.maps[id].g.visible = id === game.map;
-    const dark = darkness(game) > 0.3, lit = lampLit(game) && dark && !game.ir && !game.heli.grounded && !game.crashed, l = lit ? lamp(game) : null, h = game.heli, t = game.time;
+    const dark = darkness(game) > 0.3, lit = lampLit(game) && dark && !game.heli.grounded && !game.crashed, l = lit ? lamp(game) : null, h = game.heli, t = game.time;
     for (const o of this.maps[game.map].all) {
       const { f, m } = o, u = m.userData, p = siteOf(game, f);
       if (!PLACED.includes(f.id)) { m.position.set(p.x, p.y - f.up || 0, p.z); if (f.sea) m.position.y = p.y - 0.2 + Math.sin(t * 1.1) * 0.12; }

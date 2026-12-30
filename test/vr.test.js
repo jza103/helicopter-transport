@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ADJUSTS, BUTTONS, Cockpit, aimOf, buzz, turnOf } from '../src/cockpit.js';
+import { ADJUSTS, BUTTONS, Cockpit, aimOf, buzz, caughtUp, turnOf } from '../src/cockpit.js';
 import { Input } from '../src/input.js';
 import { defaults } from '../src/controls.js';
 import { FEEL_DEFAULTS } from '../src/feel.js';
@@ -160,4 +160,18 @@ test('VR: a hand on a strap clips it with the trigger, and pulls it shorter or l
   pit.touching = { left: 1, right: 3 }; run(0.1); assert.equal(pit.strap, 3); l.trigger = 1; run(0.03); assert.deepEqual(input.take(), ['hook']); l.trigger = 0; run(0.1);
   r.squeeze = 1; run(0.1); r.p[1] -= 0.15; run(0.1); assert.deepEqual(input.take(), ['shorter', 'shorter']); r.p[1] += 0.09; run(0.1); assert.deepEqual(input.take(), ['longer']);
   pit.touching.right = -1; run(0.1); assert.equal(pit.strap, 3, 'it stays in the hand'); r.squeeze = 0; run(0.1); assert.equal(pit.strap, 1);
+});
+
+test('VR: a hand the headset lost and found again does not move what it holds', () => {
+  const dt = 1 / 72, seen = {};
+  assert.equal(caughtUp(seen, [0, 0, 0], false, dt), null); assert.equal(caughtUp(seen, [0, 0.03, 0], false, dt), null, 'a quick but real pull counts');
+  assert.deepEqual(caughtUp(seen, [0, 0.33, 0], false, dt).map(v => +v.toFixed(2)), [0, 0.3, 0], 'no hand moves that far in a frame');
+  caughtUp(seen, [0, 0.33, 0], true, dt); assert.ok(caughtUp(seen, [0, 0.36, 0], false, dt), 'just found again');
+  const { input, run, l } = seat(), y = l.p[1]; l.squeeze = 1; run(0.1); l.p[1] = y + 0.1; run(0.2); const was = input.lever; assert.ok(was > 0.1);
+  l.slip = [0, 0.3, 0]; l.p[1] += 0.3; input.cockpit.dt = dt; input.update(dt); l.slip = null; run(0.2); assert.ok(Math.abs(input.lever - was) < 0.01, `${was} became ${input.lever}`);
+  l.p[1] += 0.03; run(0.2); assert.ok(input.lever > was + 0.02, 'and it still follows the hand');
+});
+test('VR: with a hand on a strap its buttons change the length, and dead buttons stay dead', () => {
+  const { input, pit, run, l, r } = seat(); pit.mode = 'foot'; pit.fitted.right = true; r.p = [0.3, 0, -0.5]; l.p = [-0.3, 0, -0.5];
+  r.high = true; run(0.1); r.high = false; run(0.1); r.low = true; run(1); r.low = false; run(0.1); assert.deepEqual(input.actions, ['longer', 'shorter'], 'one notch for each press'); assert.equal(pit.worked, 'right');
 });

@@ -48,7 +48,7 @@ export function getOut(g) {
     const floor = floorAt(g, x, z, h.y + 1.5);
     if (Math.abs(floor - h.y) > 1.5 || !standable(g, x, z, floor)) continue;
     const c = nearLoad(g, 60), look = c ? Math.atan2(x - c.x, z - c.z) : h.yaw;
-    g.walk = { x, z, y: floor, face: look, look, pace: 0, hook: false };
+    g.walk = { x, z, y: floor, face: look, look, pace: 0, hook: false }; g.ir = g.goggles = false; // their switch is in the cockpit
     return g.emit('out', '');
   }
   g.emit('miss', 'There is no room to step out here.');
