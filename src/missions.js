@@ -103,7 +103,7 @@ export function rigButton(g) {
   g.winchDir = stowed(g) ? 1 : g.winchDir === 0 ? -1 : -g.winchDir;
 }
 /** Someone is safe in the cabin, so the basket stays in. The harbor pilot is the one who starts there and goes down. */
-const safeInside = g => g.aboard && stowed(g) && g.current?.kind !== 'ship';
+const safeInside = g => g.aboard && stowed(g);
 export const rigLabel = g => (g.rig === 'rope' || g.rig === 'none' || g.rig === 'saw' || safeInside(g) ? '' : g.rig === 'bucket' ? (g.open ? 'Close bucket' : 'Drop water') : stowed(g) || g.winchDir < 0 ? 'Lower basket' : 'Raise basket');
 
 export function stepRig(g, dt) {
@@ -244,7 +244,7 @@ function stepPatient(g, dt) {
     return g.emit('secured', 'The rope is off, and the patient is in the cabin with the medic. Fly them to the ambulance at base.');
   }
   if (!g.aboard) {
-    const ready = b.onGround && !inside && Math.hypot(b.x - HIKER.x, b.z - HIKER.z) < 4 && Math.hypot(b.vx, b.vz) < 1;
+    const ready = b.onGround && !inside && Math.hypot(b.x - HIKER.x, b.z - HIKER.z) < 6 && Math.hypot(b.vx, b.vz) < 1;
     g.boarding = clamp(g.boarding + (ready ? dt : -dt), 0, 4);
     if (g.boarding >= 4) { g.aboard = true; g.comfort = 100; g.emit('attach', g.rig === 'rope' ? 'Patient strapped in, with a medic. Lift them gently.' : 'Patient strapped in, with a medic. Raise the basket gently.'); }
     return;

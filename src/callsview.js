@@ -6,7 +6,7 @@ import { AIRCRAFT } from './aircraft.js';
 import { BASE, HIKER, LANDMARKS, MILL, SEARCH, groundHeight } from './terrain.js';
 import { PLACES, RADIO, inNeed, truckAt } from './calls.js';
 import { boxAt, onErrand, sill, strapEnd } from './errands.js';
-import { beltAt, fetching } from './guests.js';
+import { TAIL, fetching } from './guests.js';
 
 const { sin, max } = Math;
 const TOP = 16.2; // m, the platform of the tower
@@ -59,8 +59,11 @@ export class CallsView {
     this.door = group(); put(this.door, box(0.95, 0.06, 1.3, mat(0x9aa0a0)), -0.1, -0.03, 0); for (const z of [-0.55, 0.55]) put(this.door, box(0.95, 0.12, 0.08, mat(C.dark)), -0.1, -0.1, z); put(this.door, box(0.05, 0.1, 1.3, mat(C.red)), 0.36, 0.02, 0); cast(this.door); settle(this.door, {});
     const orange = mat(0xf2a22e), glow = new THREE.MeshBasicMaterial({ color: 0xffb347 });
     this.strap = group(); put(this.strap, box(0.5, 0.03, 0.09, orange), 0, 0.45, 0); for (const s of [-1, 1]) put(this.strap, box(0.03, 0.45, 0.09, orange), s * 0.32, 0.22, 0);
-    this.end = put(g, new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), glow)); this.tongue = put(g, box(0.09, 0.05, 0.14, mat(0xd5dbe0))); this.buckle = put(g, box(0.12, 0.12, 0.12, mat(C.red))); this.smoke = new Puffs(g, 40, 0xe9e4dc, 7, 0.5, true);
+    this.end = put(g, new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), glow)); this.smoke = new Puffs(g, 40, 0xe9e4dc, 7, 0.5, true);
     settle(this.strap, {});
+    // While guests are fetched, the ground behind the tail is marked red.
+    const wide = TAIL.half * 2, long = TAIL.to - TAIL.from;
+    this.tail = put(g, new THREE.Mesh(new THREE.PlaneGeometry(wide, long).rotateX(-Math.PI / 2).translate(0, 0, TAIL.from + long / 2), new THREE.MeshBasicMaterial({ color: C.red, transparent: true, opacity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })));
   }
   update(game, dt) {
     const t = game.time, w = game.walk, h = game.heli, who = w ?? h, face = p => Math.atan2(p.x - who.x, p.z - who.z), did = id => game.did(id), need = new Set(inNeed(game).map(j => j.id)), doing = game.current?.id;
@@ -85,6 +88,6 @@ export class CallsView {
     this.door.visible = open; place(this.door, edge); this.door.scale.setScalar(k);
     this.strap.visible = open && b?.at === 'cabin' && b.tight > 0; if (this.strap.visible) { place(this.strap, edge); this.strap.position.y += b.tight < 1 ? 0.12 : 0.02; }
     this.end.visible = open && b?.at === 'cabin' && b.tight < 1; if (this.end.visible) { const e = strapEnd(game), hand = game.field.pull && w.hands?.[game.field.pull.i]; place(this.end, hand ?? e); }
-    this.tongue.visible = this.buckle.visible = open && q?.at === 'in'; if (this.tongue.visible) { const e = beltAt(game), hand = q.hand != null && w.hands?.[q.hand]; place(this.tongue, q.belts > 1 ? e.buckle : hand || e.tongue); place(this.buckle, e.buckle); }
+    this.tail.visible = !!q && q.at !== 'in' && h.grounded; if (this.tail.visible) { this.tail.position.set(h.x, h.y + 0.12, h.z); this.tail.rotation.y = h.yaw; this.tail.scale.setScalar(k); this.tail.material.opacity = game.time - q.stopped < 1.5 ? 0.6 : 0.3; }
   }
 }

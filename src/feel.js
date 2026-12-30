@@ -98,6 +98,7 @@ export const GROUPS = [
     p('discomfort', 'Patient sensitivity', 0, 3, 0.1, '×', 'How quickly spinning, swinging and rough flying wear the patient down.'),
     p('patientDrain', 'Patient worsens', 0, 2, 0.05, '%/s', 'On hospital flights: how fast the patient gets worse on their own. Rough flying adds to it.'),
     p('passengerNerves', 'Tourist sensitivity', 0, 3, 0.1, '×', 'How quickly steep leans, bumps and fast drops upset passengers on tours.'),
+    p('firstTourEase', 'First tour’s patience', 1, 4, 0.25, '×', 'How much more the two tourists of the first scenic tour put up with than other passengers. 1 is the same as everybody.'),
     p('comfortGrace', 'Patience for rough flying', 0, 3, 0.1, 's', 'How long a steep lean, a bump or a spin is forgiven before passengers and patients lose comfort. The meter beside the helicopter warns before that.'),
   ] },
   { id: 'heavy', set: 'flight', name: 'The Bison: two hooks, a ramp and a giant bucket', items: [
@@ -147,7 +148,7 @@ export const GROUPS = [
     p('icePress', 'Downwash breaks ice', 0, 40, 1, '%/s', 'How fast the ice around the satellite breaks when a big helicopter hovers too low.'),
   ] },
   { id: 'foot', set: 'flight', name: 'On foot, ground crew and rigging', items: [
-    p('walkPace', 'Walking speed', 1, 10, 0.5, 'm/s', 'How fast you walk when you are out of the helicopter.'),
+    p('walkPace', 'Walking speed', 1, 14, 0.5, 'm/s', 'How fast you walk when you are out of the helicopter.'),
     p('carryPace', 'Speed with a box', 0.2, 1, 0.05, '×', 'How fast you walk with a box in your arms, compared to without.'),
     p('armTime', 'Arms get tired after', 4, 60, 1, 's', 'How long you can carry an 18 kg box before you have to set it down. A heavier one tires you sooner.'),
     p('boxSlide', 'Loose boxes slide', 0, 3, 0.1, '×', 'How easily a box in the cabin slides about when you lean and it is not strapped tight.'),
@@ -181,7 +182,7 @@ export const GROUPS = [
     p('teamTime', 'Ground team walk', 15, 120, 5, 's', 'Night search: how long you hold the light before the team reaches the hiker.'),
     p('carSpeed', 'Getaway car speed', 30, 130, 1, 'km/h', 'How fast the car flees through the city streets.', 3.6),
     p('chaseTime', 'Length of the chase', 30, 240, 5, 's', 'How long the light has to be on the suspect before the patrol catches them.'),
-    p('shipSpeed', 'Ship speed', 0, 40, 1, 'km/h', 'How fast the freighter sails while you put the harbor pilot aboard. Faster is harder to match.', 3.6),
+    p('shipSpeed', 'Ship speed', 0, 40, 1, 'km/h', 'How fast the freighter sails while you set the harbor pilot down on it. Faster is harder to match.', 3.6),
     p('shipHeave', 'Ship heave', 0, 2.5, 0.1, 'm', 'How far the ship’s deck rises and falls in the swell. Zero keeps it still.'),
     p('frostChill', 'Creeping cold', 0.01, 0.12, 0.005, '°/s', 'How fast the orchard cools down.'),
     p('washWarm', 'Warm air pushed down', 0.2, 3, 0.1, '°/s', 'How fast trees warm up right under your rotor.'),
@@ -192,7 +193,7 @@ export const GROUPS = [
     p('layerDrift', 'Warm layer movement', 0, 1.5, 0.05, 'm/s', 'How fast the layer rises or sinks when it moves. Zero keeps it still.'),
   ] },
   { id: 'city', set: 'flight', name: 'Organ courier and news camera', items: [
-    p('organDrain', 'Organs lose freshness', 0, 1, 0.02, '%/s', 'How fast a donor organ gets worse in its cold box. Rough flying adds to it.'),
+    p('organDrain', 'Organs lose freshness', 0, 1, 0.02, '%/s', 'How fast a donor organ gets worse in its cold box. A hard landing adds to it.'),
     p('coldWater', 'Sailor gets cold', 0, 1, 0.02, '%/s', 'How fast someone in the sea loses body warmth. Once they are out of the water it is a quarter of that.'),
     p('roofHolds', 'Hospital roofs carry', 1000, 5000, 100, 'kg', 'The most weight a hospital roof in the city can take. A heavier helicopter has to hold up the rest with its rotor.'),
     p('steadyShot', 'Camera forgives', 0.15, 0.8, 0.05, 'rad', 'How far you can lean before the news picture counts as shaky. Turning quickly shakes it too.'),

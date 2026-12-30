@@ -3,7 +3,6 @@
 import { TUNE as T } from './tuning.js';
 import { ROOFS, BLAZE } from './city.js';
 import { clearTo, groundHeight, WATER } from './world.js';
-import { discomfort } from './missions.js';
 import { massOf, weightOn } from './flight.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -33,7 +32,7 @@ export const courier = {
   step(g, f, dt) {
     const h = g.heli, s = STOPS[f.stop], bump = Math.max(0, (g.touchdown ?? 0) - 1) * 9;
     g.touchdown = 0;
-    if (f.box) f.left -= (T.organDrain + 0.5 * discomfort(g)) * dt + bump;
+    if (f.box) f.left -= T.organDrain * dt + bump;
     if (f.left <= 0) { g.emit('job-failed', 'It was too late for this one, so another crew brings a replacement. Go again.'); return g.placeAtPad('base'); }
     f.held = settled(g) && far(h, s.at) < s.at.r && h.y > s.at.y - 1 ? f.held + dt : 0;
     if (f.held < HANDOVER) return;
@@ -54,7 +53,7 @@ export const courier = {
     if (far(h, s.at) < s.at.r && h.grounded) return 'Lower the collective, so the nurses can come close.';
     if (far(h, s.at) < 90 && tooHeavy(g)) return `This roof carries ${T.roofHolds} kg, less than you weigh. Settle softly, and keep the power on.`;
     if (far(h, s.at) < 90) return 'Come in slowly over the edge of the roof, then settle softly on the cross.';
-    return f.box ? `The ${f.box} loses freshness by the minute, and with every bump. Each new box starts at 100%.` : 'The blood bank has a cold box ready. Land on its roof to pick it up.';
+    return f.box ? `The ${f.box} loses freshness by the minute, and with a hard landing. Each new box starts at 100%.` : 'The blood bank has a cold box ready. Land on its roof to pick it up.';
   },
   gauge: (g, f) => (f.stop ? { name: f.box ? `This ${f.box}` : 'Boxes', whole: true, text: `${Math.round(clamp(f.left, 0, 100))}%`, bad: f.left < 60, extra: [`Average of ${f.kept.length + !!f.box}`, `${Math.round(fresh(f))}%`] } : null),
 };
@@ -62,6 +61,7 @@ export const courier = {
 /* ---- Breaking news ---- */
 const FRAME = 9, HELP = 28; // degrees off the middle that still count, and what a camera operator evens out for thumbs
 const SECTOR = 15, AROUND = 16, CHASE = 40; // degrees in a slice of the circle, slices needed, s of the boat
+const FIT = 3; // s with the collective down while the camera goes on
 const BOAT = { x: 430, z: -60, wide: 105, long: 250, speed: 12 };
 const STORIES = {
   fire: { near: 45, far: 135, name: 'the warehouse fire' },
@@ -83,17 +83,25 @@ export function shot(g, f = g.field) {
   let off = Math.acos(clamp((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (long * d), -1, 1)) * 180 / Math.PI;
   if (g.crewLight) off = Math.max(0, off - HELP);
   const k = STORIES[f.story], hidden = clearTo(h, o) < 1;
-  const shaky = Math.max(Math.abs(h.pitch), Math.abs(h.roll)) > T.steadyShot || Math.abs(h.yawV) > T.steadyShot * 2 || h.vrs > 0.2;
-  const wrong = h.grounded ? 'ground' : off > FRAME ? 'frame' : hidden ? 'hidden' : d < k.near ? 'near' : d > k.far ? 'far' : shaky ? 'shaky' : '';
+  // A picture that is on holds a little past each edge, so it does not flicker there.
+  const slack = f.on ? 1 : 0, lean = T.steadyShot * (1 + 0.15 * slack);
+  const shaky = Math.max(Math.abs(h.pitch), Math.abs(h.roll)) > lean || Math.abs(h.yawV) > lean * 2 || h.vrs > 0.2;
+  const wrong = h.grounded ? 'ground' : off > FRAME + 3 * slack ? 'frame' : hidden ? 'hidden' : d < k.near - 5 * slack ? 'near' : d > k.far + 10 * slack ? 'far' : shaky ? 'shaky' : '';
   return { ...o, d, off, wrong, r: 14 };
 }
 const footage = f => (f.total > 0 ? 100 * f.lit / f.total : 100);
 export const news = {
   camera: true, dark: () => 0,
-  start() { const boat = { a: 1.2, x: 0, z: 0, yaw: 0 }; sail(boat, 0); sail(boat, 0.1); return { story: 'fire', live: false, seen: new Set(), secs: 0, lit: 0, total: 0, boat, on: false }; },
+  searching: f => !!f.fitted,
+  start() { const boat = { a: 1.2, x: 0, z: 0, yaw: 0 }; sail(boat, 0); sail(boat, 0.1); return { story: 'fire', fitted: false, held: 0, live: false, seen: new Set(), secs: 0, lit: 0, total: 0, boat, on: false }; },
   step(g, f, dt) {
     sail(f.boat, dt);
     if (f.story === 'end') return;
+    if (!f.fitted) {
+      f.held = g.pad?.id === 'base' && g.heli.lever < 0.25 ? f.held + dt : 0;
+      if (f.held < FIT) return;
+      f.fitted = true; return g.emit('attach', 'The TV crew has fitted the camera under your nose. Off you go: the warehouse is burning at the dock.');
+    }
     const s = (f.shot = shot(g, f));
     f.on = !s.wrong;
     if (!f.live) { if (f.on) { f.live = true; g.emit('delivered', f.story === 'fire' ? 'We are live. Circle the fire and show it from all sides.' : 'Back on air. Stay with the boat.'); } return; }
@@ -105,18 +113,20 @@ export const news = {
       if (f.seen.size >= AROUND) { f.story = 'boat'; f.live = false; f.on = false; g.emit('delivered', 'Great pictures. Now a stolen speedboat is racing around the harbor. Get out there.'); }
     } else if ((f.secs += dt) >= CHASE) f.story = 'end';
   },
+  zone: (g, f) => (f.fitted ? null : { ...g.home, r: 9 }),
   done: (g, f) => f.story === 'end',
   care: (g, f) => footage(f),
   result: (g, f) => `Good footage ${Math.round(footage(f))}% of the time.`,
-  target(g, f) { if (f.story === 'end') return null; const o = subject(f); return { x: o.x, y: o.y, z: o.z, label: f.story === 'fire' ? 'Warehouse fire' : 'Speedboat' }; },
+  target(g, f) { if (f.story === 'end') return null; if (!f.fitted) return { ...g.home, label: 'Have the camera fitted' }; const o = subject(f); return { x: o.x, y: o.y, z: o.z, label: f.story === 'fire' ? 'Warehouse fire' : 'Speedboat' }; },
   brief(g, f) {
     const s = f.shot, k = STORIES[f.story];
+    if (!f.fitted) return f.held > 0 ? 'Stay down while the TV crew fits the camera.' : 'The TV crew waits at the heliport with the camera. Land there and lower the collective.';
     if (!s || s.d > k.far + 60) return f.story === 'fire' ? 'A warehouse burns at the dock, and you carry the camera. It films the middle of your view.' : 'The boat is out on the water, east of the dock.';
     const fix = { ground: 'Take off to get back on air.', frame: `Put ${k.name} in the middle of your view.`, hidden: 'Something is in the way. Climb or move around it.', near: 'Too close. Back off a little for a wider picture.', far: 'Too far for a good picture. Move closer.', shaky: 'The picture shakes. Fly gentler turns.' }[s.wrong];
-    return fix ?? (f.story === 'fire' ? 'Lovely. Keep circling slowly, with the fire in the middle.' : 'Good. Match its speed and stay with it through the turns.');
+    return fix ?? (f.story === 'fire' ? 'Lovely. Fly a circle around the warehouse to show every side, with the fire in the middle.' : 'Good. Match its speed and stay with it through the turns.');
   },
   gauge(g, f) {
     if (!f.live && !f.total) return null;
-    return { name: 'Footage', text: `${Math.round(footage(f))}%`, bad: f.live && !f.on, extra: f.story === 'fire' ? ['Circled', `${Math.round(100 * f.seen.size / AROUND)}%`] : ['Boat filmed', `${Math.floor(f.secs)} of ${CHASE} s`] };
+    return { name: 'Good picture', text: `${Math.round(footage(f))}%`, bad: f.live && !f.on, extra: f.story === 'fire' ? ['Way round', `${Math.round(100 * f.seen.size / AROUND)}%`] : ['Boat filmed', `${Math.floor(f.secs)} of ${CHASE} s`] };
   },
 };

@@ -32,7 +32,7 @@ A new player starts as a flight instructor: the first job teaches Robin one cont
 
 Between jobs you are always in free flight in the valley. Jobs come to you: Robin calls on the radio, and the main button takes the job. Not now? It waits in the Notebook as long as you like. Three jobs have no call: fly about and look for somebody who needs help, then land and talk to them. Pause, Jobs and medals, still has every job, to start or to fly again.
 
-Some work is done on foot: carrying a box, strapping it down, bringing guests to the door. In VR your hands do it. Squeeze both grips at the sides of a box to lift it and let go to set it down, take the end of the strap and pull, wave a raised hand, and bring a belt to its buckle.
+Some work is done on foot: carrying a box, strapping it down, bringing guests to the door. In VR your hands do it. Squeeze both grips at the sides of a box to lift it and let go to set it down, take the end of the strap and pull, and wave a raised hand.
 
 Beside the sawmill is a rigging yard, where two cranes lift whatever you have strapped up, so you see at once how it hangs. It opens after the ridge helipad.
 
@@ -80,7 +80,7 @@ Pause, Settings, then Tune the feel, has presets and a slider for almost everyth
 | `src/story.js` | The people of the story: their names, their sound and their lines |
 | `src/calls.js` | The open world of the valley: calls on the radio, people noticed from the air, talking to them, the truck on the road; drawn by `src/callsview.js` |
 | `src/errands.js` | The box: carrying, loading, strapping and handing it over, with the button or with real hands, and the two jobs with it |
-| `src/guests.js` | The first tourists: waving them over, away from the tail rotor, and their belts |
+| `src/guests.js` | The first tourists: waving them over, keeping them out of the zone by the tail rotor |
 | `src/truckjobs.js` | Trucks on the valley road: landing on a flatbed, parked and moving, and loading a flatbed and a logging truck; drawn by `src/trucksview.js` |
 | `src/treetop.js` | The model helicopter stuck in a tree, which the passenger grabs from the door; drawn by `src/treetopview.js` |
 | `src/cityjobs.js` | Organ courier between roofs, and the news camera; drawn by `src/cityjobsview.js` |

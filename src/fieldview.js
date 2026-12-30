@@ -2,7 +2,8 @@
 // searchlight, cars, and whoever is out there at night.
 import * as THREE from '../vendor/three.min.js';
 import { C, mat, box, cyl, put, cast, person } from './parts.js';
-import { BASE, LODGE, RIDGE, CAMP, HOSPITAL, FARM, LOADING, ORCHARD, ROAD, roadX, groundHeight, WATER } from './terrain.js';
+import { AMBULANCE, BASE, LODGE, MILL, RIDGE, CAMP, HOSPITAL, FARM, LOADING, ORCHARD, ROAD, roadX, groundHeight, WATER } from './terrain.js';
+import { RADIO, truckAt } from './calls.js';
 import { lamp, lampLit, trailing } from './field.js';
 
 const glow = color => new THREE.MeshBasicMaterial({ color, fog: false });
@@ -55,6 +56,10 @@ export class FieldView {
     // What infrared sees: a white shape over anything warm.
     const blob = new THREE.SphereGeometry(1, 10, 8);
     this.heat = Array.from({ length: 12 }, () => add(new THREE.Mesh(blob, glow(0xffffff))));
+    // Everything else that is warm shows too: people bright, chimneys and engines duller.
+    this.people = Array.from({ length: 16 }, () => add(new THREE.Mesh(blob, glow(0xf4f4f4))));
+    this.houses = [[BASE.x - 27, BASE.z + 4, 9.8], [HOSPITAL.x + 23, HOSPITAL.z, 10.2], [MILL.x - 31, MILL.z + 4, 8.4], [LODGE.x + 4, LODGE.z - 30, 10], [AMBULANCE.x + 10, AMBULANCE.z, 2.8], [CAMP.x + 15, CAMP.z - 2, 1]].map(([x, z, up]) => { const m = add(new THREE.Mesh(blob, glow(0x9aa0a0))); m.userData.at = { x, z, up }; return m; });
+    this.engine = add(new THREE.Mesh(blob, glow(0xc8cccc)));
     this.spot = new THREE.SpotLight(0xfff4d6, 0, 0, 0.1, 0.35, 0); scene.add(this.spot, this.spot.target);
     const cone = new THREE.CylinderGeometry(0.02, 1, 1, 24, 1, true); cone.translate(0, -0.5, 0);
     this.beam = add(new THREE.Mesh(cone, new THREE.MeshBasicMaterial({ color: 0xfff4d6, transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false })));
@@ -140,6 +145,12 @@ export class FieldView {
     const size = { deer: [0.55, 0.75, 1, 1], hiker: [0.5, 1.05, 0.5, 1], runner: [0.5, 1.05, 0.5, 1], rock: [1.1, 0.6, 0.8, 0.4], embers: [0.6, 0.35, 0.6, 0.3], car: [1, 0.55, 1.5, 0.8], sailor: [0.5, 0.45, 0.5, 0.3], seal: [0.5, 0.35, 1, 0.1], joint: [0.5, 0.5, 0.5, 0] };
     const hot = ir && f?.hot ? f.hot : [];
     this.heat.forEach((m, i) => { const o = hot[i]?.done ? null : hot[i], s = o && size[o.kind]; m.visible = !!o; if (o) { m.scale.set(s[0] * 1.5, s[1] * 1.4, s[2] * 1.5); m.position.set(o.x, o.kind === 'joint' ? o.y : Math.max(WATER, groundHeight(o.x, o.z)) + s[3], o.z); } });
+
+    const warm = ir && game.map === 'valley';
+    for (const m of this.houses) { const { x, z, up } = m.userData.at; m.visible = warm; if (warm) { m.scale.set(1.1, 0.8, 1.1); m.position.set(x, groundHeight(x, z) + up, z); } }
+    const truck = warm ? truckAt(game) : null; this.engine.visible = !!truck; if (truck) { this.engine.scale.set(1.2, 0.9, 1.2); this.engine.position.set(truck.x, truck.y + 1.6, truck.z); }
+    const folk = warm ? [RADIO, ...game.crew, ...this.team.filter(p => p.visible).map(p => p.position), ...(game.walk ? [game.walk] : [])] : [];
+    this.people.forEach((m, i) => { const p = folk[i]; m.visible = !!p; if (p) { m.scale.set(0.38, 0.95, 0.38); m.position.set(p.x, groundHeight(p.x, p.z) + 1.1, p.z); } });
 
     // Searchlight
     const lit = lampLit(game) && dark > 0.3 && !ir && !h.grounded && !game.crashed, l = lit ? lamp(game) : null;

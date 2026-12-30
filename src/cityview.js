@@ -81,7 +81,7 @@ export class CityView {
     this.ship = freighter(0x2f4f6b); g.add(this.ship); this.ship.visible = false;
     const wake = new THREE.Shape(); wake.moveTo(-10, 0); wake.lineTo(10, 0); wake.lineTo(26, -110); wake.lineTo(-26, -110);
     this.wake = new THREE.Mesh(new THREE.ShapeGeometry(wake), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); this.wake.rotation.x = -Math.PI / 2; g.add(this.wake);
-    const ring = new THREE.Mesh(new THREE.CircleGeometry(6, 32), mat(0xf2c230, { polygonOffset: true, polygonOffsetFactor: -2 })); ring.rotation.x = -Math.PI / 2; put(this.ship, ring, 0, 0.12, -22);
+    const ring = new THREE.Mesh(new THREE.CircleGeometry(8, 32), mat(0xf2c230, { polygonOffset: true, polygonOffsetFactor: -2 })); ring.rotation.x = -Math.PI / 2; put(this.ship, ring, 0, 0.12, -22);
     this.mates = [[-8.5, -26], [8.5, -18]].map(([x, z]) => put(this.ship, cast(person(0xe8782a)), x, 0, z));
     this.pilot = put(this.ship, cast(person(0x2f4a8a)), 2.2, 0, -24);
   }

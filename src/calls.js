@@ -19,7 +19,7 @@ export const RADIO = at(BASE.x - 11, BASE.z - 6);
 /** Jobs that nobody calls about: where someone needs help, how that looks from the air, and what the radio says if it is missed for long. */
 export const PLACES = {
   stranded: { who: 'driver', ...at(roadX(285) + 4.6, 285), label: 'Somebody is waving', hint: 'Somebody is waving on the valley road, beside a truck that stands still. Land near and ask.', heard: `The lodge is missing its groceries. ${PEOPLE.driver.name} should have been there with the truck hours ago. Look along the valley road when you are out.` },
-  treetop: { who: 'modeler', ...at(200, 219), label: 'Somebody waves a remote control', hint: 'Something red is stuck in the top of a tree, and somebody below it waves a remote control. Land in the clearing and ask.', heard: `${PEOPLE.modeler.name} flies model helicopters in the clearing beside the valley road. I have not seen one in the air for days. Have a look when you are out there.` },
+  treetop: { who: 'modeler', ...at(200, 219), label: 'Bonus: somebody waves a remote control', hint: 'A bonus, if you feel like it: something red is stuck in the top of a tree, and somebody below it waves a remote control. Land in the clearing and ask.', heard: `${PEOPLE.modeler.name} flies model helicopters in the clearing beside the valley road. I have not seen one in the air for days. Have a look when you are out there.` },
   watch: { who: 'watchman', ...at(TOWER.x - 4.5, TOWER.z + 3.2), label: 'An orange sheet on the tower', hint: 'An orange sheet hangs from the railing of the lookout tower. That means somebody needs help. Land near and ask.', heard: `${PEOPLE.watchman.name} at the lookout tower has not called in today, and that never happens. Have a look when you pass by.` },
 };
 /** What Robin says when a call comes in, and what the caller says once you take the job. */
@@ -78,7 +78,7 @@ export function stepCalls(g, dt) {
   // Noticed from the air, or by walking up to them.
   for (const j of all) { const p = PLACES[j.id]; if (g.walk ? far(p, g.walk) < 40 : !h.grounded && far(p, h) < T.noticeFrom && h.y - p.y < T.noticeFrom) { c.seen.push(j.id); g.emit('hint', p.hint); } }
   // If nobody notices them for long, somebody mentions it. The marker still comes only once they are seen.
-  const missed = all.find(j => !c.seen.includes(j.id) && !c.heard.includes(j.id));
+  const missed = all.find(j => !j.bonus && !c.seen.includes(j.id) && !c.heard.includes(j.id));
   if (missed) c.roam += dt;
   if (c.ring) { if ((c.ring.t += dt) > T.callRings) { c.ring = null; c.next = T.callPause * 2; } return; }
   if ((c.next -= dt) > 0 || !free(g)) return;

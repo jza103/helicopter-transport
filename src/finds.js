@@ -2,7 +2,7 @@
 // The list is in findlist.js. What has been found is in `g.finds`, by id.
 import { TUNE as T } from './tuning.js';
 import { loudness } from './aircraft.js';
-import { canLight, darkness, fieldOf, lamp, lampLit } from './field.js';
+import { canLight, canLock, darkness, fieldOf, lamp, lampLit, lockLamp } from './field.js';
 import { TRAILS, findOf, findsOn, stepsOf } from './findlist.js';
 import { ringBrief, stepRing } from './trail.js';
 import { groundHeight, clearTo, WATER } from './world.js';
@@ -43,6 +43,7 @@ export const findTarget = (g, f = shown(g)) => f && { ...siteOf(g, f), label: f.
 /* ---- The light ---- */
 /** The light switch. It says why when there is nothing to switch. */
 export function toggleLight(g) {
+  if (canLock(g)) return lockLamp(g);
   if (fieldOf(g)?.lamp) return g.emit('miss', 'On this job the main button works the light.');
   if (!canLight(g)) return g.emit('miss', g.inLesson ? 'Flight school is by day, without a light.' : 'It is daylight. For a night flight, set the time of day under Pause.');
   g.light = !g.light; g.emit('light', g.light ? 'Light on' : 'Light off');

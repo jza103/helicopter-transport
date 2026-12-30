@@ -18,7 +18,7 @@ export const ACTIONS = [
   { id: 'view', name: 'Change view' },
   { id: 'sling', name: 'Sling view, mirror, off (or hold Change view)' },
   { id: 'recentre', name: 'Centre the camera' },
-  { id: 'light', name: 'Light on or off, at night (or hold Centre the camera)' },
+  { id: 'light', name: 'Light on or off, or lock a searchlight in place (or hold Centre the camera)' },
   { id: 'live', name: 'Settings while flying' },
   { id: 'pause', name: 'Pause' },
   { id: 'dev', name: 'Developer tools, or notes in the story' },
@@ -30,6 +30,9 @@ export const ACTIONS = [
 
 const PEDALS_ON_TRIGGERS = { pedalL: 'b6', pedalR: 'b7', colUp: 'b5', colDown: 'b4' };
 const COLLECTIVE_ON_TRIGGERS = { pedalL: 'b4', pedalR: 'b5', colUp: 'b7', colDown: 'b6' };
+
+/** Force trim moves where a control rests. As in a helicopter, pushing against it still reaches the end of its travel, both ways. */
+export const trimmed = (trim, v) => { const m = Math.min(1, Math.max(-1, v)); return Math.min(1, Math.max(-1, trim + m * (m > 0 ? 1 - trim : 1 + trim))); };
 
 export const defaults = () => ({
   v: 1,

@@ -110,6 +110,8 @@ export class CoastView {
   constructor(parent) {
     const g = (this.group = new THREE.Group()); parent.add(g);
     this.boat = put(g, sailboat()); this.swimmers = [0, 1, 2].map(() => put(g, swimmer())); this.raft = put(g, raft());
+    // Named here so that the scenery is not joined into one piece: heads go and arms wave.
+    this.heads = this.raft.userData.heads; this.lamp = this.raft.userData.lamp; this.arms = this.swimmers.map(o => o.userData.arm);
     this.strobe = spark(g, 0xffffff, 12); this.flare = spark(g, 0xff4a36, 30); this.trail = new Puffs(g, 90, 0xff5a44, 2.6, 0.5, true);
     this.pontoon();
   }

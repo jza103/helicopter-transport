@@ -40,7 +40,8 @@ export function insideOf(g) {
   if (t?.patient) return nurse;
   // Two tourists take a window on each side: one beside the pilot, one behind.
   if (t?.sights) return { ...none, people: [{ seat: 0, kind: 'tourist' }, { seat: out, kind: 'tourist' }] };
-  if (g.aboard && stowed(g)) return kind === 'ship' ? { ...none, people: [{ seat: out, kind: 'seaman' }] } : nurse;
+  if (kind === 'ship') return h.cabin ? { ...none, people: [{ seat: out, kind: 'seaman' }] } : none;
+  if (g.aboard && stowed(g)) return nurse;
   const sit = list => ({ ...none, people: list.slice(0, seats.length).map((k, seat) => ({ seat, kind: k })) });
   if (t) return sit(many(t.people, g.tour === 'rig' ? 'worker' : 'camper'));
   if (kind === 'teach') return sit(['student']);
