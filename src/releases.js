@@ -2,6 +2,17 @@
 // and keeps the older ones. Each line starts with the mission numbers it is about, so it can be read while play-testing.
 export const RELEASES = [
   {
+    version: '0.77', date: '2026-12-31',
+    notes: [
+      '511 to 514: the main button is now Ask the coach (B on the cyclic in VR). Everything stops, and the coach says what to do now and what has gone wrong in this try so far.',
+      '511 to 514: Take over and correct it, on the same page. The coach takes the controls right where you are, puts it right and finishes the drill, and says in words what the hands do. My turn gives the controls back to you in the air. A try with help has no points.',
+      '511 to 514: while the coach flies, time runs at half speed. Change it to full or quarter speed on the coach’s page, with the button on the screen, or with A or X in VR, K or the trim button elsewhere.',
+      '511 to 514: How it is done has the steps of the technique and what to watch for. It opens from the coach’s page and from each drill in the Practice area.',
+      '511 to 514: after a crash the coach says what led to it. Freeze now only stops the world in a drill. Before, it also put you into a steady hover.',
+      'All sling jobs: with a load hooked up on the ground, a readout says how much loose line is left. It is beside the helicopter, and on the mission screen in VR. The controller ticks over the last meter and buzzes as the line takes the weight.',
+    ],
+  },
+  {
     version: '0.76', date: '2026-12-31',
     notes: [
       'VR: you can move the gauges. Pause, Settings, VR gauge layout, or Arrange the VR gauges in the settings while flying. The flight waits. Reach for a gauge or point at it, squeeze the grip or the trigger, move it and let go. Put one on top of another and they change places. The pedal gauge and the mission screen can be moved too.',

@@ -21,7 +21,9 @@ const meters = gap => (gap < 0.15 ? 'touching' : lengthText(gap, true));
 export function below(g) {
   const low = hanging(g); if (!low) return null;
   const gap = over(g, low[1]);
-  return { name: low[0], gap, text: meters(gap) };
+  // Before a lift, what counts is how much loose line is left until it takes the weight.
+  if (g.lineLeft !== null) return { name: 'line', label: 'Sling line', gap, text: g.lineLeft > 0.05 ? `${lengthText(g.lineLeft, true)} loose` : 'tight' };
+  return { name: low[0], label: `${low[0][0].toUpperCase()}${low[0].slice(1)} height`, gap, text: meters(gap) };
 }
 
 const at = new THREE.Vector3(), side = new THREE.Vector3();

@@ -49,7 +49,7 @@ import { useWorld } from './world.js';
 import { freeze } from './steady.js';
 import { sync } from './student.js';
 import { PEOPLE, STUDENT } from './story.js';
-import { DRILLS, LAST, easiest, levelText, levelsOf, practice as drills, recordOf } from './practice.js';
+import { DRILLS, LAST, canCorrect, correct, easiest, flyOn as waitInAir, levelText, levelsOf, practice as drills, recordOf, restart, show, techniqueOf, wrongs } from './practice.js';
 import { GaugeEditor } from './panel.js';
 import { GaugePanel, layoutName } from './gaugepanel.js';
 import { climbText, inUnits, lengthText, mass, massUnit, setName, speedText, units, useUnits } from './units.js';
@@ -198,7 +198,7 @@ const sheets = () => [...document.querySelectorAll('.sheet')].find(p => !p.hidde
 let flatView = null;
 vr = new VR({
   get game() { return game; }, input, view, flying, frame: t => { try { frame(t); } catch (e) { report(e); } },
-  panel: () => sheets() ?? (live.open ? $('live') : null), settings: () => live.show(), menu: () => { if (running) pause(true); }, resume: () => { only(null); pause(false); }, use: () => game.toggleHook(),
+  panel: () => sheets() ?? (live.open ? $('live') : null), settings: () => live.show(), menu: () => { if (running) pause(true); }, resume: () => { if (!$('coachPanel').hidden && game.drill && !game.coaching) return coachFly(waitInAir); only(null); pause(false); }, use: () => game.toggleHook(),
   began: () => { game.lampLock = null; $('goVR').hidden = $('pauseVR').hidden = true; flatView = view.mode; view.mode = 'cockpit'; only(null); pause(false); },
   ended: () => { $('goVR').hidden = $('pauseVR').hidden = false; view.mode = flatView ?? 'chase'; view.eye = null; view.recentre(game.heli.yaw); view.resize(); if (running) pause(true); requestAnimationFrame(tick); },
 });
@@ -409,6 +409,36 @@ function train(id) {
 function leavePractice() {
   const g = back(); parked = null; fly(g); flown = g.heli; if (!g.walk && !g.heli.grounded) g.held = true; only(null); pause(false); saveGame();
 }
+/* ---- The coach: what goes wrong, taking over, and how it is done ---- */
+const PACES = [[1, 'Full speed'], [0.5, 'Half speed'], [0.25, 'Quarter speed']], paceName = () => (PACES.find(p => p[0] === input.settings.coachPace) ?? PACES[1])[1];
+function setPace(v) { input.settings.coachPace = v; menu.save(); }
+/** The next slower speed for watching the coach, and after the slowest the full one again. */
+function slower() { const i = PACES.findIndex(p => p[0] === input.settings.coachPace); setPace(PACES[(i + 1) % PACES.length][0]); reply(paceName()); sound.tone(560, 0.05, 0.08); }
+/** Blocks of text on a coach page. They are no buttons, so nothing in them can be picked. */
+function coachNotes(blocks) {
+  $('coachList').replaceChildren(...blocks.filter(b => b[1].length).map(([head, lines, list]) => {
+    const box = document.createElement('div'), rows = lines.map(l => Object.assign(document.createElement(list ? 'li' : 'p'), { textContent: inUnits(l) })); box.className = 'note';
+    box.append(Object.assign(document.createElement('h3'), { textContent: head })); if (list) { const o = document.createElement(list); o.append(...rows); box.append(o); } else box.append(...rows); return box;
+  })); $('coachList').scrollTop = $('coachPanel').scrollTop = 0;
+}
+const coachButtons = (box, list) => $(box).replaceChildren(...list.map(([textContent, onclick, pressed]) => { const b = Object.assign(document.createElement('button'), { textContent, onclick }); if (pressed !== undefined) b.setAttribute('aria-pressed', pressed); return b; }));
+let coachBack = null; // where the page's last button leads
+const coachFly = act => { act?.(game); only(null); pause(false); };
+function openCoach() {
+  if (!running && $('coachPanel').hidden) return; if (running) pause(true); only('coachPanel');
+  const w = wrongs(game), able = canCorrect(game), none = w.early ? 'You have only just begun. Fly for a few seconds and ask again.' : w.over ? 'Nothing big went wrong in the last try.' : `Nothing big so far.${w.good ? ` Good: ${w.good}.` : ''}`;
+  $('coachTitle').textContent = 'The coach'; coachNotes([['Do this now', w.now ? [w.now] : []], [w.over ? 'In the last try' : 'What goes wrong', w.tips.length ? w.tips : [none]]]);
+  coachButtons('coachMenu', [...(able ? [['Take over and correct it', () => coachFly(correct)]] : []), ['Show me from the start', () => coachFly(show)], ['How it is done', () => openTechnique(game.drill.id, openCoach)], ['Start over', () => coachFly(restart)]]);
+  $('coachPaceName').hidden = false; coachButtons('coachPace', PACES.map(([v, name]) => [name, () => { setPace(v); openCoach(); }, input.settings.coachPace === v]));
+  $('coachDone').textContent = 'Fly on'; coachBack = () => coachFly(waitInAir); ($('coachMenu').firstChild ?? $('coachDone')).focus({ preventScroll: true });
+}
+function openTechnique(id, back) {
+  only('coachPanel'); const t = techniqueOf(id);
+  $('coachTitle').textContent = t.title; coachNotes([['How it is done', t.steps, 'ol'], ['What to watch for', t.signs, 'ul']]);
+  coachButtons('coachMenu', []); coachButtons('coachPace', []); $('coachPaceName').hidden = true; $('coachDone').textContent = 'Back'; coachBack = back; $('coachDone').focus({ preventScroll: true });
+}
+$('coachDone').onclick = () => coachBack?.();
+$('slow').onclick = () => slower();
 function openPractice(from, keep = false) {
   practiceFrom = from; const home = game.test ? back() : game, list = $('practiceList'), card = cardsIn(list), top = keep ? list.scrollTop : 0, own = Object.keys(AIRCRAFT).filter(id => home.owns(id)), craft = trainer ?? home.craft; useWorld(game.place.world);
   only('practicePanel'); list.textContent = '';
@@ -421,6 +451,7 @@ function openPractice(from, keep = false) {
   for (const d of DRILLS) {
     const r = recordOf(home, d.id);
     card(dev.named(d), [d.about, `Level ${r.level + 1} of ${levelsOf(d.id)}: ${levelText(d.id, r.level)}.`, r.tries ? `${r.tries} ${r.tries > 1 ? 'tries' : 'try'}, best ${r.best} points. Last ${Math.min(LAST, r.last.length)}: ${r.last.join(', ')}.` : 'Not tried yet.'], game.drill?.id === d.id ? 'Start over' : 'Start', () => train(d.id));
+    list.append(Object.assign(document.createElement('button'), { className: 'how-to', textContent: `How to: ${d.title.toLowerCase()}`, onclick: () => openTechnique(d.id, () => openPractice(from, true)) }));
   }
   if (DRILLS.some(d => recordOf(home, d.id).level)) card('Back to level 1', ['Every drill starts easy again. Your points stay.'], 'Reset', () => { for (const d of DRILLS) easiest(home, d.id); store.set(home.save()); openPractice(from, true); });
   list.scrollTop = top;
@@ -740,6 +771,8 @@ function handleEvents() {
     if (e.type === 'drill' && parked) store.set(parked.save());
     if (e.type === 'respawn' && game.test && !game.drill) { fly(startScenario(game.test, options)); toast('Test flight restarted'); return; }
     if (e.type === 'respawn' || e.type === 'switch') takeOver();
+    if (e.type === 'hands') { input.setLever(game.heli.lever); input.clearTrim(); }
+    if (e.type === 'ask') openCoach();
     if (e.type === 'attach' || e.type === 'release') { sound.tone(e.type === 'attach' ? 300 : 420, 0.1, 0.18, 'triangle', e.type === 'attach' ? 520 : 240); input.rumble(0.4, 90); }
     if (e.type === 'doused') { sound.hiss(); sound.tone(660, 0.18, 0.1, 'triangle', 880); input.rumble(0.3, 120); }
     if (e.type === 'click') { sound.shutter(); $('flash').classList.remove('on'); void $('flash').offsetWidth; $('flash').classList.add('on'); }
@@ -769,7 +802,7 @@ function hud(dt) {
   let line = j || game.tour ? game.brief : game.awayNext ? 'Open the world map to see which places have a job for you.' : hunt ? 'Found. Fly on, or pause and pick another test flight.' : game.choosing ? 'Press the button on the right to see what is open.' : 'Fly free, or pause and pick a job to fly again.';
   const calls = callBrief(game);
   if (game.free && (!hunt || !quarry(game))) line = calls && (game.near || Math.floor(game.time / 14) % 2 || /Land close|calling/.test(calls)) ? calls : freeBrief(game);
-  if (game.held) line = game.inLesson ? game.brief + (game.heli.grounded ? '' : ' Move any control to start.') : `${game.test ? 'Test flight. ' : ''}Move any control to start.`;
+  if (game.held) line = game.inLesson ? game.brief + (game.heli.grounded ? '' : ` Move any control to ${game.drill && game.field.on ? 'go on' : 'start'}.`) : `${game.test ? 'Test flight. ' : ''}Move any control to start.`;
   else if (game.frozen) line = input.device === 'vr' ? 'Frozen in a steady hover. Hold the upper button on a control and move its thumbstick to change settings, or press Settings beside the collective.' : `Frozen in a steady hover. ${input.device === 'gamepad' && input.settings.bind.freeze ? tokenName(input.settings.bind.freeze) : 'K'} flies on.`;
   else if (game.calls.ring && calls) line = calls;
   else if (spied && (game.near || sought || !j)) line = spied;
@@ -886,6 +919,7 @@ function hud(dt) {
   const kind = text.replace(/[\d.]+/g, ''); if (kind !== hud.kind) { hud.kind = kind; if (text) messages.note(text, { about: about(), warning: true }); }
   num('warn', text); $('warn').classList.toggle('on', !!text);
   if (warn === 'vrs' && (hud.buzz = (hud.buzz ?? 0) - dt) < 0) { hud.buzz = 0.25; input.rumble(0.3 + 0.5 * h.vrs, 220); }
+  feelLine(dt);
   sound.update(h, !game.crashed, warn, game.rain.here);
 
   const long = game.walk ? strapAtHand(game) : 0;
@@ -897,6 +931,7 @@ function hud(dt) {
   num('hook', game.buttonLabel); $('hook').hidden = !game.buttonLabel;
   $('hook').classList.toggle('ready', game.buttonReady);
   $('switch').hidden = !game.canSwitch;
+  $('slow').hidden = !game.coaching; if (game.coaching) num('slow', paceName());
   const comfort = !!game.tour || (game.aboard && !game.gauge?.whole), mood = game.tour ? game.mood : game.comfort, extra = $('extra').parentNode;
   extra.hidden = !(comfort || game.rig === 'bucket');
   num('extraName', !comfort ? 'Water' : TOURS[game.tour]?.patient ? 'Patient' : 'Comfort');
@@ -948,8 +983,16 @@ function drawSides(game) {
   w.sides.forEach((s, i) => ring.children[i].classList.toggle('on', s >= 1)); ring.setAttribute('transform', `rotate(${(w.angle * 180 / Math.PI).toFixed(1)})`);
 }
 
+/** The sling line in the hand: ticks over the last meter of loose line, a firm one as it goes tight, and a buzz that grows with the weight it takes. */
+function feelLine(dt) {
+  const left = game.crashed ? null : game.lineLeft, was = hud.left; hud.left = left; if (left === null && !(was > 0 && !game.crashed && game.carry && !game.carry.onGround)) return;
+  if (left > 0) { if (was > left && left < 1 && Math.floor(was * 4) > Math.floor(left * 4)) input.rumble(0.18, 25); return; }
+  if (was > 0) { input.rumble(0.45, 70); sound.tone(150, 0.09, 0.14, 'triangle', 110); hud.pull = 0.15; }
+  if ((hud.pull = (hud.pull ?? 0) - dt) < 0) { hud.pull = 0.12; const share = Math.min(1, game.tension / (game.carry.mass * T.gravity)); if (share > 0.05) input.rumble(0.12 + 0.3 * share, 90); }
+}
+
 function menus(actions, moves) {
-  const panel = ['start', 'pause', 'settingsPanel', 'gaugePanel', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel', 'mapsPanel', 'messagesPanel', 'codexPanel', 'devPanel', 'statesPanel', 'notesPanel', 'overridePanel', 'pathPanel', 'releasePanel', 'practicePanel'].map($).find(p => !p.hidden);
+  const panel = ['start', 'pause', 'settingsPanel', 'gaugePanel', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel', 'mapsPanel', 'messagesPanel', 'codexPanel', 'devPanel', 'statesPanel', 'notesPanel', 'overridePanel', 'pathPanel', 'releasePanel', 'practicePanel', 'coachPanel'].map($).find(p => !p.hidden);
   if (panel?.id === 'notesPanel' && (actions.includes('dev') || actions.includes('pause'))) return closeNotes(true);
   if (panel?.id === 'notesPanel' && moves.includes('back')) return closeNotes(false);
   if (panel?.id === 'overridePanel' && actions.includes('pause')) { only(null); return pause(false); }
@@ -959,6 +1002,8 @@ function menus(actions, moves) {
   if (panel?.id === 'gaugePanel') { gauges.refresh(); if (actions.includes('pause')) { vr.pit.editor.carry = null; only(null); return pause(false); } if (moves.includes('back')) return $('gaugeDone').click(); }
   if (panel?.id === 'start' && started && moves.includes('back')) return only('pause');
   if (panel?.id === 'practicePanel' && actions.includes('pause')) { only(null); return pause(false); }
+  if (panel?.id === 'coachPanel' && actions.includes('pause')) return coachFly(game.drill && !game.coaching && waitInAir);
+  if (panel?.id === 'coachPanel' && moves.includes('back')) return $('coachDone').click();
   if (panel?.id === 'practicePanel' && moves.includes('back')) return $('practiceDone').click();
   if (panel?.id === 'releasePanel' && (actions.includes('pause') || moves.includes('back'))) return $('releaseDone').click();
   if (panel?.id === 'pathPanel' && (actions.includes('pause') || moves.includes('back'))) return $('pathDone').click();
@@ -987,6 +1032,7 @@ function menus(actions, moves) {
   for (const m of moves) {
     // Nothing to pick in the log, so up and down scroll it.
     if (panel?.id === 'messagesPanel' && (m === 'up' || m === 'down')) { $('messagesList').scrollTop += m === 'up' ? -120 : 120; continue; }
+    if (panel?.id === 'coachPanel' && !$('coachMenu').childElementCount && (m === 'up' || m === 'down')) { $('coachPanel').scrollTop += m === 'up' ? -120 : 120; $('coachList').scrollTop += m === 'up' ? -120 : 120; continue; }
     if (panel?.id === 'releasePanel' && (m === 'up' || m === 'down')) { $('releaseList').scrollTop += m === 'up' ? -120 : 120; continue; }
     // While reading, up and down scroll, and left and right pick a button.
     if (panel?.id === 'codexPanel' && codex.reading && 'up down left right'.includes(m)) { if (m === 'up' || m === 'down') $('codexList').scrollTop += m === 'up' ? -120 : 120; else moveFocus(panel, m === 'left' ? -1 : 1); continue; }
@@ -1019,6 +1065,8 @@ function frame(now) {
       if (a === 'light') vr.on ? switchLamp(game) : toggleLight(game);
       if (a === 'heat') goggles();
       if (a === 'tablet') { input.settings.vrTablet = !input.settings.vrTablet; menu.save(); }
+      // While the coach flies, the hands are free, and the buttons that trim or freeze set how fast time goes.
+      if (game.coaching && ['freeze', 'trimmed', 'slower'].includes(a)) { if (a === 'trimmed') input.clearTrim(); slower(); continue; }
       if (a === 'freeze') { reply(freeze(game, input)); sound.tone(game.frozen ? 520 : 700, 0.07, 0.08); }
       if (a === 'mirror') { input.settings.vrMirror = !input.settings.vrMirror; menu.save(); }
       if (a === 'messages') { openMessages(null); break; }
@@ -1042,7 +1090,7 @@ function frame(now) {
     // Test flights that begin in the air wait for the first touch of a control.
     takeOver();
     if (game.held && !((game.wait -= dt) > 0) && (Math.hypot(input.fwd, input.right, input.yaw) > 0.05 || Math.abs(input.lever - game.heli.lever) > 0.01)) game.held = false;
-    bank = game.held || game.frozen ? 0 : bank + dt * dev.speed;
+    bank = game.held || game.frozen ? 0 : bank + dt * dev.speed * (game.coaching ? input.settings.coachPace : 1);
     // A mistake in the rules must never stop the picture: skip the rest of this frame and say so.
     if (game.field || game.light) { if (vr.on) vr.aim(game, dt); game.sight = view.sight(game.heli); game.crewLight = input.device === 'touch'; }
     game.autoFuel = input.settings.autoFuel;

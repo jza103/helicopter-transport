@@ -48,8 +48,8 @@ function settle(g, input) {
 
 /** Freezes in the air, or flies on. Returns what to tell the player. */
 export function freeze(g, input) {
-  // With a student at the controls the world just stops, and goes on where it was.
-  if (teaching(g) && !g.heli.grounded && !g.crashed) { g.frozen = !g.frozen; g.held = false; return g.frozen ? 'Frozen' : 'Flying again'; }
+  // With a student at the controls, or in a drill, the world just stops, and goes on where it was. A steady hover would fly the drill for you.
+  if ((teaching(g) || g.drill) && !g.heli.grounded && !g.crashed) { g.frozen = !g.frozen; g.held = false; return g.frozen ? 'Frozen' : 'Flying again'; }
   if (g.frozen) { g.frozen = false; if (!g.heli.grounded && !g.crashed) settle(g, input); return 'Flying again, from a steady hover'; }
   if (g.crashed || g.walk || g.heli.grounded) return 'Freeze works once you are in the air';
   settle(g, input); g.frozen = true; g.held = false;
