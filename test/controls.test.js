@@ -6,6 +6,10 @@ import { DualSense, buildReport, crc32, pedalZones, triggerBlock } from '../src/
 import { TUNE } from '../src/tuning.js';
 import { defaults, exportText, importText, load, save, rebind, setTriggers, slingNow, triggersHold, turnSling } from '../src/controls.js';
 import { Messages } from '../src/messages.js';
+import { CHOICES, SETS, cleanUnits, climbText, inUnits, lengthText, mass, nextSet, speedText, useUnits } from '../src/units.js';
+import { lit, radarDigits, scaleOf, turnOn } from '../src/gauges.js';
+import { COCKPITS } from '../src/cockpits.js';
+import { AIRCRAFT } from '../src/aircraft.js';
 import { Sound } from '../src/audio.js';
 
 test('binding a button that is in use swaps the two actions', () => {
@@ -168,4 +172,53 @@ test('steady flight makes no steady tone, only blades and wind, and low rotor sp
   assert.ok(made.every(o => o.frequency.value < 30), 'nothing you could hear as a note'); const before = made.length;
   s.update(h, true, 'rpm'); assert.equal(made.length, before + 1);
   delete globalThis.window;
+});
+
+const inThe = (units, check) => { useUnits(units); try { check(); } finally { useUnits(); } };
+const IMPERIAL = SETS[1].units;
+
+test('texts stay as they are in metric and are rewritten in other units', () => {
+  const say = 'Hold 1.5 m off center, 12 m up, under 80 km/h with 500 kg.';
+  assert.equal(inUnits(say), say);
+  inThe(IMPERIAL, () => {
+    assert.equal(inUnits(say), 'Hold 4.9 ft off center, 39 ft up, under 50 mph with 1,100 lb.');
+    assert.equal(inUnits(inUnits(say)), inUnits(say));
+    assert.equal(inUnits('sinking faster than about 1.5 m/s'), 'sinking faster than about 300 ft/min');
+    assert.equal(inUnits('while the load moves slower than 0.5 m/s'), 'while the load moves slower than 1.6 ft/s');
+    assert.equal(inUnits('only 8 or 9 m'), 'only 26 or 30 ft');
+    assert.equal(inUnits('-1.2 °C'), '29.8 °F'); assert.equal(inUnits('Keep it at 4 to 8 °C'), 'Keep it at 39 to 46 °F');
+    for (const t of ['12 min', 'Load 100%', '105 · Build the ridge helipad', '3 more loads', 'v0.71', '10 to 15 knots']) assert.equal(inUnits(t), t);
+  });
+});
+
+test('each quantity has units of its own, so feet go with kg', () => inThe({ ...IMPERIAL, mass: 'kg', speed: 'kn' }, () => {
+  assert.equal(inUnits('Pick up lumber, 500 kg, 100 m'), 'Pick up lumber, 500 kg, 330 ft'); assert.equal(mass(500), 500);
+  assert.equal(speedText(100 / 3.6), '54 knots'); assert.equal(climbText(-2), '−390 ft/min'); assert.equal(climbText(0.01), '0 ft/min'); assert.equal(lengthText(3), '10 ft'); assert.equal(lengthText(3218.7), '2.0 mi');
+}));
+
+test('readouts keep their metric look, and saved units are checked', () => {
+  assert.equal(speedText(10), '36 km/h'); assert.equal(climbText(1.26), '+1.3 m/s'); assert.equal(climbText(-0.01), '0.0 m/s'); assert.equal(lengthText(4.21, true), '4.2 m'); assert.equal(lengthText(4.21), '4 m');
+  const s = defaults(); s.units.length = 'ft'; assert.equal(load(save(s)).units.length, 'ft'); assert.equal(importText(exportText(s)).units.length, 'ft');
+  assert.deepEqual(load({ v: 1, units: { length: 'toString', mass: 7 } }).units, cleanUnits()); assert.deepEqual(load({ v: 1 }).units, cleanUnits());
+  let u = cleanUnits(); for (const set of [1, 2, 0]) { u = nextSet(u); assert.deepEqual(u, SETS[set].units); }
+});
+
+test('every gauge reads right in every unit', () => {
+  const near = (a, b, why) => assert.ok(Math.abs(a - b) < 1e-9, `${why}: ${a} is not ${b}`);
+  for (const [gauge, real] of [['speed', 27], ['length', 60], ['climb', 4]]) for (const id in CHOICES[gauge].list) inThe({ [gauge]: id }, () => {
+    const s = scaleOf(gauge), [, k] = CHOICES[gauge].list[id]; near(s.k, k * (gauge === 'speed' ? 3.6 : 1), `${gauge} in ${id}`);
+    for (const [v] of s.marks) assert.ok(Number.isFinite(turnOn(s, v))); assert.ok(turnOn(s, real * s.k) > turnOn(s, 0)); near(turnOn(s, 1e9), s.from + s.span, 'the end stop');
+    if (gauge === 'climb') { near(turnOn(s, 0), -Math.PI / 2, 'level is at 9 o’clock'); assert.ok(Math.cos(turnOn(s, 2 * k)) > 0, 'a climb points up'); assert.ok(Math.cos(turnOn(s, -2 * k)) < 0, 'a descent points down'); }
+  });
+  inThe({ climb: 'fpm' }, () => near(turnOn(scaleOf('climb'), 5.08 * scaleOf('climb').k), turnOn(scaleOf('climb'), 1000), '5.08 m/s is 1,000 ft/min'));
+});
+
+test('the radar altimeter shows tenths close to the ground', () => {
+  assert.deepEqual(radarDigits(6.42), { dot: true, text: '  64' }); assert.deepEqual(radarDigits(0), { dot: true, text: '  00' }); assert.deepEqual(radarDigits(9.97), { dot: false, text: '  10' }); assert.equal(radarDigits(9999999).text, '9999');
+  inThe(IMPERIAL, () => assert.deepEqual(radarDigits(6.42), { dot: false, text: '  21' }));
+  assert.equal([...'abcdefg'].filter(s => lit('8', s)).length, 7); assert.ok(!lit('1', 'a') && lit('1', 'b') && !lit(' ', 'g'));
+});
+
+test('every helicopter has a cockpit that looks like no other', () => {
+  const all = Object.keys(AIRCRAFT).map(id => COCKPITS[id]); for (const k of ['nose', 'frame', 'panel', 'cloth', 'ring']) assert.equal(new Set(all.map(c => c?.[k])).size, all.length, k);
 });

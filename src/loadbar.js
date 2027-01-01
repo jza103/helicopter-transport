@@ -1,3 +1,5 @@
+import { mass } from './units.js';
+
 // Draws what uses up the lift: one bar with a color for each part, on the page and on the panel in VR.
 export const PART_COLORS = { fuel: '#ffc861', people: '#8fd694', floats: '#d9b48a', gear: '#c3cdd3', water: '#5aa9ff', cargo: '#ff9a56' };
 /** How wide each part is, as a share of the bar. With too much on board the bar holds all of it, and `limit` is where it should have ended. */
@@ -7,15 +9,14 @@ export function widths(sheet) {
 }
 
 const el = (tag, name, text = '') => Object.assign(document.createElement(tag), { className: name, textContent: text });
-const round = kg => `${Math.round(kg)}`;
 /** The bar and, under it, the parts by name. Nothing is touched while the numbers stay the same. */
 export function drawLoadBar(bar, names, sheet) {
-  const { parts, limit } = widths(sheet), key = JSON.stringify([parts.map(p => [p.name, Math.round(p.kg)]), Math.round(sheet.room)]);
+  const { parts, limit } = widths(sheet), key = JSON.stringify([parts.map(p => [p.name, mass(p.kg)]), mass(sheet.room)]);
   if (bar.dataset.key === key) return;
   bar.dataset.key = key;
   bar.replaceChildren(...parts.map(p => { const u = el('u', ''); u.style.width = `${p.share * 100}%`; u.style.background = p.color; return u; }));
   if (limit !== null) { const m = el('b', ''); m.style.left = `${limit * 100}%`; bar.append(m); }
-  names.replaceChildren(...parts.map(p => { const s = el('span', '', `${p.name} ${round(p.kg)}`), i = el('i', ''); i.style.background = p.color; s.prepend(i); return s; }));
+  names.replaceChildren(...parts.map(p => { const s = el('span', '', `${p.name} ${mass(p.kg)}`), i = el('i', ''); i.style.background = p.color; s.prepend(i); return s; }));
 }
 
 /** The same on a canvas. A part shows its name where that fits, or else its first letter. */

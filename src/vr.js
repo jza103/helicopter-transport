@@ -5,11 +5,12 @@ import { AIRCRAFT } from './aircraft.js';
 import { below } from './callout.js';
 import { CABINS } from './cabin.js';
 import { Cockpit, buzz, caughtUp } from './cockpit.js';
-import { CockpitView, MIRROR, Sign, fill } from './cockpitview.js';
+import { CockpitView, MIRROR, Sign, fill, sharedParts } from './cockpitview.js';
 import { strainLevel, strainOf } from './comfort.js';
 import { show as valueOf } from './feel.js';
 import { TABLET, Tablet, words } from './tablet.js';
 import { loadSheet } from './weights.js';
+import { inUnits, lengthText } from './units.js';
 import { load, onLoad, shapeOf } from './rigging.js';
 import { aimsLamp, canLight, canLock, fieldOf, lampLit, seesHeat } from './field.js';
 
@@ -35,8 +36,8 @@ export class VR {
     if (this.rig) return;
     this.rig = new THREE.Group(); this.seat = new THREE.Group(); this.seat.matrixAutoUpdate = false; this.rig.add(this.seat);
     this.cam = new THREE.PerspectiveCamera(60, 1, 0.08, 3000); this.seat.add(this.cam);
-    this.cockpit = new CockpitView(); this.rig.add(this.cockpit.g);
-    for (const h of Object.values(this.cockpit.hands)) this.rig.add(h.g, h.finger, h.tip);
+    this.cockpits = {}; this.shared = sharedParts(); this.board(this.app.game.heli.craft);
+    for (const h of Object.values(this.shared.hands)) this.rig.add(h.g, h.finger, h.tip);
     this.tablet = new Tablet({ menu: this.app.menu, use: this.app.use, resume: this.app.resume, settings: this.app.settings, label: () => this.app.game.buttonLabel }); this.rig.add(this.tablet.g);
     // Fades to black while the helicopter is moved to somewhere else.
     this.veil = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 8), new THREE.MeshBasicMaterial({ color: 0x0b0f12, side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false })); this.veil.renderOrder = 99; this.cam.add(this.veil);
@@ -52,12 +53,18 @@ export class VR {
     this.head = new THREE.Vector3(); this.gaze = new THREE.Vector3(0, 0, -1); this.headAt = new THREE.Matrix4(); this.m = new THREE.Matrix4(); this.v = new THREE.Vector3(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.one = new THREE.Vector3(1, 1, 1);
   }
 
+  /** Every helicopter has a cockpit of its own, built when it is first flown. */
+  board(craft) {
+    const was = this.cockpit; if (was?.craft === craft) return;
+    const c = (this.cockpit = this.cockpits[craft] ??= new CockpitView(craft, this.shared)); was?.g.removeFromParent(); this.rig.add(c.g); if (was) { c.fold = was.fold; c.g.visible = was.g.visible; }
+  }
+
   async start() {
     if (this.on || this.starting) return;
     this.starting = true;
     try {
       const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] }), xr = this.app.view.r.xr;
-      this.build(); this.session = session; this.fresh = true; this.seen = null; this.was = null;
+      this.build(); this.board(this.app.game.heli.craft); this.session = session; this.fresh = true; this.seen = null; this.was = null;
       session.addEventListener('end', () => setTimeout(() => this.stop()));
       // The headset's own menu takes the controllers away, so nobody can fly.
       session.addEventListener('visibilitychange', () => { if (session.visibilityState !== 'visible' && this.on) this.app.menu(); });
@@ -172,7 +179,7 @@ export class VR {
     const pit = this.pit, side = !game.walk ? null : [pit.worked, 'right', 'left'].find(s => pit.touching[s] >= 0), h = side && pit.hands[side], tag = this.tag.m, note = this.note.m; tag.visible = !!h;
     if (h) {
       const long = load(game).straps[pit.touching[side]], [low, high] = side === 'left' ? ['X', 'Y'] : ['A', 'B'];
-      const rows = long ? [['Strap', `${long.toFixed(1)} m`], [high, 'Longer'], [low, 'Shorter'], ['Trigger', 'Take it off'], ['Grip', 'Pull or let up']] : [['Trigger', 'Clip a strap on']];
+      const rows = long ? [['Strap', lengthText(long, true)], [high, 'Longer'], [low, 'Shorter'], ['Trigger', 'Take it off'], ['Grip', 'Pull or let up']] : [['Trigger', 'Clip a strap on']];
       this.tag.show(JSON.stringify(rows), (c, W) => { c.fillStyle = 'rgba(16, 22, 26, 0.88)'; c.fillRect(0, 0, W, rows.length * 60); rows.forEach(([a, b], i) => { fill(c, a, 16, i * 60 + 4, 200, 54, [46], '#ffc861'); fill(c, b, 230, i * 60 + 4, 360, 54, [48], '#fff6e6'); }); });
       tag.position.set(...h.tip); tag.position.y += 0.12; tag.scale.setScalar(Math.max(1, tag.position.distanceTo(this.head) / 0.7)); tag.quaternion.setFromRotationMatrix(this.m.lookAt(this.head, tag.position, tag.up));
     }
@@ -207,6 +214,7 @@ export class VR {
   }
 
   show(game, dt, say) {
+    this.board(game.heli.craft);
     this.cockpit.poseHands(this.pit, this.app.input, !game.walk);
     this.reflects = null;
     if (!game.walk) {
@@ -299,18 +307,18 @@ export class VR {
   /** The words and numbers for the panel, taken from the page's own readouts. */
   say(game) {
     const cells = [...document.querySelectorAll('#top dl > div')].filter(d => !d.hidden && !d.classList.contains('lift') && !['height', 'speed', 'climb', 'fuel', 'airNow'].includes(d.querySelector('dd').id)).map(d => [d.querySelector('dt').textContent, d.querySelector('dd').textContent, d.classList.contains('bad')]);
-    const { input } = this.app, s = input.settings, h = game.heli, t = game.target(), from = game.walk ?? h, far = t && Math.round(Math.hypot(t.x - from.x, t.z - from.z)), look = this.app.view.insetFor(game), rules = fieldOf(game);
-    const toast = $('toast').classList.contains('on'), heat = seesHeat(game), dwell = rules?.dwell?.(game, game.field) ?? 0, feel = strainOf(game), minds = feel && !feel.calm && strainLevel(feel) !== 'fine' ? `${feel.name}. ${feel.tip}` : '';
+    const { input } = this.app, s = input.settings, h = game.heli, t = game.target(), from = game.walk ?? h, far = t && Math.hypot(t.x - from.x, t.z - from.z), look = this.app.view.insetFor(game), rules = fieldOf(game);
+    const toast = $('toast').classList.contains('on'), heat = seesHeat(game), dwell = rules?.dwell?.(game, game.field) ?? 0, feel = strainOf(game), minds = feel && !feel.calm && strainLevel(feel) !== 'fine' ? inUnits(`${feel.name}. ${feel.tip}`) : '';
     // What the player can put right in the cockpit comes before what the people on board mind.
     const blind = ['left', 'right'].find(k => this.pit.holds[k]?.what === 'lever' && this.seen?.[k].blind > 0.8), warn = toast ? $('toast').textContent : $('warn').textContent, calm = warn ? '' : game.frozen ? 'Frozen. Press X on the collective, or Fly on, to go on' : blind ? `The headset cannot see your ${blind} hand. Glance at it, or raise the collective with Lever up` : minds;
-    const lift = $('lifting').parentNode, fuel = h.fuel / game.spec.fuelMax, turns = h.rpm, red = '#ff6a4d', gold = '#ffc861';
+    const lift = $('lifting').parentNode, fuel = h.fuel / game.spec.fuelMax, red = '#ff6a4d', gold = '#ffc861';
     const under = h.grounded || game.walk ? null : below(game);
     const lamp = canLock(game) ? (game.lampOff ? 'Light on' : 'Light off') : canLight(game) ? (game.light ? 'Light off' : 'Light on') : 'No light by day', screenOn = s.slingView && !!look.name;
     this.pit.off = new Set(heat ? ['hook'] : []);
     return {
-      warn: warn || calm, calm: !warn && !!calm, brief: $('brief').textContent, frozen: !!game.frozen, mirror: s.vrMirror, air: game.gauge?.air, target: t, lit: lampLit(game) && !h.grounded, gaze: this.byGaze(game), on: { light: lampLit(game) && !h.grounded, heat: !!game.ir, sling: s.slingView, tablet: s.vrTablet, mirror: s.vrMirror },
-      craft: [['FUEL', `${Math.round(fuel * 100)}%`, fuel, fuel < 0.2 ? red : null], ['LOAD', $('lifting').textContent, this.sheet(game), lift.classList.contains('bad') ? red : lift.classList.contains('tight') ? gold : null], ['ROTOR', `${Math.round(turns * 100)}%`, turns / 1.15, turns < 0.92 && !h.grounded ? red : null]],
-      data: [...(dwell > 0.02 ? [['Hold it', `${Math.round(dwell * 100)}%`, false]] : []), ...(t ? [[t.label, far + ' m', !!t.heavy]] : []), ...(under && under.gap < 30 ? [[`${under.name[0].toUpperCase()}${under.name.slice(1)} height`, under.text, false]] : []), ...cells], title: [$('job').textContent, $('medals').hidden ? '' : words($('medalNow'))].filter(Boolean).join(' · '), text: this.heard(game),
+      warn: warn || calm, calm: !warn && !!calm, brief: $('brief').textContent, frozen: !!game.frozen, mirror: s.vrMirror, air: game.gauge?.air && { ...game.gauge.air, text: inUnits(game.gauge.air.text) }, target: t, lit: lampLit(game) && !h.grounded, gaze: this.byGaze(game), on: { light: lampLit(game) && !h.grounded, heat: !!game.ir, sling: s.slingView, tablet: s.vrTablet, mirror: s.vrMirror },
+      craft: [['FUEL', `${Math.round(fuel * 100)}%`, fuel, fuel < 0.2 ? red : null], ['LOAD', $('lifting').textContent, this.sheet(game), lift.classList.contains('bad') ? red : lift.classList.contains('tight') ? gold : null]],
+      data: [...(dwell > 0.02 ? [['Hold it', `${Math.round(dwell * 100)}%`, false]] : []), ...(t ? [[inUnits(t.label), lengthText(far), !!t.heavy]] : []), ...(under && under.gap < 30 ? [[`${under.name[0].toUpperCase()}${under.name.slice(1)} height`, under.text, false]] : []), ...cells], title: [$('job').textContent, $('medals').hidden ? '' : words($('medalNow'))].filter(Boolean).join(' · '), text: this.heard(game),
       screen: look.name ? look.title : '', screenOn, main: heat ? game.buttonLabel : game.buttonLabel || 'Hook',
       names: { hook: heat ? '' : game.buttonLabel, light: $('light').hidden ? '' : 'Light', heat: game.inLesson ? '' : 'Infrared', freeze: game.frozen ? 'Fly on' : h.grounded ? '' : 'Freeze', out: game.canStepOut ? 'Get out' : '' }, ready: { hook: game.buttonReady && !heat, freeze: game.frozen, tablet: !$('result').hidden && $('result').classList.contains('tips') && !s.vrTablet }, lamp,
       foot: `${$('version').textContent} · ${Math.round(this.fps)} frames per second`,

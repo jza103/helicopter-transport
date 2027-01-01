@@ -1,6 +1,7 @@
 // Controller bindings and control settings: defaults, names, saving. No page code.
 // A binding is a token: "b6" is a button or trigger, "a3-" half a stick axis,
 // "s0" and "s1" are the whole left and right sticks.
+import { cleanUnits } from './units.js';
 import { changedOnly, cleanTune, freshTune } from './feel.js';
 
 export const ACTIONS = [
@@ -40,6 +41,7 @@ export const defaults = () => ({
   bind: { cyclic: 's0', look: 's1', ...PEDALS_ON_TRIGGERS, trim: 'b2', trimPedal: 'b1', trimCyclic: 'b10', hook: 'b0', out: '', view: 'b3', sling: '', recentre: 'b11', light: '', heat: '', live: 'b8', pause: 'b9', dev: '', jump: '', again: '', nextTest: '', freeze: '' },
   dpadPedals: true, dualSense: true, medalList: true, slingView: true, slingMirror: false, noseCue: true, callout: true, autoFuel: true, invertX: false, invertY: false, cameraFollows: false, cockpitLevel: false,
   assistPad: false, assistVR: false, vrLatch: false, vrWrist: false, vrSnap: false, vrLabels: true, vrMirror: true, vrTablet: false, assistOther: true, swapThumbs: false,
+  units: cleanUnits(),
   tune: freshTune(),
 });
 
@@ -61,7 +63,7 @@ export function load(saved) {
   for (const a of ACTIONS) if (/^(s[01]|b\d+|a\d+[+-])$/.test(saved.bind?.[a.id]) && !!a.stick === saved.bind[a.id].startsWith('s')) { bind[a.id] = saved.bind[a.id]; kept.add(a.id); }
   // An action that is newer than the save must not take a button the player already uses.
   for (const a of ACTIONS) if (!kept.has(a.id) && ACTIONS.some(o => kept.has(o.id) && bind[o.id] === bind[a.id])) bind[a.id] = '';
-  const out = { ...d, bind, tune: cleanTune(saved.tune) };
+  const out = { ...d, bind, units: cleanUnits(saved.units), tune: cleanTune(saved.tune) };
   for (const k in d) if (typeof d[k] === 'boolean' && typeof saved[k] === 'boolean') out[k] = saved[k];
   return out;
 }

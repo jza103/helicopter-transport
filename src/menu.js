@@ -1,10 +1,11 @@
 // The controls panel, and moving through any panel with a controller.
 import { ACTIONS, defaults, tokenName, triggersHold, setTriggers } from './controls.js';
+import { CHOICES, cleanUnits, nextSet, nextUnit, setName } from './units.js';
 import { drawTabs } from './devpanel.js';
 
 /** The tabs of the Controls screen, which are also the first pages of the settings while flying: switches, and slider groups of feel.js. */
 export const SECTIONS = [
-  { id: 'general', name: 'General', groups: ['messages', 'slingview'], toggles: [
+  { id: 'general', name: 'General', units: true, groups: ['messages', 'slingview'], toggles: [
     ['medalList', 'Show every medal target while flying'],
     ['slingView', 'Sling view, or a zoomed spotlight at night'],
     ['slingMirror', 'Sling view style. The sling view button also switches it', 'Mirror (realistic)', 'Game camera'],
@@ -48,11 +49,16 @@ export class ControlsMenu {
       return b;
     };
     const head = t => { const h = document.createElement('h3'); h.textContent = t; box.append(h); };
-    this.toggles = []; this.boxes = {}; this.duals = [];
+    this.toggles = []; this.units = []; this.boxes = {}; this.duals = [];
     for (const s of SECTIONS) {
       box = this.boxes[s.id] = Object.assign(document.createElement('div'), { className: 'rows' }); list.append(box);
       if (s.id === 'controller') box.append(note);
       for (const [key, label, on = 'On', off = 'Off'] of s.toggles) { const b = row(key, label); b.onclick = () => { const s = input.settings; s[key] = !s[key]; this.save(); }; this.toggles.push([b, key, on, off]); }
+      if (s.units) {
+        head('Units'); const unit = (id, name, value, change) => { const b = row(id, name); b.onclick = () => { change(input.settings); this.save(); }; this.units.push([b, value]); };
+        unit('units', 'All units', s => setName(s.units), s => { s.units = nextSet(s.units); });
+        for (const [k, c] of Object.entries(CHOICES)) unit('unit-' + k, c.name, s => c.list[s.units[k]][0], s => { s.units[k] = nextUnit(s.units, k); });
+      }
       if (s.id !== 'controller') continue;
       this.swap = row('triggers', 'Triggers control');
       this.swap.onclick = () => { setTriggers(input.settings, triggersHold(input.settings) === 'pedals' ? 'collective' : 'pedals'); this.save(); };
@@ -84,6 +90,7 @@ export class ControlsMenu {
   reset(section) {
     this.cancel(); const s = this.input.settings, fresh = defaults();
     for (const [key] of section.toggles) s[key] = fresh[key];
+    if (section.units) s.units = cleanUnits();
     if (section.id === 'controller') s.bind = fresh.bind;
     this.tuner.putBack(section.groups); this.save();
   }
@@ -104,6 +111,7 @@ export class ControlsMenu {
   show() {
     const s = this.input.settings, c = this.input.capture;
     for (const [b, key, on, off] of this.toggles) { b.lastChild.textContent = s[key] ? on : off; b.setAttribute('aria-pressed', s[key]); }
+    for (const [b, value] of this.units) b.lastChild.textContent = value(s);
     this.swap.lastChild.textContent = { pedals: 'Tail rotor', collective: 'Collective', custom: 'Custom' }[triggersHold(s)];
     const d = this.input.dual; for (const b of this.duals) b.lastChild.textContent = d.on ? 'On' : d.note || (d.supported ? 'Connect' : 'Needs Chrome or Edge on a computer');
     for (const [b, a] of this.binds) {

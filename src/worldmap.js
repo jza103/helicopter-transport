@@ -5,6 +5,7 @@ import { TRAILS, findsOn, stepsOf } from './findlist.js';
 import { canShow, isFound, nextStep } from './finds.js';
 import { suited, wing } from './craftmedals.js';
 import { AT_BASE, inNeed, isWaiting, listening, ringLine, waiting, PLACES } from './calls.js';
+import { inUnits } from './units.js';
 import { MEDALS, craftWait, isOpen, jobsOn, leadsText, lockedBy, mapLockedBy, mapOpen } from './jobs.js';
 
 const W = 600, H = 470;
@@ -36,7 +37,7 @@ const LANDS = {
 };
 const lock = '<svg class="lock" viewBox="0 0 16 18" aria-hidden="true"><path d="M4.5 8V5.5a3.5 3.5 0 0 1 7 0V8" fill="none" stroke="currentColor" stroke-width="2"/><rect x="2" y="8" width="12" height="9" rx="2" fill="currentColor"/></svg>';
 
-const el = (tag, name, ...inside) => { const e = document.createElement(tag); if (name) e.className = name; e.append(...inside); return e; };
+const el = (tag, name, ...inside) => { const e = document.createElement(tag); if (name) e.className = name; e.append(...inside.map(inUnits)); return e; };
 const count = (game, id) => { const jobs = jobsOn(id); return { all: jobs.length, done: jobs.filter(j => game.did(j.id)).length, won: n => jobs.filter(j => game.medals[j.id] === n).length }; };
 const medals = c => [3, 2, 1].filter(n => c.won(n)).flatMap(n => [el('i', 'm' + n), String(c.won(n))]);
 /** The medals and the count in words, because the VR tablet shows text and no colored dots. */

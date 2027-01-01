@@ -3,10 +3,11 @@ import * as THREE from '../vendor/three.min.js';
 import { floorAt } from './maps.js';
 import { surfaceAt } from './floats.js';
 import { AIRCRAFT } from './aircraft.js';
+import { inUnits, lengthText } from './units.js';
 import { strainLevel, strainOf } from './comfort.js';
 
 const LOW = 100; // m, higher up the ground is no concern
-const $ = id => document.getElementById(id), num = (id, v) => { if ($(id).textContent !== v) $(id).textContent = v; };
+const $ = id => document.getElementById(id), num = (id, text) => { const v = inUnits(text); if ($(id).textContent !== v) $(id).textContent = v; };
 const over = (g, p) => Math.max(0, p.y - Math.max(surfaceAt(g, p.x, p.z).y, floorAt(g, p.x, p.z, p.y)));
 
 /** What hangs lowest under the helicopter, by name. */
@@ -15,7 +16,7 @@ function hanging(g) {
   return g.hook && { hook: 1, bucket: 1, hoist: g.winch > 1, rope: 1 }[g.rig] ? [{ hook: 'hook', bucket: 'bucket', hoist: 'basket', rope: 'basket' }[g.rig], g.hook] : null;
 }
 
-const meters = gap => (gap < 0.15 ? 'touching' : `${gap < 10 ? gap.toFixed(1) : Math.round(gap)} m`);
+const meters = gap => (gap < 0.15 ? 'touching' : lengthText(gap, true));
 /** How far what hangs lowest is above the ground: { name, gap in m, text }, or null with nothing hanging. */
 export function below(g) {
   const low = hanging(g); if (!low) return null;
@@ -33,7 +34,7 @@ export function drawCallout(g, view, on) {
   $('radar').hidden = !high;
   if (high) {
     const low = below(g);
-    num('radarNow', `${h.agl < 10 ? h.agl.toFixed(1) : Math.round(h.agl)} m`);
+    num('radarNow', lengthText(h.agl, true));
     $('radarLoad').hidden = !low;
     if (low) num('radarLoad', `${low.name} ${low.text}`);
   }

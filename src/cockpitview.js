@@ -8,6 +8,10 @@ import { FLOOR } from './cabinview.js';
 import { massOf, weightOn } from './flight.js';
 import { paintLoadBar } from './loadbar.js';
 import { swellOf } from './floats.js';
+import { AIRCRAFT } from './aircraft.js';
+import { COCKPITS } from './cockpits.js';
+import { lit, radarDigits, scaleOf, turnOn } from './gauges.js';
+import { units } from './units.js';
 
 const FONT = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif';
 const glow = (color, more) => new THREE.MeshBasicMaterial({ color, fog: false, ...more });
@@ -83,21 +87,69 @@ export function fill(c, text, x, y, w, h, sizes, color, { middle = false, align 
 }
 const write = (c, text, x, y, size, color, align = 'center', most) => { c.font = `700 ${size}px ${FONT}`; c.fillStyle = color; c.textAlign = align; c.textBaseline = 'middle'; c.fillText(text, x, y, most); };
 
-/** A round gauge. marks are [value, label] evenly spaced round the face, so a scale can be finer near its start. */
-function dial(face, name, unit, marks, red = [], size = 0.056) {
-  const s = face(256, 256, size * 2, size * 2), from = -2.36, span = 4.72, last = marks.length - 1;
-  const share = v => { if (v <= marks[0][0]) return 0; for (let i = 1; i <= last; i++) if (v <= marks[i][0]) return (i - 1 + (v - marks[i - 1][0]) / (marks[i][0] - marks[i - 1][0])) / last; return 1; };
-  const turn = v => from + span * share(v), g = new THREE.Group();
-  s.show('face', c => {
-    c.fillStyle = '#10161a'; c.beginPath(); c.arc(128, 128, 126, 0, 7); c.fill(); c.strokeStyle = '#5b6a72'; c.lineWidth = 5; c.beginPath(); c.arc(128, 128, 123, 0, 7); c.stroke();
-    for (const [a, b, color] of red) { c.strokeStyle = color; c.lineWidth = 11; c.beginPath(); c.arc(128, 128, 110, turn(a) - Math.PI / 2, turn(b) - Math.PI / 2); c.stroke(); }
-    c.strokeStyle = '#fff6e6'; c.lineWidth = 5;
-    for (const [v, label] of marks) { const a = turn(v), x = Math.sin(a), y = -Math.cos(a); c.beginPath(); c.moveTo(128 + x * 116, 128 + y * 116); c.lineTo(128 + x * 100, 128 + y * 100); c.stroke(); if (label !== '') write(c, label, 128 + x * 78, 128 + y * 78, 34, '#fff6e6'); }
-    write(c, name, 128, 212, 27, '#ffc861'); write(c, unit, 128, 236, 20, '#b9c4c9');
-  });
-  g.add(s.m);
-  const needle = new THREE.Group(); put(needle, box(size * 0.07, size * 0.78, 0.002, glow(0xffffff)), 0, size * 0.3, 0); put(needle, new THREE.Mesh(new THREE.CircleGeometry(size * 0.12, 16), glow(0xffffff)), 0, 0, 0.002); put(g, needle, 0, 0, 0.004);
-  return { g, set: v => { needle.rotation.z = -turn(v); } };
+/** The blank face of a gauge, round or square. */
+function blank(c, { face, ring, square }, width = 6) {
+  c.fillStyle = face; c.strokeStyle = ring; c.lineWidth = width; c.beginPath(); if (square) c.roundRect(4, 4, 248, 248, 20); else c.arc(128, 128, 122, 0, 7); c.fill(); c.stroke();
+}
+const SIZE = 0.056; // m, half a gauge
+/** A gauge with one needle, or a second one in green. What is on it comes from gauges.js, and is drawn again when the units change. */
+function dial(face, look, gauge, name, second) {
+  const s = face(256, 256, SIZE * 2, SIZE * 2), g = new THREE.Group(); g.add(s.m); let scale;
+  const arm = (w, long, color, z) => { const n = new THREE.Group(); put(n, box(SIZE * w, SIZE * long, 0.001, glow(color)), 0, SIZE * (long / 2 - 0.09), 0); return put(g, n, 0, 0, z); };
+  const needle = arm(0.075, 0.8, 0xffffff, 0.003), other = second && arm(0.045, 0.94, 0x58c777, 0.0045); put(g, new THREE.Mesh(new THREE.CircleGeometry(SIZE * 0.12, 16), glow(0xffffff)), 0, 0, 0.006);
+  return {
+    g, other: other?.children[0].material,
+    rescale() {
+      scale = scaleOf(gauge); const at = v => turnOn(scale, v), side = gauge === 'climb';
+      s.show(scale.unit, c => {
+        blank(c, look);
+        for (const [list, r, w] of [[scale.arcs, 110, 11], [scale.inner ?? [], 97, 7]]) for (const [a, b, color] of list) { c.strokeStyle = color; c.lineWidth = w; c.beginPath(); c.arc(128, 128, r, at(a) - Math.PI / 2, at(b) - Math.PI / 2); c.stroke(); }
+        c.strokeStyle = '#fff6e6'; c.lineWidth = 5;
+        for (const [v, label] of scale.marks) { const a = at(v), x = Math.sin(a), y = -Math.cos(a); c.beginPath(); c.moveTo(128 + x * 116, 128 + y * 116); c.lineTo(128 + x * 100, 128 + y * 100); c.stroke(); if (label !== '') write(c, label, 128 + x * 78, 128 + y * 78, 34, '#fff6e6'); }
+        if (side) { write(c, name, 134, 100, 27, '#ffc861'); write(c, scale.unit, 134, 158, 22, '#b9c4c9', 'center', 96); for (const k of [-1, 1]) { c.fillStyle = '#b9c4c9'; c.beginPath(); c.moveTo(38, 128 + k * 44); c.lineTo(31, 128 + k * 32); c.lineTo(45, 128 + k * 32); c.fill(); } }
+        else if (second) { write(c, name, 128, 206, 27, '#fff6e6'); write(c, second, 128, 232, 27, '#7fe39a'); write(c, scale.unit, 128, 92, 26, '#b9c4c9'); }
+        else { write(c, name, 128, 214, 26, '#ffc861'); write(c, scale.unit, 128, 236, 20, '#b9c4c9'); }
+      });
+    },
+    set(v, w) { needle.rotation.z = -turnOn(scale, v * scale.k); if (other) other.rotation.z = -turnOn(scale, w * scale.k); },
+  };
+}
+/** Four lit digits, made of strokes that are switched on and off, so that no picture has to be drawn again. */
+function digits(g, color, wide = 0.0085, tall = 0.0135) {
+  const w = 0.0021, half = tall / 2, strokes = { a: [0, half, 1], b: [1, half / 2, 0], c: [1, -half / 2, 0], d: [0, -half, 1], e: [-1, -half / 2, 0], f: [-1, half / 2, 0], g: [0, 0, 1] };
+  const paint = new THREE.MeshBasicMaterial({ color, fog: false }), flat = (x, y, a, b) => put(g, new THREE.Mesh(new THREE.PlaneGeometry(a, b), paint), x, y, 0.002);
+  put(g, box(0.056, 0.02, 0.001, glow(0x04070a)));
+  const all = [0, 1, 2, 3].map(i => Object.entries(strokes).map(([id, [x, y, lying]]) => [id, flat((i - 1.5) * 0.0128 + x * wide / 2, y, lying ? wide - w * 0.6 : w, lying ? w : half - w * 0.6)])), dot = flat(0.0128, -half, w * 1.15, w * 1.15);
+  return ({ text, dot: point }) => { dot.visible = point; all.forEach((list, i) => { for (const [id, m] of list) m.visible = lit(text[i], id); }); };
+}
+/** The artificial horizon: sky and ground behind a little aircraft that stays put. A shader turns it, so it costs one draw call and no pictures. */
+function horizon({ ring, square }) {
+  const u = { pitch: { value: 0 }, roll: { value: 0 }, ring: { value: new THREE.Color(ring) }, square: { value: square ? 1 : 0 } };
+  return new THREE.Mesh(new THREE.PlaneGeometry(SIZE * 2, SIZE * 2), new THREE.ShaderMaterial({ uniforms: u,
+    vertexShader: 'varying vec2 at; void main() { at = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    // 30 degrees of pitch from the middle to the rim, with a line for every 10 and a short one for every 5.
+    fragmentShader: `uniform float pitch, roll, square; uniform vec3 ring; varying vec2 at;
+      float on(float d, float w) { float e = fwidth(d) + 0.002; return 1.0 - smoothstep(w - e * 0.5, w + e * 0.5, d); }
+      float bar(vec2 p, vec2 size) { vec2 d = abs(p) - size; return on(max(d.x, d.y), 0.0); }
+      void main() {
+        vec2 corner = max(abs(at) - 0.82, 0.0); float rim = square > 0.5 ? (max(abs(at.x), abs(at.y)) > 0.82 ? 0.82 + length(corner) : 0.0) : length(at); if (rim > 0.98) discard;
+        float s = sin(roll), c = cos(roll); vec2 q = vec2(c * at.x - s * at.y, s * at.x + c * at.y); float deg = q.y * 30.0 + degrees(pitch);
+        vec3 paint = mix(vec3(0.17, 0.085, 0.035), vec3(0.06, 0.27, 0.55), smoothstep(-0.4, 0.4, deg)); vec3 ink = vec3(1.0, 0.92, 0.8);
+        float ten = floor(deg / 10.0 + 0.5) * 10.0, five = floor(deg / 10.0) * 10.0 + 5.0;
+        paint = mix(paint, ink, on(abs(deg), 0.75)); if (abs(ten) > 1.0) paint = mix(paint, ink, on(abs(deg - ten), 0.5) * on(abs(q.x), 0.3)); paint = mix(paint, ink, on(abs(deg - five), 0.4) * on(abs(q.x), 0.13));
+        // How far it leans: marks at 0, 30 and 60 degrees turn with the sky, and the gold tip stays.
+        float lean = abs(degrees(atan(q.x, q.y))), r = length(at), mark = min(lean, min(abs(lean - 30.0), abs(lean - 60.0))); paint = mix(paint, ink, on(mark, 2.2) * step(0.8, r) * step(r, 0.94));
+        vec2 tip = vec2(at.x, 0.78 - at.y); paint = mix(paint, vec3(1.0, 0.57, 0.12), step(0.0, tip.y) * step(tip.y, 0.14) * on(abs(tip.x) - tip.y * 0.5, 0.0));
+        vec2 w = vec2(abs(at.x), at.y); float plane = max(max(bar(w - vec2(0.42, 0.0), vec2(0.19, 0.035)), bar(w - vec2(0.25, -0.05), vec2(0.03, 0.08))), on(r, 0.06)), edge = max(max(bar(w - vec2(0.42, 0.0), vec2(0.22, 0.065)), bar(w - vec2(0.25, -0.05), vec2(0.06, 0.11))), on(r, 0.09));
+        paint = mix(mix(paint, vec3(0.01), edge), vec3(1.0, 0.57, 0.12), plane); if (rim > 0.93) paint = ring;
+        gl_FragColor = vec4(paint, 1.0);\n#include <colorspace_fragment>\n}` }));
+}
+/** The plate of a panel: w by h, with plain, cut or round corners. */
+function plate(w, h, { shape, corner }, deep, m) {
+  const s = new THREE.Shape(), x = w / 2, y = h / 2, r = corner; s.moveTo(-x + r, y);
+  // Along each side, and around the corner at its end, clockwise from the top left.
+  for (const [cx, cy, a, b] of [[x, y, [x - r, y], [x, y - r]], [x, -y, [x, r - y], [x - r, -y]], [-x, -y, [r - x, -y], [-x, r - y]], [-x, y, [-x, y - r], [r - x, y]]]) { s.lineTo(...a); if (shape === 'round') s.quadraticCurveTo(cx, cy, ...b); else s.lineTo(...b); }
+  s.closePath(); return new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: deep, bevelEnabled: false, curveSegments: 6 }).translate(0, 0, -deep / 2), m);
 }
 
 function hand(side) {
@@ -108,23 +160,30 @@ function hand(side) {
   return { g, finger, tip };
 }
 
+/** What every cockpit has in common: the hands, and the pictures of the mirror and the second screen. */
+export const sharedParts = () => ({ hands: { left: hand('left'), right: hand('right') }, target: new THREE.WebGLRenderTarget(384, 384, { samples: 2 }), reflected: new THREE.WebGLRenderTarget(384, 384, { samples: 2 }) });
+
 export class CockpitView {
-  constructor() {
+  /** The cockpit of one helicopter, in the looks of cockpits.js. Every control and gauge is in the same place in all of them. */
+  constructor(craft, shared = sharedParts()) {
+    this.craft = craft; const look = (this.look = COCKPITS[craft]);
     const sheet = new Sheet(), row = [[0, 0], [256, 0], [512, 0], [768, 0], [0, 256]], face = (w, h, ...size) => sheet.cell(...row.shift(), w, h, ...size);
     const g = (this.g = new THREE.Group()), dark = mat(C.dark), gray = mat(0x3b454d), cream = mat(C.cream);
 
     // The panel, a little below the view ahead.
-    const panel = put(g, new THREE.Group(), 0, 0, -0.668); put(panel, box(0.8, 0.31, 0.02, dark), -0.075, -0.47, -0.012); put(panel, box(0.84, 0.02, 0.13, gray), -0.075, -0.3, -0.03); put(g, box(0.16, 0.55, 0.14, dark), -0.38, -0.88, -0.74); put(panel, box(0.17, 0.12, 0.02, dark), -0.39, -0.65, -0.012);
-    const km = [[0, '0'], [40, '40'], [80, '80'], [120, '120'], [160, '160'], [200, '200'], [240, '']];
+    const paint = mat(look.panel), hood = mat(look.hood), edge = mat(look.edge), post = mat(look.post), bolt = mat(0x9aa5aa);
+    const panel = put(g, new THREE.Group(), 0, 0, -0.668); put(panel, plate(0.8, 0.31, look, 0.02, paint), -0.075, -0.47, -0.012); put(panel, plate(0.17, 0.15, look, 0.02, paint), -0.39, -0.65, -0.0125);
+    this.dress(craft, g, panel, sheet, { paint, hood, edge, post, bolt, dark, gray });
     const at = (d, x, y) => { put(panel, d.g, x, y, 0); return d; };
-    this.speed = at(dial(face, 'SPEED', 'km/h', km, [[0, 25, '#5b6a72'], [200, 240, '#d9412b']]), -0.235, -0.415);
-    this.torque = at(dial(face, 'TORQUE', '%', [[0, '0'], [25, ''], [50, '50'], [75, ''], [100, '100'], [125, '']], [[88, 100, '#ffc861'], [100, 125, '#d9412b']]), -0.115, -0.415);
-    this.height = at(dial(face, 'HEIGHT', 'm', [[0, '0'], [5, '5'], [10, '10'], [20, '20'], [50, '50'], [100, '100'], [200, '200'], [400, '']], [[0, 3, '#ffc861']]), 0.125, -0.415);
-    this.climb = at(dial(face, 'CLIMB', 'm/s', [[-10, '-10'], [-5, '-5'], [-2, '-2'], [0, '0'], [2, '2'], [5, '5'], [10, '10']], [[-10, -5, '#d9412b']]), 0.258, -0.54);
+    this.speed = at(dial(face, look, 'speed', 'SPEED'), -0.235, -0.415); this.power = at(dial(face, look, 'power', 'TORQUE', 'ROTOR'), -0.115, -0.415);
+    this.height = at(dial(face, look, 'length', 'HEIGHT'), 0.125, -0.415); this.climb = at(dial(face, look, 'climb', 'CLIMB'), 0.258, -0.54); this.dials = [this.speed, this.power, this.height, this.climb];
+    // The digits of the radar altimeter, in the gauge for the height.
+    this.radar = digits(put(this.height.g, new THREE.Group(), 0, -0.0185, 0.0045), look.digits);
+    this.horizon = put(panel, horizon(look), 0.005, -0.415, 0.0005);
 
     // The compass: which way the nose points, which way it drifts, where the wind and the swell come from, and where the target is. The nose is at the top.
     const nav = put(panel, new THREE.Group(), 0.255, -0.415), compass = face(256, 256, 0.134, 0.134);
-    compass.show('face', c => { c.fillStyle = '#10161a'; c.beginPath(); c.arc(128, 128, 126, 0, 7); c.fill(); c.strokeStyle = '#5b6a72'; c.lineWidth = 4; for (const r of [123, 95, 28]) { c.beginPath(); c.arc(128, 128, r, 0, 7); c.stroke(); } c.fillStyle = '#fff6e6'; c.beginPath(); c.moveTo(128, 100); c.lineTo(140, 146); c.lineTo(116, 146); c.fill(); });
+    compass.show('face', c => { blank(c, look); c.strokeStyle = '#5b6a72'; c.lineWidth = 4; for (const r of [95, 28]) { c.beginPath(); c.arc(128, 128, r, 0, 7); c.stroke(); } c.fillStyle = '#fff6e6'; c.beginPath(); c.moveTo(128, 100); c.lineTo(140, 146); c.lineTo(116, 146); c.fill(); });
     nav.add(compass.m);
     const pointer = (color, w, h, r) => { const p = new THREE.Group(), s = new THREE.Shape(); s.moveTo(-w, r + h); s.lineTo(w, r + h); s.lineTo(0, r); p.add(new THREE.Mesh(new THREE.ShapeGeometry(s), glow(color, { side: THREE.DoubleSide }))); return put(nav, p, 0, 0, 0.003); };
     this.windArrow = pointer(0x7fd0e8, 0.007, 0.014, 0.034); this.goal = pointer(0xffc861, 0.008, -0.013, 0.049);
@@ -137,10 +196,10 @@ export class CockpitView {
     });
     this.dot = put(nav, new THREE.Mesh(new THREE.CircleGeometry(0.0055, 16), glow(0xd9412b)), 0, 0, 0.005);
 
-    // The mission screen: fuel, load and rotor, then the numbers of the job, then what was said last.
+    // The mission screen: fuel and load, then the numbers of the job, then what was said last.
     this.data = new Sign(0.49, 0.112, 1470, 336); put(panel, this.data.m, -0.05, -0.541, 0);
     // The strip right under the view: a warning, or else what to do now.
-    this.warn = new Sign(0.49, 0.056, 1470, 168); put(panel, this.warn.m, -0.075, -0.262, 0.035).rotation.x = -0.15; put(panel, box(0.505, 0.068, 0.012, dark), -0.075, -0.262, 0.026).rotation.x = -0.15;
+    this.warn = new Sign(0.49, 0.056, 1470, 168); put(panel, this.warn.m, -0.075, -0.262, 0.035).rotation.x = -0.15; put(panel, plate(0.51, 0.073, { ...look, corner: Math.min(look.corner, 0.02) }, 0.012, edge), -0.075, -0.262, 0.026).rotation.x = -0.15;
     // The outside air temperature stands on its own on top, only when the job turns on it.
     this.air = new Sign(0.17, 0.085, 340, 170); this.airBox = put(panel, new THREE.Group(), 0.37, -0.215, 0.02); put(this.airBox, box(0.185, 0.1, 0.012, dark), 0, 0, -0.008); this.airBox.add(this.air.m);
 
@@ -149,12 +208,12 @@ export class CockpitView {
     this.need = put(slip, box(0.03, 0.018, 0.002, glow(0xffc861)), 0, 0, 0.003); this.set = put(slip, box(0.008, 0.022, 0.002, glow(0xffffff)), 0, 0, 0.005); this.trimmed = put(slip, box(0.004, 0.007, 0.002, glow(0x7fd0e8)), 0, -0.0145, 0.005);
 
     // Beside it: whether the skids carry any weight. Yellow is a light touch, green is standing firmly.
-    this.skids = put(panel, box(0.03, 0.013, 0.002, glow(0x23313a)), -0.207, -0.335, 0.003); const word = sheet.cell(260, 260, 200, 80, 0.055, 0.022); put(panel, word.m, -0.254, -0.335, 0.002); word.show('skids', (c, W, H) => write(c, 'SKIDS', W / 2, H / 2, 58, '#ffc861'));
+    this.skids = put(panel, box(0.03, 0.013, 0.002, glow(0x23313a)), -0.207, -0.335, 0.003); const word = sheet.cell(260, 260, 200, 80, 0.055, 0.022); put(panel, word.m, -0.254, -0.335, 0.002); word.show('skids', (c, W, H) => write(c, 'SKIDS', W / 2, H / 2, 58, look.print));
 
-    // Under it, where the other two controls are: the collective from bottom to top, and the cyclic from above, forward up.
-    const hands = put(panel, new THREE.Group(), 0.005, -0.412, 0.002), sticks = sheet.cell(0, 512, 336, 336, 0.112, 0.112); hands.add(sticks.m);
+    // On a small plate of its own under the right end, where the other two controls are: the collective from bottom to top, and the cyclic from above, forward up.
+    put(panel, plate(0.134, 0.134, look, 0.02, paint), 0.258, -0.686, -0.0125); const hands = put(panel, new THREE.Group(), 0.258, -0.686, 0.002), sticks = sheet.cell(0, 512, 336, 336, 0.112, 0.112); hands.add(sticks.m);
     sticks.show('face', c => {
-      c.fillStyle = '#10161a'; c.fillRect(0, 0, 336, 336); c.strokeStyle = '#5b6a72'; c.lineWidth = 4; c.strokeRect(18, 18, 48, 264); c.strokeRect(84, 18, 234, 264);
+      c.fillStyle = look.face; c.fillRect(0, 0, 336, 336); c.strokeStyle = '#5b6a72'; c.lineWidth = 4; c.strokeRect(18, 18, 48, 264); c.strokeRect(84, 18, 234, 264);
       c.lineWidth = 3; for (const k of [0.25, 0.5, 0.75]) { c.beginPath(); c.moveTo(18, 18 + 264 * k); c.lineTo(66, 18 + 264 * k); c.stroke(); }
       c.beginPath(); c.moveTo(201, 18); c.lineTo(201, 282); c.moveTo(84, 150); c.lineTo(318, 150); c.stroke(); c.beginPath(); c.ellipse(201, 150, 58, 66, 0, 0, 7); c.stroke();
       write(c, 'COLL', 42, 310, 32, '#ffc861'); write(c, 'CYCLIC', 201, 310, 32, '#ffc861');
@@ -163,8 +222,8 @@ export class CockpitView {
     this.leaned = put(hands, new THREE.Mesh(new THREE.CircleGeometry(0.0052, 16), glow(0xffffff)), 0, 0, 0.005); this.leanTrim = put(hands, new THREE.Mesh(new THREE.RingGeometry(0.0062, 0.0088, 20), glow(0x7fd0e8)), 0, 0, 0.004);
 
     // The second screen, low beside the panel. It is only there while it is switched on and has something to show.
-    const frame = this.frame = put(g, new THREE.Group(), 0.44, -0.47, -0.55); frame.rotation.set(-0.25, -0.62, 0, 'YXZ'); put(frame, box(0.25, 0.28, 0.014, dark), 0, -0.012, -0.009);
-    this.target = new THREE.WebGLRenderTarget(384, 384, { samples: 2 });
+    const frame = this.frame = put(g, new THREE.Group(), 0.44, -0.47, -0.55); frame.rotation.set(-0.25, -0.62, 0, 'YXZ'); put(frame, plate(0.25, 0.28, { ...look, corner: Math.min(look.corner, 0.02) }, 0.014, hood), 0, -0.012, -0.009);
+    this.target = shared.target;
     this.screen = put(frame, new THREE.Mesh(new THREE.PlaneGeometry(0.23, 0.23), new THREE.ShaderMaterial({ uniforms: { map: { value: this.target.texture }, gray: { value: 0 }, on: { value: 0 } },
       vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: 'uniform sampler2D map; uniform float gray, on; varying vec2 at; void main() { vec3 c = texture2D(map, at).rgb; c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1)) * 1.3), gray); gl_FragColor = vec4(mix(vec3(0.012, 0.02, 0.026), c, on), 1.0);\n#include <colorspace_fragment>\n}' })), 0, 0.01, 0);
@@ -178,7 +237,7 @@ export class CockpitView {
     this.lamp = put(g, new THREE.Group(), ...LAMP); put(this.lamp, cyl(0.01, 0.014, 0.06, gray, 8), 0, -0.035, 0); this.head = put(this.lamp, new THREE.Group()); const can = put(this.head, cyl(0.03, 0.024, 0.055, mat(0xe0a526), 12)); can.rotation.x = -Math.PI / 2; this.bulb = put(this.head, new THREE.Mesh(new THREE.CircleGeometry(0.025, 16), glow(0x5b6a72)), 0, 0, -0.029); this.bulb.rotation.y = Math.PI;
     // The mirror's knob, on the other end of the panel, and the mirror itself outside.
     this.knob = put(g, new THREE.Group(), ...KNOB); put(this.knob, cyl(0.009, 0.012, 0.06, gray, 8), 0, -0.035, 0); this.turner = put(this.knob, new THREE.Group()); put(this.turner, cyl(0.026, 0.026, 0.02, mat(0x2f7e94), 14)).rotation.x = Math.PI / 2; put(this.turner, box(0.006, 0.02, 0.004, glow(0xfff6e6)), 0, 0.012, 0.012);
-    this.reflected = new THREE.WebGLRenderTarget(384, 384, { samples: 2 }); const { at: m, hinge, size } = MIRROR;
+    this.reflected = shared.reflected; const { at: m, hinge, size } = MIRROR;
     this.arch = put(g, new THREE.Group(), ...hinge); const rod = beam(this.arch, [0, 0, 0], [0, m[1] - hinge[1] - size * 0.6, m[2] - hinge[2] - 0.03], 0.022, gray); this.pane = put(this.arch, new THREE.Group(), 0, m[1] - hinge[1], m[2] - hinge[2]);
     const rim = put(this.pane, cyl(size * 1.07, size * 0.9, 0.05, dark, 24), 0, 0, -0.03); rim.rotation.x = Math.PI / 2;
     this.glass = put(this.pane, new THREE.Mesh(new THREE.CircleGeometry(size, 32), new THREE.ShaderMaterial({ uniforms: { map: { value: this.reflected.texture }, bend: { value: 1 }, gray: this.screen.material.uniforms.gray },
@@ -203,18 +262,50 @@ export class CockpitView {
       put(o, s.m, 0, b.flat ? 0.031 : -0.036, -0.008);
       this.buttons[b.id] = { m, s, color: new THREE.Color(b.color) };
     });
-    put(g, box(0.19, 0.03, 0.34, dark), -0.6, -0.632, -0.18);
+    put(g, box(0.19, 0.03, 0.34, hood), -0.6, -0.632, -0.18); put(g, box(0.2, 0.012, 0.35, edge), -0.6, -0.652, -0.18);
 
-    this.hands = { left: hand('left'), right: hand('right') };
+    this.hands = shared.hands;
     const moving = [this.frame, this.grip, this.stick, this.lever, this.head, this.turner, this.arch, this.pane, ...this.feet, ...Object.values(this.hands).map(h => h.g)];
     for (const o of moving) fuse(o, moving.filter(k => k !== o)); fuse(g, [...moving, this.arm, this.airBox, this.card.m, ...Object.values(this.guides).map(s => s.m)]);
     sheet.lay(g); this.bits = new Bits(g);
     // A little light of its own, so controls and hands can be found at night.
+    this.rescale();
     for (const o of [g, ...Object.values(this.hands).flatMap(h => [h.g, h.finger])]) o.traverse(m => { if (m.material?.isMeshLambertMaterial) m.material.emissive.set(0x0b0d0f); });
     // Infrared goggles leave the lit gauges and texts in color, so a red warning stays red.
     g.traverse(m => { if (m.material?.isMeshBasicMaterial) m.material.toneMapped = false; });
     this.v = new THREE.Vector3(); this.up = new THREE.Vector3(0, 1, 0);
   }
+
+  /** What only this cockpit has: its hood, its stand, and something to know it by. */
+  dress(craft, g, panel, sheet, { paint, hood, edge, post, bolt, dark, gray }) {
+    const screws = (...at) => at.forEach(([x, y]) => { put(panel, cyl(0.006, 0.006, 0.004, bolt, 6), x, y, -0.001).rotation.x = Math.PI / 2; });
+    const plaque = sheet.cell(770, 258, 250, 55, 0.1, 0.022); put(panel, plaque.m, -0.385, -0.712, 0.001);
+    plaque.show('name', (c, W, H) => { c.fillStyle = `#${edge.color.getHexString()}`; c.beginPath(); c.roundRect(0, 0, W, H, 12); c.fill(); write(c, AIRCRAFT[craft].name.toUpperCase(), W / 2, H / 2 + 3, 46, craft === 'small' ? '#3a2a1e' : '#ffffff'); });
+    if (craft === 'small') {
+      // A leather hood in a low arch on a thin stand, and a little wren on top of it.
+      const s = new THREE.Shape(); s.moveTo(-0.43, -0.02); s.quadraticCurveTo(-0.4, 0.075, 0, 0.085); s.quadraticCurveTo(0.4, 0.075, 0.43, -0.02); s.quadraticCurveTo(0.38, 0.05, 0, 0.06); s.quadraticCurveTo(-0.38, 0.05, -0.43, -0.02);
+      put(panel, new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 0.12, bevelEnabled: false, curveSegments: 10 }), hood), -0.075, -0.305, -0.1);
+      put(panel, box(0.8, 0.006, 0.006, edge), -0.075, -0.318, 0.001); put(g, cyl(0.035, 0.05, 0.6, post, 10), -0.38, -0.95, -0.74); put(g, cyl(0.04, 0.04, 0.012, edge, 10), -0.38, -0.745, -0.74);
+      const bird = put(panel, new THREE.Group(), -0.075, -0.2, -0.05), brown = mat(0x8a5a34), pale = mat(0xf0dcb4); put(bird, new THREE.Mesh(new THREE.IcosahedronGeometry(0.017, 1), brown)); put(bird, new THREE.Mesh(new THREE.IcosahedronGeometry(0.012, 1), pale), 0, -0.004, 0.008); put(bird, new THREE.Mesh(new THREE.IcosahedronGeometry(0.011, 1), brown), 0.012, 0.016, 0.004); put(bird, box(0.012, 0.004, 0.004, edge), 0.026, 0.016, 0.004); put(bird, box(0.008, 0.026, 0.008, brown), -0.018, 0.014, 0).rotation.z = 0.5;
+    } else if (craft === 'medium') {
+      // A red shelf with a padded roll, a broad stand, and a horseshoe for luck.
+      put(panel, box(0.84, 0.022, 0.12, hood), -0.075, -0.298, -0.04); put(panel, cyl(0.015, 0.015, 0.86, dark, 10), -0.075, -0.293, 0.022).rotation.z = Math.PI / 2; for (const x of [-0.4, -0.235, 0.085, 0.25]) put(panel, cyl(0.0165, 0.0165, 0.014, edge, 10), x, -0.293, 0.022).rotation.z = Math.PI / 2;
+      put(g, box(0.16, 0.55, 0.14, post), -0.38, -0.94, -0.74); screws([-0.462, -0.328], [0.312, -0.328], [-0.315, -0.612], [0.17, -0.612]);
+      const shoe = put(panel, new THREE.Group(), -0.39, -0.725, 0.006), n = 9; shoe.position.set(0.14, -0.245, -0.02); for (let i = 0; i < n; i++) { const a = 0.55 + (i / (n - 1)) * (2 * Math.PI - 1.1); put(shoe, box(0.02, 0.011, 0.006, bolt), Math.sin(a) * 0.024, Math.cos(a) * 0.027, 0).rotation.z = -a; }
+    } else if (craft === 'heavy') {
+      // A steel box with bolts all around, and a grab bar along the front.
+      put(panel, plate(0.88, 0.05, { shape: 'cut', corner: 0.018 }, 0.14, hood), -0.075, -0.284, -0.05); put(g, box(0.2, 0.55, 0.18, post), -0.38, -0.94, -0.76); put(panel, box(0.6, 0.008, 0.004, edge), 0.015, -0.62, 0);
+      for (const y of [-0.39, -0.46, -0.53]) screws([-0.466, y], [0.318, y]); screws([-0.42, -0.325], [0.27, -0.325], [-0.2, -0.618], [0, -0.618], [0.16, -0.618]);
+      const rail = (a, b) => beam(panel, a, b, 0.014, edge); rail([-0.47, -0.245, 0.03], [-0.345, -0.245, 0.03]); rail([-0.47, -0.245, 0.03], [-0.47, -0.3, 0.02]); rail([0.2, -0.245, 0.03], [0.33, -0.245, 0.03]); rail([0.33, -0.245, 0.03], [0.33, -0.3, 0.02]);
+    } else {
+      // A smooth shelf from wall to wall with a line of light under it, over a stand as broad as a desk.
+      put(panel, box(1.62, 0.03, 0.15, hood), -0.42, -0.293, -0.05); put(panel, box(0.8, 0.005, 0.003, glow(0x5aa9ff)), -0.075, -0.305, 0.0265); put(g, box(0.24, 0.5, 0.22, post), -0.4, -0.97, -0.78); put(panel, plate(0.5, 0.25, { shape: 'plain', corner: 0.02 }, 0.02, paint), -0.82, -0.44, -0.012);
+      const other = sheet.cell(770, 320, 250, 108, 0.44, 0.19); put(panel, other.m, -0.82, -0.43, 0);
+      other.show('face', c => { c.scale(250 / 440, 250 / 440); for (const x of [0, 224]) { c.fillStyle = '#060a18'; c.beginPath(); c.roundRect(x + 3, 3, 210, 184, 12); c.fill(); c.strokeStyle = '#5aa9ff'; c.lineWidth = 4; c.stroke(); } c.strokeStyle = '#7fe3ff'; c.lineWidth = 3; for (let i = 0; i < 5; i++) { c.beginPath(); c.moveTo(24, 36 + i * 30); c.lineTo(70 + ((i * 53) % 110), 36 + i * 30); c.stroke(); } c.beginPath(); c.arc(329, 95, 58, 0, 7); c.moveTo(329, 30); c.lineTo(329, 160); c.moveTo(264, 95); c.lineTo(394, 95); c.stroke(); });
+    }
+  }
+  /** The scales in the units in use. */
+  rescale() { const key = `${units.speed} ${units.length} ${units.climb}`; if (key === this.scaled) return; this.scaled = key; for (const d of this.dials) d.rescale(); }
 
   /** Sets every control and gauge from the game, the cockpit's rules and the texts that the page shows. */
   update(game, pit, input, say) {
@@ -228,7 +319,10 @@ export class CockpitView {
 
     this.turner.rotation.set(-f.vrMirrorUp / 40, -f.vrMirrorSide / 40, 0, 'YXZ');
     this.labels(pit, input, say); this.setting(pit, input);
-    this.speed.set(Math.hypot(h.vx, h.vz) * 3.6); this.torque.set(h.power / Math.max(1, h.powerLimit) * 100); this.height.set(h.agl); this.climb.set(h.vy); 
+    this.rescale(); this.speed.set(Math.hypot(h.vx, h.vz)); this.height.set(h.agl); this.climb.set(h.vy);
+    this.power.set(h.power / Math.max(1, h.powerLimit), h.rpm); this.power.other.color.set(h.rpm < 0.92 && !h.grounded ? 0xff3b1f : 0x58c777);
+    if (!(Math.abs(game.time - this.read) < 0.12)) { this.read = game.time; this.radar(radarDigits(h.agl)); } // tenths that flicker cannot be read
+    this.horizon.material.uniforms.pitch.value = h.pitch; this.horizon.material.uniforms.roll.value = h.roll;
     const firm = h.grounded ? weightOn(h) / massOf(h) : -1; this.skids.material.color.set(firm < 0 ? 0x23313a : firm < 0.6 ? 0xffc861 : 0x58c777);
     const s = Math.sin(h.yaw), c = Math.cos(h.yaw), ahead = (x, z) => ({ right: x * c - z * s, fwd: -(x * s + z * c) }), d = ahead(h.vx, h.vz), k = 0.032 / 12, m = Math.hypot(d.right, d.fwd) * k, cap = m > 0.032 ? 0.032 / m : 1;
     this.dot.position.set(d.right * k * cap, d.fwd * k * cap, 0.005);
@@ -243,7 +337,7 @@ export class CockpitView {
     spot(this.leaned, now.right, now.fwd); spot(this.leanTrim, input.trim.right, input.trim.fwd); this.leanTrim.visible = input.cyclicTrimmed;
 
     this.warn.show(say.warn + '|' + say.brief + (say.calm ? '~' : ''), (x, W, H) => {
-      x.fillStyle = !say.warn ? '#141b20' : say.calm ? '#2f7e94' : '#d9412b'; x.fillRect(0, 0, W, H);
+      x.fillStyle = !say.warn ? this.look.screen : say.calm ? '#2f7e94' : '#d9412b'; x.fillRect(0, 0, W, H);
       fill(x, say.warn || say.brief, 20, 8, W - 40, H - 12, [84, 74, 64, 54, 46], '#fff6e6', { middle: true, align: 'center' });
     });
     this.airBox.visible = !!say.air; if (say.air) this.air.show(say.air.text + say.air.good, (x, W, H) => { x.fillStyle = say.air.good ? '#2f7e6d' : '#23313a'; x.fillRect(0, 0, W, H); write(x, 'AIR TEMP', W / 2, 30, 34, '#ffc861'); write(x, say.air.text, W / 2, 106, 108, '#fff6e6', 'center', W - 16); });
@@ -254,16 +348,16 @@ export class CockpitView {
     for (const b of BUTTONS) {
       const o = this.buttons[b.id], down = pit.isDown(b.id), name = say.names[b.id] ?? b.name, on = !(b.id in say.names) || !!say.names[b.id];
       o.m.position.z = down ? -0.009 : 0; o.m.material.color.copy(o.color).multiplyScalar(!on ? 0.2 : down || pit.isNear(b.id) ? 1.3 : say.ready[b.id] ? 0.85 + 0.45 * Math.sin(game.time * 7) : say.on[b.id] ? 1.15 : 0.62);
-      o.s.show((name || b.name) + on, (x, W, H) => { write(x, (name || b.name).toUpperCase(), W / 2, H / 2, 54, on ? '#fff6e6' : '#7b878d', 'center', W - 4); });
+      o.s.show((name || b.name) + on, (x, W, H) => { write(x, (name || b.name).toUpperCase(), W / 2, H / 2, 54, on ? this.look.print : this.look.faint, 'center', W - 4); });
     }
   }
 
   /** The mission screen. `fresh` puts a gold edge round a message that has just come in. */
   mission(say, fresh) {
     this.data.show(JSON.stringify([say.craft, say.data, say.title, say.text, fresh]), (x, W, H) => {
-      const pane = (from, wide) => { x.fillStyle = '#10161a'; x.fillRect(from, 0, wide, H); }, bar = (from, y, wide, share, color) => { x.fillStyle = '#2b363d'; x.fillRect(from, y, wide, 14); x.fillStyle = color; x.fillRect(from, y, wide * clamp(share, 0, 1), 14); };
+      const pane = (from, wide) => { x.fillStyle = this.look.screen; x.fillRect(from, 0, wide, H); }, bar = (from, y, wide, share, color) => { x.fillStyle = '#2b363d'; x.fillRect(from, y, wide, 14); x.fillStyle = color; x.fillRect(from, y, wide * clamp(share, 0, 1), 14); };
       pane(0, 350); pane(362, 440); pane(814, W - 814);
-      say.craft.forEach(([name, value, share, color], i) => { const y = i * 112; write(x, name, 14, y + 42, 42, '#ffc861', 'left', 130); write(x, value, 336, y + 42, 50, color ?? '#fff6e6', 'right', 200); if (share.parts) paintLoadBar(x, share, 14, y + 68, 322, 34, FONT); else bar(14, y + 76, 322, share, color ?? '#fff6e6'); });
+      say.craft.forEach(([name, value, share, color], i) => { const y = 18 + i * 158; write(x, name, 14, y + 42, 42, '#ffc861', 'left', 130); write(x, value, 336, y + 42, 50, color ?? '#fff6e6', 'right', 200); if (share.parts) paintLoadBar(x, share, 14, y + 68, 322, 34, FONT); else bar(14, y + 76, 322, share, color ?? '#fff6e6'); });
       const rows = say.data.slice(0, 4), tall = H / Math.max(3, rows.length);
       rows.forEach(([name, value, bad], i) => {
         const y = i * tall, part = /^\d+(\.\d+)?%$/.test(value) && tall > 90; if (bad) { x.fillStyle = '#a3301f'; x.fillRect(362, y + 2, 440, tall - 4); }

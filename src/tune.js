@@ -1,6 +1,7 @@
 // The Tune screen: presets, sliders, live curves, export and import.
 import { SECTIONS, sectionFor } from './menu.js';
 import { DEFAULTS, GROUPS, PRESETS, applyFlight, presetOf, respondAs, show, usePreset } from './feel.js';
+import { inUnits, nextUnit, nextSet, setName, CHOICES } from './units.js';
 import { exportText, importText } from './controls.js';
 
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -44,8 +45,8 @@ export class TuneMenu {
     const value = el('output'), reset = el('button', { className: 'undo', textContent: 'Reset', ariaLabel: 'Reset ' + i.name, onclick: () => { this.tune[set][i.key] = DEFAULTS[set][i.key]; this.save(); } });
     const slider = el('input', { type: 'range', id: id + i.key, min: i.min, max: i.max, step: i.step, ariaLabel: i.name });
     slider.oninput = () => { this.tune[set][i.key] = slider.valueAsNumber / i.scale; this.save(); };
-    this.rows.push({ set, i, value, reset, slider });
-    return el('div', { className: 'tune' }, el('label', { htmlFor: slider.id, textContent: i.name }), value, reset, slider, el('p', { textContent: i.about }));
+    const about = el('p'); this.rows.push({ set, i, value, reset, slider, about });
+    return el('div', { className: 'tune' }, el('label', { htmlFor: slider.id, textContent: i.name }), value, reset, slider, about);
   }
 
   graph(name, key) {
@@ -66,6 +67,7 @@ export class TuneMenu {
     for (const r of this.rows) {
       const v = this.tune[r.set][r.i.key], text = show(r.i, v);
       if (r.value.textContent !== text) r.value.textContent = text;
+      const about = inUnits(r.i.about); if (r.about.textContent !== about) r.about.textContent = about;
       if (r.slider.valueAsNumber !== v * r.i.scale) r.slider.valueAsNumber = v * r.i.scale;
       r.reset.style.visibility = text === show(r.i, DEFAULTS[r.set][r.i.key]) ? 'hidden' : '';
     }
@@ -128,6 +130,7 @@ export class LivePanel {
       ...SECTIONS.map(s => ({ id: s.id, name: s.name, box: el('div', {},
         ...(s.id === 'general' ? options : []).map(o => this.switch(o)),
         ...s.toggles.map(([key, name, on = 'On', off = 'Off']) => this.switch({ name, value: () => (settings[key] ? on : off), flip: () => { settings[key] = !settings[key]; save(); } })),
+        ...(s.units ? [el('h4', { textContent: 'Units' }), this.switch({ name: 'All units', value: () => setName(settings.units), flip: () => { settings.units = nextSet(settings.units); save(); } }), ...Object.entries(CHOICES).map(([k, c]) => this.switch({ name: c.name, value: () => c.list[settings.units[k]][0], flip: () => { settings.units[k] = nextUnit(settings.units, k); save(); } }))] : []),
         ...s.groups.map(id => GROUPS.find(g => g.id === id)).flatMap(g => [el('h4', { textContent: g.name }), ...group(g)])) })),
       ...GROUPS.filter(g => !elsewhere.includes(g.id)).map(g => ({ id: g.id, name: g.name, box: el('div', {}, ...group(g)) })),
     ];

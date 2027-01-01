@@ -55,12 +55,15 @@ Open the page in the browser of a Quest 3, or in Chrome or Edge on a computer wi
 - On foot, look at your left wrist to see the tablet. The left thumbstick walks and the right one turns, smoothly or in steps. The speed is a setting.
 - To rig a load, touch a strap place and pull the trigger: that clips a strap on or takes it off. With your hand on a strap, A or X makes it shorter and B or Y longer. Or squeeze the grip there and pull down for shorter, let up for longer.
 - A card beside each control names its buttons. Controls, VR, has a switch for the cards.
-- The gauges under the pedal gauge show the collective from bottom to top and the cyclic from above, forward up. White is what you give, blue is the trim.
+- White on the torque gauge is torque, green is rotor speed. The climb gauge has 0 at 9 o'clock. The digits in the height gauge are the height above the ground.
+- The small gauges under the right end of the panel show the collective from bottom to top and the cyclic from above, forward up. White is what you give, blue is the trim.
 - To press a cockpit button, put a fingertip on it and pull the trigger. The orange and blue ones beside the collective set its height and the seat's.
-- The panel carries what you need in flight: the strip on top shows what to do now or a warning, the screen below it fuel, load, rotor speed, how far the job is and the last message. The compass has a gold mark for the target and blue waves for where the swell comes from.
+- The panel carries what you need in flight: the strip on top shows what to do now or a warning, the screen below it fuel, load, how far the job is and the last message. The compass has a gold mark for the target and blue waves for where the swell comes from.
 - The tablet comes with the menus. The Tablet button on the panel keeps it in view while you fly. Touch it or point at it, and pull a trigger. The Screen button hides the second screen.
 - The yellow lamp on top of the panel is a handle: hold it and point your hand to aim the searchlight or the camera. The trigger switches the light. The Infrared button puts infrared goggles on or takes them off, in any job, and both work at the same time.
 - A mirror ahead of the nose shows what is under you. The blue knob at the right end of the panel aims it, and its trigger folds the mirror away.
+
+Pause, Settings, Units switches between metric, imperial and aviation units, or any mix of them.
 
 Pause, then Settings, has the controls, the feel, the sling view, wind and sound. Controls there has a tab each for general settings, controller, touch and keyboard, and VR, with the switches, buttons and sliders of each.
 
@@ -142,6 +145,9 @@ Pause, Settings, then Tune the feel, has presets and a slider for almost everyth
 | `src/cockpit.js` | VR: taking hold of controls, stick, twist pedals, collective, trim, buttons and what the hands feel |
 | `src/cockpitview.js` | VR: the cockpit around the pilot, its gauges, buttons and screens, and the hands |
 | `src/cabin.js` | Where the pilot's eyes and the seats are in each helicopter, who sits in them, and what tourists do at a photo stop |
+| `src/cockpits.js` | What makes each helicopter's cockpit its own: paint, window frames, panel and gauges |
+| `src/gauges.js` | The scales of the cockpit gauges in every unit, where their needles point, and the digits of the radar altimeter |
+| `src/units.js` | Units of measure: what can be picked, and turning every readout and text into them |
 | `src/cabinview.js` | Drawing the cabin, its passengers and the second set of controls, in first person and in VR |
 | `src/tablet.js` | VR: the tablet, which shows the job or any open menu of the page |
 | `src/vr.js` | VR: starting and ending, reading the headset, seating the player, drawing |
