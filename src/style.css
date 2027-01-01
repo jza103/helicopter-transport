@@ -87,6 +87,7 @@ body:has(#live:not([hidden])) #notes { right: 366px; }
 #sight { position: fixed; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px; border: 2px solid #fff9; border-radius: 50%; pointer-events: none; } #sight.on { border-color: #8dff7a; box-shadow: 0 0 0 2px #8dff7a66; }
 /* How long the light has rested on something fills the ring. */
 #sight::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; background: conic-gradient(#8dff7a calc(var(--dwell, 0) * 1%), #0000 0); -webkit-mask: radial-gradient(closest-side, #0000 74%, #000 76%); mask: radial-gradient(closest-side, #0000 74%, #000 76%); }
+#sides { position: fixed; left: 50%; top: 50%; width: 150px; height: 150px; margin: -75px; pointer-events: none; overflow: visible; } #sides[hidden] { display: none; } #sides g path { fill: none; stroke: #fff6e6; stroke-opacity: .6; stroke-width: 5; filter: drop-shadow(0 0 1px #000a); } #sides g .on { stroke: #58d977; stroke-opacity: 1; } #sides > path { fill: #ffc861; }
 /* Readouts beside the helicopter. */
 #callout { position: fixed; left: 0; top: 0; display: grid; gap: 5px; justify-items: start; pointer-events: none; line-height: 1.1; }
 #callout > div { background: var(--panel); border-radius: 8px; padding: 4px 10px 6px; }
@@ -209,7 +210,7 @@ h1, h2 { margin: 0; font-size: 42px; line-height: 1; font-weight: 700; }
 .how { display: grid; gap: 8px; border-top: 1px solid #fff6e633; padding-top: 10px; }
 .sheet button { background: #fff6e61f; } .sheet .main { background: var(--red); min-height: 56px; font-size: 23px; }
 [data-device=touch] .keys, body:not([data-device=touch]) .touch { display: none; }
-body:not(.playing) :is(#trims, #top, #actions, #sight, #inset, #live, #marker, #gauge, #drift, #compass, #windBox, #pedals, #warn, #toast, #callout) { visibility: hidden; }
+body:not(.playing) :is(#trims, #top, #actions, #sight, #sides, #inset, #live, #marker, #gauge, #drift, #compass, #windBox, #pedals, #warn, #toast, #callout) { visibility: hidden; }
 
 #live { position: fixed; right: 20px; top: 84px; width: 330px; max-height: calc(100% - 310px); display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 6px; background: #23313ae0; border-radius: 12px; padding: 10px; }
 #live button { background: #fff6e61f; min-height: 40px; }

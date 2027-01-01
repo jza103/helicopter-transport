@@ -77,6 +77,14 @@ test('VR: the pedals are trimmed on the thumbstick of the hand on the collective
   l.squeeze = 1; run(); assert.ok(input.trim.yaw > 0.05 && input.yaw === input.trim.yaw);
   l.press = true; l.x = 0; run(0.1); assert.equal(input.trim.yaw, 0);
 });
+test('VR: with the trigger pulled, the thumbstick on the collective aims the light or camera instead of trimming', () => {
+  const { input, pit, run, l } = seat(); l.squeeze = 1; run(0.1); const was = { ...pit.lamp }; l.trigger = 1; l.x = 1; run(0.5); assert.ok(pit.shift && pit.aimed); assert.equal(input.trim.yaw, 0);
+  assert.ok(Math.abs(pit.lamp.yaw - was.yaw + input.feel.vrAimSpeed * 0.5 * RAD) < 0.03, 'to the right'); assert.equal(pit.lamp.pitch, was.pitch);
+  l.x = 0.4; const from = pit.lamp.yaw; run(0.5); assert.ok(from - pit.lamp.yaw > 0.01 && from - pit.lamp.yaw < 0.15, 'a light push is slow'); l.x = 0; l.y = -1; run(0.25); assert.ok(pit.lamp.pitch > was.pitch + 0.1, 'up');
+  // Letting the trigger go with the stick still pushed trims nothing until the stick has been back in the middle.
+  l.y = 0; l.x = 1; run(0.1); l.trigger = 0; run(0.5); assert.equal(input.trim.yaw, 0); assert.ok(!pit.shift); l.x = 0; run(0.1); l.x = 1; run(0.3); assert.ok(input.trim.yaw > 0.02); l.x = 0; run(0.1);
+  const trim = input.trim.yaw; l.trigger = 1; run(0.1); l.press = true; run(0.1); l.press = false; run(0.1); assert.equal(pit.lamp.yaw, 0); assert.equal(input.trim.yaw, trim, 'pressing it does not clear the trim then'); assert.deepEqual(input.take(), []);
+});
 test('VR: trimming the stick keeps the helicopter as it is, held or let go', () => {
   const { input, run, r } = seat(); r.squeeze = 1; run(0.1); r.p[2] -= 0.07; run(); const was = input.fwd;
   r.low = true; run(0.1); r.low = false; run(0.1); assert.deepEqual(input.take(), ['trimmed']); assert.ok(Math.abs(input.fwd - was) < 0.01); r.squeeze = 0; run(1); assert.ok(Math.abs(input.fwd - was) < 0.01);

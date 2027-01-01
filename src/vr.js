@@ -12,6 +12,7 @@ import { TABLET, Tablet, words } from './tablet.js';
 import { loadSheet } from './weights.js';
 import { inUnits, lengthText } from './units.js';
 import { load, onLoad, shapeOf } from './rigging.js';
+import { filmed, follow, shot } from './cityjobs.js';
 import { aimsLamp, canLight, canLock, fieldOf, lampLit, seesHeat } from './field.js';
 
 const $ = id => document.getElementById(id);
@@ -85,7 +86,7 @@ export class VR {
   }
   stop() {
     this.session = null; if (!this.on) return;
-    this.on = false; const { view, input, game } = this.app; this.trim(true); view.r.toneMapping = this.tones; view.r.toneMappingExposure = 1; game.ir = game.goggles = false;
+    this.film(false); this.on = false; const { view, input, game } = this.app; this.trim(true); view.r.toneMapping = this.tones; view.r.toneMappingExposure = 1; game.ir = game.goggles = false;
     view.r.xr.setAnimationLoop(null); view.r.xr.enabled = false; view.s.remove(this.rig, this.mark); view.vr = null; view.r.shadowMap.autoUpdate = true; input.cockpit = null; input.device = 'keyboard'; view.dustPts.material.size = 0.7; view.motes.pts.material.size = 0.42;
     this.app.ended();
   }
@@ -214,7 +215,7 @@ export class VR {
   }
 
   show(game, dt, say) {
-    this.board(game.heli.craft);
+    this.board(game.heli.craft); this.film(this.filming(game));
     this.cockpit.poseHands(this.pit, this.app.input, !game.walk);
     this.reflects = null;
     if (!game.walk) {
@@ -237,7 +238,23 @@ export class VR {
   }
 
   /** Jobs with an infrared camera and no light go by where the player looks, as goggles do. */
-  byGaze(game) { return !!fieldOf(game)?.noLight && aimsLamp(game) && !game.heli.grounded; }
+  byGaze(game) { return !!fieldOf(game)?.noLight && aimsLamp(game) && !game.heli.grounded && !this.steered; }
+  /** Whether a hand aims the light or camera: always, except for the jobs that go by the gaze. */
+  byHand() { return !this.byGaze(this.app.game); }
+  filming(game) { return !!fieldOf(game)?.camera && game.aiming && !game.walk; }
+  /** Before the game looks where the light or camera points: what the thumbstick on the collective and the camera itself make of it. */
+  aim(game, dt) {
+    const { pit } = this, { cam } = this.app.view, h = game.heli; if (this.aimFor !== game.field) { this.aimFor = game.field; this.steered = false; }
+    // A hand that turns the camera takes it over from the gaze, and straight ahead gives it back.
+    if (pit.ahead) this.steered = false;
+    else if (pit.aimed && this.byGaze(game)) { const d = cam.getWorldDirection(new THREE.Vector3()), yaw = Math.atan2(-d.x, -d.z) - h.yaw; pit.lamp = { yaw: Math.atan2(Math.sin(yaw), Math.cos(yaw)), pitch: Math.asin(d.y) }; this.steered = true; }
+    if (this.filming(game) && this.app.input.settings.vrFollow) follow(game, pit.lamp, pit.aimed, dt);
+  }
+  /** The screen is what a film job goes by, so it comes on by itself, and goes back to how it was afterwards. */
+  film(on) {
+    const s = this.app.input.settings; if (on === !!this.films) return; this.films = on;
+    if (on) { this.hadScreen = s.slingView; s.slingView = true; } else if (!this.hadScreen) s.slingView = false;
+  }
   /** From the lamp under the nose, the way its handle points. It stays level while the helicopter leans. */
   ray(h) {
     if (this.byGaze(this.app.game)) { const { cam } = this.app.view; return { p: cam.position, d: cam.getWorldDirection(new THREE.Vector3()) }; }
@@ -279,13 +296,21 @@ export class VR {
     // Shadows wait for a frame that draws no other picture.
     r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = false;
     if (both && turn === 0) {
-      this.picture(c.target, [...view.aimSmall(game, game.heli), view.field.beam].map(o => [o, false]));
+      const hide = [...view.aimSmall(game, game.heli), view.field.beam]; this.monitor(game, s); this.picture(c.target, hide.map(o => [o, false]));
     } else if (glass && turn === 1) {
       const m = this.rig.matrixWorld, p = mirror.at.applyMatrix4(m), d = mirror.d.transformDirection(m), up = mirror.up.transformDirection(m);
       view.place({ p, look: p.clone().add(d), up, fov: input.feel.vrMirrorWide });
       this.picture(c.reflected, [...view.heli.shell.map(o => [o, true]), ...[view.heli.cabin, view.nose, view.beam, view.under, view.aimRing, view.field.beam].map(o => [o, false])]);
     } else r.shadowMap.needsUpdate = turn === 2 || this.count % 2 === 0;
     r.render(view.s, this.cam);
+  }
+
+  /** What the screen draws over the camera's picture: whether it is good, the way to the story, and a small map of its sides. */
+  monitor(game, s) {
+    const on = this.filming(game), w = on && filmed(game); s.film.value = on ? 1 : 0; s.chart.value = w ? 1 : 0; if (!on) return;
+    const o = shot(game), c = this.app.view.small; c.updateMatrixWorld(); const v = c.worldToLocal(this.v.set(o.x, o.y, o.z)), long = Math.hypot(v.x, v.y) || 1;
+    s.good.value = o.wrong ? 0 : 1; s.arrow.value.set(...(o.wrong === 'frame' ? [v.x / long, v.y / long] : [0, 0]));
+    if (w) { s.sides.value = w.sides; s.face.value = w.angle; s.away.value = Math.min(1.6, Math.max(-1.6, (2 * w.away - w.near - w.far) / (w.far - w.near))); }
   }
 
   /** What was said last. It stays on the panel until something newer comes, but the answer to a button goes again. */
@@ -316,7 +341,7 @@ export class VR {
     const lamp = canLock(game) ? (game.lampOff ? 'Light on' : 'Light off') : canLight(game) ? (game.light ? 'Light off' : 'Light on') : 'No light by day', screenOn = s.slingView && !!look.name;
     this.pit.off = new Set(heat ? ['hook'] : []);
     return {
-      warn: warn || calm, calm: !warn && !!calm, brief: $('brief').textContent, frozen: !!game.frozen, mirror: s.vrMirror, air: game.gauge?.air && { ...game.gauge.air, text: inUnits(game.gauge.air.text) }, target: t, lit: lampLit(game) && !h.grounded, gaze: this.byGaze(game), on: { light: lampLit(game) && !h.grounded, heat: !!game.ir, sling: s.slingView, tablet: s.vrTablet, mirror: s.vrMirror },
+      warn: warn || calm, calm: !warn && !!calm, brief: $('brief').textContent, frozen: !!game.frozen, mirror: s.vrMirror, air: game.gauge?.air && { ...game.gauge.air, text: inUnits(game.gauge.air.text) }, target: t, shift: this.pit.shift, films: this.filming(game), camera: !!fieldOf(game)?.noLight || !!fieldOf(game)?.camera, lit: lampLit(game) && !h.grounded, gaze: this.byGaze(game), on: { light: lampLit(game) && !h.grounded, heat: !!game.ir, sling: s.slingView, tablet: s.vrTablet, mirror: s.vrMirror },
       craft: [['FUEL', `${Math.round(fuel * 100)}%`, fuel, fuel < 0.2 ? red : null], ['LOAD', $('lifting').textContent, this.sheet(game), lift.classList.contains('bad') ? red : lift.classList.contains('tight') ? gold : null]],
       data: [...(dwell > 0.02 ? [['Hold it', `${Math.round(dwell * 100)}%`, false]] : []), ...(t ? [[inUnits(t.label), lengthText(far), !!t.heavy]] : []), ...(under && under.gap < 30 ? [[`${under.name[0].toUpperCase()}${under.name.slice(1)} height`, under.text, false]] : []), ...cells], title: [$('job').textContent, $('medals').hidden ? '' : words($('medalNow'))].filter(Boolean).join(' · '), text: this.heard(game),
       screen: look.name ? look.title : '', screenOn, main: heat ? game.buttonLabel : game.buttonLabel || 'Hook',

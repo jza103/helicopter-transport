@@ -36,7 +36,7 @@ const LIST = {
   129: ['loading', 'Do you notice the crew turning the load for you? Is setting it down in the right place satisfying or fiddly? Are six loads the right number?'],
   130: ['treetop', 'Did you spot the model by yourself? Can you follow the voice beside you? Is the second tree a good next step or too hard?'],
   201: ['courier', 'Is it clear that every box starts fresh? Are five roofs the right length? Is sliding straight ahead forgiven enough?'],
-  202: ['news', 'Can you keep the story in the middle while you circle? Is the speedboat exciting or too much?'],
+  202: ['news', 'Is it clear which sides you have on film? In VR: is the picture on the screen large enough to aim by, and is it good that the camera then follows the story by itself?'],
   203: ['chase', 'Is losing the car behind a building exciting or annoying?'],
   204: ['rooftop', 'Are three units the right number? Do you notice the rougher air around the towers?'],
   205: ['shuttle', 'Is the raised deck a satisfying landing? Is the flight out over the sea too long?'],

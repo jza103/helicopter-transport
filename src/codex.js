@@ -338,7 +338,7 @@ export const CODEX = [
     id: 'news', chapter: 'people', title: 'The news helicopter', short: 'Live, from above', jobs: ['news'],
     real: ['A stabilized camera keeps the picture steady while the helicopter circles or hovers, sometimes for hours. The pilot avoids flying right over the story, because the camera is least steady when it looks straight down. They also keep the sun out of the picture.'],
     story: 'John Silva of the station KTLA in Los Angeles built the first one, the Telecopter. It flew on 3 July 1958. He had to get a ton of television equipment down to 167 kg.',
-    game: 'Your camera films the middle of your view, so you aim it and fly at the same time.',
+    game: 'Your camera films the middle of your view, so you aim it and fly at the same time. In VR you aim it with the thumbstick on the collective, and a screen shows the picture.',
     links: [['Smithsonian Air & Space', 'https://www.smithsonianmag.com/air-space-magazine/zoom-shot-57396049/']],
   },
   {

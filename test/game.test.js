@@ -48,7 +48,7 @@ import { crewSays } from '../src/marshal.js';
 import { MAPS, floorAt } from '../src/maps.js';
 import { BAR, inYard } from '../src/yard.js';
 import { load, shapeOf, POINTS, atPoint, hangs, nextStep, onLoad, pullStrap, strapsOn, strip, tie } from '../src/rigging.js';
-import { STOPS, shot } from '../src/cityjobs.js';
+import { STOPS, filmed, follow as tracks, shot } from '../src/cityjobs.js';
 import { PONTOON, SLIP } from '../src/city.js';
 import { fitFloats, offSwell, surfaceAt, swellOf } from '../src/floats.js';
 import { MAYDAY, ROUGH } from '../src/coastguard.js';
@@ -825,6 +825,19 @@ test('breaking news: circling the fire and following the boat with the story in 
     assert.equal(g.crashed, 0);
   }
   assert.ok(g.medals.news >= 2, `medal ${g.medals.news} after ${t.toFixed(0)} s, ${g.events.at(-1)?.text}`);
+});
+test('breaking news: a camera aimed by hand turns with the nose, follows the story once it has it, and every side has to be filmed', () => {
+  const g = startScenario('blaze', { ...all, wind: 'light' }), h = g.heli, cam = { yaw: 0, pitch: -0.5 }; g.held = false; let a, t = 0, turned = 0;
+  const see = () => { const k = 60, flat = Math.cos(cam.pitch), w = h.yaw + cam.yaw; g.sight = { x: h.x - Math.sin(w) * flat * k, y: h.y + Math.sin(cam.pitch) * k, z: h.z - Math.cos(w) * flat * k, screen: true }; };
+  see(); g.step({ ...centred, lever: h.lever }, STEP); cam.yaw = 1.5; see(); tracks(g, cam, false, STEP); assert.equal(cam.yaw, 1.5, 'off the story it stays where it was put'); assert.equal(shot(g).wrong, 'frame'); g.step({ ...centred, lever: h.lever }, STEP); assert.match(fieldOf(g).brief(g, g.field), /red arrow/);
+  const aimAt = o => { cam.yaw = Math.atan2(h.x - o.x, h.z - o.z) - h.yaw + 0.1; cam.pitch = Math.atan2(o.y - h.y, Math.hypot(o.x - h.x, o.z - h.z)); see(); }; aimAt(BLAZE);
+  for (; t < 200 && g.field.story === 'fire'; t += STEP) {
+    a = Math.atan2(h.x - BLAZE.x, h.z - BLAZE.z) + 0.55; g.step(pilot(g, { x: BLAZE.x + Math.sin(a) * 88, z: BLAZE.z + Math.cos(a) * 88 }, 62, 11)); tracks(g, cam, false, STEP); see();
+    const w = filmed(g); if (w && w.left < 11 && w.left > 1 && g.field.on) assert.match(fieldOf(g).brief(g, g.field), /to the right: \d+ of 12/); if (w) turned = Math.max(turned, 12 - w.left);
+  }
+  assert.ok(turned >= 11 && g.field.story === 'boat', `${turned} sides after ${t.toFixed(0)} s`); assert.ok(t > 30); assert.equal(filmed(g), null); aimAt(g.field.boat);
+  for (t = 0; t < 120 && !g.did('news'); t += STEP) { const b = g.field.boat; if (Math.hypot(b.x - h.x, b.z - h.z) > 120) aimAt(b); g.step(pilot(g, { x: b.x - Math.sin(b.yaw) * 70, z: b.z - Math.cos(b.yaw) * 70 }, 40, 24)); if (!g.field) break; tracks(g, cam, false, STEP); see(); }
+  assert.ok(g.did('news'));
 });
 test('breaking news: looking away, a building in between or a wild turn is not good footage; a camera operator helps thumbs', () => {
   const g = startScenario('blaze', { ...all, wind: 'off' }), h = g.heli, wrong = (o, s = BLAZE) => { Object.assign(h, { x: BLAZE.x + 80, z: BLAZE.z, y: 60, pitch: 0, roll: 0, yawV: 0, vrs: 0, ...o }); g.sight = middleOf(h, { y: BLAZE.y + 3, ...s }); return shot(g).wrong; };

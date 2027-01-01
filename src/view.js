@@ -608,8 +608,11 @@ export class View {
       c.fov = Math.min(60, Math.max(3, 2 * Math.atan(l.r * 1.15 / l.d) * 180 / Math.PI)); hidden = [this.heli.g, this.heli.cabin, this.nose];
     } else if (fieldOf(game)?.camera) {
       // The operator holds the story in the frame once it is close to the middle.
-      const o = shot(game), s = o.wrong === 'frame' ? { ...game.sight, y: Math.max(WATER, groundHeight(game.sight.x, game.sight.z)) } : o;
-      c.up.set(0, 1, 0); c.position.set(h.x, h.y - 0.5, h.z); c.lookAt(s.x, s.y, s.z); c.fov = Math.min(60, Math.max(8, 2 * Math.atan(o.r * 1.3 / o.d) * 180 / Math.PI)); hidden = [this.heli.g, this.heli.cabin, this.nose];
+      // In VR the picture is what the pilot aims by, so there it always shows where the camera really points.
+      const o = shot(game), s = (this.vr || o.wrong === 'frame') && game.sight ? game.sight : o;
+      c.up.set(0, 1, 0); c.position.set(h.x, h.y - 0.5, h.z); c.lookAt(s.x, s.y, s.z); 
+      // It zooms out as far as it takes to have the story in the picture again.
+      const close = 2 * Math.atan(o.r * 1.3 / o.d) * 180 / Math.PI, want = Math.min(60, Math.max(8, close, o.wrong === 'frame' ? o.off * 2.3 + 8 : 0)); this.zoom = c.fov = (this.zoom ?? want) + (want - (this.zoom ?? want)) * 0.2; hidden = [this.heli.g, this.heli.cabin, this.nose];
     } else {
       const b = game.carry ?? (this.basket.visible ? this.basket.position : game.hook), saw = game.rig === 'saw';
       place(gameCamera(h, { x: b.x, y: b.y + (saw ? BLADES / 2 : 0), z: b.z }, this.feel, saw, (x, z) => Math.max(WATER, groundHeight(x, z))));
@@ -733,7 +736,7 @@ export class View {
     let t = from;
     for (; t < from + 420; t += 3) if (hits(t)) break;
     if (t > from) for (let k = 1.5; k > 0.1; k /= 2) t += hits(t) ? -k : k; // on the surface, not up to 3 m behind it
-    return { x: p.x + d.x * t, y: p.y + d.y * t, z: p.z + d.z * t, from: { x: p.x, y: p.y, z: p.z } };
+    return { x: p.x + d.x * t, y: p.y + d.y * t, z: p.z + d.z * t, from: { x: p.x, y: p.y, z: p.z }, screen: !!this.vr?.byHand(h) };
   }
 
   /** Mouse drag, in pixels. */

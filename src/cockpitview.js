@@ -24,7 +24,8 @@ export const MIRROR = { at: [0.34, -0.45, -1.9], hinge: [0.34, -1.12, -1.8], siz
 function guide(what, side, held, say, wrist) {
   const [low, high] = side === 'left' ? ['X', 'Y'] : ['A', 'B'], hold = held ? [] : [['Grip', 'Take hold']];
   if (what === 'cyclic') return [...hold, [wrist ? 'Lean' : 'Move', 'Cyclic'], ['Twist', 'Pedals'], [low, 'Trim here'], [`Hold ${low}`, 'Trim off'], [high, say.main || 'Hook'], [`Hold ${high}`, 'Settings'], ['Stick', 'Nudge trim']];
-  if (what === 'lever') return [...hold, [low, say.frozen ? 'Fly on' : 'Freeze'], [`Hold ${low}`, 'Pedal trim off'], [high, say.screenOn ? 'Screen off' : 'Screen'], [`Hold ${high}`, 'Settings'], ['Stick', 'Pedal trim']];
+  if (what === 'lever' && say.shift) return [['Trigger', say.camera ? 'Camera' : 'Light'], ['Stick', 'Aim it'], ['Press', 'Straight ahead'], [low, say.frozen ? 'Fly on' : 'Freeze'], [high, say.screenOn ? 'Screen off' : 'Screen']];
+  if (what === 'lever') return [...hold, [low, say.frozen ? 'Fly on' : 'Freeze'], [`Hold ${low}`, 'Pedal trim off'], [high, say.screenOn ? 'Screen off' : 'Screen'], [`Hold ${high}`, 'Settings'], ['Stick', 'Pedal trim'], ['+ Trigger', say.camera ? 'Aim camera' : 'Aim light']];
   return [[held ? 'Turn' : 'Grip', what === 'lamp' ? 'Aim' : 'Aim the mirror'], ['Trigger', what === 'lamp' ? say.lamp : say.mirror ? 'Fold away' : 'Turn to me']];
 }
 
@@ -224,9 +225,27 @@ export class CockpitView {
     // The second screen, low beside the panel. It is only there while it is switched on and has something to show.
     const frame = this.frame = put(g, new THREE.Group(), 0.44, -0.47, -0.55); frame.rotation.set(-0.25, -0.62, 0, 'YXZ'); put(frame, plate(0.25, 0.28, { ...look, corner: Math.min(look.corner, 0.02) }, 0.014, hood), 0, -0.012, -0.009);
     this.target = shared.target;
-    this.screen = put(frame, new THREE.Mesh(new THREE.PlaneGeometry(0.23, 0.23), new THREE.ShaderMaterial({ uniforms: { map: { value: this.target.texture }, gray: { value: 0 }, on: { value: 0 } },
+    this.screen = put(frame, new THREE.Mesh(new THREE.PlaneGeometry(0.23, 0.23), new THREE.ShaderMaterial({ uniforms: { map: { value: this.target.texture }, gray: { value: 0 }, on: { value: 0 }, film: { value: 0 }, good: { value: 0 }, arrow: { value: new THREE.Vector2() }, chart: { value: 0 }, sides: { value: Array(12).fill(0) }, face: { value: 0 }, away: { value: 0 } },
       vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'uniform sampler2D map; uniform float gray, on; varying vec2 at; void main() { vec3 c = texture2D(map, at).rgb; c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1)) * 1.3), gray); gl_FragColor = vec4(mix(vec3(0.012, 0.02, 0.026), c, on), 1.0);\n#include <colorspace_fragment>\n}' })), 0, 0.01, 0);
+      // While filming: corners of the frame, green when the picture is good, a red arrow towards a story that is out of it, and a
+      // map of the fire with its sides, green where they are on film. The helicopter is the gold dot, always at the bottom.
+      fragmentShader: `uniform sampler2D map; uniform float gray, on, film, good, chart, face, away, sides[12]; uniform vec2 arrow; varying vec2 at;
+        void main() {
+          vec3 c = texture2D(map, at).rgb; c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1)) * 1.3), gray); vec2 p = at * 2.0 - 1.0;
+          if (film > 0.5) {
+            vec3 green = vec3(0.04, 0.6, 0.14), red = vec3(0.75, 0.05, 0.02), paper = vec3(1.0, 0.9, 0.78); vec2 q = abs(p); float edge = max(q.x, q.y);
+            if (edge > 0.93 && edge < 0.975 && min(q.x, q.y) > 0.62) c = good > 0.5 ? green : red;
+            if (good < 0.5 && dot(arrow, arrow) > 0.5) { float along = dot(p, arrow) - 0.4, side = abs(dot(p, vec2(-arrow.y, arrow.x))), d = along < 0.18 ? max(side - 0.06, -along) : max(side - (0.45 - along) * 0.8, 0.18 - along); if (along < 0.45 && d < 0.035) c = d < 0.0 ? red : paper; }
+            else if (edge < 0.07 && min(q.x, q.y) < 0.01) c = paper;
+            vec2 m = (p - vec2(-0.64, -0.64)) / 0.3; float r = length(m);
+            if (chart > 0.5 && r < 1.08) {
+              float a = atan(m.x, -m.y) + face, k = mod(a, 6.2831853) / 6.2831853 * 12.0, part = fract(k); int i = int(min(k, 11.0)); c = mix(c, vec3(0.01, 0.017, 0.022), 0.75);
+              if (r > 0.62 && r < 0.98 && part > 0.05 && part < 0.95) c = sides[i] >= 1.0 ? green : paper * (0.28 + 0.3 * sides[i]);
+              if (max(abs(m.x), abs(m.y)) < 0.2) c = vec3(0.95, 0.28, 0.04);
+              if (length(m - vec2(0.0, -0.8 - 0.16 * away)) < 0.11) c = vec3(1.0, 0.57, 0.12);
+            }
+          }
+          gl_FragColor = vec4(mix(vec3(0.012, 0.02, 0.026), c, on), 1.0);\n#include <colorspace_fragment>\n}` })), 0, 0.01, 0);
     this.title = new Sign(0.23, 0.026, 460, 52); put(frame, this.title.m, 0, -0.122, 0);
 
     // What the hands hold.
@@ -249,7 +268,7 @@ export class CockpitView {
 
     // Cards: what the buttons on a control do, and the setting that the thumbstick is changing.
     this.guides = {}; for (const [k, x, y, z, turn] of [['cyclic', 0.19, -0.6, -0.36, -0.35], ['lever', -0.165, -0.7, -0.3, 0.1], ['lamp', -0.375, -0.13, -0.6, 0.35], ['knob', 0.225, -0.13, -0.6, -0.25]]) {
-      const rows = { cyclic: 8, lever: 7 }[k] ?? 2, s = new Sign(0.19, 0.0225 * rows, 380, 45 * rows); put(g, s.m, x, y, z).rotation.set(rows > 2 ? -0.75 : -0.15, turn, 0, 'YXZ'); s.m.material.transparent = true; s.m.visible = false; this.guides[k] = s;
+      const rows = { cyclic: 8, lever: 8 }[k] ?? 2, s = new Sign(0.19, 0.0225 * rows, 380, 45 * rows); put(g, s.m, x, y, z).rotation.set(rows > 2 ? -0.75 : -0.15, turn, 0, 'YXZ'); s.m.material.transparent = true; s.m.visible = false; this.guides[k] = s;
     }
     this.card = new Sign(0.36, 0.15, 1080, 450); put(g, this.card.m, 0, -0.125, -0.6).rotation.x = -0.15; this.card.m.visible = false;
 
@@ -342,7 +361,7 @@ export class CockpitView {
     });
     this.airBox.visible = !!say.air; if (say.air) this.air.show(say.air.text + say.air.good, (x, W, H) => { x.fillStyle = say.air.good ? '#2f7e6d' : '#23313a'; x.fillRect(0, 0, W, H); write(x, 'AIR TEMP', W / 2, 30, 34, '#ffc861'); write(x, say.air.text, W / 2, 106, 108, '#fff6e6', 'center', W - 16); });
     this.fresh = say.text !== this.said ? (this.said = say.text, say.text ? game.time + 4 : 0) : this.fresh; this.mission(say, this.fresh > game.time);
-    const big = 0.78 * f.vrScreen; this.frame.visible = say.screenOn; this.frame.scale.setScalar(big); this.frame.position.set(0.345 + 0.125 * big, -0.36 - 0.128 * big, -0.55);
+    const big = 0.78 * f.vrScreen * (say.films ? 1.45 : 1); this.frame.visible = say.screenOn; this.frame.scale.setScalar(big); this.frame.position.set(0.345 + 0.125 * big, -0.36 - 0.128 * big, -0.55);
     this.title.show(say.screen, (x, W, H) => { x.fillStyle = '#10161a'; x.fillRect(0, 0, W, H); write(x, say.screen, W / 2, H / 2 + 2, 36, '#fff6e6', 'center', W - 10); });
 
     for (const b of BUTTONS) {

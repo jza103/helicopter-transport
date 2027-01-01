@@ -32,6 +32,7 @@ export const SECTIONS = [
     ['vrSnap', 'On foot: turning', 'In steps', 'Smooth'],
     ['vrLabels', 'Names of the buttons beside each control'],
     ['vrTablet', 'Tablet beside the panel while flying. Menus always open on it', 'Shown', 'Put away'],
+    ['vrFollow', 'Filming: the camera follows the story once it is in the picture', 'Follows', 'By hand only'],
     ['vrMirror', 'Mirror outside, to see under the helicopter', 'Turned to you', 'Folded away'],
   ] },
 ];

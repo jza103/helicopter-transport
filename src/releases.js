@@ -2,6 +2,17 @@
 // and keeps the older ones. Each line starts with the mission numbers it is about, so it can be read while play-testing.
 export const RELEASES = [
   {
+    version: '0.72', date: '2026-12-31',
+    notes: [
+      'VR: hold the collective and its trigger, and its thumbstick aims the searchlight or the camera. A light push is slow, for fine aiming. Press the thumbstick to point it straight ahead. Without the trigger it trims the pedals as before.',
+      '202, VR: the screen beside the panel now shows what the news camera films, larger than usual, and comes on by itself. Its corners are green while the picture is good, and a red arrow points to the story when it is out of the picture.',
+      '202, VR: once the story is in the picture, the camera follows it, so you can fly. Push the thumbstick to take it away. To do it all by hand, switch this off under Controls, VR, Filming.',
+      '202: you now see which sides of the warehouse are on film. A ring around the building turns green piece by piece, and so does a small one on the VR screen or around the middle of the view. You are always at its bottom, facing the fire. All 12 sides are needed, where two thirds of the circle used to be enough.',
+      '110, 121, VR: here the infrared camera still looks where you look, until you turn it with the thumbstick. Press the thumbstick to give it back to your eyes.',
+      'VR: the turning speed of the light and camera is a setting, also while you hold Y on the collective.',
+    ],
+  },
+  {
     version: '0.71', date: '2026-12-31',
     notes: [
       'Units: pick metric, imperial or aviation units, or mix your own, under Settings, Units. Speed can be km/h, mph or knots, climb m/s, ft/min or knots, heights and distances meters or feet, weight kg or lb, temperature °C or °F. They count everywhere: gauges, readouts, messages, medals and sliders.',

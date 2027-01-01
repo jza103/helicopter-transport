@@ -48,7 +48,7 @@ Open the page in the browser of a Quest 3, or in Chrome or Edge on a computer wi
 
 - Squeeze a grip to take hold of a control. The right hand holds the cyclic: move your hand forward, back or sideways to tilt, twist it for the pedals. Under Settings, Controls, VR, it can follow your wrist instead. The left hand pulls the collective up and pushes it down.
 - Cyclic: A trims the lean where you hold it, hold A to take the trim off. B works the hook. The thumbstick nudges the trim.
-- Collective: X freezes the helicopter in a steady hover, and flies on from it. Hold X to take the pedal trim off. Y turns the sling screen on and off. The thumbstick trims the pedals.
+- Collective: X freezes the helicopter in a steady hover, and flies on from it. Hold X to take the pedal trim off. Y turns the sling screen on and off. The thumbstick trims the pedals. Hold the trigger and it aims the searchlight or the camera instead; press it then to point straight ahead.
 - Hold B or Y and move that thumbstick to change settings in flight, such as sensitivity or vibration: up and down pick one, left and right change it, the lower button puts it back. The value shows above the panel.
 - Settings on the tablet, or the light blue button beside the collective, opens every VR setting while you fly. Point at the tablet and use that hand's thumbstick to scroll; pull the trigger on a slider and drag it.
 - With an empty hand, tap B or Y for the menu, or hold it and use the thumbstick to change settings, on foot too.
@@ -60,7 +60,7 @@ Open the page in the browser of a Quest 3, or in Chrome or Edge on a computer wi
 - To press a cockpit button, put a fingertip on it and pull the trigger. The orange and blue ones beside the collective set its height and the seat's.
 - The panel carries what you need in flight: the strip on top shows what to do now or a warning, the screen below it fuel, load, how far the job is and the last message. The compass has a gold mark for the target and blue waves for where the swell comes from.
 - The tablet comes with the menus. The Tablet button on the panel keeps it in view while you fly. Touch it or point at it, and pull a trigger. The Screen button hides the second screen.
-- The yellow lamp on top of the panel is a handle: hold it and point your hand to aim the searchlight or the camera. The trigger switches the light. The Infrared button puts infrared goggles on or takes them off, in any job, and both work at the same time.
+- The yellow lamp on top of the panel is a handle: hold it and point your hand to aim the searchlight or the camera. The thumbstick on the collective does the same while you hold its trigger. The trigger switches the light. The Infrared button puts infrared goggles on or takes them off, in any job, and both work at the same time.
 - A mirror ahead of the nose shows what is under you. The blue knob at the right end of the panel aims it, and its trigger folds the mirror away.
 
 Pause, Settings, Units switches between metric, imperial and aviation units, or any mix of them.
