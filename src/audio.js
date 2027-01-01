@@ -1,6 +1,8 @@
 // All sound is synthesised: blade slap, wind, rain, warning tones. No steady tones: they grate after a minute.
 import { AIRCRAFT } from './aircraft.js';
 
+const SOFT = 70; // Hz, how fast the level of the blade beat may change
+
 export class Sound {
   constructor() { this.muted = false; }
 
@@ -23,7 +25,10 @@ export class Sound {
     this.slap = noise('lowpass', 240);
     this.rain = noise('highpass', 1800);
     this.lfo = c.createOscillator(); this.lfo.type = 'sawtooth'; this.lfo.frequency.value = 11;
-    this.depth = c.createGain(); this.depth.gain.value = 0; this.lfo.connect(this.depth).connect(this.slap.g.gain); this.lfo.start();
+    this.depth = c.createGain(); this.depth.gain.value = 0; 
+    // The sawtooth drops in an instant, and a level that jumps clicks: eleven times a second, that is a crackle.
+    const round = c.createBiquadFilter(); round.type = 'lowpass'; round.frequency.value = SOFT;
+    this.lfo.connect(round).connect(this.depth).connect(this.slap.g.gain); this.lfo.start();
     this.beepAt = 0;
   }
 

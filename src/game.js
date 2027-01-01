@@ -22,7 +22,7 @@ import { besideRig, strip, tie } from './rigging.js';
 import { canGetOut, footBrief, footButton, footLabel, footReady, footTarget, getOut, holdHook, stepWalk } from './foot.js';
 import { stepMarshals } from './marshal.js';
 import { findTarget, stepFinds, welcome } from './finds.js';
-import { accept, afterJob, callTarget, newCalls, openMap, ringing, stepCalls } from './calls.js';
+import { AT_BASE, accept, afterJob, callTarget, newCalls, openMap, ringing, stepCalls } from './calls.js';
 import { atHome, freeLoads, noStones } from './trail.js';
 import { award, noteCraft, readWings } from './craftmedals.js';
 import { MAPS, deckUnder, floorAt, walls } from './maps.js';
@@ -94,6 +94,8 @@ export class Game {
   /** What the controls of both seats show while a student flies too, or null when the player's own hands are all there is. */
   get given() { return this.field?.hands ?? null; }
   get inLesson() { return this.current?.kind === 'lesson'; }
+  /** Parked on the map's first pad. */
+  get atBase() { const h = this.heli, p = this.home; return h.y - groundHeight(h.x, h.z) < 0.5 && Math.hypot(h.vx, h.vy, h.vz) < 1 && Math.hypot(h.x - p.x, h.z - p.z) < this.place.pads[0].r; }
   get canPick() { return !this.walk && (!(this.carry || this.heli?.cabin) || this.inLesson) && !this.aboard && !this.tour && !this.crashed; }
   // With one job left to do, it starts by itself.
   moveOn(open = allOpen(this)) {
@@ -142,6 +144,11 @@ export class Game {
   pick(id) {
     const j = jobOf(id);
     if (!j || !this.canPick || !isOpen(this, j)) return false;
+    // Robin gets in at the base, never in mid air. From another map the helicopter arrives there anyway.
+    if (j.kind === 'teach' && j.map === this.map) {
+      if (this.current === j) this.placeAtPad('base');
+      else if (!this.atBase) { this.emit('miss', AT_BASE); return false; }
+    }
     this.seek = null; this.begin(id); this.dress();
     return true;
   }

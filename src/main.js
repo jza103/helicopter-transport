@@ -15,7 +15,7 @@ import { pullStrap, strapAtHand } from './rigging.js';
 import { door } from './foot.js';
 import { tailWarning } from './guests.js';
 import { canLight, canLock, fieldOf, wearHeat } from './field.js';
-import { accept, callBrief, isWaiting, listening } from './calls.js';
+import { AT_BASE, accept, callBrief, isWaiting, listening } from './calls.js';
 import { findBrief, freeBrief, quarry, switchLamp, toggleLight } from './finds.js';
 import { canFloat, fitFloats, floatWarning, swellOf } from './floats.js';
 import { FINDS, findOf } from './findlist.js';
@@ -317,7 +317,10 @@ function openJobs(from, school = game.schooled || game.inLesson, map = school ? 
       if (open && !game.did(j.id) && leadsText(game, j)) lines.splice(1, 0, leadsText(game, j));
       if (open && suitText(game, j)) lines.splice(1, 0, suitText(game, j));
       if (j.bonus) lines.unshift('A bonus find. Nothing else waits for it.');
-      card(dev.named(j), lines, !open ? (j.found ? 'Not found yet' : 'Locked') : here ? 'Start over' : medal ? 'Fly again' : isWaiting(game, j.id) ? 'Waiting for you' : 'Start', open && can ? () => { if (game.pick(j.id)) { showResult(null); saveGame(); closeJobs(true); clearToasts(); if (!game.inLesson) toast(better(game, j) ? `${j.title}. The ${better(game, j)} suits this job better. Switch in the Hangar.` : j.title); } } : null, medal);
+      // A lesson starts at the base, so say that and do not offer the button.
+      const away = open && can && j.kind === 'teach' && j.map === game.map && !here && !game.atBase;
+      if (away) lines.unshift(AT_BASE);
+      card(dev.named(j), lines, !open ? (j.found ? 'Not found yet' : 'Locked') : here ? 'Start over' : medal ? 'Fly again' : away ? 'Land at the base first' : isWaiting(game, j.id) ? 'Waiting for you' : 'Start', open && can && !away ? () => { if (game.pick(j.id)) { showResult(null); saveGame(); closeJobs(true); clearToasts(); if (!game.inLesson) toast(better(game, j) ? `${j.title}. The ${better(game, j)} suits this job better. Switch in the Hangar.` : j.title); } } : null, medal);
     }
   }
   // Coming from the world map with a job in mind, that one stands first.

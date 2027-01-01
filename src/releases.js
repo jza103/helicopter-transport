@@ -2,6 +2,17 @@
 // and keeps the older ones. Each line starts with the mission numbers it is about, so it can be read while play-testing.
 export const RELEASES = [
   {
+    version: '0.70', date: '2026-12-31',
+    notes: [
+      '123, 124: Robin only gets in at the base. Taken in the air, the call now asks you to land on the base pad first, and it waits for you. Robin can no longer appear beside you mid flight.',
+      'Sound: the steady crackle should be gone. It came from the beat of the blades, which jumped eleven times a second.',
+      'Loads and the hook now cast a shadow straight down, whatever the time of day. It gets darker and tighter as they come down, and the ring on the ground closes in around them.',
+      'The red ring of the target is now drawn in the mirror and on the second screen too, in VR and on a flat screen.',
+      'VR: the instrument panel says how high your load or hook is above the ground.',
+      'VR: the map and notebook now write medals in words, such as “3 gold, 4 silver, 10 of 30 jobs done”. Before, the tablet left out the medal dots and showed bare numbers.',
+    ],
+  },
+  {
     version: '0.69', date: '2026-12-30',
     notes: [
       '123: Robin now says what they are trying to do, which is what you just showed: hold 10 m, stay above a ring, or keep the nose on a marker. A marker shows where, and after you put a mistake right, Robin goes back to it.',

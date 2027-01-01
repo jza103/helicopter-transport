@@ -15,6 +15,14 @@ function hanging(g) {
   return g.hook && { hook: 1, bucket: 1, hoist: g.winch > 1, rope: 1 }[g.rig] ? [{ hook: 'hook', bucket: 'bucket', hoist: 'basket', rope: 'basket' }[g.rig], g.hook] : null;
 }
 
+const meters = gap => (gap < 0.15 ? 'touching' : `${gap < 10 ? gap.toFixed(1) : Math.round(gap)} m`);
+/** How far what hangs lowest is above the ground: { name, gap in m, text }, or null with nothing hanging. */
+export function below(g) {
+  const low = hanging(g); if (!low) return null;
+  const gap = over(g, low[1]);
+  return { name: low[0], gap, text: meters(gap) };
+}
+
 const at = new THREE.Vector3(), side = new THREE.Vector3();
 export function drawCallout(g, view, on) {
   const box = $('callout'), h = g.heli, air = g.gauge?.air, feel = strainOf(g);
@@ -24,10 +32,10 @@ export function drawCallout(g, view, on) {
 
   $('radar').hidden = !high;
   if (high) {
-    const low = hanging(g), gap = low && over(g, low[1]);
+    const low = below(g);
     num('radarNow', `${h.agl < 10 ? h.agl.toFixed(1) : Math.round(h.agl)} m`);
     $('radarLoad').hidden = !low;
-    if (low) num('radarLoad', `${low[0]} ${gap < 0.15 ? 'touching' : `${gap < 10 ? gap.toFixed(1) : Math.round(gap)} m`}`);
+    if (low) num('radarLoad', `${low.name} ${low.text}`);
   }
   $('warmth').hidden = !air;
   if (air) { num('warmthNow', air.text); num('warmthSay', air.say); $('warmthBar').style.height = `${Math.round(air.share * 100)}%`; $('warmth').classList.toggle('good', air.good); }

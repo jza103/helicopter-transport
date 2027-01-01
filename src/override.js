@@ -95,6 +95,7 @@ export function goTo(g, id) {
   if (g.did(id)) { for (const o of after(id)) if (g.did(o)) setState(g, o, 0); } else for (const o of before(id)) if (!g.did(o)) setMedal(g, o, 1);
   if (!isOpen(g, jobOf(id))) unlock(g, id);
   if (jobOf(id).craft && !g.owns(jobOf(id).craft)) giveCraft(g, jobOf(id).craft);
+  if (jobOf(id).kind === 'teach' && jobOf(id).map === g.map) g.placeAtPad('base'); // lessons start at the base
   if (!g.pick(id)) return false;
   if (needsNoLine(g) && g.rig !== 'none') fit(g, 'none');
   if (!g.inLesson) g.placeAtPad();
