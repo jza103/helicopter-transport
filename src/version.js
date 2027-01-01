@@ -1,2 +1,2 @@
 // Shown on screen at all times. Raise it with every update, then run the build.
-export const VERSION = '0.71';
+export const VERSION = '0.72';

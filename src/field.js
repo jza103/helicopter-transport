@@ -48,6 +48,8 @@ export function wearHeat(g, worn = false) { g.ir = !g.ir; g.goggles = g.ir && wo
 /** The job no longer needs infrared. */
 export function stowHeat(g) { if (!g.goggles) g.ir = false; }
 export function heatLabel(g) { return g.ir ? 'Infrared off' : 'Infrared'; }
+/** What aims the light: a hand in VR, or else the view. */
+export const aimText = g => (g.sight?.screen ? 'Aim the light with the trigger and thumbstick on the collective, or by its handle.' : 'The light points at the middle of your view.');
 /** Why the light does not reach what is below. `move` is what helps against the distance. */
 export function tooDim(g, move = 'Move closer') { return g.lampOff ? 'Your searchlight is off. Switch it on.' : `Too far away for the light. ${move}.`; }
 /** Locks the light on the spot it falls on now, or gives it back to the view. */
@@ -139,7 +141,7 @@ const search = {
     if (f.found) return f.on ? `Hold it there. The ground team is ${Math.ceil(70 * (1 - f.team))} m away.` : f.lamp?.power > 0 ? 'The light slipped off. Bring it back to the hiker.' : tooDim(g);
     if (far(g.heli, f.area) > f.area.r + 40) return PARTIES[f.n].brief;
     if (g.ir && !f.seen) return 'Warm things glow white. Rest the light on one to see what it is.';
-    return f.seen > 0.05 ? 'Something is there. Hold the light on it until you can tell what it is.' : 'The light points at the middle of your view. Rest it on anything warm. Rocks hide whoever sits behind them.';
+    return f.seen > 0.05 ? 'Something is there. Hold the light on it until you can tell what it is.' : `${aimText(g)} Rest it on anything warm. Rocks hide whoever sits behind them.`;
   },
   gauge: (g, f) => (f.found ? { name: 'Time lit', text: Math.round(share(f)) + '%', bad: !f.on, extra: ['Right now', f.on ? 'lit' : 'not lit'] } : null),
   dwell: (g, f) => (f.found ? 0 : f.seen),
@@ -219,7 +221,7 @@ const chase = {
     if (!f.on) {
       const o = f.runner ?? f.car;
       if (clearTo(g.heli, { x: o.x, y: groundHeight(o.x, o.z) + 1, z: o.z }) < 1) return 'A building is in the way. Climb, or get above the street.';
-      return f.lamp?.power > 0 ? 'Put the middle of your view on the suspect.' : tooDim(g);
+      return f.lamp?.power > 0 ? (g.sight?.screen ? 'Put the light on the suspect.' : 'Put the middle of your view on the suspect.') : tooDim(g);
     }
     if (f.runner) return 'Good. The officers are closing in on foot.';
     const turn = f.car.next !== f.car.way && GRID.gap - f.car.at < 40;

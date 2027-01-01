@@ -3,7 +3,7 @@
 import { TUNE as T } from './tuning.js';
 import { ROOFS } from './city.js';
 import { WATER } from './world.js';
-import { heatLabel, lamp, stowHeat, tooDim, wearHeat } from './field.js';
+import { aimText, heatLabel, lamp, stowHeat, tooDim, wearHeat } from './field.js';
 import { discomfort, stowed } from './missions.js';
 import { roofAdvice, settled, tooHeavy } from './cityjobs.js';
 
@@ -82,7 +82,7 @@ export const overboard = {
     if (g.lampOff && g.ir) return 'Warm things glow white. Switch your searchlight on and hold it on one.';
     if (!(f.lamp?.power > 0)) return tooDim(g);
     if (g.ir && f.seen <= 0.2) return 'Warm things glow white. Hold the light on one to see what it is.';
-    return f.seen > 0.2 ? 'Someone is waving. Hold the light still.' : 'The light points at the middle of your view. Seals are warm too, so check what you find.';
+    return f.seen > 0.2 ? 'Someone is waving. Hold the light still.' : `${aimText(g)} Seals are warm too, so check what you find.`;
   },
   gauge: (g, f) => (f.begun ? { name: 'Warmth', whole: true, text: `${Math.round(clamp(f.left, 0, 100))}%`, bad: f.left < 45 } : null),
 };

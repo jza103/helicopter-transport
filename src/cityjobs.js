@@ -60,7 +60,8 @@ export const courier = {
 
 /* ---- Breaking news ---- */
 const FRAME = 9, HELP = 28; // degrees off the middle that still count, and what a camera operator evens out for thumbs
-const SECTOR = 15, AROUND = 16, CHASE = 40; // degrees in a slice of the circle, slices needed, s of the boat
+export const SIDES = 12; // slices of the circle around the fire
+const SLICE = 2 * Math.PI / SIDES, LONG = 1, CHASE = 40; // radians in a slice, s of good picture each needs, s of the boat
 const FIT = 3; // s with the collective down while the camera goes on
 const BOAT = { x: 430, z: -60, wide: 105, long: 250, speed: 12 };
 const STORIES = {
@@ -79,7 +80,7 @@ const subject = f => (f.story === 'boat' ? f.boat : { ...BLAZE, y: BLAZE.y + 3 }
 /** The picture right now: how far the story is off the middle, and what is wrong with it. */
 export function shot(g, f = g.field) {
   const h = g.heli, o = subject(f), s = g.sight ?? { x: h.x - Math.sin(h.yaw) * 60, z: h.z - Math.cos(h.yaw) * 60 }, y = Math.max(WATER, groundHeight(s.x, s.z));
-  const a = [s.x - h.x, y - h.y, s.z - h.z], b = [o.x - h.x, o.y - h.y, o.z - h.z], d = Math.hypot(...b), long = Math.hypot(...a) || 1;
+  const a = [s.x - h.x, (s.y ?? y) - h.y, s.z - h.z], b = [o.x - h.x, o.y - h.y, o.z - h.z], d = Math.hypot(...b), long = Math.hypot(...a) || 1;
   let off = Math.acos(clamp((a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (long * d), -1, 1)) * 180 / Math.PI;
   if (g.crewLight) off = Math.max(0, off - HELP);
   const k = STORIES[f.story], hidden = clearTo(h, o) < 1;
@@ -89,11 +90,36 @@ export function shot(g, f = g.field) {
   const wrong = h.grounded ? 'ground' : off > FRAME + 3 * slack ? 'frame' : hidden ? 'hidden' : d < k.near - 5 * slack ? 'near' : d > k.far + 10 * slack ? 'far' : shaky ? 'shaky' : '';
   return { ...o, d, off, wrong, r: 14 };
 }
+/** Which sides of the fire are on film, for the maps of it: 0 to 1 for each slice, and the direction of the helicopter from the fire. */
+export function filmed(g) {
+  const f = g.field; if (g.current?.kind !== 'news' || !f?.fitted || f.story !== 'fire') return null;
+  const h = g.heli, sides = (f.sides ??= Array(SIDES).fill(0));
+  return { sides: sides.map(s => Math.min(1, s / LONG)), left: sides.filter(s => s < LONG).length, angle: Math.atan2(h.x - BLAZE.x, h.z - BLAZE.z), away: f.shot?.d ?? 999, ...STORIES.fire, on: f.on };
+}
+const sliceAt = a => Math.floor((a + 4 * Math.PI) / SLICE) % SIDES;
+/** The shorter way round to a side that is not on film, for someone facing the fire. Empty when the last one is right here. */
+function wayRound({ sides, angle }, h) {
+  // Nobody is sent back the way they came for one side less.
+  const onward = h.vx * Math.cos(angle) - h.vz * Math.sin(angle), keep = way => (onward * way > 2 ? 2 : 0), here = sliceAt(angle), part = ((angle + 4 * Math.PI) / SLICE) % 1;
+  const gap = (way, from) => { for (let n = 1; n < SIDES; n++) if (sides[(here + way * n + SIDES) % SIDES] < 1) return n + from; return Infinity; };
+  const right = gap(1, -part) - keep(1), left = gap(-1, part - 1) - keep(-1); return right === Infinity && left === Infinity ? '' : right <= left ? 'right' : 'left';
+}
+/**
+ * A camera aimed by hand, in VR. `cam` is { yaw, pitch } from the nose. It turns with the helicopter, until the story is in the
+ * picture: from then on it follows the story by itself, as a news camera can. `moved` says that a hand is turning it.
+ */
+export function follow(g, cam, moved, dt) {
+  const f = g.field, h = g.heli; if (moved || !f.shot || f.story === 'end' || h.grounded) return;
+  const o = subject(f), s = shot(g, f); if (s.off > FRAME) return;
+  const round = a => Math.atan2(Math.sin(a), Math.cos(a)), k = 1 - Math.exp(-4 * dt);
+  const yaw = Math.atan2(h.x - o.x, h.z - o.z) - h.yaw, pitch = Math.atan2(o.y - h.y, Math.hypot(o.x - h.x, o.z - h.z));
+  cam.yaw = round(cam.yaw + round(yaw - cam.yaw) * k); cam.pitch = clamp(cam.pitch + (pitch - cam.pitch) * k, -1.5, 0.35);
+}
 const footage = f => (f.total > 0 ? 100 * f.lit / f.total : 100);
 export const news = {
   camera: true, dark: () => 0,
   searching: f => !!f.fitted,
-  start() { const boat = { a: 1.2, x: 0, z: 0, yaw: 0 }; sail(boat, 0); sail(boat, 0.1); return { story: 'fire', fitted: false, held: 0, live: false, seen: new Set(), secs: 0, lit: 0, total: 0, boat, on: false }; },
+  start() { const boat = { a: 1.2, x: 0, z: 0, yaw: 0 }; sail(boat, 0); sail(boat, 0.1); return { story: 'fire', fitted: false, held: 0, live: false, sides: Array(SIDES).fill(0), secs: 0, lit: 0, total: 0, boat, on: false }; },
   step(g, f, dt) {
     sail(f.boat, dt);
     if (f.story === 'end') return;
@@ -104,13 +130,13 @@ export const news = {
     }
     const s = (f.shot = shot(g, f));
     f.on = !s.wrong;
-    if (!f.live) { if (f.on) { f.live = true; g.emit('delivered', f.story === 'fire' ? 'We are live. Circle the fire and show it from all sides.' : 'Back on air. Stay with the boat.'); } return; }
+    if (!f.live) { if (f.on) { f.live = true; g.emit('delivered', f.story === 'fire' ? 'We are live. Circle the fire until every piece of the ring is green. A green piece is a side you have on film.' : 'Back on air. Stay with the boat.'); } return; }
     if (g.heli.grounded) return;
     f.total += dt; if (!f.on) return;
     f.lit += dt;
     if (f.story === 'fire') {
-      f.seen.add(Math.floor((Math.atan2(g.heli.x - s.x, g.heli.z - s.z) * 180 / Math.PI + 180) / SECTOR) % 24);
-      if (f.seen.size >= AROUND) { f.story = 'boat'; f.live = false; f.on = false; g.emit('delivered', 'Great pictures. Now a stolen speedboat is racing around the harbor. Get out there.'); }
+      (f.sides ??= Array(SIDES).fill(0))[sliceAt(Math.atan2(g.heli.x - s.x, g.heli.z - s.z))] += dt;
+      if (f.sides.every(t => t >= LONG)) { f.story = 'boat'; f.live = false; f.on = false; g.emit('delivered', 'Great pictures. Now a stolen speedboat is racing around the harbor. Get out there.'); }
     } else if ((f.secs += dt) >= CHASE) f.story = 'end';
   },
   zone: (g, f) => (f.fitted ? null : { ...g.home, r: 9 }),
@@ -119,14 +145,18 @@ export const news = {
   result: (g, f) => `Good footage ${Math.round(footage(f))}% of the time.`,
   target(g, f) { if (f.story === 'end') return null; if (!f.fitted) return { ...g.home, label: 'Have the camera fitted' }; const o = subject(f); return { x: o.x, y: o.y, z: o.z, label: f.story === 'fire' ? 'Warehouse fire' : 'Speedboat' }; },
   brief(g, f) {
-    const s = f.shot, k = STORIES[f.story];
+    const s = f.shot, k = STORIES[f.story], screen = g.sight?.screen; // aimed by hand, with the picture on a screen in the cockpit
     if (!f.fitted) return f.held > 0 ? 'Stay down while the TV crew fits the camera.' : 'The TV crew waits at the heliport with the camera. Land there and lower the collective.';
-    if (!s || s.d > k.far + 60) return f.story === 'fire' ? 'A warehouse burns at the dock, and you carry the camera. It films the middle of your view.' : 'The boat is out on the water, east of the dock.';
-    const fix = { ground: 'Take off to get back on air.', frame: `Put ${k.name} in the middle of your view.`, hidden: 'Something is in the way. Climb or move around it.', near: 'Too close. Back off a little for a wider picture.', far: 'Too far for a good picture. Move closer.', shaky: 'The picture shakes. Fly gentler turns.' }[s.wrong];
-    return fix ?? (f.story === 'fire' ? 'Lovely. Fly a circle around the warehouse to show every side, with the fire in the middle.' : 'Good. Match its speed and stay with it through the turns.');
+    if (!s || s.d > k.far + 60) return f.story === 'fire' ? `A warehouse burns at the dock. ${screen ? 'The screen shows what the camera films. Hold the trigger on the collective and aim with its thumbstick.' : 'Your camera films the middle of your view.'}` : 'The boat is out on the water, east of the dock.';
+    const fix = { ground: 'Take off to get back on air.', frame: screen ? `Aim the camera at ${k.name}: trigger and thumbstick on the collective. The red arrow on the screen shows the way.` : `Put ${k.name} in the middle of your view.`, hidden: 'Something is in the way. Climb or move around it.', near: 'Too close. Back off a little for a wider picture.', far: 'Too far for a good picture. Move closer.', shaky: 'The picture shakes. Fly gentler turns.' }[s.wrong];
+    if (!fix && f.story === 'fire') {
+      const w = filmed(g), way = wayRound(w, g.heli);
+      return w.left === SIDES ? 'Good picture. Now fly a circle around the warehouse, to show it from every side.' : `Good picture. ${way ? `Facing the fire, fly round to the ${way}` : 'Stay on this side'}: ${w.left} of ${SIDES} sides ${w.left === 1 ? 'is' : 'are'} still missing.`;
+    }
+    return fix ?? 'Good. Match its speed and stay with it through the turns.';
   },
   gauge(g, f) {
     if (!f.live && !f.total) return null;
-    return { name: 'Good picture', text: `${Math.round(footage(f))}%`, bad: f.live && !f.on, extra: f.story === 'fire' ? ['Way round', `${Math.round(100 * f.seen.size / AROUND)}%`] : ['Boat filmed', `${Math.floor(f.secs)} of ${CHASE} s`] };
+    return { name: 'Good picture', text: `${Math.round(footage(f))}%`, bad: f.live && !f.on, extra: f.story === 'fire' ? ['Sides filmed', `${SIDES - filmed(g).left} of ${SIDES}`] : ['Boat filmed', `${Math.floor(f.secs)} of ${CHASE} s`] };
   },
 };

@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three.min.js';
 import { C, mat, box, cyl, put, cast, person, pile, Puffs } from './parts.js';
 import { ROOFS, BLAZE } from './city.js';
 import { WATER } from './world.js';
+import { SIDES, filmed } from './cityjobs.js';
 
 const rnd = n => (Math.random() - 0.5) * n;
 const flat = n => ({ polygonOffset: true, polygonOffsetFactor: -n, polygonOffsetUnits: -n });
@@ -42,6 +43,18 @@ export class CityJobsView {
     this.jets = new Puffs(g, 120, 0xdff1f5, 0.8, 0.8);
   }
 
+  /** A ring around the burning warehouse with a piece for each side, green once that side is on film. */
+  ring(game) {
+    if (!this.sides) {
+      const pos = [], idx = [], n = 5; for (let i = 0; i < SIDES; i++) for (let k = 0; k <= n; k++) { const a = (i + 0.05 + 0.9 * k / n) * 2 * Math.PI / SIDES, at = pos.length / 3; for (const r of [40, 45]) pos.push(Math.sin(a) * r, 0, Math.cos(a) * r); if (k < n) idx.push(at, at + 1, at + 2, at + 1, at + 3, at + 2); }
+      const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3)); q.setIndex(idx);
+      this.sides = put(this.group, new THREE.Mesh(q, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthWrite: false })), BLAZE.x, BLAZE.y + 9, BLAZE.z);
+    }
+    const w = filmed(game); this.sides.visible = !!w; if (!w) return;
+    const key = w.sides.map(s => +(s >= 1)).join(''); if (key === this.sideKey) return; this.sideKey = key;
+    const c = this.sides.geometry.attributes.color, per = c.count / SIDES, paint = new THREE.Color(); w.sides.forEach((s, i) => { paint.set(s >= 1 ? 0x35c45f : 0xfff6e6); for (let k = 0; k < per; k++) c.setXYZ(i * per + k, paint.r, paint.g, paint.b); }); c.needsUpdate = true;
+  }
+
   /** Whoever is in the dark sea: the sailor in an orange vest, and seals that only look like one from far away. */
   sea(game, f) {
     this.sailor ??= (() => { const g = new THREE.Group(), vest = mat(0xff7a1f, { emissive: 0x3a1600 }), skin = mat(0xd9a679); put(g, box(0.7, 0.5, 0.45, vest), 0, 0.1, 0); put(g, box(0.34, 0.36, 0.34, skin), 0, 0.55, 0); const arm = put(g, new THREE.Group(), 0.4, 0.25, 0); put(arm, box(0.16, 0.85, 0.16, vest), 0, 0.4, 0); g.userData.arm = arm; return put(this.group, g); })();
@@ -52,6 +65,7 @@ export class CityJobsView {
   }
 
   update(game, dt) {
+    this.ring(game);
     this.sea(game, game.current?.kind === 'overboard' ? game.field : null);
     const t = game.time, kind = game.current?.kind, f = game.field, film = kind === 'news' ? f : null, organs = kind === 'courier' ? f : kind === 'overboard' && f.phase === 'home' ? { stop: 1, held: f.held } : kind === 'bends' && f.phase === 'home' ? { stop: 2, held: f.held } : null;
     this.nurses.forEach((n, i) => {

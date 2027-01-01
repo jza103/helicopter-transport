@@ -15,6 +15,7 @@ import { pullStrap, strapAtHand } from './rigging.js';
 import { door } from './foot.js';
 import { tailWarning } from './guests.js';
 import { canLight, canLock, fieldOf, wearHeat } from './field.js';
+import { SIDES, filmed } from './cityjobs.js';
 import { AT_BASE, accept, callBrief, isWaiting, listening } from './calls.js';
 import { findBrief, freeBrief, quarry, switchLamp, toggleLight } from './finds.js';
 import { canFloat, fitFloats, floatWarning, swellOf } from './floats.js';
@@ -863,6 +864,7 @@ function hud(dt) {
   if (air) { num('airNow', air.text); $('airNow').parentNode.classList.toggle('good', air.good); }
   if (more) { num('fieldBName', more[0]); num('fieldB', more[1]); }
   $('sight').hidden = !game.aiming; $('sight').style.setProperty('--dwell', Math.round(100 * (fieldOf(game)?.dwell?.(game, game.field) ?? 0))); $('sight').classList.toggle('on', !!game.field?.on || game.near?.why === 'hold');
+  drawSides(game);
   drawCallout(game, view, input.settings.callout && !vr.on && running && !document.querySelector('.sheet:not([hidden])'));
   $('fireNow').parentNode.hidden = j?.kind !== 'fire';
   if (j?.kind === 'fire') num('fireNow', Math.ceil(fireLeft(game)) + '%');
@@ -882,6 +884,14 @@ function hud(dt) {
     num('markText', t.heavy ? `${t.label}, too heavy for the ${AIRCRAFT[game.craft].name}` : t.label); mk.classList.toggle('heavy', !!t.heavy); num('markDist', lengthText(Math.hypot(t.x - (game.walk ?? h).x, t.z - (game.walk ?? h).z)), true);
   }
   if ((toastFor -= dt) < 0) $('toast').classList.remove('on');
+}
+
+/** Around the middle of the view while filming the fire: a ring of its sides, green where they are on film. The pilot is always at the bottom, facing the fire. */
+function drawSides(game) {
+  const w = $('sight').hidden || vr.on ? null : filmed(game), box = $('sides'); box.toggleAttribute('hidden', !w); if (!w) return;
+  const ring = box.querySelector('g');
+  if (!ring.firstChild) ring.innerHTML = w.sides.map((_, i) => { const at = k => `${(44 * Math.sin((i + k) * Math.PI * 2 / SIDES)).toFixed(2)} ${(44 * Math.cos((i + k) * Math.PI * 2 / SIDES)).toFixed(2)}`; return `<path d="M${at(0.06)}A44 44 0 0 0 ${at(0.94)}"/>`; }).join('');
+  w.sides.forEach((s, i) => ring.children[i].classList.toggle('on', s >= 1)); ring.setAttribute('transform', `rotate(${(w.angle * 180 / Math.PI).toFixed(1)})`);
 }
 
 function menus(actions, moves) {
@@ -977,7 +987,7 @@ function frame(now) {
     if (game.held && (Math.hypot(input.fwd, input.right, input.yaw) > 0.05 || Math.abs(input.lever - game.heli.lever) > 0.01)) game.held = false;
     bank = game.held || game.frozen ? 0 : bank + dt * dev.speed;
     // A mistake in the rules must never stop the picture: skip the rest of this frame and say so.
-    if (game.field || game.light) { game.sight = view.sight(game.heli); game.crewLight = input.device === 'touch'; }
+    if (game.field || game.light) { if (vr.on) vr.aim(game, dt); game.sight = view.sight(game.heli); game.crewLight = input.device === 'touch'; }
     game.autoFuel = input.settings.autoFuel;
     try { while (bank >= STEP && !game.held && !game.frozen) { game.step(input, STEP); bank -= STEP; } } catch (e) { bank = 0; report(e); }
     if (paths.story) past.watch(game);
