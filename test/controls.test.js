@@ -222,3 +222,18 @@ test('the radar altimeter shows tenths close to the ground', () => {
 test('every helicopter has a cockpit that looks like no other', () => {
   const all = Object.keys(AIRCRAFT).map(id => COCKPITS[id]); for (const k of ['nose', 'frame', 'panel', 'cloth', 'ring']) assert.equal(new Set(all.map(c => c?.[k])).size, all.length, k);
 });
+
+test('a setting that does nothing with the other choices is left off the screens', async () => {
+  const { applies } = await import('../src/feel.js');
+  const s = defaults(), shown = (key, now) => applies(key, s, now);
+  assert.ok(shown('vrReach') && !shown('vrTilt') && !shown('vrSlide'), 'the cyclic follows the hand');
+  s.vrWrist = true;
+  assert.ok(!shown('vrReach') && shown('vrTilt') && shown('vrSlide'), 'the cyclic follows the wrist');
+  assert.ok(!shown('centerShift') && shown('padLeverStart') && !shown('padPedalRamp'));
+  s.realCenter = true; setTriggers(s, 'collective');
+  assert.ok(shown('centerShift') && !shown('padLeverStart') && shown('padLeverCurve') && shown('padPedalRamp') && !shown('padPedalDead'));
+  assert.ok(!shown('triggerForce', { dual: true }), 'the triggers do not fly the tail rotor');
+  assert.ok(shown('slingWidth') && !shown('mirrorTilt'));
+  s.slingMirror = true;
+  assert.ok(!shown('slingWidth') && shown('mirrorTilt') && shown('slingWidth', { vr: true }), 'the cockpit has no mirror view');
+});

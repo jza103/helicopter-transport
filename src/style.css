@@ -202,7 +202,8 @@ input[type=range] { width: 100%; height: 40px; margin: 0; accent-color: var(--go
 .curves svg { width: 96px; display: block; background: #0003; border-radius: 6px; } .curves path { fill: none; stroke-width: 1.5; stroke: #fff6e655; }
 .curves .straight { stroke-dasharray: 4 4; } .curves .curve { stroke: var(--gold); stroke-width: 3; } .curves .live { fill: var(--red); }
 textarea { width: 100%; min-height: 110px; font: 16px/1.3 ui-monospace, Menlo, Consolas, monospace; color: var(--ink); background: #0004; border: 1px solid #fff6e655; border-radius: 8px; padding: 10px; user-select: text; -webkit-user-select: text; }
-.rows .gold { background: var(--gold); color: #23313a; } .rows > button:not(:has(b)), details > button { justify-content: center; }
+.rows .gold { background: var(--gold); color: #23313a; } .rows > button:not(:has(b)), details > button:not(:has(b)) { justify-content: center; }
+details > button:has(b) { width: 100%; margin: 0 0 6px; }
 .rows { display: grid; gap: 6px; overflow-y: auto; padding: 3px; } .rows h3 { margin: 8px 0 0; font-size: 21px; }
 .rows button { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; padding: 6px 14px; }
 .rows .part { margin-left: 18px; } .rows b { color: var(--gold); text-align: right; } .rows .listening { background: var(--red); } .rows .listening b { color: var(--ink); }

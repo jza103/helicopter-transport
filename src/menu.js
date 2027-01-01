@@ -3,72 +3,102 @@ import { ACTIONS, defaults, tokenName, triggersHold, setTriggers } from './contr
 import { CHOICES, cleanUnits, nextSet, nextUnit, setName } from './units.js';
 import { CYCLICS, nextCyclic } from './cockpit.js';
 import { drawTabs } from './devpanel.js';
+import { applies } from './feel.js';
 
-/** The tabs of the Controls screen, which are also the first pages of the settings while flying: switches, choices that go round (`cycles`), and slider groups of feel.js. */
+/**
+ * The tabs of the Controls screen, which are also the first pages of the settings while flying. Each block is a group of
+ * feel.js: its switches, its choices that go round (`cycles`), then its sliders. `applies` in feel.js leaves out what does nothing.
+ */
+const block = (group, toggles = [], cycles = []) => ({ group, toggles, cycles });
+const tab = (id, name, blocks, units) => ({ id, name, blocks, units, groups: blocks.map(b => b.group), toggles: blocks.flatMap(b => b.toggles), cycles: blocks.flatMap(b => b.cycles) });
 export const SECTIONS = [
-  { id: 'general', name: 'General', units: true, groups: ['messages', 'slingview'], toggles: [
-    ['realCenter', 'Cyclic in the middle', 'As in a real helicopter', 'Holds you about level'],
-    ['medalList', 'Show every medal target while flying'],
-    ['slingView', 'Sling view, or a zoomed spotlight at night'],
-    ['slingMirror', 'Sling view style. The sling view button also switches it', 'Mirror (realistic)', 'Game camera'],
-    ['callout', 'Height, comfort and temperature beside the helicopter'],
-    ['autoFuel', 'Fill the tank after every landing at a fuel crew'],
-    ['noseCue', 'Arrows show the nose when the camera looks another way'],
-    ['cockpitLevel', 'First person: keep the horizon level'],
-    ['invertX', 'Invert camera left and right'],
-    ['invertY', 'Invert camera up and down'],
-  ] },
-  { id: 'controller', name: 'Controller', groups: ['pad', 'triggers'], toggles: [
-    ['assistPad', 'Tail rotor assist'],
-    ['dpadPedals', 'D-pad left and right nudge the tail rotor, not the cyclic'],
-    ['cameraFollows', 'Camera follows the nose by itself'],
-  ] },
-  { id: 'touch', name: 'Touch, keys', groups: ['touch', 'keys'], toggles: [
-    ['assistOther', 'Tail rotor assist'],
-    ['swapThumbs', 'Touch: cyclic on the left thumb'],
-  ] },
-  { id: 'vr', name: 'VR', groups: ['vr', 'vrlever', 'vrmore'], cycles: [
-    ['vrCyclic', 'Letting go of the cyclic', CYCLICS, nextCyclic],
-  ], toggles: [
-    ['vrWrist', 'Cyclic follows', 'Turning your wrist', 'Moving your hand'],
-    ['vrLatch', 'How you hold a control', 'Squeeze once to hold, again to let go', 'Keep squeezing'],
-    ['assistVR', 'Tail rotor assist'],
-    ['vrSnap', 'On foot: turning', 'In steps', 'Smooth'],
-    ['vrLabels', 'Names of the buttons beside each control'],
-    ['vrTablet', 'Tablet beside the panel while flying. Menus always open on it', 'Shown', 'Put away'],
-    ['vrFollow', 'Filming: the camera follows the story once it is in the picture', 'Follows', 'By hand only'],
-    ['vrMirror', 'Mirror outside, to see under the helicopter', 'Turned to you', 'Folded away'],
-  ] },
+  tab('general', 'General', [
+    block('flying', [
+      ['realCenter', 'Cyclic in the middle', 'As in a real helicopter', 'Holds you about level'],
+      ['autoFuel', 'Fill the tank after every landing at a fuel crew'],
+    ]),
+    block('screen', [
+      ['medalList', 'Show every medal target while flying'],
+      ['callout', 'Height, comfort and temperature beside the helicopter'],
+      ['noseCue', 'Arrows show the nose when the camera looks another way'],
+    ]),
+    block('camera', [
+      ['cockpitLevel', 'First person: keep the horizon level'],
+      ['invertX', 'Invert camera left and right'],
+      ['invertY', 'Invert camera up and down'],
+    ]),
+    block('slingview', [
+      ['slingView', 'Sling view, or a zoomed spotlight at night'],
+      ['slingMirror', 'Sling view style. The sling view button also switches it', 'Mirror (realistic)', 'Game camera'],
+    ]),
+  ], true),
+  tab('controller', 'Controller', [
+    block('padcyclic'),
+    block('padpedals', [
+      ['assistPad', 'Tail rotor assist'],
+      ['dpadPedals', 'D-pad left and right nudge the tail rotor, not the cyclic'],
+    ]),
+    block('padlever'),
+    block('padcamera', [['cameraFollows', 'Camera follows the nose by itself']]),
+    block('triggers'),
+  ]),
+  tab('touch', 'Touch, keys', [
+    block('assist', [['assistOther', 'Tail rotor assist']]),
+    block('touch', [['swapThumbs', 'Touch: cyclic on the left thumb']]),
+    block('keys'),
+  ]),
+  tab('vr', 'VR', [
+    block('vrcyclic', [['vrWrist', 'Cyclic follows', 'Turning your wrist', 'Moving your hand']], [['vrCyclic', 'Letting go of the cyclic', CYCLICS, nextCyclic]]),
+    block('vrpedals', [['assistVR', 'Tail rotor assist']]),
+    block('vrlever'),
+    block('vrhands', [
+      ['vrLatch', 'How you hold a control', 'Squeeze once to hold, again to let go', 'Keep squeezing'],
+      ['vrLabels', 'Names of the buttons beside each control'],
+    ]),
+    block('vrseat', [
+      ['vrTablet', 'Tablet beside the panel while flying. Menus always open on it', 'Shown', 'Put away'],
+      ['vrFollow', 'Filming: the camera follows the story once it is in the picture', 'Follows', 'By hand only'],
+    ]),
+    block('vrmirror', [['vrMirror', 'Mirror outside, to see under the helicopter', 'Turned to you', 'Folded away']]),
+    block('vrfoot', [['vrSnap', 'On foot: turning', 'In steps', 'Smooth']]),
+  ]),
 ];
 /** The section for what the player holds. */
 export const sectionFor = device => ({ gamepad: 'controller', vr: 'vr' })[device] ?? 'touch';
 
 export class ControlsMenu {
-  /** note: the line that says whether a controller is connected. */
-  constructor(list, tabs, note, input, changed) {
-    Object.assign(this, { list, tabs, input, changed });
+  /** note: the line that says whether a controller is connected. now: whether the headset is on. */
+  constructor(list, tabs, note, input, changed, now = () => false) {
+    Object.assign(this, { list, tabs, input, changed, inVR: now });
     let box;
     const row = (id, label) => {
       const b = document.createElement('button'), n = document.createElement('span'), v = document.createElement('b');
-      b.id = 'set-' + id; n.textContent = label; b.append(n, v); box.append(b);
+      b.id = 'set-' + id; n.textContent = label; b.append(n, v); box.push(b);
       return b;
     };
-    const head = t => { const h = document.createElement('h3'); h.textContent = t; box.append(h); };
+    const head = t => { const h = document.createElement('h3'); h.textContent = t; box.push(h); };
     this.toggles = []; this.units = []; this.boxes = {}; this.duals = [];
+    /** The rows of each block, which go above its sliders, and of each tab, which go under its blocks. */
+    this.above = {}; this.below = {};
     for (const s of SECTIONS) {
-      box = this.boxes[s.id] = Object.assign(document.createElement('div'), { className: 'rows' }); list.append(box);
-      if (s.id === 'controller') box.append(note);
-      for (const [key, label, names, next] of s.cycles ?? []) { const b = row(key, label); b.onclick = () => { const s = input.settings; s[key] = next(s[key]); this.save(); }; this.units.push([b, s => names[s[key]]]); }
-      for (const [key, label, on = 'On', off = 'Off'] of s.toggles) { const b = row(key, label); b.onclick = () => { const s = input.settings; s[key] = !s[key]; this.save(); }; this.toggles.push([b, key, on, off]); }
+      this.boxes[s.id] = Object.assign(document.createElement('div'), { className: 'rows' }); list.append(this.boxes[s.id]);
+      if (s.id === 'controller') this.boxes[s.id].append(note);
+      for (const { group, toggles, cycles } of s.blocks) {
+        box = this.above[group] = [];
+        for (const [key, label, names, next] of cycles) { const b = row(key, label); b.onclick = () => { const s = input.settings; s[key] = next(s[key]); this.save(); }; this.units.push([b, s => names[s[key]]]); }
+        for (const [key, label, on = 'On', off = 'Off'] of toggles) { const b = row(key, label); b.onclick = () => { const s = input.settings; s[key] = !s[key]; this.save(); }; this.toggles.push([b, key, on, off]); }
+        if (group !== 'triggers') continue;
+        this.swap = row('triggers', 'Triggers control');
+        this.swap.onclick = () => { setTriggers(input.settings, triggersHold(input.settings) === 'pedals' ? 'collective' : 'pedals'); this.save(); };
+        this.dualButton(row('dualSense', 'DualSense trigger resistance'));
+      }
+      box = this.below[s.id] = [];
       if (s.units) {
         head('Units'); const unit = (id, name, value, change) => { const b = row(id, name); b.onclick = () => { change(input.settings); this.save(); }; this.units.push([b, value]); };
         unit('units', 'All units', s => setName(s.units), s => { s.units = nextSet(s.units); });
         for (const [k, c] of Object.entries(CHOICES)) unit('unit-' + k, c.name, s => c.list[s.units[k]][0], s => { s.units[k] = nextUnit(s.units, k); });
       }
       if (s.id !== 'controller') continue;
-      this.swap = row('triggers', 'Triggers control');
-      this.swap.onclick = () => { setTriggers(input.settings, triggersHold(input.settings) === 'pedals' ? 'collective' : 'pedals'); this.save(); };
-      this.dualButton(row('dualSense', 'DualSense trigger resistance'));
       head('Buttons');
       this.binds = ACTIONS.map(a => {
         const b = row('bind-' + a.id, a.name);
@@ -81,21 +111,25 @@ export class ControlsMenu {
         return [b, a];
       });
     }
-    input.dual.changed = () => this.show();
+    input.dual.changed = () => { this.show(); this.tuner?.refresh(); };
     this.pick('general');
   }
-  /** Puts each device's sliders under its switches, and a way back to the defaults under those. */
+  /** Puts each block together, its switches above its sliders, and a way back to the defaults at the end of each tab. */
   adopt(tuner) {
     this.tuner = tuner;
     for (const s of SECTIONS) {
-      for (const id of s.groups) { tuner.groups[id].open = true; this.boxes[s.id].append(tuner.groups[id]); }
-      this.boxes[s.id].append(Object.assign(document.createElement('button'), { id: 'reset-' + s.id, textContent: `Reset everything under ${s.name}`, onclick: () => this.reset(s) }));
+      for (const id of s.groups) {
+        const group = tuner.groups[id]; group.open = true; group.querySelector('summary').after(...this.above[id]);
+        group.lastElementChild.classList.contains('resetSection') && group.lastElementChild.remove();
+        this.boxes[s.id].append(group);
+      }
+      this.boxes[s.id].append(...this.below[s.id], Object.assign(document.createElement('button'), { id: 'reset-' + s.id, textContent: `Reset everything under ${s.name}`, onclick: () => this.reset(s) }));
     }
     this.show();
   }
   reset(section) {
     this.cancel(); const s = this.input.settings, fresh = defaults();
-    for (const [key] of [...section.toggles, ...section.cycles ?? []]) s[key] = fresh[key];
+    for (const [key] of [...section.toggles, ...section.cycles]) s[key] = fresh[key];
     if (section.units) s.units = cleanUnits();
     if (section.id === 'controller') s.bind = fresh.bind;
     this.tuner.putBack(section.groups); this.save();
@@ -113,10 +147,11 @@ export class ControlsMenu {
     return b;
   }
   cancel() { this.input.capture = null; this.show(); }
+  get now() { return { vr: this.inVR(), dual: this.input.dual.on }; }
   save() { this.changed(); this.show(); }
   show() {
     const s = this.input.settings, c = this.input.capture;
-    for (const [b, key, on, off] of this.toggles) { b.lastChild.textContent = s[key] ? on : off; b.setAttribute('aria-pressed', s[key]); }
+    for (const [b, key, on, off] of this.toggles) { b.lastChild.textContent = s[key] ? on : off; b.setAttribute('aria-pressed', s[key]); b.hidden = !applies(key, s, this.now); }
     for (const [b, value] of this.units) b.lastChild.textContent = value(s);
     this.swap.lastChild.textContent = { pedals: 'Tail rotor', collective: 'Collective', custom: 'Custom' }[triggersHold(s)];
     const d = this.input.dual; for (const b of this.duals) b.lastChild.textContent = d.on ? 'On' : d.note || (d.supported ? 'Connect' : 'Needs Chrome or Edge on a computer');
