@@ -2,6 +2,14 @@
 // and keeps the older ones. Each line starts with the mission numbers it is about, so it can be read while play-testing.
 export const RELEASES = [
   {
+    version: '0.76', date: '2026-12-31',
+    notes: [
+      'VR: you can move the gauges. Pause, Settings, VR gauge layout, or Arrange the VR gauges in the settings while flying. The flight waits. Reach for a gauge or point at it, squeeze the grip or the trigger, move it and let go. Put one on top of another and they change places. The pedal gauge and the mission screen can be moved too.',
+      'VR: the gauges now start in the FAA standard order. The horizon is at the top center with the compass below it, speed on its left and height on its right. The climb gauge is at the lower right and the controls at the lower left. Torque and rotor are at the left end, and the mission screen is below.',
+      'The same screen has buttons for the FAA standard, for the older layout with the climb gauge in the middle, for your own layout, and to undo. All four helicopters use the layout you pick, and it is stored with your settings. Without a headset you can drag the gauges on a small picture of the panel.',
+    ],
+  },
+  {
     version: '0.75', date: '2026-12-31',
     notes: [
       '131: new mission, Bring the goats home. The ranch from the trailer stands in the meadow west of the river, and the goats have run away. Goats run from the wind of your rotor, and the others follow Duchess, the one with the bell. Drive her past the other groups and through the gate.',

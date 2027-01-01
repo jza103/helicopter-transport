@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ADJUSTS, BUTTONS, Cockpit, aimOf, buzz, caughtUp, turnOf } from '../src/cockpit.js';
 import { Input } from '../src/input.js';
-import { defaults } from '../src/controls.js';
+import { defaults, load, save } from '../src/controls.js';
+import { AREA, GAUGES, GaugeEditor, LAYOUTS, cleanPanel, covers, drop, placesOf } from '../src/panel.js';
 import { FEEL_DEFAULTS } from '../src/feel.js';
 import { freeze } from '../src/steady.js';
 import { Game, STEP } from '../src/game.js';
@@ -182,4 +183,28 @@ test('VR: a hand the headset lost and found again does not move what it holds', 
 test('VR: with a hand on a strap its buttons change the length, and dead buttons stay dead', () => {
   const { input, pit, run, l, r } = seat(); pit.mode = 'foot'; pit.fitted.right = true; r.p = [0.3, 0, -0.5]; l.p = [-0.3, 0, -0.5];
   r.high = true; run(0.1); r.high = false; run(0.1); r.low = true; run(1); r.low = false; run(0.1); assert.deepEqual(input.actions, ['longer', 'shorter'], 'one notch for each press'); assert.equal(pit.worked, 'right');
+});
+const meets = at => Object.keys(GAUGES).some(id => covers(at, id, at[id]).length);
+test('gauges: both layouts fit, the FAA one comes first, and stored layouts are made safe', () => {
+  for (const l of Object.values(LAYOUTS)) { assert.ok(!meets(l.at)); for (const [id, { w, h }] of Object.entries(GAUGES)) { const [x, y] = l.at[id]; assert.ok(x - w / 2 > AREA.left - 1e-9 && x + w / 2 < AREA.right + 1e-9 && y + h / 2 < AREA.top + 1e-9 && y - h / 2 > AREA.bottom - 1e-9, `${l.name} ${id}`); } }
+  const at = placesOf(load(null).panel), { horizon: a } = at; assert.equal(at, LAYOUTS.faa.at);
+  assert.ok(at.compass[0] === a[0] && at.compass[1] < a[1] && at.speed[0] < a[0] && at.speed[1] === a[1] && at.height[0] > a[0] && at.height[1] === a[1] && at.climb[0] === at.height[0] && at.climb[1] === at.compass[1]);
+  const own = drop(at, 'climb', -0.243, -0.55), kept = load(JSON.parse(JSON.stringify(save({ ...defaults(), panel: { use: 'own', own } })))).panel; assert.deepEqual(kept, { use: 'own', own });
+  const { inputs, ...older } = own, c = cleanPanel({ use: 'own', own: older }); assert.ok(c.own.inputs && !meets(c.own)); // from before a gauge existed
+  for (const bad of [null, 5, { use: 'x' }, { use: 'own' }, { use: 'own', own: { climb: ['a', 1] } }]) assert.deepEqual(cleanPanel(bad), { use: 'faa', own: null });
+});
+test('gauges: wherever one is dropped, none covers another, and two change places', () => {
+  const at = LAYOUTS.faa.at, s = drop(at, 'climb', at.horizon[0] + 0.01, at.horizon[1]); assert.deepEqual([s.climb, s.horizon], [at.horizon, at.climb]);
+  let now = at; for (let i = 0; i < 400; i++) { const id = Object.keys(GAUGES)[i % 9]; now = drop(now, id, -0.4 + (i * 0.137) % 0.85, -0.25 - (i * 0.0931) % 0.6); assert.ok(!meets(now) && Object.keys(now).length === 9, `${i} ${id}`); }
+});
+test('VR: a hand takes a gauge off the panel, by reaching or by pointing, and puts it somewhere else', () => {
+  const { input, pit, r } = seat(), e = (pit.editor = new GaugeEditor(() => input.settings)), step = () => input.update(0), at = () => placesOf(input.settings.panel), first = at();
+  pit.mode = 'menu'; r.aim = [0, 0, -1]; r.trigger = 1; r.tip = [...at().climb, -0.5]; step(); pit.arranging = true; step(); assert.equal(e.carry, null, 'the trigger that opened the screen takes nothing');
+  r.trigger = 0; step(); assert.equal(e.over, 'climb'); r.trigger = 1; step(); r.tip = [-0.243, -0.54, -0.5]; step(); assert.equal(at(), first, 'not yet let go'); r.trigger = 0; step();
+  assert.deepEqual(at().climb, [-0.243, -0.538]); assert.deepEqual(input.take(), ['keep']); assert.equal(input.settings.panel.use, 'own'); assert.ok(!meets(at()));
+  // With the fingertip at the panel it is the place that counts, however the hand is turned.
+  r.aim = [0.9, 0, -0.44]; r.tip = [...at().speed, -0.63]; r.squeeze = 1; step(); r.tip = [0.27, -0.54, -0.63]; step(); r.squeeze = 0; step(); assert.ok(Math.abs(at().speed[0] - 0.27) < 0.011);
+  const own = at(); e.use('climb'); assert.equal(at(), LAYOUTS.climb.at); e.use('own'); assert.equal(at(), own, 'kept'); e.undo(); e.undo(); e.undo(); e.undo(); assert.equal(at(), first);
+  // A tap moves nothing, and a menu that closes puts back what is in hand.
+  r.tip = [...at().height, -0.63]; r.squeeze = 1; step(); r.squeeze = 0; step(); assert.equal(at(), first); r.squeeze = 1; step(); r.tip[0] -= 0.3; step(); pit.arranging = false; step(); assert.equal(e.carry, null); assert.equal(at(), first);
 });

@@ -50,6 +50,8 @@ import { freeze } from './steady.js';
 import { sync } from './student.js';
 import { PEOPLE, STUDENT } from './story.js';
 import { DRILLS, LAST, easiest, levelText, levelsOf, practice as drills, recordOf } from './practice.js';
+import { GaugeEditor } from './panel.js';
+import { GaugePanel, layoutName } from './gaugepanel.js';
 import { climbText, inUnits, lengthText, mass, massUnit, setName, speedText, units, useUnits } from './units.js';
 import { VR, canVR } from './vr.js';
 
@@ -200,6 +202,7 @@ vr = new VR({
   began: () => { game.lampLock = null; $('goVR').hidden = $('pauseVR').hidden = true; flatView = view.mode; view.mode = 'cockpit'; only(null); pause(false); },
   ended: () => { $('goVR').hidden = $('pauseVR').hidden = false; view.mode = flatView ?? 'chase'; view.eye = null; view.recentre(game.heli.yaw); view.resize(); if (running) pause(true); requestAnimationFrame(tick); },
 });
+vr.pit.editor = new GaugeEditor(() => input.settings);
 const enterVR = () => vr.start().catch(e => report(`VR did not start: ${e.message}`));
 for (const id of ['goVR', 'pauseVR']) $(id).onclick = enterVR;
 canVR().then(yes => { for (const id of ['goVR', 'pauseVR']) $(id).hidden = !yes; });
@@ -225,6 +228,12 @@ thumbs(); showStyle();
 $('controls').onclick = $('tuneControls').onclick = () => { only('controlsPanel'); menu.open(); };
 $('unitsBtn').onclick = () => { only('controlsPanel'); menu.open(); menu.pick('general'); const b = $('set-units'); b.scrollIntoView({ block: 'start' }); b.focus({ preventScroll: true }); };
 $('controlsDone').onclick = () => { menu.cancel(); openSettings('controls'); };
+// Arranging the gauges of the VR panel. The flight waits, and goes on when it was opened from the settings while flying.
+let gaugesFrom = null;
+const gauges = new GaugePanel($('gaugeList'), vr.pit.editor, () => saveControls(), () => (!vr.on ? 'page' : game.walk ? 'foot' : 'vr'));
+function openGauges(from) { gaugesFrom = from; if (!from) pause(true); only('gaugePanel'); gauges.show(); $('gaugeList').scrollTop = 0; $('gaugeDone').focus({ preventScroll: true }); }
+$('gaugeBtn').onclick = () => openGauges('settingsPanel');
+$('gaugeDone').onclick = () => { vr.pit.editor.carry = null; if (gaugesFrom) openSettings('gaugeBtn'); else { only(null); pause(false); } live.refresh(); };
 // The message log, newest first.
 let messagesFrom = null;
 function openMessages(from) {
@@ -275,7 +284,7 @@ $('clock').onclick = () => turnTime();
 if (clockAt.get()) turnTime(true);
 
 // Settings over the running game
-live = new LivePanel($('live'), tuner, [{ name: 'Wind', value: windName, flip: nextWind }, { name: 'Time of day', value: timeName, flip: () => turnTime() }], () => menu.save());
+live = new LivePanel($('live'), tuner, [{ name: 'Wind', value: windName, flip: nextWind }, { name: 'Time of day', value: timeName, flip: () => turnTime() }, { name: 'Arrange the VR gauges', value: () => layoutName(input.settings.panel), flip: () => openGauges(null) }], () => menu.save());
 const flyLive = () => { only(null); tuning = false; live.show(true); pause(false); };
 $('liveBtn').onclick = flyLive; $('tuneLive').onclick = flyLive;
 
@@ -940,13 +949,14 @@ function drawSides(game) {
 }
 
 function menus(actions, moves) {
-  const panel = ['start', 'pause', 'settingsPanel', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel', 'mapsPanel', 'messagesPanel', 'codexPanel', 'devPanel', 'statesPanel', 'notesPanel', 'overridePanel', 'pathPanel', 'releasePanel', 'practicePanel'].map($).find(p => !p.hidden);
+  const panel = ['start', 'pause', 'settingsPanel', 'gaugePanel', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel', 'mapsPanel', 'messagesPanel', 'codexPanel', 'devPanel', 'statesPanel', 'notesPanel', 'overridePanel', 'pathPanel', 'releasePanel', 'practicePanel'].map($).find(p => !p.hidden);
   if (panel?.id === 'notesPanel' && (actions.includes('dev') || actions.includes('pause'))) return closeNotes(true);
   if (panel?.id === 'notesPanel' && moves.includes('back')) return closeNotes(false);
   if (panel?.id === 'overridePanel' && actions.includes('pause')) { only(null); return pause(false); }
   if (panel?.id === 'overridePanel' && moves.includes('back')) return $('overrideDone').click();
   if (panel?.id === 'settingsPanel' && actions.includes('pause')) { only(null); return pause(false); }
   if (panel?.id === 'settingsPanel' && moves.includes('back')) return $('settingsDone').click();
+  if (panel?.id === 'gaugePanel') { gauges.refresh(); if (actions.includes('pause')) { vr.pit.editor.carry = null; only(null); return pause(false); } if (moves.includes('back')) return $('gaugeDone').click(); }
   if (panel?.id === 'start' && started && moves.includes('back')) return only('pause');
   if (panel?.id === 'practicePanel' && actions.includes('pause')) { only(null); return pause(false); }
   if (panel?.id === 'practicePanel' && moves.includes('back')) return $('practiceDone').click();
