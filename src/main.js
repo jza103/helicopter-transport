@@ -1066,7 +1066,7 @@ function frame(now) {
   if (flying()) sync(game, input);
   const tuningHands = vr.on && vr.pit.mode === 'tune'; guide.sit(tuningHands); // before the controls, so a flight that goes on finds them as they were
   input.update(flying() || tuningHands ? dt : 0); guide.update(dt);
-  game.stickStays = vr.on && !vr.pit.force(input);
+  game.realCenter = input.settings.realCenter; game.stickStays = vr.on && !vr.pit.force(input);
   if (game.walk) { game.walk.at = vr.on ? vr.pit.strap : -1; game.walk.hands = vr.on && flying() ? vr.hands() : null; } // in VR the hands say which strap, and carry things
   const actions = input.take().filter(a => !(a === 'keep' ? (saveControls(), tuner.refresh(), 1) : a === 'centre' && (vr.fresh = true))), moves = input.takeMenu();
   if (flying()) {

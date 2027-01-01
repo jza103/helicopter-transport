@@ -10,7 +10,7 @@ export function newHeli(x, y, z, yaw = 0, craft = 'medium') {
   const s = specOf(craft);
   return {
     craft, x, y, z, vx: 0, vy: 0, vz: 0,
-    yaw, pitch: 0, roll: 0, yawV: 0, pitchV: 0, rollV: 0, stickF: 0, stickR: 0,
+    yaw, pitch: 0, roll: 0, yawV: 0, pitchV: 0, rollV: 0, stickF: 0, stickR: 0, levelF: 0, levelR: 0, // where the stick has to be to hold it level
     cabin: 0, // kg of passengers
     floats: false, afloat: false, // floats fitted, and resting on water with them
     salt: 0, // share of the engine's power that sea spray has taken
@@ -54,6 +54,23 @@ export function hoverMass(y, s = specOf('medium'), wear = 0, air = 1, salt = 0) 
 }
 
 /**
+ * With `h.real`, the middle of the stick holds nothing, as in a real helicopter. Air from ahead lifts the front of the rotor,
+ * so speed and wind need the stick held into them, the more the faster. The tail rotor needs a little left, people in the
+ * back a little forward. Returns where the stick has to be to hold the helicopter level, as shares of its travel.
+ */
+function levelStick(h, T, { ahead, slip, lift, cruise, twin, mass }) {
+  if (!h.real) return { fwd: 0, right: 0 };
+  const k = T.centerShift, most = v => clamp(v * k, -0.6, 0.6);
+  return {
+    fwd: most(0.4 * ahead / T.topSpeed + 0.06 * lift * clamp(ahead / 8, -1, 1) + 0.4 * h.cabin / mass),
+    right: most(0.4 * slip / T.topSpeed - (twin ? 0 : 0.12 * clamp(h.torque, 0, 1.2) * (1 - 0.5 * cruise))),
+  };
+}
+/** What the stick asks for, seen from the place that holds it level, and the other way round. Both ends of its travel stay as strong as ever. */
+const fromLevel = (v, at) => (v - at) / (v > at ? 1 - at : 1 + at);
+export const stickFor = (ask, at = 0) => at + ask * (ask > 0 ? 1 - at : 1 + at);
+
+/**
  * c: { fwd, right, yaw } in -1..1; assist: false leaves torque reaction to the pilot.
  * pull: line force on the hook point. wind: { x, y, z }.
  */
@@ -91,7 +108,9 @@ export function stepHeli(h, c, dt, ground, pull, wind, time) {
 
   // Attitude: the stick asks for a tilt, a little late, and the machine leans into it.
   const reply = Math.min(1, dt / Math.max(0.01, T.cyclicLag)), grip = 1 - 0.4 * h.vrs;
-  h.stickF += (c.fwd - h.stickF) * reply; h.stickR += (c.right - h.stickR) * reply;
+  const at = levelStick(h, T, { ahead: -ax * sy0 - az * cy0, slip, lift, cruise, twin, mass }), ease = Math.min(1, dt / 0.4);
+  h.levelF = (h.levelF ?? 0) + (at.fwd - (h.levelF ?? 0)) * ease; h.levelR = (h.levelR ?? 0) + (at.right - (h.levelR ?? 0)) * ease;
+  h.stickF += (fromLevel(c.fwd, h.levelF) - h.stickF) * reply; h.stickR += (fromLevel(c.right, h.levelR) - h.stickR) * reply;
   const wander = h.grounded ? 0 : T.hoverWander * (1 - cruise);
   const hold = T.selfLevel, reach = T.maxTilt * (0.2 + 0.8 * hold) * light * grip;
   const wantP = -h.stickF * reach + (0.02 * lift + 0.03 * passing * T.liftRoll) * hold + wander * (Math.sin(time * 0.9) + 0.6 * Math.sin(time * 1.7 + 2));

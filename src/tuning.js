@@ -19,6 +19,7 @@ export const TUNE = {
   tiltResponse: 5.5, // higher follows the stick faster
   tiltDamping: 4.2,
   selfLevel: 0.5, // 1: the stick sets a tilt. Lower: the stick sets how fast it keeps tilting
+  centerShift: 1, // with the realistic middle of the stick: how far the place that holds you level moves
   hoverWander: 0.018, // rad of slow, random lean while hovering
   translatingDrift: 0.3, // m/s2 of sideways push from the tail rotor at full torque
   cyclicLag: 0.1, // s for the rotor to answer the stick

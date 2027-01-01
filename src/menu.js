@@ -7,6 +7,7 @@ import { drawTabs } from './devpanel.js';
 /** The tabs of the Controls screen, which are also the first pages of the settings while flying: switches, choices that go round (`cycles`), and slider groups of feel.js. */
 export const SECTIONS = [
   { id: 'general', name: 'General', units: true, groups: ['messages', 'slingview'], toggles: [
+    ['realCenter', 'Cyclic in the middle', 'As in a real helicopter', 'Holds you about level'],
     ['medalList', 'Show every medal target while flying'],
     ['slingView', 'Sling view, or a zoomed spotlight at night'],
     ['slingMirror', 'Sling view style. The sling view button also switches it', 'Mirror (realistic)', 'Game camera'],

@@ -9,7 +9,7 @@ import { TUNE as T } from './tuning.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const DT = 1 / 120, STEPS = 720; // six seconds of settling
-const KEPT = ['pitch', 'roll', 'stickF', 'stickR', 'blade', 'pull', 'rpm', 'torque', 'power', 'powerLimit', 'thrust', 'tail', 'lift', 'pedalNeed', 'loose', 'agl'];
+const KEPT = ['pitch', 'roll', 'stickF', 'stickR', 'levelF', 'levelR', 'blade', 'pull', 'rpm', 'torque', 'power', 'powerLimit', 'thrust', 'tail', 'lift', 'pedalNeed', 'loose', 'agl'];
 
 /** The controls that hold this helicopter still, here and now, and how it hangs while they do. */
 export function hoverOf(g, assist) {

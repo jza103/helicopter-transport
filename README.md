@@ -71,6 +71,8 @@ Open the page in the browser of a Quest 3, or in Chrome or Edge on a computer wi
 - The yellow lamp on top of the panel is a handle: hold it and point your hand to aim the searchlight or the camera. The thumbstick on the collective does the same while you hold its trigger. The trigger switches the light. The Infrared button puts infrared goggles on or takes them off, in any job, and both work at the same time.
 - A mirror ahead of the nose shows what is under you. The blue knob at the right end of the panel aims it, and its trigger folds the mirror away.
 
+Settings, Controls, General, Cyclic in the middle can be As in a real helicopter. Then no place of the stick means level by itself: speed and wind need it held into them, power a little left, passengers a little forward. Watch the horizon, and use the trim.
+
 Pause, Settings, Units switches between metric, imperial and aviation units, or any mix of them.
 
 Pause, then Settings, has the controls, the feel, the sling view, wind and sound. Controls there has a tab each for general settings, controller, touch and keyboard, and VR, with the switches, buttons and sliders of each.

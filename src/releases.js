@@ -2,6 +2,15 @@
 // and keeps the older ones. Each line starts with the mission numbers it is about, so it can be read while play-testing.
 export const RELEASES = [
   {
+    version: '0.80', date: '2027-01-01',
+    notes: [
+      'New option: Settings, Controls, General, Cyclic in the middle. Set it to As in a real helicopter and the middle of the stick no longer holds you level. The place that does moves while you fly, so find it by watching the horizon. It works on every device and is off at first.',
+      'With it on: the faster you fly, the further forward you have to hold the stick, or the nose comes up and you slow down. Wind counts like speed, also from the side. More power needs a little left, except in the Bison. People in the back need a little forward.',
+      'With it on: trim is worth much more. In VR the stick stays where you leave it. On a controller or keyboard, trim the lean you are holding.',
+      'The option leaves Self-leveling alone. For the full effect, also lower Self-leveling to about 20% under Settings, Tune the feel. Then a lean goes on growing for longer instead of settling. Realistic stick: shift, on the same screen, sets how far the level place moves.',
+    ],
+  },
+  {
     version: '0.79', date: '2027-01-01',
     notes: [
       'VR: a calibration guide, in the headset under Pause, Settings, VR calibration guide, and in the settings while flying. Eight short tests measure your hands on the cyclic, the pedals and the collective. The flight waits meanwhile.',

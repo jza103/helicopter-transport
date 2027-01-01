@@ -3,7 +3,7 @@
 // Two lessons share the rules. In the first, one control at a time goes from the player to the student, so that a new player
 // learns to fly by showing it. In the second the student flies whole circuits.
 import { TUNE as T } from './tuning.js';
-import { massOf } from './flight.js';
+import { massOf, stickFor } from './flight.js';
 import { BASE, groundHeight } from './terrain.js';
 import { STUDENT, says } from './story.js';
 
@@ -92,7 +92,7 @@ export function fly(g, w, m, dt, assist) {
   // Smoothly, because pulled fast it kicks. Only down on the ground may it drop.
   const fast = (h.grounded && w.climb > 0 ? 0.16 : 0.5) * dt;
   return {
-    fwd: stick(level * lean.fwd, -h.pitch, -h.pitchV) * level, right: stick(level * lean.right, -h.roll, -h.rollV) * level,
+    fwd: stickFor(stick(level * lean.fwd, -h.pitch, -h.pitchV) * level, h.levelF), right: stickFor(stick(level * lean.right, -h.roll, -h.rollV) * level, h.levelR),
     yaw: h.grounded ? 0 : clamp((assist === false ? h.pedalNeed ?? 0 : 0) - turn / T.yawRate + (h.yawV - turn) * 0.4, -1, 1), lever: h.lever + clamp(lever - h.lever, -fast, fast),
   };
 }

@@ -27,6 +27,7 @@ export const GROUPS = [
     p('tiltResponse', 'Tilt quickness', 2, 11, 0.1, '', 'How eagerly it leans after the stick moves. Low feels heavy, high feels nervous.'),
     p('tiltDamping', 'Tilt steadiness', 1.5, 10, 0.1, '', 'How quickly a lean settles. Low values overshoot and wobble.'),
     p('selfLevel', 'Self-leveling', 0.15, 1, 0.05, '%', 'At 100% it levels when you let go. Lower levels more slowly and leans further for the same stick, so you must fly it back yourself. Real helicopters barely level at all.', 100),
+    p('centerShift', 'Realistic stick: shift', 0, 2, 0.1, '×', 'Only with Cyclic in the middle set to As in a real helicopter: how far the place that holds you level moves with speed, wind, power and passengers.'),
     p('cyclicLag', 'Cyclic delay', 0, 0.5, 0.02, 's', 'Time for the rotor to answer the stick. More delay tempts you to over-correct.'),
     p('linearDrag', 'Drift braking', 10, 400, 5, '', 'How quickly drift dies away without you doing anything. Real helicopters have very little.'),
   ] },

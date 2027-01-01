@@ -6,6 +6,7 @@ import { startPractice } from '../src/scenarios.js';
 import { AIRCRAFT } from '../src/aircraft.js';
 import { DRILLS, canCorrect, coachWants, correct, drillButton, easiest, easySpeed, flyOn, lineText, recordOf, swings, techniqueOf, wrongs } from '../src/practice.js';
 import { fly } from '../src/student.js';
+import { hoverOf } from '../src/steady.js';
 import { standing } from '../src/jobs.js';
 
 const calm = { fuel: true, damage: true, wind: 'light', night: false }, still = { fwd: 0, right: 0, yaw: 0, assist: false };
@@ -22,6 +23,11 @@ function once(id, { level = 0, craft = 'small', spoil = (g, w, hands) => hands(w
 
 for (const { id } of DRILLS) test(`drill flown with care, in every helicopter and on the hardest level: ${id}`, () => {
   for (const craft of Object.keys(AIRCRAFT)) for (const level of [0, 3]) { const { g, r } = once(id, { craft, level }); assert.equal(g.crashes, 0, craft); assert.ok(r.last[0] >= 80, `${craft}, level ${level}: ${r.last} ${g.field.last?.tips}`); }
+});
+test('the coach and freeze also fly with the realistic middle of the stick', () => {
+  for (const { id } of DRILLS) for (const craft of ['small', 'heavy']) { const { g, r } = once(id, { craft, spoil: (g, w, hands) => { g.realCenter = true; return hands(w); } }); assert.ok(g.heli.real); assert.equal(g.crashes, 0, `${id} ${craft}`); assert.ok(r.last[0] >= 80, `${id} ${craft}: ${r.last} ${g.field.last?.tips}`); }
+  const g = new Game(); g.options.wind = 'off'; g.realCenter = true; Object.assign(g.heli, { y: 300, grounded: false, lever: 0.6, blade: 0.6 }); for (let t = 0; t < 1; t += STEP) g.step({ ...still, fwd: 0.1, lever: g.heli.lever }); g.heli.vx = g.heli.vz = 0;
+  const o = hoverOf(g, true); Object.assign(g.heli, o.pose, { vx: 0, vy: 0, vz: 0, lever: o.lever }); for (let t = 0; t < 2; t += STEP) g.step({ ...o, assist: true }); assert.ok(Math.hypot(g.heli.vx, g.heli.vz) < 0.8, `${g.heli.vx} ${g.heli.vz}`);
 });
 test('the coach shows each drill without a crash, and then it is the player’s turn', () => {
   for (const { id } of DRILLS) {
