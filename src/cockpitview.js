@@ -12,6 +12,7 @@ import { AIRCRAFT } from './aircraft.js';
 import { COCKPITS } from './cockpits.js';
 import { lit, radarDigits, scaleOf, turnOn } from './gauges.js';
 import { units } from './units.js';
+import { GAUGES, PANEL_Z, placesOf } from './panel.js';
 
 const FONT = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif';
 const glow = (color, more) => new THREE.MeshBasicMaterial({ color, fog: false, ...more });
@@ -45,13 +46,14 @@ class Sheet {
     const { c, map } = this.sign, o = { m: new THREE.Object3D(), x, y, w, h, wide, tall, show(key, draw) { if (key === this.key) return; this.key = key; c.save(); c.translate(x, y); c.beginPath(); c.rect(0, 0, w, h); c.clip(); c.clearRect(0, 0, w, h); draw(c, w, h); c.restore(); map.needsUpdate = true; } };
     this.cells.push(o); return o;
   }
-  /** Lays the cells where their places are now. They do not move after this. */
+  /** Lays the cells where their places are now. Needed again only when something on the panel has been moved. */
   lay(g) {
-    g.updateMatrixWorld(true); const home = g.matrixWorld.clone().invert(), size = this.sign.cv.width, v = new THREE.Vector3(), pos = [], uv = [], idx = [];
+    g.updateMatrixWorld(true); const home = g.matrixWorld.clone().invert(), size = this.sign.cv.width, v = new THREE.Vector3(), pos = [], uv = [], idx = [], old = this.laid && this.sign.m.geometry;
     this.cells.forEach(({ m, x, y, w, h, wide, tall }, i) => {
       for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { v.set((a - 0.5) * wide, (b - 0.5) * tall, 0).applyMatrix4(m.matrixWorld).applyMatrix4(home); pos.push(v.x, v.y, v.z); uv.push((x + a * w) / size, 1 - (y + (1 - b) * h) / size); }
       idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
     });
+    if (old) { old.attributes.position.array.set(pos); old.attributes.position.needsUpdate = true; return old.computeBoundingSphere(); } this.laid = true;
     const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); q.setIndex(idx);
     this.sign.m.geometry = q; this.sign.m.material.transparent = true; g.add(this.sign.m);
   }
@@ -175,18 +177,22 @@ export class CockpitView {
 
     // The panel, a little below the view ahead.
     const paint = mat(look.panel), hood = mat(look.hood), edge = mat(look.edge), post = mat(look.post), bolt = mat(0x9aa5aa);
-    const panel = put(g, new THREE.Group(), 0, 0, -0.668); put(panel, plate(0.8, 0.31, look, 0.02, paint), -0.075, -0.47, -0.012); put(panel, plate(0.17, 0.15, look, 0.02, paint), -0.39, -0.65, -0.0125);
+    const panel = put(g, new THREE.Group(), 0, 0, PANEL_Z); put(panel, plate(0.8, 0.31, look, 0.02, paint), -0.075, -0.47, -0.012); put(panel, plate(0.17, 0.15, look, 0.02, paint), -0.39, -0.65, -0.0125);
     this.dress(craft, g, panel, sheet, { paint, hood, edge, post, bolt, dark, gray });
-    const at = (d, x, y) => { put(panel, d.g, x, y, 0); return d; };
-    // What Jason looks at most stands in the middle: the climb, with the two controls and the compass on either side of it.
-    this.speed = at(dial(face, look, 'speed', 'SPEED'), -0.235, -0.415); this.climb = at(dial(face, look, 'climb', 'CLIMB'), 0.005, -0.415);
-    this.height = at(dial(face, look, 'length', 'HEIGHT'), 0.262, -0.415); this.power = at(dial(face, look, 'power', 'TORQUE', 'ROTOR'), 0.262, -0.54); this.dials = [this.speed, this.power, this.height, this.climb];
+    // Every gauge is a group of its own, which the player can move (panel.js). One that stands off the panel has a plate behind it.
+    this.spots = {}; this.backs = {};
+    for (const [id, { w, h }] of Object.entries(GAUGES)) {
+      const o = (this.spots[id] = put(panel, new THREE.Group())); this.backs[id] = put(o, plate(w + 0.018, h + 0.018, { ...look, corner: Math.min(look.corner, h / 3) }, 0.02, paint.clone()), 0, 0, -0.0155);
+    }
+    const spots = this.spots, at = (d, id) => { spots[id].add(d.g); return d; };
+    this.speed = at(dial(face, look, 'speed', 'SPEED'), 'speed'); this.climb = at(dial(face, look, 'climb', 'CLIMB'), 'climb');
+    this.height = at(dial(face, look, 'length', 'HEIGHT'), 'height'); this.power = at(dial(face, look, 'power', 'TORQUE', 'ROTOR'), 'power'); this.dials = [this.speed, this.power, this.height, this.climb];
     // The digits of the radar altimeter, in the gauge for the height.
     this.radar = digits(put(this.height.g, new THREE.Group(), 0, -0.0175, 0.0007), look.digits);
-    put(panel, plate(0.134, 0.134, look, 0.02, paint), 0.262, -0.682, -0.0125); this.horizon = put(panel, horizon(look), 0.262, -0.682, 0.0005);
+    this.horizon = put(spots.horizon, horizon(look), 0, 0, 0.0005);
 
     // The compass: which way the nose points, which way it drifts, where the wind and the swell come from, and where the target is. The nose is at the top.
-    const nav = put(panel, new THREE.Group(), 0.1325, -0.415), compass = face(256, 256, 0.134, 0.134);
+    const nav = spots.compass, compass = face(256, 256, 0.134, 0.134);
     compass.show('face', c => { blank(c, look); c.strokeStyle = '#5b6a72'; c.lineWidth = 4; for (const r of [95, 28]) { c.beginPath(); c.arc(128, 128, r, 0, 7); c.stroke(); } c.fillStyle = '#fff6e6'; c.beginPath(); c.moveTo(128, 100); c.lineTo(140, 146); c.lineTo(116, 146); c.fill(); });
     nav.add(compass.m);
     const pointer = (color, w, h, r) => { const p = new THREE.Group(), s = new THREE.Shape(); s.moveTo(-w, r + h); s.lineTo(w, r + h); s.lineTo(0, r); p.add(new THREE.Mesh(new THREE.ShapeGeometry(s), glow(color, { side: THREE.DoubleSide }))); return put(nav, p, 0, 0, 0.003); };
@@ -201,21 +207,21 @@ export class CockpitView {
     this.dot = put(nav, new THREE.Mesh(new THREE.CircleGeometry(0.0055, 16), glow(0xd9412b)), 0, 0, 0.005);
 
     // The mission screen: fuel and load, then the numbers of the job, then what was said last.
-    this.data = new Sign(0.49, 0.112, 1470, 336); put(panel, this.data.m, -0.05, -0.541, 0);
+    this.data = new Sign(0.49, 0.112, 1470, 336); spots.screen.add(this.data.m);
     // The strip right under the view: a warning, or else what to do now.
     this.warn = new Sign(0.49, 0.056, 1470, 168); put(panel, this.warn.m, -0.075, -0.262, 0.035).rotation.x = -0.15; put(panel, plate(0.51, 0.073, { ...look, corner: Math.min(look.corner, 0.02) }, 0.012, edge), -0.075, -0.262, 0.026).rotation.x = -0.15;
     // The outside air temperature stands on its own on top, only when the job turns on it.
     this.air = new Sign(0.17, 0.085, 340, 170); this.airBox = put(panel, new THREE.Group(), 0.37, -0.215, 0.02); put(this.airBox, box(0.185, 0.1, 0.012, dark), 0, 0, -0.008); this.airBox.add(this.air.m);
 
     // The pedal gauge: gold is where the pedals must be to hold the nose, white is where they are.
-    const slip = put(panel, new THREE.Group(), 0.005, -0.335, 0.002); put(slip, box(0.34, 0.022, 0.002, glow(0x10161a))); put(slip, box(0.002, 0.022, 0.001, glow(0x5b6a72)), 0, 0, 0.002);
+    const slip = put(spots.pedals, new THREE.Group(), 0.058, 0, 0.002); put(slip, box(0.34, 0.022, 0.002, glow(0x10161a))); put(slip, box(0.002, 0.022, 0.001, glow(0x5b6a72)), 0, 0, 0.002);
     this.need = put(slip, box(0.03, 0.018, 0.002, glow(0xffc861)), 0, 0, 0.003); this.set = put(slip, box(0.008, 0.022, 0.002, glow(0xffffff)), 0, 0, 0.005); this.trimmed = put(slip, box(0.004, 0.007, 0.002, glow(0x7fd0e8)), 0, -0.0145, 0.005);
 
     // Beside it: whether the skids carry any weight. Yellow is a light touch, green is standing firmly.
-    this.skids = put(panel, box(0.03, 0.013, 0.002, glow(0x23313a)), -0.207, -0.335, 0.003); const word = sheet.cell(260, 260, 200, 80, 0.055, 0.022); put(panel, word.m, -0.254, -0.335, 0.002); word.show('skids', (c, W, H) => write(c, 'SKIDS', W / 2, H / 2, 58, look.print));
+    this.skids = put(spots.pedals, box(0.03, 0.013, 0.002, glow(0x23313a)), -0.154, 0, 0.003); const word = sheet.cell(260, 260, 200, 80, 0.055, 0.022); put(spots.pedals, word.m, -0.201, 0, 0.002); word.show('skids', (c, W, H) => write(c, 'SKIDS', W / 2, H / 2, 58, look.print));
 
-    // Left of the climb gauge, where the other two controls are: the collective from bottom to top, and the cyclic from above, forward up.
-    const hands = put(panel, new THREE.Group(), -0.115, -0.415, 0.002), sticks = sheet.cell(0, 512, 336, 336, 0.112, 0.112); hands.add(sticks.m);
+    // Where the other two controls are: the collective from bottom to top, and the cyclic from above, forward up.
+    const hands = put(spots.inputs, new THREE.Group(), 0, 0, 0.002), sticks = sheet.cell(0, 512, 336, 336, 0.112, 0.112); hands.add(sticks.m);
     sticks.show('face', c => {
       c.fillStyle = look.face; c.fillRect(0, 0, 336, 336); c.strokeStyle = '#5b6a72'; c.lineWidth = 4; c.strokeRect(18, 18, 48, 264); c.strokeRect(84, 18, 234, 264);
       c.lineWidth = 3; for (const k of [0.25, 0.5, 0.75]) { c.beginPath(); c.moveTo(18, 18 + 264 * k); c.lineTo(66, 18 + 264 * k); c.stroke(); }
@@ -224,6 +230,10 @@ export class CockpitView {
     });
     this.pulled = put(hands, box(0.014, 1, 0.001, glow(0x5b6a72)), -0.042, 0, 0.002); this.lifted = put(hands, box(0.02, 0.006, 0.002, glow(0xffffff)), -0.042, 0, 0.004);
     this.leaned = put(hands, new THREE.Mesh(new THREE.CircleGeometry(0.0052, 16), glow(0xffffff)), 0, 0, 0.005); this.leanTrim = put(hands, new THREE.Mesh(new THREE.RingGeometry(0.0062, 0.0088, 20), glow(0x7fd0e8)), 0, 0, 0.004);
+
+    // While the gauges are being moved: a frame around the one a hand points at, or around the place it would go to, and a dot where the hand points.
+    this.rim = put(panel, new THREE.Group(), 0, 0, 0.012); for (let i = 0; i < 4; i++) put(this.rim, box(1, 1, 0.001, glow(0xffc861))); this.spot = put(panel, new THREE.Mesh(new THREE.CircleGeometry(0.004, 12), glow(0xffc861)), 0, 0, 0.03);
+    this.rim.visible = this.spot.visible = false;
 
     // The second screen, low beside the panel. It is only there while it is switched on and has something to show.
     const frame = this.frame = put(g, new THREE.Group(), 0.44, -0.47, -0.55); frame.rotation.set(-0.25, -0.62, 0, 'YXZ'); put(frame, plate(0.25, 0.28, { ...look, corner: Math.min(look.corner, 0.02) }, 0.014, hood), 0, -0.012, -0.009);
@@ -287,9 +297,9 @@ export class CockpitView {
     put(g, box(0.19, 0.03, 0.34, hood), -0.6, -0.632, -0.18); put(g, box(0.2, 0.012, 0.35, edge), -0.6, -0.652, -0.18);
 
     this.hands = shared.hands;
-    const moving = [this.frame, this.grip, this.stick, this.lever, this.head, this.turner, this.arch, this.pane, ...this.feet, ...Object.values(this.hands).map(h => h.g)];
+    const moving = [this.frame, this.grip, this.stick, this.lever, this.head, this.turner, this.arch, this.pane, ...this.feet, ...Object.values(this.hands).map(h => h.g), ...Object.values(this.backs)];
     for (const o of moving) fuse(o, moving.filter(k => k !== o)); fuse(g, [...moving, this.arm, this.airBox, this.card.m, ...Object.values(this.guides).map(s => s.m)]);
-    sheet.lay(g); this.bits = new Bits(g);
+    this.sheet = sheet; this.arrange(placesOf({}), null); this.bits = new Bits(g);
     // A little light of its own, so controls and hands can be found at night.
     this.rescale();
     for (const o of [g, ...Object.values(this.hands).flatMap(h => [h.g, h.finger])]) o.traverse(m => { if (m.material?.isMeshLambertMaterial) m.material.emissive.set(0x0b0d0f); });
@@ -326,6 +336,18 @@ export class CockpitView {
       other.show('face', c => { c.scale(250 / 440, 250 / 440); for (const x of [0, 224]) { c.fillStyle = '#060a18'; c.beginPath(); c.roundRect(x + 3, 3, 210, 184, 12); c.fill(); c.strokeStyle = '#5aa9ff'; c.lineWidth = 4; c.stroke(); } c.strokeStyle = '#7fe3ff'; c.lineWidth = 3; for (let i = 0; i < 5; i++) { c.beginPath(); c.moveTo(24, 36 + i * 30); c.lineTo(70 + ((i * 53) % 110), 36 + i * 30); c.stroke(); } c.beginPath(); c.arc(329, 95, 58, 0, 7); c.moveTo(329, 30); c.lineTo(329, 160); c.moveTo(264, 95); c.lineTo(394, 95); c.stroke(); });
     }
   }
+  /** Puts every gauge at its place. `edit` is the GaugeEditor while the player moves them, and `dot` is where the hand points. */
+  arrange(places, edit, dot) {
+    const c = edit?.carry, moved = c?.moved ? c : null, id = c?.id ?? edit?.over; this.rim.visible = !!id; this.spot.visible = !!dot; if (dot) this.spot.position.set(...dot, 0.036);
+    if (id) { const [x, y] = (moved?.next ?? places)[id], { w, h } = GAUGES[id], t = 0.004; this.rim.position.set(x, y, moved ? 0.032 : 0.012); this.rim.children.forEach((m, i) => { const side = i % 2 ? 1 : -1; if (i < 2) { m.position.set(side * (w + t) / 2, 0, 0); m.scale.set(t, h + 2 * t, 1); } else { m.position.set(0, side * (h + t) / 2, 0); m.scale.set(w, t, 1); } }); }
+    if (places === this.placed && !moved && !this.lifting) return; this.placed = places; this.lifting = !!moved;
+    for (const k in GAUGES) {
+      // The one in hand comes off the panel a little, and one that it would change places with shows where it goes.
+      const up = moved?.id === k, [x, y] = up ? moved.at : (moved?.next ?? places)[k], { w, h } = GAUGES[k]; this.spots[k].position.set(x, y, up ? 0.02 : 0.003);
+      this.backs[k].visible = up || x - w / 2 < -0.475 || x + w / 2 > 0.325 || y - h / 2 < -0.625;
+    }
+    this.sheet.lay(this.g);
+  }
   /** The scales in the units in use. */
   rescale() { const key = `${units.speed} ${units.length} ${units.climb}`; if (key === this.scaled) return; this.scaled = key; for (const d of this.dials) d.rescale(); }
 
@@ -341,7 +363,7 @@ export class CockpitView {
 
     this.turner.rotation.set(-f.vrMirrorUp / 40, -f.vrMirrorSide / 40, 0, 'YXZ');
     this.labels(pit, input, say); this.setting(pit, input);
-    this.rescale(); this.speed.set(Math.hypot(h.vx, h.vz)); this.height.set(h.agl); this.climb.set(h.vy);
+    this.arrange(placesOf(input.settings.panel), pit.arranging ? pit.editor : null, pit.dot); this.rescale(); this.speed.set(Math.hypot(h.vx, h.vz)); this.height.set(h.agl); this.climb.set(h.vy);
     this.power.set(h.power / Math.max(1, h.powerLimit), h.rpm); this.power.other.color.set(h.rpm < 0.92 && !h.grounded ? 0xff3b1f : 0x58c777);
     if (!(Math.abs(game.time - this.read) < 0.12)) { this.read = game.time; this.radar(radarDigits(h.agl)); } // tenths that flicker cannot be read
     this.horizon.material.uniforms.pitch.value = h.pitch; this.horizon.material.uniforms.roll.value = h.roll;

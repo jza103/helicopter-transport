@@ -294,3 +294,9 @@ body:not(.playing) :is(#trims, #top, #actions, #sight, #sides, #inset, #live, #m
 
 /* How full the crew makes the tank, in the Hangar. */
 .rows .levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .rows .levels button { white-space: pre-line; min-height: 52px; padding: 4px; line-height: 1.15; } .rows .levels [aria-pressed=true] { background: var(--gold); color: #23313a; } .rows .levels :disabled { opacity: .6; }
+/* Arranging the VR gauges on a small picture of the panel. */
+.board { position: relative; background: #23272a; border-radius: 10px; touch-action: none; cursor: grab; max-width: 460px; width: 100%; margin: 0 auto; }
+.board[hidden] { display: none; }
+.piece { position: absolute; translate: -50% -50%; box-sizing: border-box; display: grid; place-items: center; text-align: center; font-size: 13px; line-height: 1; overflow: hidden; color: #fff6e6; background: #10161a; border: 1px solid #aeb8bc; border-radius: 8px; user-select: none; }
+.piece.held { border: 2px solid #ffc861; z-index: 1; opacity: 0.9; }
+#gaugeList [aria-pressed=true] { outline: 3px solid var(--gold); outline-offset: -3px; } #gaugeList button:has(small) { flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; line-height: 1.2; padding: 8px 14px; } #gaugeList button small { font-size: 16px; font-weight: 500; }

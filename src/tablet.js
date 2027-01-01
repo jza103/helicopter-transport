@@ -19,7 +19,7 @@ export function itemsOf(panel) {
   const walk = e => {
     if (!shown(e)) return;
     const tag = e.tagName;
-    if (e.matches('.liveMove, .curves')) return; // only for the page
+    if (e.matches('.liveMove, .curves, .board')) return; // only for the page
     if (e.matches('.tabs, .liveHead')) out.push({ kind: 'row', cells: [...e.children].map(b => ({ el: b.tagName === 'BUTTON' ? b : null, text: words(b), on: b.getAttribute('aria-pressed') === 'true' })), text: '' });
     else if (e.matches('.menu')) {
       const all = [...e.children].filter(shown);

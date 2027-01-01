@@ -5,6 +5,7 @@
 // where its fingertip is, how far each trigger is pulled, the lower and upper button, and the thumbstick. `slip` is how far
 // it seems to have moved only because the headset found it again (see `caughtUp`).
 import { trimmed } from './controls.js';
+import { PANEL_Z } from './panel.js';
 import { FEEL_DEFAULTS, GROUPS, respond } from './feel.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -94,6 +95,7 @@ export class Cockpit {
     this.lamp = { yaw: 0, pitch: -0.5 }; // where the searchlight or camera points, from the nose
     this.shift = false; this.aimed = false; this.ahead = false; // the trigger on the collective gives its thumbstick to the light or camera, and whether a hand turned it this frame, or put it straight ahead
     this.down = {}; this.near = {}; this.marks = {}; this.pulses = []; this.mode = 'fly'; this.dt = 0; this.turn = 0; this.busy = {};
+    this.arranging = false; this.editor = null; this.dot = null; // moving the gauges: a GaugeEditor, and where a hand points at the panel
     this.off = new Set(); // buttons that do nothing right now
     this.fitted = { left: false, right: false }; this.worked = 'right'; // whether a strap is on where the hand is, and the hand that last worked one
     this.touching = { left: -1, right: -1 }; this.felt = {}; this.gripped = {}; this.strap = -1; this.pulling = null; // on foot: straps under the hands, and the one held
@@ -157,6 +159,7 @@ export class Cockpit {
       this.fingers(side, input);
       this.buttons(side, input, this.mode === 'menu' ? 0 : dt);
     }
+    this.arrange(input);
     if (this.mode === 'foot') return this.walk(input, dt);
     if (!flying) return;
     this.stick(input, dt); this.collective(input);
@@ -167,6 +170,34 @@ export class Cockpit {
     input.yaw = trimmed(input.trim.yaw, respond(this.raw.twist, 1, f.vrTwistCurve, Math.min(0.9, f.vrTwistDead / f.vrTwist)));
     const s = this.holder('cyclic');
     if (s) { this.tick('tilt', Math.hypot(input.fwd, input.right), 0.12, s, 0.14); this.tick('pedal', input.yaw, 0.1, s, 0.3, 14); }
+  }
+  /** Where a hand points at the panel: right under a fingertip that is close to it, otherwise along the ray. */
+  pointed(h, near) {
+    const d = h.aim, deep = h.tip[2] - PANEL_Z;
+    if (near ?? (deep > -0.1 && deep < 0.1)) return [h.tip[0], h.tip[1]];
+    return d && d[2] < -0.05 && deep > 0 ? [h.tip[0] - d[0] * deep / d[2], h.tip[1] - d[1] * deep / d[2]] : null;
+  }
+  /** Moving the gauges: reach for one or point at it, squeeze the grip or the trigger, and let go where it should stand. */
+  arrange(input) {
+    const e = this.editor; this.dot = null; if (!e) return;
+    if (!this.arranging || this.mode !== 'menu') { e.carry = e.over = this.carrying = null; for (const side of ['left', 'right']) this.before[side].took = true; return; }
+    if (this.carrying && !e.carry) this.carrying = null; // put back by a button
+    if (!this.carrying) e.over = null;
+    for (const side of ['right', 'left']) {
+      const h = this.hands[side], b = this.before[side], mine = this.carrying?.side === side; if (!h) continue; // out of sight for a moment
+      const on = Math.max(h.squeeze, h.trigger) > (b.took ? 0.35 : 0.6), pressed = on && !b.took; b.took = on;
+      if (mine) {
+        const p = this.pointed(h, this.carrying.near), was = e.carry.next; if (p) { e.move(...p); this.dot = p; if (was !== e.carry.next) this.tick('gauge', e.carry.next[e.carry.id][0] + e.carry.next[e.carry.id][1] * 3, 0.005, side, 0.15); }
+        if (!on) { this.carrying = null; if (e.drop()) { input.actions.push('keep'); this.pulse(side, 0.6, 35); } else this.pulse(side, 0.25, 25); }
+        continue;
+      }
+      if (this.carrying || this.busy[side] || this.near[side]) continue;
+      const p = this.pointed(h), id = p && e.find(...p); if (!id) continue;
+      if (this.felt[side] !== id) this.pulse(side, 0.15, 12);
+      e.over = id; this.dot = p; if (pressed) { const deep = h.tip[2] - PANEL_Z; e.take(...p); this.carrying = { side, near: deep > -0.1 && deep < 0.1 }; this.pulse(side, 0.55, 40); }
+      this.felt[side] = id;
+    }
+    if (!e.over) this.felt.left = this.felt.right = null;
   }
   /** The mirror outside is aimed with a knob. It turns half as far as the hand, for a fine touch. */
   knob(input) {

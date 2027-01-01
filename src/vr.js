@@ -107,10 +107,10 @@ export class VR {
       const p = new THREE.Vector3(), q = new THREE.Quaternion(), tip = new THREE.Vector3(0, 0, -0.03), aim = new THREE.Vector3(0, 0, -1), b = i => pad.buttons[i] ?? {};
       this.m.fromArray(grip.transform.matrix).premultiply(this.seat.matrix).decompose(p, q, this.v);
       this.m.fromArray(ray.transform.matrix).premultiply(this.seat.matrix); tip.applyMatrix4(this.m); aim.transformDirection(this.m);
-      pit.hands[side] = { slip: caughtUp(this.seen[side], p.toArray(), !!grip.emulatedPosition, dt), p: p.toArray(), q: q.toArray(), tip: tip.toArray(), squeeze: b(1).value ?? 0, trigger: b(0).value ?? 0, press: !!b(3).pressed, low: !!b(4).pressed, high: !!b(5).pressed, x: pad.axes[2] ?? 0, y: pad.axes[3] ?? 0 };
+      pit.hands[side] = { slip: caughtUp(this.seen[side], p.toArray(), !!grip.emulatedPosition, dt), p: p.toArray(), q: q.toArray(), tip: tip.toArray(), aim: aim.toArray(), squeeze: b(1).value ?? 0, trigger: b(0).value ?? 0, press: !!b(3).pressed, low: !!b(4).pressed, high: !!b(5).pressed, x: pad.axes[2] ?? 0, y: pad.axes[3] ?? 0 };
       this.pads[side] = { pad, tip, aim };
     }
-    this.straps(); this.touch();
+    pit.arranging = pit.mode === 'menu' && this.app.panel()?.id === 'gaugePanel' && !this.app.game.walk; this.straps(); this.touch();
   }
   /** Both hands in the world, closed when the grip is squeezed, for what the pilot does on foot. */
   hands() { return ['left', 'right'].map(side => { const h = this.pit.hands[side]; return h && { ...this.v.set(...h.p).applyMatrix4(this.rig.matrixWorld), grip: h.squeeze > 0.5 }; }); }
@@ -134,7 +134,7 @@ export class VR {
   touch() {
     const g = this.tablet.g, pit = this.pit; this.placeTablet(pit.dt); if (!g.visible) { pit.busy = {}; return; } g.updateMatrix(); const to = this.m.copy(g.matrix).invert(); this.tablet.dot.visible = false; this.pulled ??= {};
     for (const side of ['left', 'right']) {
-      const o = this.pads[side], h = pit.hands[side]; pit.busy[side] = false; if (!o || pit.holds[side] || (this.wrist && side === 'left')) continue;
+      const o = this.pads[side], h = pit.hands[side]; pit.busy[side] = false; if (!o || pit.holds[side] || pit.carrying?.side === side || (this.wrist && side === 'left')) continue;
       const p = o.tip.clone().applyMatrix4(to), scale = g.scale.x, on = q => Math.abs(q.x) < TABLET.wide / 2 && Math.abs(q.y) < TABLET.tall / 2, deep = p.z * scale, close = on(p) && deep > -0.06 && deep < 0.06;
       const d = o.aim.clone().transformDirection(to), far = d.z < -0.05 && p.z > 0 ? -p.z / d.z : -1, hit = close ? p : far > 0 && far * scale < 1.6 && !pit.near[side] ? p.clone().addScaledVector(d, far) : null;
       const pull = h.trigger > (this.pulled[side] ? 0.35 : 0.6);
