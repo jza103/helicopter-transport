@@ -35,6 +35,7 @@ const LIST = {
   128: ['flatbed', 'Is a truck bed small enough to be exciting without being unfair? Can you match the speed of the moving truck, and is 25 km/h right?'],
   129: ['loading', 'Do you notice the crew turning the load for you? Is setting it down in the right place satisfying or fiddly? Are six loads the right number?'],
   130: ['treetop', 'Did you spot the model by yourself? Can you follow the voice beside you? Is the second tree a good next step or too hard?'],
+  131: ['goats', 'Does steering the goat with the bell feel like herding, and do the others follow her the way you expect? Are goats that fall over funny or annoying? Is fetching the kid a good second half?'],
   201: ['courier', 'Is it clear that every box starts fresh? Are five roofs the right length? Is sliding straight ahead forgiven enough?'],
   202: ['news', 'Is it clear which sides you have on film? In VR: is the picture on the screen large enough to aim by, and is it good that the camera then follows the story by itself?'],
   203: ['chase', 'Is losing the car behind a building exciting or annoying?'],

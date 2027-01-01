@@ -373,6 +373,13 @@ export const CODEX = [
     links: [['Airbus', 'https://www.airbus.com/en/newsroom/stories/2019-02-the-reindeer-shepherd']],
   },
   {
+    id: 'goats', chapter: 'nature', title: 'Mustering goats', short: 'Leaders, stragglers, and goats that fall over', jobs: ['goats'],
+    real: ['In Australia, feral goats are gathered with helicopters, light aircraft, dogs and motorbikes. The aircraft are for rough, hilly and very large country: they drive the goats towards yards, where people on the ground take over. The pilot needs a license for mustering from the air.', 'The official advice is to let the tail end set the pace, not the leaders, and never to drive goats until they collapse. A female that keeps breaking away may have hidden a kid, and is best left to go.', 'A goat or sheep that wears a bell to lead a flock is called a bellwether.'],
+    story: 'Some goats really do fall over when they are startled. Their muscles stay tight for 5 to 20 seconds, so they go stiff while trying to run. They do not pass out, and it does no lasting harm, unless they fall from a height.',
+    game: 'Ours follow the bell far more loyally than real goats would. And nobody fetches a kid off a ledge by helicopter for cheese.',
+    links: [['PestSmart, mustering of feral goats', 'https://pestsmart.org.au/mustering-of-feral-goats/'], ['Natural History Museum, why goats faint', 'https://nhm.ac.uk/discover/why-do-goats-faint-and-scream.html'], ['Wikipedia, wether', 'https://en.wikipedia.org/wiki/Wether']],
+  },
+  {
     id: 'thinIce', chapter: 'nature', title: 'Thin ice', short: 'Resting on it, but not trusting it', jobs: ['ice'],
     real: ['From the air, nobody can tell how thick ice is. A pilot can rest the skids lightly on it and let the rotor carry the weight. The danger comes when the full weight goes down. Ice that holds a landing may not hold a parked helicopter.', 'Thickness can also be measured in flight, with an instrument that hangs about 15 m below the helicopter.'],
     story: 'In 1996 in northern Canada, a pilot hovered with the skids light on a frozen bay while two people got out and checked it. Then he shut down, and the ice broke. It was 7 or 8 cm thick. One person died. The report warns that a parked helicopter needs twice the margin.',

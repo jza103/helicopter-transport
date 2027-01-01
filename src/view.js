@@ -35,6 +35,7 @@ import { fetching } from './guests.js';
 import { ValleyJobsView } from './valleyjobsview.js';
 import { TrucksView, truckLoad } from './trucksview.js';
 import { PracticeView } from './practiceview.js';
+import { RanchView } from './ranchview.js';
 import { TreetopView } from './treetopview.js';
 import { PEOPLE } from './story.js';
 import { DRAFT, floatsModel, Spray } from './coastview.js';
@@ -215,7 +216,7 @@ export class View {
     this.sky(); this.socks = []; this.finds = new FindsView(this.s); this.tip = 0;
     // Everything that belongs to one map hangs under its own group, shown only on that map.
     useWorld(VALLEY); this.land = new THREE.Group(); this.s.add(this.land); this.maps = { valley: { group: this.land, socks: this.socks } };
-    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees), boulders(BOULDERS)); this.lake = new LakeView(this.land, (x, z, at) => this.sock(x, z, at)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.yard = new YardView(this.land, this.s); settle(this.land, this, this.lake, this.yard); this.distant = farParts(this.land, [this.before, this.built, this.depot, this.sick]); this.field = new FieldView(this.s, this.land); this.embers = new EmbersView(this.land); this.valleyJobs = new ValleyJobsView(this.land); this.calls = new CallsView(this.land); this.trucks = new TrucksView(this.land); this.treetop = new TreetopView(this.land); this.sawView = new SawView(this.land); this.linemanView = new LinemanView(this.land); new LogView(this.land);
+    this.land.add(landMesh(VALLEY, valleyPaint()), forest(VALLEY.trees), boulders(BOULDERS)); this.lake = new LakeView(this.land, (x, z, at) => this.sock(x, z, at)); this.river(); this.base(); this.mill(); this.ridge(); this.camp(); this.hospital(); this.landmarks(); this.yard = new YardView(this.land, this.s); settle(this.land, this, this.lake, this.yard); this.distant = farParts(this.land, [this.before, this.built, this.depot, this.sick]); this.field = new FieldView(this.s, this.land); this.embers = new EmbersView(this.land); this.valleyJobs = new ValleyJobsView(this.land); this.calls = new CallsView(this.land); this.trucks = new TrucksView(this.land); this.treetop = new TreetopView(this.land); this.ranch = new RanchView(this.land); this.sawView = new SawView(this.land); this.linemanView = new LinemanView(this.land); new LogView(this.land);
 
     this.hook = new THREE.Group();
     put(this.hook, cyl(0.28, 0.28, 0.4, mat(C.red), 8), 0, 0.45, 0);
@@ -544,7 +545,7 @@ export class View {
     this.maps[this.map].update?.(game, dt, this.dark);
     this.field.update(game, dt, this.dark, this.ir, this.foot); this.finds.update(game, dt);
     this.yard.g.visible = this.map === 'valley' && Math.hypot(h.x - RIG_YARD.x, h.z - RIG_YARD.z) < 700;
-    if (this.map === 'valley') { this.sawView.update(game, dt, this.chips); this.linemanView.update(game, dt); this.embers.update(game, dt); this.valleyJobs.update(game, dt); this.calls.update(game, dt); this.trucks.update(game, dt); this.treetop.update(game, dt, this.cabin.g.visible); this.yard.update(game, dt); } this.practice.update(game); this.chips.update(dt, 9.8);
+    if (this.map === 'valley') { this.sawView.update(game, dt, this.chips); this.linemanView.update(game, dt); this.embers.update(game, dt); this.valleyJobs.update(game, dt); this.calls.update(game, dt); this.trucks.update(game, dt); this.treetop.update(game, dt, this.cabin.g.visible); this.yard.update(game, dt); this.ranch.update(game, dt); } this.practice.update(game); this.chips.update(dt, 9.8);
     this.blowMotes(game, dt);
     this.blowDust(h, dt); this.spray.update(game, dt, groundHeight(h.x, h.z));
     if (this.vr) this.vr.place(game, h, dt, this.heli); else this.moveCamera(game, h, dt);

@@ -142,6 +142,12 @@ export const GROUPS = [
     p('grabTime', 'Time to free the model', 0.5, 10, 0.5, 's', 'How long you hold still while they pull it out of the twigs.'),
     p('treeShake', 'Rotor wind shakes the tree', 0, 8, 0.1, '%/s', 'How fast the model works loose while you hover close. At 100% it falls.'),
   ] },
+  { id: 'goats', set: 'flight', name: 'Goats', items: [
+    p('goatShy', 'Goats run from', 20, 90, 1, 'm', 'How close the Wren has to come, height included, before goats run from its rotor wind. Helicopters that blow harder reach further.'),
+    p('goatFaint', 'Goats fall over at', 2, 25, 0.5, 'm', 'Closer than this, a goat gets such a fright that it falls over for a few seconds.'),
+    p('goatPace', 'Goat running speed', 10, 50, 1, 'km/h', 'How fast they run when you push hard.', 3.6),
+    p('goatSneak', 'A goat slips away after', 5, 120, 1, 's', 'While the herd is on the move, one of them goes its own way this often, three times at most.'),
+  ] },
   { id: 'joinedjobs', set: 'flight', name: 'Avalanche rescue, low flight and satellite', items: [
     p('coldDrain', 'Skier gets cold', 0, 1, 0.01, '%/s', 'How fast the skier between the two gullies gets worse until they are on board.'),
     p('bendsDrain', 'Bends get worse', 0, 1.5, 0.02, '%/s', 'How fast the diver suffers. This is the rate about 15 m above the harmless height; it grows with every meter.'),

@@ -3,7 +3,7 @@
 // Every step has a button, and in VR the hands do it: `g.walk.hands` holds both hands as { x, y, z, grip } in the world.
 import { TUNE as T } from './tuning.js';
 import { AIRCRAFT } from './aircraft.js';
-import { BASE, MILL, VALLEY, groundHeight } from './terrain.js';
+import { BASE, LEDGE, MILL, VALLEY, groundHeight } from './terrain.js';
 import { useWorld } from './world.js';
 import { floorAt } from './maps.js';
 import { PLACES } from './calls.js';
@@ -20,6 +20,8 @@ const size = g => AIRCRAFT[g.craft].look.scale;
 /** What each errand carries, from where to whom. `kg` decides how fast the arms tire. */
 export const ERRANDS = {
   stranded: { name: 'fuel pump', short: 'Pump', kg: 18, from: at(MILL.x - 12, MILL.z + 9), store: 'the sawmill', helper: 'sawyer', easy: 'Land on the road or the grass, with room for the rotor.' },
+  // A young goat is carried like a box, but it needs no strap and does not break (goats.js).
+  goats: { name: 'kid', short: 'Kid', kg: 9, live: true, from: at(LEDGE.x + 5, LEDGE.z + 2), store: 'the ledge' },
   watch: { name: 'battery', short: 'Battery', kg: 30, from: at(BASE.x - 14, BASE.z - 1), store: 'the hangar', helper: 'student', easy: 'Close to the tower is tight. Further out is easy, but the battery is heavy and the walk is long.' },
 };
 const errandOf = g => ERRANDS[g.current?.id] ?? null;
@@ -48,7 +50,8 @@ export const strapEnd = g => sill(g, 0.6, -0.3);
 
 const atDoor = g => far(g.heli, g.walk) / (3.4 * size(g));
 /** The helicopter has come close enough to whoever waits for the box. */
-const arrived = g => g.heli.grounded && far(g.heli, goal(g)) < NEAR;
+export const arrived = g => g.heli.grounded && far(g.heli, goal(g)) < NEAR;
+const live = g => !!errandOf(g)?.live, word = (g, box, kid) => (live(g) ? kid : box);
 const pct = b => `${Math.ceil(b.health)}%`;
 
 /* ---- What hands and buttons do ---- */
@@ -57,12 +60,15 @@ function lift(g, b) {
   b.at = 'hand'; g.emit('lift', '');
 }
 function putDown(g, b, p = boxAt(g, b)) { Object.assign(b, { at: 'ground', held: false, x: p.x, z: p.z, y: floorAt(g, p.x, p.z, g.walk?.y ?? p.y), yaw: p.yaw }); g.emit('putdown', ''); }
-function loadUp(g, b) { Object.assign(b, { at: 'cabin', held: false, tight: 0, slide: 0 }); g.emit('putdown', b.told ? '' : `The ${b.name} is in. Strap it down, or it will slide about.`); b.told = true; }
+function loadUp(g, b) {
+  if (live(g)) { Object.assign(b, { at: 'cabin', held: false, tight: 1, slide: 0 }); return g.emit('putdown', 'She curls up on the seat beside yours.'); }
+  Object.assign(b, { at: 'cabin', held: false, tight: 0, slide: 0 }); g.emit('putdown', b.told ? '' : `The ${b.name} is in. Strap it down, or it will slide about.`); b.told = true; }
 function tighten(g, b) { b.tight = Math.min(1, b.tight + 0.5); g.emit('ratchet', b.tight < 1 ? '' : `The strap is tight. The ${b.name} stays where it is.`); }
 function handOver(g, b) { b.at = 'gone'; b.held = false; g.heli.cabin = 0; g.field.done = true; says(g, goal(g).who, 'thanks'); }
 function harm(g, b, much, text) {
   if (!g.options.damage || much < 0.5) return;
   b.health -= much * T.cargoFragile;
+  if (live(g)) { b.health = Math.max(0, b.health); return g.emit('cargo-hit', text); }
   if (b.health > 0) return g.emit('cargo-hit', `${text} ${pct(b)} left.`);
   // A broken one is replaced, and the job is worth less.
   Object.assign(b, { health: 60, at: 'ground', held: false, tight: 0, slide: 0, ...errandOf(g).from });
@@ -73,11 +79,11 @@ function harm(g, b, much, text) {
 export function boxWork(g) {
   const b = boxOf(g), w = g.walk; if (!b || b.at === 'gone') return [];
   const near = far(w, goal(g));
-  if (b.at === 'hand') return near < GIVE ? [{ d: 0, only: true, label: 'Hand it over', ready: true, act: g => handOver(g, b) }]
-    : atDoor(g) < 1 && !arrived(g) ? [{ d: 0, only: true, label: 'Load the box', ready: true, act: g => loadUp(g, b) }] : [{ d: 0, only: true, label: 'Put it down', act: g => putDown(g, b) }];
-  if (b.at === 'ground') return far(w, b) < LIFT && Math.abs(w.y - b.y) < 1.5 ? [{ d: 0.05, label: 'Lift the box', ready: true, act: g => lift(g, b) }] : [];
+  if (b.at === 'hand') return near < GIVE ? [{ d: 0, only: true, label: word(g, 'Hand it over', 'Hand her over'), ready: true, act: g => handOver(g, b) }]
+    : atDoor(g) < 1 && !arrived(g) ? [{ d: 0, only: true, label: word(g, 'Load the box', 'Put her on the seat'), ready: true, act: g => loadUp(g, b) }] : [{ d: 0, only: true, label: word(g, 'Put it down', 'Put her down'), act: g => putDown(g, b) }];
+  if (b.at === 'ground') return far(w, b) < LIFT && Math.abs(w.y - b.y) < 1.5 ? [{ d: 0.05, label: word(g, 'Lift the box', 'Pick up the kid'), ready: true, act: g => lift(g, b) }] : [];
   if (atDoor(g) >= 1) return [];
-  if (arrived(g)) return [{ d: 0.05, label: 'Take the box out', ready: true, act: g => lift(g, b) }];
+  if (arrived(g)) return [{ d: 0.05, label: word(g, 'Take the box out', 'Lift her out'), ready: true, act: g => lift(g, b) }];
   return b.tight < 1 ? [{ d: 0.05, label: b.tight ? 'Pull the strap tight' : 'Throw the strap over', ready: true, act: g => tighten(g, b) }] : [];
 }
 /** How fast the pilot walks: slower with a box, and slower still with tired arms. */
@@ -110,20 +116,21 @@ function byHand(g, f, b) {
 
 /* ---- The job ---- */
 /** The pilot is out, and both they and the helicopter are a flight away from the box. */
-const tooFar = (g, b) => !!g.walk && b.at === 'ground' && far(g.walk, b) > NEAR && far(g.heli, b) > NEAR;
+export const tooFar = (g, b) => !!g.walk && b.at === 'ground' && far(g.walk, b) > NEAR && far(g.heli, b) > NEAR;
 /** Five blocks that empty as the arms tire. They read the same on the page and in VR. */
 const blocks = k => '■'.repeat(Math.ceil(k * 5)) + '□'.repeat(5 - Math.ceil(k * 5));
-const crewHere = (g, f) => {
+export const crewHere = (g, f) => {
   const b = f.box;
   if (!f.crew || g.walk || !g.heli.grounded || g.heli.lever > 0.25) return '';
   return b.at === 'ground' && far(b, errandOf(g).from) < 1 && far(g.heli, b) < CREW ? 'load' : b.at === 'cabin' && far(g.heli, goal(g)) < CREW ? 'give' : '';
 };
 export const errand = {
   start(g) {
-    const e = errandOf(g);
     // Whoever flies it again for a medal can leave the carrying to others.
-    return { box: { name: e.name, kg: e.kg, ...e.from, yaw: 0.4, at: 'ground', health: 100, tight: 0, slide: 0, arms: 1 }, crew: g.did(g.current.id), done: false, pull: null };
+    return { box: this.fresh(g), crew: g.did(g.current.id), done: false, pull: null };
   },
+  /** A box as it waits for the pilot. */
+  fresh(g) { const e = errandOf(g); return { name: e.name, kg: e.kg, ...e.from, yaw: 0.4, at: 'ground', health: 100, tight: 0, slide: 0, arms: 1 }; },
   step(g, f, dt) {
     const b = f.box, h = g.heli, bump = Math.max(0, (g.touchdown ?? 0) - 1); g.touchdown = 0; noteSide(g);
     if (f.done) return;
@@ -131,23 +138,23 @@ export const errand = {
     if (g.walk) byHand(g, f, b);
     if (f.done) return;
     b.arms = clamp(b.arms + (b.at === 'hand' ? -dt * b.kg / 18 / T.armTime : dt / 4), 0, 1);
-    if (b.at === 'hand' && b.arms <= 0) { putDown(g, b); harm(g, b, 8, `Your arms gave up, and the ${b.name} hit the ground.`); f.wait = true; }
+    if (b.at === 'hand' && b.arms <= 0) { putDown(g, b); harm(g, b, 8, word(g, `Your arms gave up, and the ${b.name} hit the ground.`, 'Your arms gave up, and she landed on all fours. She is not amused.')); f.wait = true; }
     if (b.at === 'cabin') {
       const lean = Math.max(Math.abs(h.pitch), Math.abs(h.roll)), loose = 1 - b.tight, side = Math.abs(h.roll) > Math.abs(h.pitch) ? Math.sign(h.roll) : -Math.sign(h.pitch);
       if (loose && !h.grounded && lean > 0.1 + 0.15 * b.tight) {
         b.way = side; b.slide += (lean - 0.08) * 3 * loose * T.boxSlide * dt;
         if (b.slide >= 1) { b.slide = 0; harm(g, b, 7 + 25 * Math.max(0, lean - 0.1), `The ${b.name} slid across the cabin. ${b.tight ? 'The strap is not tight yet.' : 'Nothing holds it down.'}`); }
       }
-      if (bump) harm(g, b, bump * (loose ? 16 : 6), `The ${b.name} took the bump of that landing.`);
+      if (bump) harm(g, b, bump * (loose ? 16 : 6), word(g, `The ${b.name} took the bump of that landing.`, 'A hard landing. She bleats at you.'));
     }
     h.cabin = b.at === 'cabin' ? b.kg : 0; g.run.worst = Math.min(g.run.worst, b.health);
   },
   tool: (g, f) => !!crewHere(g, f), ready: () => true,
-  label: (g, f) => (crewHere(g, f) === 'load' ? 'Have it loaded' : 'Have it handed over'),
+  label: (g, f) => (crewHere(g, f) === 'load' ? word(g, 'Have it loaded', 'Whistle for her') : word(g, 'Have it handed over', 'Have her lifted out')),
   button(g) {
     const f = g.field, b = f.box;
     if (crewHere(g, f) === 'give') return handOver(g, b);
-    Object.assign(b, { at: 'cabin', tight: 1, slide: 0, told: true }); g.emit('ratchet', `The ${b.name} is loaded and strapped down.`);
+    Object.assign(b, { at: 'cabin', tight: 1, slide: 0, told: true }); g.emit(...word(g, ['ratchet', `The ${b.name} is loaded and strapped down.`], ['putdown', 'She knows you by now. One jump, and she is on the seat beside yours.']));
   },
   zone: (g, f) => { const p = f.box.at === 'cabin' || arrived(g) ? goal(g) : f.box; return { x: p.x, z: p.z, r: 26 }; },
   done: (g, f) => f.done,

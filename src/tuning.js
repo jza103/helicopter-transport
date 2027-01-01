@@ -220,6 +220,12 @@ export const TUNE = {
   grabTime: 2.5, // s to free it from the twigs
   treeShake: 1.6, // % per second the rotor wind works it loose
 
+  // Goats
+  goatShy: 40, // m from which they run from the rotor wind of the Wren
+  goatFaint: 10, // m at which they fall over
+  goatPace: 7, // m/s
+  goatSneak: 22, // s on the move until one of them slips away
+
   // Live power line
   lineReach: 1.2, // m from the lineman's hands to the wire where they can work
   bondLength: 2.4, // m where the bonding clamp tears off

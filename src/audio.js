@@ -44,6 +44,17 @@ export class Sound {
 
   shutter() { this.tone(2100, 0.025, 0.1); setTimeout(() => this.tone(1500, 0.03, 0.08), 70); }
 
+  /** A goat, seen from `vol` near: a wobbling buzz through a mouth that opens and closes. Small ones sound higher. */
+  baa(vol, high = 1) {
+    if (!this.ctx || vol < 0.02) return;
+    const c = this.ctx, t = c.currentTime, long = 0.55 + 0.25 * Math.random(), o = c.createOscillator(), wobble = c.createOscillator(), deep = c.createGain(), f = c.createBiquadFilter(), g = c.createGain(), hz = (230 + 50 * Math.random()) * high;
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(hz * 0.92, t); o.frequency.linearRampToValueAtTime(hz * 1.06, t + 0.12); o.frequency.linearRampToValueAtTime(hz * 0.85, t + long);
+    wobble.frequency.value = 8.5; deep.gain.value = hz * 0.06; wobble.connect(deep).connect(o.frequency);
+    f.type = 'bandpass'; f.Q.value = 2.2; f.frequency.setValueAtTime(600, t); f.frequency.linearRampToValueAtTime(1350 * high ** 0.5, t + 0.12); f.frequency.linearRampToValueAtTime(900, t + long);
+    g.gain.setValueAtTime(0.001, t); g.gain.linearRampToValueAtTime(vol, t + 0.06); g.gain.setValueAtTime(vol * 0.8, t + long - 0.18); g.gain.linearRampToValueAtTime(0.001, t + long);
+    o.connect(f).connect(g).connect(this.out); for (const s of [o, wobble]) { s.start(t); s.stop(t + long + 0.02); }
+  }
+
   // Water boiling off a fire.
   hiss() {
     if (!this.ctx) return;

@@ -10,12 +10,12 @@ import { groundHeight, useWorld } from './world.js';
 
 /** The steps a mission of each kind goes through, in order, by the name the rules use. */
 export const PHASES = {
-  ice: ['board', 'fly', 'home'], chase: ['wait', 'drive', 'stop', 'foot'], treetop: ['board', 'reach', 'home'], lineman: ['board', 'fly', 'clear'], ship: ['board', 'fly', 'clear'],
+  ice: ['board', 'fly', 'home'], chase: ['wait', 'drive', 'stop', 'foot'], treetop: ['board', 'reach', 'home'], goats: ['gather', 'kid'], lineman: ['board', 'fly', 'clear'], ship: ['board', 'fly', 'clear'],
   overboard: ['search', 'lift', 'home'], ski: ['board', 'up', 'meet', 'home'], beacon: ['search', 'dig', 'lift', 'home'], medicine: ['load', 'fly'], ramp: ['up', 'home'],
   mopup: ['board', 'search', 'land', 'dig', 'back', 'home'], housecall: ['board', 'fly', 'visit', 'home'], flatbed: ['wait', 'fill', 'spray', 'drive', 'ride'], bends: ['wait', 'home'],
   capsized: ['board', 'home', 'safe'], roughsea: ['board', 'home', 'safe'], saltspray: ['board', 'home', 'safe'], liferaft: ['search', 'lift', 'home', 'safe'], gullies: ['clear', 'lift', 'home'], satellite: ['board', 'fly', 'back', 'lift'],
 };
-const PLAIN = { board: 'Boarding', fly: 'Flying', home: 'Going home', wait: 'Waiting', drive: 'Driving', stop: 'Stopping', foot: 'On foot', reach: 'Reaching', clear: 'Clearing', search: 'Searching', lift: 'Lifting', dig: 'Digging', load: 'Loading', up: 'Going up', meet: 'Picking up', land: 'Landing', back: 'Coming back', visit: 'Visiting', fill: 'Filling up', spray: 'Spraying', ride: 'Riding along', safe: 'Safe' };
+const PLAIN = { board: 'Boarding', fly: 'Flying', home: 'Going home', wait: 'Waiting', drive: 'Driving', stop: 'Stopping', foot: 'On foot', reach: 'Reaching', clear: 'Clearing', search: 'Searching', lift: 'Lifting', dig: 'Digging', load: 'Loading', up: 'Going up', meet: 'Picking up', land: 'Landing', back: 'Coming back', visit: 'Visiting', fill: 'Filling up', spray: 'Spraying', ride: 'Riding along', safe: 'Safe', gather: 'Herding', kid: 'The missing kid' };
 export const phaseName = p => PLAIN[p] ?? p;
 
 /** Whether the rules can work with this game: a copy is flown for half a second and asked for everything the screen shows. */

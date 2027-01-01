@@ -34,7 +34,7 @@ const PARTY = {
  * cool boxes there are, and `cat` how far the snowcat has driven in.
  */
 export function insideOf(g) {
-  const { seats, out, medic } = CABINS[g.craft], h = g.heli, t = seated(g), kind = g.current?.kind, none = { people: [], litter: false, boxes: 0, cat: 0 };
+  const { seats, out, medic } = CABINS[g.craft], h = g.heli, t = seated(g), kind = g.current?.kind, none = { people: [], litter: false, boxes: 0, cat: 0, kid: false };
   const nurse = { ...none, people: [{ seat: medic, kind: 'medic' }], litter: true };
   if (g.crashed) return none;
   if (t?.patient) return nurse;
@@ -49,6 +49,7 @@ export function insideOf(g) {
   if (g.guests?.at === 'in') return { ...none, people: [{ seat: 0, kind: 'tourist' }, { seat: out, kind: 'tourist' }] };
   if (!h.cabin || !g.field) return none;
   if (kind === 'errand') return { ...none, boxes: 1 };
+  if (kind === 'goats') return { ...none, kid: true };
   if (kind === 'bends') return nurse;
   if (kind === 'medicine') return { ...none, boxes: Math.ceil(h.cabin / 35) };
   return { ...sit(PARTY[kind]?.(g) ?? many(h.cabin / PERSON, 'survivor')), cat: kind === 'ramp' ? g.field.cat : 0 };

@@ -27,9 +27,12 @@ export const PEOPLE = {
   watchman: { name: 'Otis', tone: [247, 262], lines: { yes: 'You saw the sheet! The radio battery is dead, and if a fire starts now, nobody will hear me. There is a charged one at your base, by the hangar. Mind you, it is heavy.', thanks: 'Tower to everybody, can you hear me? Ha! They can. Come by again. I see you more often than you think.' } },
   grower: { name: 'Nora', tone: [349, 392], lines: {} },
   modeler: { name: 'Milo', tone: [277, 311], lines: { yes: 'You saw it! My best model helicopter, right in the top of that tree. Lift me up there and I will lean out and grab it. I have brought my own harness.' } },
+  rancher: { name: 'Hank', tone: [185, 208], lines: { yes: 'The gate blew open in the night, and now my goats are all over the meadow. My dog has retired. Get behind Duchess, the one with the bell, and fly low: they run from the wind of a rotor. Wherever she goes, the others follow. But not too close, please. When they are frightened, they fall over.', thanks: 'There you are, you little mountaineer! Best sheepdog I ever had, and it has a rotor. Come by for cheese.' } },
   // The player, when they speak to someone.
   you: { name: 'You', tone: [330, 390], lines: { patience: 'Always. Patience makes a good pilot, not speed.' } },
 };
+/** The goat with the bell. */
+export const BELL = 'Duchess';
 export const STUDENT = PEOPLE.student.name;
 
 /** What a person says: one of their `lines` by its name, or a sentence. With `n` it is the nth of several, without it any of them. */
