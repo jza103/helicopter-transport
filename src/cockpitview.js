@@ -22,9 +22,9 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const MIRROR = { at: [0.34, -0.45, -1.9], hinge: [0.34, -1.12, -1.8], size: 0.23 };
 
 /** What each control can do, in the words of the hand that holds it. */
-function guide(what, side, held, say, wrist) {
+function guide(what, side, held, say, wrist, force) {
   const [low, high] = side === 'left' ? ['X', 'Y'] : ['A', 'B'], hold = held ? [] : [['Grip', 'Take hold']];
-  if (what === 'cyclic') return [...hold, [wrist ? 'Lean' : 'Move', 'Cyclic'], ['Twist', 'Pedals'], [low, 'Trim here'], [`Hold ${low}`, 'Trim off'], [high, say.main || 'Hook'], [`Hold ${high}`, 'Settings'], ['Stick', 'Nudge trim']];
+  if (what === 'cyclic') return [...hold, [wrist ? 'Lean' : 'Move', 'Cyclic'], ['Twist', 'Pedals'], ...(force ? [[`Hold ${low}`, 'Free the spring'], [`Release ${low}`, 'Trim here']] : [[low, 'Trim here'], [`Hold ${low}`, 'Center it']]), [high, say.main || 'Hook'], [`Hold ${high}`, 'Settings'], ['Stick', 'Nudge trim']];
   if (what === 'lever' && say.shift) return [['Trigger', say.camera ? 'Camera' : 'Light'], ['Stick', 'Aim it'], ['Press', 'Straight ahead'], [low, say.names.freeze || 'Freeze'], [high, say.screenOn ? 'Screen off' : 'Screen']];
   if (what === 'lever') return [...hold, [low, say.names.freeze || 'Freeze'], [`Hold ${low}`, 'Pedal trim off'], [high, say.screenOn ? 'Screen off' : 'Screen'], [`Hold ${high}`, 'Settings'], ['Stick', 'Pedal trim'], ['+ Trigger', say.camera ? 'Aim camera' : 'Aim light']];
   return [[held ? 'Turn' : 'Grip', what === 'lamp' ? 'Aim' : 'Aim the mirror'], ['Trigger', what === 'lamp' ? say.lamp : say.mirror ? 'Fold away' : 'Turn to me']];
@@ -418,7 +418,7 @@ export class CockpitView {
     const near = input.settings.vrLabels ? pit.around(input) : new Set();
     for (const k in this.guides) {
       const s = this.guides[k], side = pit.holder(k); s.m.visible = near.has(k); if (!near.has(k)) continue;
-      const list = guide(k, side ?? (k === 'cyclic' || k === 'knob' ? 'right' : 'left'), !!side, say, input.settings.vrWrist);
+      const list = guide(k, side ?? (k === 'cyclic' || k === 'knob' ? 'right' : 'left'), !!side, say, input.settings.vrWrist, pit.force(input));
       s.show(JSON.stringify(list), (c, W, H) => { c.fillStyle = 'rgba(16, 22, 26, 0.88)'; c.fillRect(0, 0, W, list.length * 45); list.forEach(([b, does], i) => { write(c, b, 10, i * 45 + 24, 34, '#ffc861', 'left', 116); write(c, does, 132, i * 45 + 24, 36, '#fff6e6', 'left', W - 140); }); });
     }
   }

@@ -286,7 +286,7 @@ export const GROUPS = [
     p('touchPedalDead', 'Tail rotor dead zone', 0, 0.6, 0.02, '%', 'Sideways movement that is ignored, so sliding the collective does not turn you.', 100),
   ] },
   { id: 'vr', set: 'feel', name: 'VR: cyclic and pedals', items: [
-    p('vrReach', 'Cyclic: hand travel for full stick', 5, 30, 1, 'cm', 'How far you move your hand, forward or to a side, for full cyclic. Longer is finer.', 100),
+    p('vrReach', 'Cyclic: hand travel for full stick', 5, 30, 1, 'cm', 'How far you move your hand, forward or to a side, for full cyclic. Longer is finer. In a Black Hawk it is about 13 cm.', 100),
     p('vrCyclicCurve', 'Cyclic curve', 1, 4, 0.1, '', '1 is a straight line. Higher is finer near the center.'),
     p('vrCyclicDead', 'Cyclic dead zone', 0, 0.3, 0.01, '%', 'Movement near the center that is ignored.', 100),
     p('vrSmooth', 'Cyclic smoothing', 0, 0.3, 0.01, 's', 'Softens shaky hands. Too much feels laggy.'),
@@ -294,6 +294,7 @@ export const GROUPS = [
     p('vrTwistDead', 'Pedals: twist that is ignored', 0, 15, 0.5, '°', 'Keeps the nose still while you only move the stick.'),
     p('vrTwistCurve', 'Pedal curve', 1, 4, 0.1, '', '1 is a straight line. Higher is finer for small twists.'),
     p('vrStickHigh', 'Cyclic: height', -30, 30, 1, 'cm', 'Moves the stick up or down.', 100),
+    p('vrStickFeel', 'Cyclic: forces you feel', 0, 2, 0.1, '%', 'How strongly the controller stands in for the forces on a real stick: a light rub where friction holds it, or taps that get faster as the spring of force trim stretches. Zero is off.', 100),
     p('vrTilt', 'Cyclic by wrist: lean for full stick', 10, 60, 1, '°', 'Only when the cyclic follows your wrist: how far you lean it for full cyclic. More is finer.'),
     p('vrSlide', 'Cyclic by wrist: moving your hand counts', 0, 1, 0.05, '%', 'Only when the cyclic follows your wrist: how much moving your whole hand counts as well.', 100),
   ] },
@@ -326,7 +327,7 @@ export const FEEL_DEFAULTS = {
   padCyclicSens: 1, padCyclicCurve: 1.5, padCyclicDead: 0.12, padPedalSens: 1, padPedalCurve: 2.2, padPedalDead: 0.02, padPedalRamp: 2.4, triggerForce: 0.7, triggerLink: 0.7,
   padLeverSens: 0.42, padLeverCurve: 1.5, padLeverDead: 0.05, padLeverStart: 0.1, padLeverRamp: 0.9, padSmooth: 0, padTrimStep: 0.3, padPedalStep: 0.16, lookSpeed: 2.4, lookCurve: 1.5,
   touchCyclicSens: 1, touchCyclicCurve: 1.8, touchCyclicDead: 0, touchReach: 96, touchLeverFine: 520, touchLeverFast: 190, touchPedalSens: 1, touchPedalCurve: 1.5, touchPedalDead: 0.3,
-  vrReach: 0.12, vrTurn: 240, vrTurnCurve: 1.5, vrTilt: 28, vrSlide: 0.4, vrCyclicCurve: 1.3, vrCyclicDead: 0.02, vrSmooth: 0.04, vrTwist: 35, vrTwistDead: 4, vrTwistCurve: 1.4, vrPedalTrim: 0.2, vrAimSpeed: 60, vrTravel: 0.28, vrScreen: 1, vrLeverHigh: 0, vrStickHigh: 0, vrSeatUp: 0, vrSeatBack: 0, vrMirrorUp: 0, vrMirrorSide: 0, vrMirrorWide: 60, vrHaptic: 1.2,
+  vrReach: 0.12, vrTurn: 240, vrTurnCurve: 1.5, vrTilt: 28, vrSlide: 0.4, vrCyclicCurve: 1.3, vrCyclicDead: 0.02, vrSmooth: 0.04, vrStickFeel: 1, vrTwist: 35, vrTwistDead: 4, vrTwistCurve: 1.4, vrPedalTrim: 0.2, vrAimSpeed: 60, vrTravel: 0.28, vrScreen: 1, vrLeverHigh: 0, vrStickHigh: 0, vrSeatUp: 0, vrSeatBack: 0, vrMirrorUp: 0, vrMirrorSide: 0, vrMirrorWide: 60, vrHaptic: 1.2,
   messageTime: 1, slingSize: 1, slingWidth: 6.5, slingAngle: 0, mirrorWide: 60, mirrorTilt: 22,
   keyCyclicSens: 1, keyCyclicRamp: 1.8, keyCyclicBack: 5, keyLeverSens: 0.26,
 };

@@ -1,9 +1,10 @@
 // The controls panel, and moving through any panel with a controller.
 import { ACTIONS, defaults, tokenName, triggersHold, setTriggers } from './controls.js';
 import { CHOICES, cleanUnits, nextSet, nextUnit, setName } from './units.js';
+import { CYCLICS, nextCyclic } from './cockpit.js';
 import { drawTabs } from './devpanel.js';
 
-/** The tabs of the Controls screen, which are also the first pages of the settings while flying: switches, and slider groups of feel.js. */
+/** The tabs of the Controls screen, which are also the first pages of the settings while flying: switches, choices that go round (`cycles`), and slider groups of feel.js. */
 export const SECTIONS = [
   { id: 'general', name: 'General', units: true, groups: ['messages', 'slingview'], toggles: [
     ['medalList', 'Show every medal target while flying'],
@@ -25,7 +26,9 @@ export const SECTIONS = [
     ['assistOther', 'Tail rotor assist'],
     ['swapThumbs', 'Touch: cyclic on the left thumb'],
   ] },
-  { id: 'vr', name: 'VR', groups: ['vr', 'vrlever', 'vrmore'], toggles: [
+  { id: 'vr', name: 'VR', groups: ['vr', 'vrlever', 'vrmore'], cycles: [
+    ['vrCyclic', 'Letting go of the cyclic', CYCLICS, nextCyclic],
+  ], toggles: [
     ['vrWrist', 'Cyclic follows', 'Turning your wrist', 'Moving your hand'],
     ['vrLatch', 'How you hold a control', 'Squeeze once to hold, again to let go', 'Keep squeezing'],
     ['assistVR', 'Tail rotor assist'],
@@ -54,6 +57,7 @@ export class ControlsMenu {
     for (const s of SECTIONS) {
       box = this.boxes[s.id] = Object.assign(document.createElement('div'), { className: 'rows' }); list.append(box);
       if (s.id === 'controller') box.append(note);
+      for (const [key, label, names, next] of s.cycles ?? []) { const b = row(key, label); b.onclick = () => { const s = input.settings; s[key] = next(s[key]); this.save(); }; this.units.push([b, s => names[s[key]]]); }
       for (const [key, label, on = 'On', off = 'Off'] of s.toggles) { const b = row(key, label); b.onclick = () => { const s = input.settings; s[key] = !s[key]; this.save(); }; this.toggles.push([b, key, on, off]); }
       if (s.units) {
         head('Units'); const unit = (id, name, value, change) => { const b = row(id, name); b.onclick = () => { change(input.settings); this.save(); }; this.units.push([b, value]); };
@@ -90,7 +94,7 @@ export class ControlsMenu {
   }
   reset(section) {
     this.cancel(); const s = this.input.settings, fresh = defaults();
-    for (const [key] of section.toggles) s[key] = fresh[key];
+    for (const [key] of [...section.toggles, ...section.cycles ?? []]) s[key] = fresh[key];
     if (section.units) s.units = cleanUnits();
     if (section.id === 'controller') s.bind = fresh.bind;
     this.tuner.putBack(section.groups); this.save();

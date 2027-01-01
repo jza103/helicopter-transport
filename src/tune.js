@@ -129,6 +129,7 @@ export class LivePanel {
     this.sections = [
       ...SECTIONS.map(s => ({ id: s.id, name: s.name, box: el('div', {},
         ...(s.id === 'general' ? options : []).map(o => this.switch(o)),
+        ...(s.cycles ?? []).map(([key, name, names, next]) => this.switch({ name, value: () => names[settings[key]], flip: () => { settings[key] = next(settings[key]); save(); } })),
         ...s.toggles.map(([key, name, on = 'On', off = 'Off']) => this.switch({ name, value: () => (settings[key] ? on : off), flip: () => { settings[key] = !settings[key]; save(); } })),
         ...(s.units ? [el('h4', { textContent: 'Units' }), this.switch({ name: 'All units', value: () => setName(settings.units), flip: () => { settings.units = nextSet(settings.units); save(); } }), ...Object.entries(CHOICES).map(([k, c]) => this.switch({ name: c.name, value: () => c.list[settings.units[k]][0], flip: () => { settings.units[k] = nextUnit(settings.units, k); save(); } }))] : []),
         ...s.groups.map(id => GROUPS.find(g => g.id === id)).flatMap(g => [el('h4', { textContent: g.name }), ...group(g)])) })),

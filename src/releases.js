@@ -2,6 +2,18 @@
 // and keeps the older ones. Each line starts with the mission numbers it is about, so it can be read while play-testing.
 export const RELEASES = [
   {
+    version: '0.78', date: '2027-01-01',
+    notes: [
+      'VR: let go of the cyclic and it stays where you left it. It no longer springs back to the middle, so bring the helicopter level yourself before you take your hand off. The pedals, which you twist, still spring back to their trim.',
+      'VR: Settings, Controls, VR, Letting go of the cyclic has three choices. Stays there is the new default. Springs back to its trim is force trim, as in most large helicopters. Differs by helicopter gives the Wren a stick that stays and the Mule, Atlas and Bison force trim.',
+      'VR, with force trim: hold A to let the spring go, move the stick, and release A to trim it there. Press the thumbstick to take the trim off.',
+      'VR, with a stick that stays: A still trims. It makes the place where you hold the stick the one with the finest control. Hold A to put the stick back in the middle.',
+      'VR: you feel the stick now. Friction is a light, even rub, with a firmer click as the stick starts to move. The spring of force trim taps faster and stronger the further you push, with a notch where it is at rest. Both have a click at the end of the travel. The slider Cyclic: forces you feel makes this stronger, weaker or silent.',
+      'VR: full cyclic stays at 12 cm of hand travel each way. A Black Hawk’s stick moves about 13 cm each way, so this is close to real size.',
+      '511 to 514: the coach no longer tells you to trim away a steady push in VR when your stick stays by itself.',
+    ],
+  },
+  {
     version: '0.77', date: '2026-12-31',
     notes: [
       '511 to 514: the main button is now Ask the coach (B on the cyclic in VR). Everything stops, and the coach says what to do now and what has gone wrong in this try so far.',
