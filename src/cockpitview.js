@@ -107,20 +107,22 @@ function dial(face, look, gauge, name, second) {
         for (const [list, r, w] of [[scale.arcs, 110, 11], [scale.inner ?? [], 97, 7]]) for (const [a, b, color] of list) { c.strokeStyle = color; c.lineWidth = w; c.beginPath(); c.arc(128, 128, r, at(a) - Math.PI / 2, at(b) - Math.PI / 2); c.stroke(); }
         c.strokeStyle = '#fff6e6'; c.lineWidth = 5;
         for (const [v, label] of scale.marks) { const a = at(v), x = Math.sin(a), y = -Math.cos(a); c.beginPath(); c.moveTo(128 + x * 116, 128 + y * 116); c.lineTo(128 + x * 100, 128 + y * 100); c.stroke(); if (label !== '') write(c, label, 128 + x * 78, 128 + y * 78, 34, '#fff6e6'); }
-        if (side) { write(c, name, 134, 100, 27, '#ffc861'); write(c, scale.unit, 134, 158, 22, '#b9c4c9', 'center', 96); for (const k of [-1, 1]) { c.fillStyle = '#b9c4c9'; c.beginPath(); c.moveTo(38, 128 + k * 44); c.lineTo(31, 128 + k * 32); c.lineTo(45, 128 + k * 32); c.fill(); } }
+        if (side) { write(c, name, 142, 100, 27, '#ffc861'); write(c, scale.unit, 142, 158, 22, '#b9c4c9', 'center', 96); write(c, 'UP', 60, 94, 24, '#fff6e6'); write(c, 'DN', 60, 163, 24, '#fff6e6'); }
         else if (second) { write(c, name, 128, 206, 27, '#fff6e6'); write(c, second, 128, 232, 27, '#7fe39a'); write(c, scale.unit, 128, 92, 26, '#b9c4c9'); }
-        else { write(c, name, 128, 214, 26, '#ffc861'); write(c, scale.unit, 128, 236, 20, '#b9c4c9'); }
+        else {
+          // A window let into the face, for the digits of the radar altimeter: dark, with its upper edge in shade and its lower one in light.
+          if (gauge === 'length') { c.fillStyle = '#020405'; c.fillRect(79, 151, 98, 34); c.lineWidth = 2; for (const [color, y] of [['#00000088', 150], ['#8a969c', 186]]) { c.strokeStyle = color; c.beginPath(); c.moveTo(78, y); c.lineTo(178, y); c.stroke(); } c.strokeStyle = '#4a555b'; c.strokeRect(78, 150, 100, 36); }
+          write(c, name, 128, 214, 26, '#ffc861'); write(c, scale.unit, 128, 236, 20, '#b9c4c9'); }
       });
     },
     set(v, w) { needle.rotation.z = -turnOn(scale, v * scale.k); if (other) other.rotation.z = -turnOn(scale, w * scale.k); },
   };
 }
-/** Four lit digits, made of strokes that are switched on and off, so that no picture has to be drawn again. */
-function digits(g, color, wide = 0.0085, tall = 0.0135) {
-  const w = 0.0021, half = tall / 2, strokes = { a: [0, half, 1], b: [1, half / 2, 0], c: [1, -half / 2, 0], d: [0, -half, 1], e: [-1, -half / 2, 0], f: [-1, half / 2, 0], g: [0, 0, 1] };
-  const paint = new THREE.MeshBasicMaterial({ color, fog: false }), flat = (x, y, a, b) => put(g, new THREE.Mesh(new THREE.PlaneGeometry(a, b), paint), x, y, 0.002);
-  put(g, box(0.056, 0.02, 0.001, glow(0x04070a)));
-  const all = [0, 1, 2, 3].map(i => Object.entries(strokes).map(([id, [x, y, lying]]) => [id, flat((i - 1.5) * 0.0128 + x * wide / 2, y, lying ? wide - w * 0.6 : w, lying ? w : half - w * 0.6)])), dot = flat(0.0128, -half, w * 1.15, w * 1.15);
+/** Four lit digits, flat on the face in a window that the dial draws, so that the needle passes over them. They are made of strokes that are switched on and off, so that no picture has to be drawn again. */
+function digits(g, color, wide = 0.0068, tall = 0.0108) {
+  const w = 0.0017, step = 0.0102, half = tall / 2, strokes = { a: [0, half, 1], b: [1, half / 2, 0], c: [1, -half / 2, 0], d: [0, -half, 1], e: [-1, -half / 2, 0], f: [-1, half / 2, 0], g: [0, 0, 1] };
+  const paint = new THREE.MeshBasicMaterial({ color, fog: false }), flat = (x, y, a, b) => put(g, new THREE.Mesh(new THREE.PlaneGeometry(a, b), paint), x, y, 0);
+  const all = [0, 1, 2, 3].map(i => Object.entries(strokes).map(([id, [x, y, lying]]) => [id, flat((i - 1.5) * step + x * wide / 2, y, lying ? wide - w * 0.6 : w, lying ? w : half - w * 0.6)])), dot = flat(step, -half, w * 1.15, w * 1.15);
   return ({ text, dot: point }) => { dot.visible = point; all.forEach((list, i) => { for (const [id, m] of list) m.visible = lit(text[i], id); }); };
 }
 /** The artificial horizon: sky and ground behind a little aircraft that stays put. A shader turns it, so it costs one draw call and no pictures. */
@@ -176,14 +178,15 @@ export class CockpitView {
     const panel = put(g, new THREE.Group(), 0, 0, -0.668); put(panel, plate(0.8, 0.31, look, 0.02, paint), -0.075, -0.47, -0.012); put(panel, plate(0.17, 0.15, look, 0.02, paint), -0.39, -0.65, -0.0125);
     this.dress(craft, g, panel, sheet, { paint, hood, edge, post, bolt, dark, gray });
     const at = (d, x, y) => { put(panel, d.g, x, y, 0); return d; };
-    this.speed = at(dial(face, look, 'speed', 'SPEED'), -0.235, -0.415); this.power = at(dial(face, look, 'power', 'TORQUE', 'ROTOR'), -0.115, -0.415);
-    this.height = at(dial(face, look, 'length', 'HEIGHT'), 0.125, -0.415); this.climb = at(dial(face, look, 'climb', 'CLIMB'), 0.258, -0.54); this.dials = [this.speed, this.power, this.height, this.climb];
+    // What Jason looks at most stands in the middle: the climb, with the two controls and the compass on either side of it.
+    this.speed = at(dial(face, look, 'speed', 'SPEED'), -0.235, -0.415); this.climb = at(dial(face, look, 'climb', 'CLIMB'), 0.005, -0.415);
+    this.height = at(dial(face, look, 'length', 'HEIGHT'), 0.262, -0.415); this.power = at(dial(face, look, 'power', 'TORQUE', 'ROTOR'), 0.262, -0.54); this.dials = [this.speed, this.power, this.height, this.climb];
     // The digits of the radar altimeter, in the gauge for the height.
-    this.radar = digits(put(this.height.g, new THREE.Group(), 0, -0.0185, 0.0045), look.digits);
-    this.horizon = put(panel, horizon(look), 0.005, -0.415, 0.0005);
+    this.radar = digits(put(this.height.g, new THREE.Group(), 0, -0.0175, 0.0007), look.digits);
+    put(panel, plate(0.134, 0.134, look, 0.02, paint), 0.262, -0.682, -0.0125); this.horizon = put(panel, horizon(look), 0.262, -0.682, 0.0005);
 
     // The compass: which way the nose points, which way it drifts, where the wind and the swell come from, and where the target is. The nose is at the top.
-    const nav = put(panel, new THREE.Group(), 0.255, -0.415), compass = face(256, 256, 0.134, 0.134);
+    const nav = put(panel, new THREE.Group(), 0.1325, -0.415), compass = face(256, 256, 0.134, 0.134);
     compass.show('face', c => { blank(c, look); c.strokeStyle = '#5b6a72'; c.lineWidth = 4; for (const r of [95, 28]) { c.beginPath(); c.arc(128, 128, r, 0, 7); c.stroke(); } c.fillStyle = '#fff6e6'; c.beginPath(); c.moveTo(128, 100); c.lineTo(140, 146); c.lineTo(116, 146); c.fill(); });
     nav.add(compass.m);
     const pointer = (color, w, h, r) => { const p = new THREE.Group(), s = new THREE.Shape(); s.moveTo(-w, r + h); s.lineTo(w, r + h); s.lineTo(0, r); p.add(new THREE.Mesh(new THREE.ShapeGeometry(s), glow(color, { side: THREE.DoubleSide }))); return put(nav, p, 0, 0, 0.003); };
@@ -211,8 +214,8 @@ export class CockpitView {
     // Beside it: whether the skids carry any weight. Yellow is a light touch, green is standing firmly.
     this.skids = put(panel, box(0.03, 0.013, 0.002, glow(0x23313a)), -0.207, -0.335, 0.003); const word = sheet.cell(260, 260, 200, 80, 0.055, 0.022); put(panel, word.m, -0.254, -0.335, 0.002); word.show('skids', (c, W, H) => write(c, 'SKIDS', W / 2, H / 2, 58, look.print));
 
-    // On a small plate of its own under the right end, where the other two controls are: the collective from bottom to top, and the cyclic from above, forward up.
-    put(panel, plate(0.134, 0.134, look, 0.02, paint), 0.258, -0.686, -0.0125); const hands = put(panel, new THREE.Group(), 0.258, -0.686, 0.002), sticks = sheet.cell(0, 512, 336, 336, 0.112, 0.112); hands.add(sticks.m);
+    // Left of the climb gauge, where the other two controls are: the collective from bottom to top, and the cyclic from above, forward up.
+    const hands = put(panel, new THREE.Group(), -0.115, -0.415, 0.002), sticks = sheet.cell(0, 512, 336, 336, 0.112, 0.112); hands.add(sticks.m);
     sticks.show('face', c => {
       c.fillStyle = look.face; c.fillRect(0, 0, 336, 336); c.strokeStyle = '#5b6a72'; c.lineWidth = 4; c.strokeRect(18, 18, 48, 264); c.strokeRect(84, 18, 234, 264);
       c.lineWidth = 3; for (const k of [0.25, 0.5, 0.75]) { c.beginPath(); c.moveTo(18, 18 + 264 * k); c.lineTo(66, 18 + 264 * k); c.stroke(); }

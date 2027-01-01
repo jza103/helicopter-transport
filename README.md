@@ -58,7 +58,7 @@ Open the page in the browser of a Quest 3, or in Chrome or Edge on a computer wi
 - To rig a load, touch a strap place and pull the trigger: that clips a strap on or takes it off. With your hand on a strap, A or X makes it shorter and B or Y longer. Or squeeze the grip there and pull down for shorter, let up for longer.
 - A card beside each control names its buttons. Controls, VR, has a switch for the cards.
 - White on the torque gauge is torque, green is rotor speed. The climb gauge has 0 at 9 o'clock. The digits in the height gauge are the height above the ground.
-- The small gauges under the right end of the panel show the collective from bottom to top and the cyclic from above, forward up. White is what you give, blue is the trim.
+- Left of the climb gauge, the input gauge shows the collective from bottom to top and the cyclic from above, forward up. White is what you give, blue is the trim.
 - To press a cockpit button, put a fingertip on it and pull the trigger. The orange and blue ones beside the collective set its height and the seat's.
 - The panel carries what you need in flight: the strip on top shows what to do now or a warning, the screen below it fuel, load, how far the job is and the last message. The compass has a gold mark for the target and blue waves for where the swell comes from.
 - The tablet comes with the menus. The Tablet button on the panel keeps it in view while you fly. Touch it or point at it, and pull a trigger. The Screen button hides the second screen.

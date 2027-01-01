@@ -2,6 +2,14 @@
 // and keeps the older ones. Each line starts with the mission numbers it is about, so it can be read while play-testing.
 export const RELEASES = [
   {
+    version: '0.74', date: '2026-12-31',
+    notes: [
+      'VR: the gauges used most are in the middle now. The climb gauge is front and center, with collective and cyclic on its left and the compass with the drift dot on its right. Height is at the right end, torque and rotor are under it, and the artificial horizon is on the small plate below.',
+      'VR: the climb gauge says UP on its upper half and DN on its lower half. Like on real gauges, the numbers are the same on both and have no minus sign.',
+      'VR: the radar altimeter digits lie flat in the height gauge, in a small window in its face, and the needle passes over them. Before, they seemed to float above it.',
+    ],
+  },
+  {
     version: '0.73', date: '2026-12-31',
     notes: [
       'New: Pause, Practice area. Four drills you can fly as often as you like, in any helicopter you have, with no medals and nothing to lose. Each starts again by itself, and your own flight waits exactly as you left it.',
