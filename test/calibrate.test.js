@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Calibration, STEPS, judge } from '../src/calibrate.js';
+import { Calibration, STEPS, judge, nextTry, pathOf } from '../src/calibrate.js';
 import { Cockpit } from '../src/cockpit.js';
 import { Input } from '../src/input.js';
 import { defaults } from '../src/controls.js';
@@ -30,28 +30,41 @@ test('calibration: shaky hands are told to use dead zones on all three controls,
   const p = player(0.006); p.go('still'); p.run(11); const f = p.input.feel;
   for (const [n, key] of [['Cyclic: dead zone', 'vrCyclicDead'], ['Pedals: dead zone', 'vrTwistDead'], ['Collective: dead zone', 'vrLeverDead']]) { const x = found(p.guide, n), was = f[key]; assert.ok(x.to > was, n + x.text); p.guide.use(x); assert.equal(f[key], x.to); assert.ok(p.guide.isUsed(found(p.guide, n)), 'still listed once used'); p.guide.use(x); assert.equal(f[key], was); }
 });
-test('calibration: the reach of a short arm shortens the travel, and a twisting wrist widens the pedal dead zone', () => {
-  const p = player(); p.go('reach'); const home = [...p.me.r]; p.run(9, me => { me.r = [home[0] + 0.08 * Math.sin(me.t * 2), home[1], home[2] + 0.08 * Math.cos(me.t * 2)]; me.twist = 7 * Math.sin(me.t * 2); });
-  assert.ok(Math.abs(found(p.guide, 'Cyclic: sensitivity').to - 0.08) < 0.011, JSON.stringify(found(p.guide, 'Cyclic: sensitivity'))); assert.ok(found(p.guide, 'Pedals: dead zone').to >= 7);
-  // It waits for a side that was forgotten.
-  const q = player(); q.go('twist'); q.run(10, me => { me.twist = 30 * Math.abs(Math.sin(me.t)); }); assert.equal(q.guide.phase, 'run'); assert.equal(q.guide.sign, 'Also twist left');
+const done = p => { p.r.low = true; p.run(0.05); p.r.low = false; p.run(0.05); };
+test('calibration: a reach test ends only with the button, and only after every side', () => {
+  const p = player(); p.go('reach'); const home = [...p.me.r], x = d => me => { me.r[0] = home[0] + d; }; p.run(10); done(p); assert.equal(p.guide.phase, 'run', 'nothing moved yet');
+  for (const d of [0.04, -0.04]) p.run(0.5, x(d)); for (const d of [0.04, -0.04]) p.run(0.5, me => { me.r[0] = home[0]; me.r[2] = home[2] + d; }); p.run(20); assert.equal(p.guide.phase, 'run', 'it waits for the player to go further');
+  p.run(3, me => { me.r = [home[0] + 0.15 * Math.sin(me.t * 3), home[1], home[2] + 0.15 * Math.cos(me.t * 3)]; me.twist = 7 * Math.sin(me.t * 2); }); assert.match(p.guide.sign, /left 15 cm, right 15 cm.*when done/); done(p); assert.equal(p.guide.phase, 'result');
+  assert.ok(!found(p.guide, 'Cyclic: sensitivity').key, found(p.guide, 'Cyclic: sensitivity').text); assert.ok(found(p.guide, 'Pedals: dead zone').to >= 6);
+  const q = player(); q.go('twist'); q.run(5, me => { me.twist = 30 * Math.abs(Math.sin(me.t)); }); done(q); assert.equal(q.guide.phase, 'run', 'left is missing');
 });
-test('calibration: the targets can be hit with all three controls, trying settings without changing any', () => {
-  for (const id of ['cyclic', 'pedals', 'lever']) {
-    const p = player(0.0003), before = JSON.stringify(p.input.settings), tried = new Set(); p.go(id);
-    for (let i = 0; i < 72 * 200 && p.guide.phase === 'run'; i++) p.frame(me => {
-      const { guide, pit } = p, [x, y] = guide.dot(), [tx, ty] = guide.target, dx = tx - x, dy = ty - y; tried.add(JSON.stringify(pit.trying));
-      if (id === 'lever') me.l[1] += dy * 0.01; else if (id === 'pedals') me.twist += dx * 1.5; else { me.r[0] += dx * 0.008; me.r[2] -= dy * 0.008; }
-    });
-    assert.equal(p.guide.phase, 'result', id); assert.equal(tried.size, 3, 'yours, finer and coarser'); assert.equal(p.pit.trying, null); assert.equal(JSON.stringify(p.input.settings), before);
+test('calibration: reach never makes a control more sensitive while half the travel is in reach', () => {
+  const p = player(), s = () => found(p.guide, 'Cyclic: sensitivity'); p.guide.data.reach = { far: 0.07, twist: 0 }; assert.ok(!s().key); p.guide.data.reach.far = 0.04; assert.ok(Math.abs(s().to - 0.08) < 1e-9);
+});
+/** Follows the dot like a person: late, and only as well as the hand can. */
+const chase = p => { const old = []; return me => {
+  const { guide: g } = p, id = g.step?.id; if (!g.step?.aim) return; const [x, y] = g.dot(), [tx, ty] = g.target; old.push([tx - x, ty - y]); const [dx, dy] = old.length > 12 ? old.shift() : [0, 0], f = { ...p.input.feel, ...p.pit.trying };
+  if (id === 'lever') me.l[1] += dy / 2 * f.vrTravel * 0.06; else if (id === 'pedals') me.twist += dx * f.vrTwist * 0.06; else { me.r[0] += dx * f.vrReach * 0.06; me.r[2] -= dy * f.vrReach * 0.06; }
+}; };
+test('calibration: a stick made far too sensitive is found out by following the dot, and nothing is changed meanwhile', () => {
+  const p = player(0.002); p.input.feel.vrReach = 0.05; const before = JSON.stringify(p.input.settings), tried = []; p.go('cyclic');
+  for (let i = 0, c = chase(p); i < 72 * 400 && p.guide.phase === 'run'; i++) { p.frame(c); const r = p.pit.trying?.vrReach; if (r && tried.at(-1) !== r) tried.push(r); }
+  assert.equal(p.guide.phase, 'result'); assert.ok(tried.length >= 4 && tried[0] === 0.05 && tried.at(-1) === 0.05, tried.join()); assert.equal(JSON.stringify(p.input.settings), before);
+  const x = found(p.guide, 'Cyclic: sensitivity'); assert.ok(x.to >= 0.1, x.text); assert.match(x.text, /Too sensitive/); assert.ok(!p.guide.plain); p.guide.standard(); assert.equal(p.input.feel.vrReach, 0.12); assert.ok(p.guide.plain);
+});
+test('calibration: the dot can be followed with the pedals and the collective too, and a round goes on after letting go', () => {
+  for (const id of ['pedals', 'lever']) {
+    const p = player(0.0005); p.go(id); const c = chase(p); p.run(60, c); assert.equal(p.guide.round, 1, id); p.l.squeeze = p.r.squeeze = 0; p.run(0.5); assert.equal(p.guide.phase, 'ready'); assert.equal(p.pit.trying, null);
+    const at = p.pit.places(p.input); p.me.r = [...at.cyclic]; p.me.l = [...at.lever]; p.me.twist = 0; p.run(0.1); p.l.squeeze = p.r.squeeze = 1; p.run(0.2); p.r.low = true; p.run(0.05); p.r.low = false; assert.equal(p.guide.phase, 'run'); assert.equal(p.guide.round, 1, 'the finished round counts');
+    for (let i = 0; i < 72 * 400 && p.guide.phase === 'run'; i++) p.frame(c); assert.equal(p.guide.phase, 'result', id);
   }
 });
-test('calibration: only a clear difference on the targets is a reason to change the sensitivity', () => {
-  const round = (...times) => times.map(time => ({ time, past: time > 2 })), own = round(1.5, 1.4, 1.6, 1.5, 1.7, 1.4);
-  assert.equal(judge([own, round(1.4, 1.5, 1.5, 1.4, 1.6, 1.4), round(1.6, 1.5, 1.6, 1.6, 1.6, 1.5), own]).best, 'keep');
-  assert.equal(judge([own, round(1, 1, 1.1, 1, 1.2, 1), own, own]).best, 'finer'); assert.equal(judge([own, own, round(1, 1, 1.1, 1, 1.2, 1), own]).best, 'coarser');
-  assert.equal(judge([own, round(0.1, 0.1, 1.7, 1.6, 1.8, 1.5), own, own]).best, 'keep', 'two lucky targets do not count');
-  assert.ok(judge([own, own, own, round(1, 1, 1, 1, 1, 1)]).learned > 0.3);
+test('calibration: it goes on to finer or coarser settings only while that clearly helps, and then checks your own again', () => {
+  const play = (score, can) => { const r = []; for (let k; (k = nextTry(r, can)) !== null;) r.push({ k, score: score(k, r.length) }); return { ks: r.map(x => +x.k.toFixed(2)), best: judge(r).best.k, learned: judge(r).learned }; };
+  assert.deepEqual(play(() => 1), { ks: [1, 1.5, 0.67], best: 1, learned: 0 });
+  assert.deepEqual(play(k => 1 / k), { ks: [1, 1.5, 2.25, 3.38, 1], best: 3.375, learned: 0 }); assert.deepEqual(play(k => 1 / k, k => k < 2).ks, [1, 1.5, 1]); assert.equal(play(k => Math.abs(Math.log(k * 1.5)) + 0.5).best, 1 / 1.5);
+  const practice = play((k, n) => 0.8 ** n); assert.ok(practice.learned > 0.5); assert.equal(play((k, n) => (n ? 0.7 : 1)).best, 1, 'better with practice is not a better setting');
+  const at = [13, 20, 28, 40].map(t => pathOf('cyclic', 0, t)); for (const i of [0, 1, 3]) assert.ok(Math.hypot(...at[i]) < 0.16); let most = 0; for (let t = 24; t < 32; t += 0.1) most = Math.max(most, Math.hypot(...pathOf('cyclic', 0, t))); assert.ok(most > 0.2 && most < 0.45, `${most}`);
 });
 test('calibration: the controls come to resting hands, and the flight gets its own controls back', () => {
   const p = player(); p.guide.open(0); p.run(0.1); p.me.r[1] -= 0.1; p.me.l[1] += 0.1; p.l.squeeze = p.r.squeeze = 1; p.run(1.2); assert.ok(Math.abs(p.input.feel.vrStickHigh + 0.1) < 0.011); assert.ok(Math.abs(p.input.feel.vrLeverHigh - (0.1 + 0.3 * 0.28 - 0.14)) < 0.011); assert.equal(p.guide.phase, 'result');

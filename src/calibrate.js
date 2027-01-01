@@ -1,7 +1,7 @@
 // The VR calibration guide: measures the player's own hands on the cyclic, the pedals and the collective, and says which
 // settings suit them. No drawing and no page code. The flight waits meanwhile, and its controls come back as they were.
 import { LEVER, STICK } from './cockpit.js';
-import { GROUPS, show } from './feel.js';
+import { FEEL_DEFAULTS, GROUPS, show } from './feel.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const item = key => GROUPS.flatMap(g => g.items).find(i => i.key === key);
@@ -9,39 +9,74 @@ const mean = a => a.reduce((n, v) => n + v, 0) / a.length;
 /** The value that a share of all samples stays under. */
 export const share = (a, k) => [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * k))];
 
-export const STILL = { settle: 2, time: 8 }, SPAN = 8, REST = 1; // s
-const FINER = 1.35; // how much finer and coarser the second and third round are
-const BETTER = 0.87; // a setting must be this much quicker, and on most targets, before the guide advises it
-const STAY = 0.5, GIVE_UP = 5; // s on a target before it counts, and s after which it counts as missed
-const AIMS = {
-  cyclic: { near: 0.05, home: [0, 0], at: [[0.35, 0], [-0.2, 0.25], [0.1, -0.4], [0, 0.15], [-0.5, -0.1], [0.2, 0.2]] },
-  pedals: { near: 0.07, home: [0, 0], at: [[0.3, 0], [-0.2, 0], [0.5, 0], [0.15, 0], [-0.4, 0], [-0.15, 0]] },
-  lever: { near: 0.05, home: [0, 0], at: [[0, 0.4], [0, -0.1], [0, 0.2], [0, -0.4], [0, 0.1], [0, -0.2]] }, // -1 is the bottom and 1 the top
+export const STILL = { settle: 2, time: 8 }, REST = 1; // s
+// Following a dot. Its moves are as large and as quick as the coach's in the drills: in a hover the stick stays within 6%
+// of the middle half of the time and within 14% nearly always, while slowing down takes up to about 30%.
+export const ROUND = { learn: 12, calm: [12, 24, 32, 42], time: 42 }; // s: getting used to the setting, then hover, slowing down, hover
+const PATHS = { // the size of the moves in a hover and while slowing down, how close is on the dot, and half of what the board shows
+  cyclic: { small: 0.1, large: 0.3, near: 0.03, wide: 0.42 }, pedals: { small: 0.08, large: 0.2, near: 0.03, wide: 0.28 }, lever: { small: 0.05, large: 0.16, near: 0.02, wide: 0.24 }, // the collective counts from -1 to 1
 };
+const STEP_BY = 1.5, MOST = STEP_BY ** 3; // how much finer or coarser each next setting is, and the finest it tries
+const BETTER = 0.9; // the error must shrink this much before another setting is better
+const ENOUGH = 0.5; // the share of full travel that must be in easy reach. The coach needs less than a third.
+/** Settings the guide may advise, apart from the heights. */
+const ADVISED = ['vrReach', 'vrTilt', 'vrTwist', 'vrTravel', 'vrCyclicDead', 'vrSmooth', 'vrTwistDead', 'vrLeverDead'];
 
 export const STEPS = [
   { id: 'rest', name: 'Where the controls are', needs: [], about: 'Let both arms rest the way you could fly for an hour, elbows on your legs or armrests. Hold your right hand where you want the stick, and your left where you want the collective halfway up. Then squeeze both grips and hold them for a second.' },
   { id: 'still', name: 'Holding still', needs: ['cyclic', 'lever'], go: 'Hold both controls still and look far ahead, not at your hands.', about: 'Take hold of the cyclic and the collective, as in a calm hover. Then keep both hands still for ten seconds and look far ahead, not at your hands. This shows how much your hands move when you think they do not.' },
-  { id: 'reach', name: 'Reach of the cyclic', needs: ['cyclic'], go: 'Move the stick as far forward, back, left and right as is comfortable. Do not twist.', about: 'Move the cyclic slowly as far forward, back, left and right as is comfortable, with your elbow resting. Try not to twist it. This shows how far you can reach, and how much your wrist twists without you wanting it.' },
-  { id: 'twist', name: 'Reach of the pedals', needs: ['cyclic'], go: 'Twist the stick left and right as far as is comfortable.', about: 'Twist the cyclic like a jar lid, slowly, as far left and right as is comfortable.' },
-  { id: 'span', name: 'Reach of the collective', needs: ['lever'], go: 'Move the collective down and up as far as is comfortable.', about: 'Move the collective slowly down and up, as far as is comfortable without leaning.' },
-  { id: 'cyclic', name: 'Cyclic: too sensitive or not?', aim: true, needs: ['cyclic'], go: 'Put the white dot in the ring and hold it there.', about: 'Move the white dot into the yellow ring and hold it there, again and again. There are four rounds: your setting, a finer one, a coarser one and yours again. Try equally hard in each.' },
-  { id: 'pedals', name: 'Pedals: too sensitive or not?', aim: true, needs: ['cyclic'], go: 'Twist the stick to put the dot in the ring.', about: 'The same with the pedals: twist the stick to bring the dot into the ring and hold it there. Four rounds.' },
-  { id: 'lever', name: 'Collective: too sensitive or not?', aim: true, needs: ['lever'], go: 'Move the collective to put the dot in the ring.', about: 'The same with the collective: up and down. Four rounds.' },
+  { id: 'reach', name: 'Reach of the cyclic', needs: ['cyclic'], go: 'As far forward, back, left and right as is comfortable, without twisting.', about: 'Move the cyclic slowly as far forward, back, left and right as is comfortable, with your elbow resting. Try not to twist it. Take all the time you need, and press A or X when you have been to all four sides.' },
+  { id: 'twist', name: 'Reach of the pedals', needs: ['cyclic'], go: 'Twist as far left and right as is comfortable.', about: 'Twist the cyclic like a jar lid, slowly, as far left and right as is comfortable. Press A or X when you have been to both ends.' },
+  { id: 'span', name: 'Reach of the collective', needs: ['lever'], go: 'As far down and up as is comfortable.', about: 'Move the collective slowly down and up, as far as is comfortable without leaning. Press A or X when you have been to both ends.' },
+  { id: 'cyclic', name: 'Cyclic: too sensitive or not?', aim: true, needs: ['cyclic'], go: 'Keep the white dot on the yellow one.', about: 'Follow the yellow dot with the white one. It moves as your stick would: small and slow as in a hover, then larger as when you slow down, then small again. Calm and close is what counts, not speed. Each round has another setting and starts with 12 seconds to get used to it. Three to six rounds of 42 seconds.' },
+  { id: 'pedals', name: 'Pedals: too sensitive or not?', aim: true, needs: ['cyclic'], go: 'Twist the stick to keep the white dot on the yellow one.', about: 'The same with the pedals: twist the stick to follow the yellow dot. Three to six rounds of 42 seconds.' },
+  { id: 'lever', name: 'Collective: too sensitive or not?', aim: true, needs: ['lever'], go: 'Move the collective to keep the white dot on the yellow one.', about: 'The same with the collective: follow the yellow dot up and down. Three to six rounds of 42 seconds.' },
 ];
-const ROUNDS = ['your setting', 'finer', 'coarser', 'your setting again'];
 
-/** What four rounds on targets say. Each round is a list of { time, past } for the same targets in the same order. */
+/** Where the dot to follow is after t seconds of a round, -1 to 1 to the right and up. Every round is as hard, but turned another way. */
+export function pathOf(what, round, t) {
+  const p = PATHS[what], [, a, b] = ROUND.calm, ease = v => { const k = clamp(v / 2, 0, 1); return k * k * (3 - 2 * k); };
+  const size = (p.small + (p.large - p.small) * ease(t - a) * (1 - ease(t - b + 2))) * ease(t);
+  const x = size * (0.65 * Math.sin(t * 0.75) + 0.35 * Math.sin(t * 1.3)) * (round % 2 ? -1 : 1), y = size * (0.65 * Math.sin(t * 0.6 + 0.4) + 0.35 * Math.sin(t * 1.1)) * (round % 4 > 1 ? -1 : 1);
+  return what === 'cyclic' ? [x, y] : what === 'lever' ? [0, x] : [x, 0];
+}
+/**
+ * How far the dot was off in the hover and in the larger moves. Everybody follows a little late, with any setting, and that
+ * is no lack of control. So the path is compared as late as fits best, up to half a second. notes: [time, right, up].
+ */
+export function errorsOf(what, round, notes) {
+  let best = null; const [from, a, b] = ROUND.calm;
+  for (let late = 0; late <= 0.5; late += 0.05) {
+    const out = { calm: [], large: [] }; let sum = 0;
+    for (const [t, x, y] of notes) { if (t < from) continue; const [tx, ty] = pathOf(what, round, t - late), e = Math.hypot(x - tx, y - ty); (t < a || t > b ? out.calm : out.large).push(e); sum += e; }
+    if (!best || sum < best.sum) best = { ...out, sum };
+  }
+  return best;
+}
+/** How large the error of one round was, as a share of the moves themselves. Most of it is the hover, where it matters most. */
+export function scoreOf(what, { calm, large }) {
+  // The error that is only passed one fifth of the time: one good moment does not help, and steady hands do.
+  const p = PATHS[what], hover = share(calm, 0.8), slowing = share(large, 0.8); return { hover, slowing, score: (2 * hover / p.small + slowing / p.large) / 3 };
+}
+const better = (a, b) => a.score < b.score * BETTER;
+/** The best of all rounds so far. Your own setting counts with its better round, so that getting better with practice is not taken for a better setting. */
 export function judge(rounds) {
-  const t = rounds.map(r => mean(r.map(a => a.time))), own = rounds[0].map((a, i) => (a.time + rounds[3][i].time) / 2), base = mean(own);
-  const wins = n => t[n] < base * BETTER && rounds[n].filter((a, i) => a.time < own[i]).length >= Math.ceil(own.length * 0.6);
-  const best = wins(1) && (t[1] <= t[2] || !wins(2)) ? 'finer' : wins(2) ? 'coarser' : 'keep';
-  return { best, base, quicker: 1 - t[best === 'coarser' ? 2 : 1] / base, learned: 1 - t[3] / t[0], past: [...rounds[0], ...rounds[3]].filter(a => a.past).length, of: own.length * 2 };
+  const own = rounds.filter(r => r.k === 1), base = own.reduce((a, b) => (b.score < a.score ? b : a)), top = rounds.filter(r => r.k !== 1).sort((a, b) => a.score - b.score)[0];
+  return { best: top && better(top, base) ? top : base, own: base, learned: own.length > 1 ? 1 - own[1].score / own[0].score : 0 };
+}
+/** Which setting to try next, as a multiple of the player's own, or null at the end. `can` says whether the setting goes that far. */
+export function nextTry(rounds, can = () => true) {
+  if (rounds.length < 2) { const k = [1, STEP_BY][rounds.length]; return k === 1 || can(k) ? k : 1 / STEP_BY; }
+  const last = rounds.at(-1), before = rounds.filter(r => r.k === (last.k > 1 ? last.k / STEP_BY : last.k * STEP_BY))[0] ?? rounds[0];
+  if (last.k === 1) return null;
+  if (better(last, before)) { const k = last.k > 1 ? last.k * STEP_BY : last.k / STEP_BY; if (k <= MOST * 1.001 && k >= 1 / MOST && can(k)) return k; }
+  else if (last.k === STEP_BY && can(1 / STEP_BY)) return 1 / STEP_BY;
+  return judge(rounds).best.k === 1 ? null : 1; // your own once more, before the guide advises another
 }
 
 export class Calibration {
   /** input and pit: the controls. save: called after a setting has changed. */
-  constructor(input, pit, save = () => {}) { Object.assign(this, { input, pit, save }); this.on = false; this.data = {}; this.used = {}; this.home(); }
+  constructor(input, pit, save = () => {}) { Object.assign(this, { input, pit, save }); this.on = false; this.data = {}; this.used = {}; this.rounds = []; this.home(); }
   home() { this.at = null; this.phase = 'home'; this.pit.trying = null; }
   get step() { return STEPS[this.at] ?? null; }
 
@@ -56,15 +91,15 @@ export class Calibration {
   }
 
   /** One step by itself, or all of them from the first. */
-  open(i, all = false) { this.at = i; this.all = all; this.phase = 'ready'; this.pit.trying = null; this.pit.next = false; }
+  open(i, all = false) { this.at = i; this.all = all; this.rounds = []; this.phase = 'ready'; this.pit.trying = null; this.pit.next = false; }
   skip() { this.follow(); }
   follow() { this.pit.trying = null; if (this.all && this.at + 1 < STEPS.length) this.open(this.at + 1, true); else { this.at = null; this.phase = 'result'; } }
 
   missing() { return this.step.needs.filter(n => !this.pit.holder(n)); }
   start() {
     if (this.phase !== 'ready' || this.missing().length) return false;
-    this.phase = 'run'; this.time = 0; this.log = { fwd: [], right: [], twist: [], y: [], dt: [] }; this.ends = null;
-    if (this.step.aim) { this.round = 0; this.rounds = []; this.begin(); } else this.recenter();
+    this.phase = 'run'; this.time = 0; this.log = { fwd: [], right: [], twist: [], y: [], dt: [] }; this.ends = null; this.pit.next = false;
+    if (this.step.aim) this.begin(); else this.recenter();
     return true;
   }
   recenter() { const { pit, input } = this; pit.raw = { fwd: 0, right: 0, twist: 0 }; for (const s of ['left', 'right']) pit.regrip(s, { raw: { ...pit.raw }, lever: input.lever }); }
@@ -73,27 +108,29 @@ export class Calibration {
   key(what) { return { cyclic: this.input.settings.vrWrist ? 'vrTilt' : 'vrReach', pedals: 'vrTwist', lever: 'vrTravel' }[what]; }
   round10(key, v) { const i = item(key); return clamp(Math.round(v * i.scale / i.step) * i.step, i.min, i.max) / i.scale; }
 
-  /* ---- Targets ---- */
+  /* ---- Following the dot ---- */
+  get round() { return this.rounds.length; }
+  value(k) { const key = this.key(this.step.id); return this.round10(key, this.input.feel[key] * k); }
+  /** The next round, or the one that was broken off when a hand let go. */
   begin() {
-    const key = this.key(this.step.id), v = this.input.feel[key], k = [1, FINER, 1 / FINER, 1][this.round];
-    this.pit.trying = { [key]: this.round10(key, v * k) };
+    const key = this.key(this.step.id), can = k => { const v = this.input.feel[key] * k, i = item(key); return v * i.scale <= i.max * 1.01 && v * i.scale >= i.min * 0.99; };
+    this.k = nextTry(this.rounds, can);
+    if (this.k === null) { this.data[this.step.id] = { ...judge(this.rounds), from: this.input.feel[key] }; delete this.used[key]; return this.follow(); }
+    this.pit.trying = { [key]: this.value(this.k) };
     // The same hand goes on from the same place with the new setting.
     for (const s of ['left', 'right']) this.pit.regrip(s, { raw: { ...this.pit.raw }, lever: this.input.lever });
-    this.hits = []; this.count = -1; this.aim(AIMS[this.step.id].home);
+    this.time = this.inside = 0; this.target = [0, 0]; this.notes = []; this.waiting = true;
   }
-  aim(to) { this.target = to; this.from = this.dot(); this.waited = this.inside = 0; this.past = false; }
   /** Where the control is now, as a place on the target board: right and up, -1 to 1. */
   dot() { const i = this.input; return this.step?.id === 'lever' || this.step?.id === 'span' ? [0, i.lever * 2 - 1] : this.step?.id === 'pedals' || this.step?.id === 'twist' ? [i.yaw, 0] : [i.right, i.fwd]; }
+  get wide() { return PATHS[this.step?.id]?.wide ?? 1; }
   chase(dt) {
-    const a = AIMS[this.step.id], [x, y] = this.dot(), [tx, ty] = this.target, off = Math.hypot(x - tx, y - ty), dx = tx - this.from[0], dy = ty - this.from[1], far = Math.hypot(dx, dy);
-    this.waited += dt; this.near = off < a.near; this.inside = this.near ? this.inside + dt : 0;
-    if (far > 0.01 && ((x - this.from[0]) * dx + (y - this.from[1]) * dy) / far > far + a.near) this.past = true;
-    const hit = this.inside >= STAY, out = this.count >= 0 && this.waited >= GIVE_UP; if (!hit && !out) return; // the way back to the middle does not count, and has all the time it needs
-    this.pit.pulse(this.pit.holder(this.step.needs[0]), hit ? 0.5 : 0.2, 30);
-    if (this.count >= 0) this.hits.push({ time: hit ? this.waited - STAY : GIVE_UP, past: this.past });
-    if (++this.count < a.at.length) { const [px, py] = a.at[this.count], r = this.round; return this.aim([px * (r % 2 ? -1 : 1), py * (r > 1 ? -1 : 1) * (this.step.id === 'lever' && r % 2 ? -1 : 1)]); }
-    this.rounds.push(this.hits); if (++this.round < 4) return this.begin();
-    this.data[this.step.id] = { ...judge(this.rounds), from: this.input.feel[this.key(this.step.id)] }; delete this.used[this.key(this.step.id)]; this.follow();
+    const id = this.step.id, [x, y] = this.dot(), off = () => Math.hypot(x - this.target[0], y - this.target[1]), { near } = PATHS[id]; this.near = off() < near;
+    // The clock waits in the middle until the player is there, and has held it a moment.
+    if (this.waiting) { this.inside = off() < near * 1.5 ? this.inside + dt : 0; if (this.inside > 0.6) { this.waiting = false; this.pit.pulse(this.pit.holder(this.step.needs[0]), 0.5, 30); } return; }
+    this.time += dt; this.target = pathOf(id, this.round, this.time); this.near = off() < near; this.notes.push([this.time, x, y]);
+    if (this.time < ROUND.time) return;
+    this.rounds.push({ k: this.k, value: this.value(this.k), ...scoreOf(id, errorsOf(id, this.round, this.notes)) }); this.pit.pulse(null, 0.5, 40); this.begin();
   }
 
   /* ---- Each frame, after the controls ---- */
@@ -114,8 +151,10 @@ export class Calibration {
     }
     const e = (this.ends ??= { fwd: [0, 0], right: [0, 0], twist: [0, 0], y: [left.p[1], left.p[1]] }), grow = (k, v) => { e[k][0] = Math.min(e[k][0], v); e[k][1] = Math.max(e[k][1], v); };
     if (w) { grow('fwd', w.fwd); grow('right', w.right); grow('twist', w.twist); } grow('y', left.p[1]);
-    if (id === 'reach' && w && Math.hypot(w.fwd, w.right) <= 1) l.twist.push(Math.abs(w.twist * this.input.feel.vrTwist));
-    if (this.time < SPAN || this.wanting()) return;
+    // Only while the hand moves, so that a rest does not count as a quiet wrist.
+    if (id === 'reach' && Math.hypot(w.fwd, w.right) <= 1.5 && !(Math.hypot(w.fwd - l.at?.fwd, w.right - l.at?.right) < 0.02)) { l.twist.push(Math.abs(w.twist * this.input.feel.vrTwist)); l.at = { ...w }; }
+    // Only the player knows when it is as far as it goes, so only the button ends it.
+    if (!next || this.wanting()) return;
     const f = this.input.feel, side = [e.fwd, e.right].flat().map(Math.abs);
     if (id === 'reach') { this.data.reach = { far: Math.min(...side) * f[this.key('cyclic')], twist: share(l.twist.length ? l.twist : [0], 0.9) }; this.fresh(this.key('cyclic'), 'vrTwistDead'); }
     if (id === 'twist') { this.data.twist = { far: Math.min(-e.twist[0], e.twist[1]) * f.vrTwist }; this.fresh('vrTwist'); }
@@ -147,11 +186,18 @@ export class Calibration {
   get sign() {
     const s = this.step; if (!s) return ''; if (s.id === 'rest') return this.phase === 'run' ? 'Hold it there' : 'Let your arms rest. Then squeeze both grips for a second.';
     if (this.phase === 'ready') return this.takes() || `${s.name}${s.name.endsWith('?') ? '' : '.'} Press A or X to start.`;
-    if (s.aim) return this.count < 0 ? `Round ${this.round + 1} of 4, ${ROUNDS[this.round]}. Back to the middle first.` : s.go;
-    return this.time > 2 && s.id !== 'still' && this.time > SPAN ? this.wanting() ?? s.go : s.go;
+    if (s.aim) return this.waiting ? `Round ${this.round + 1}: ${this.label()}. Go to the middle and hold it.` : this.time < ROUND.learn ? `${s.go} Getting used to it, this does not count yet.` : s.go;
+    return s.id === 'still' ? s.go : `${s.go} ${this.far()}${this.wanting() ? '' : '. Press A or X when done.'}`;
+  }
+  label() { const k = this.k; return k === 1 ? (this.round ? 'your own setting again' : 'your own setting') : `${k > 1 ? 'finer' : 'coarser'}${k > STEP_BY * 1.01 || k < 0.99 / STEP_BY ? ' still' : ''}`; }
+  /** How far the hand has been so far. */
+  far() {
+    const e = this.ends, id = this.step.id, f = this.input.feel; if (!e) return ''; if (id === 'span') return `${Math.round((e.y[1] - e.y[0]) * 100)} cm`;
+    const key = id === 'twist' ? 'vrTwist' : this.key('cyclic'), i = item(key), n = v => `${Math.round(Math.abs(v) * f[key] * i.scale)}`, unit = i.unit === '°' ? '°' : ` ${i.unit}`;
+    return id === 'twist' ? `Left ${n(e.twist[0])}${unit}, right ${n(e.twist[1])}${unit}` : `Forward ${n(e.fwd[1])}${unit}, back ${n(e.fwd[0])}${unit}, left ${n(e.right[0])}${unit}, right ${n(e.right[1])}${unit}`;
   }
   /** How far along this step is, 0 to 1. */
-  get done() { const s = this.step; if (!s || this.phase !== 'run') return 0; if (s.aim) return (this.round + (Math.max(0, this.count) + 1) / 7) / 4; return Math.min(1, this.time / (s.id === 'rest' ? REST : s.id === 'still' ? STILL.settle + STILL.time : SPAN)); }
+  get done() { const s = this.step; if (!s || this.phase !== 'run') return 0; if (s.aim) return this.time / ROUND.time; return s.id === 'rest' ? this.time / REST : s.id === 'still' ? Math.min(1, this.time / (STILL.settle + STILL.time)) : 0; }
 
   /* ---- What it found ---- */
   /** Everything found so far: { name, text, key, to } with a key only where another value is advised. */
@@ -162,16 +208,16 @@ export class Calibration {
       const j = d[id]; if (!j && !reach) continue;
       const now = was(key), text = []; let to = now;
       if (j) {
-        const than = Math.round(j.quicker * 100);
-        if (j.best === 'finer') { to = j.from * FINER; text.push(`Too sensitive for you: with a finer setting you were ${than}% quicker on the targets.`); }
-        else if (j.best === 'coarser') { to = j.from / FINER; text.push(`Not sensitive enough for you: with a coarser setting you were ${than}% quicker on the targets.`); }
-        else text.push('The setting suits you: neither a finer nor a coarser one was clearly better. What helps now is practice.');
-        text.push(j.past ? `With your own setting you went past ${j.past} of ${j.of} targets.` : 'With your own setting you never went past a target.');
-        if (j.learned > 0.1) text.push(`Your last round was ${Math.round(j.learned * 100)}% quicker than your first with the same setting, so practice is working.`);
+        const pc = v => `${(v * (id === 'lever' ? 50 : 100)).toFixed(1)}%`, b = j.best, full = { cyclic: 'full stick', pedals: 'full pedal', lever: 'the full travel' }[id];
+        if (b.k === 1) text.push('The setting suits you: neither a finer nor a coarser one kept you clearly closer to the dot. What helps now is practice.');
+        else { to = b.value; text.push(`${b.k > 1 ? 'Too sensitive for you' : 'Not sensitive enough for you'}: with ${say(key, to)} of travel your error was ${Math.round((1 - b.score / j.own.score) * 100)}% smaller.`); }
+        text.push(`With your own setting you stayed within ${pc(j.own.hover)} of ${full} in the hover part and ${pc(j.own.slowing)} in the larger moves${b.k === 1 ? '' : `, and with the new one within ${pc(b.hover)} and ${pc(b.slowing)}`}.`);
+        if (id === 'cyclic') text.push('In a calm hover the coach mostly moves it by about 6%.');
+        if (j.learned > 0.1) text.push(`Your last round was ${Math.round(j.learned * 100)}% closer than your first with the same setting, so practice is working.`);
       }
       if (reach) {
-        const far = say(key, reach.far); text.push(`You reach ${far} comfortably, and full travel needs ${say(key, now)}.`);
-        if (to > reach.far) { to = Math.min(to, reach.far); text.push(to < now ? 'A shorter travel lets you reach all of it.' : 'Finer than your reach would not help.'); }
+        const all = to * ENOUGH <= reach.far; text.push(`You reach ${say(key, reach.far)} comfortably, which is ${Math.min(100, Math.round(reach.far / to * 100))}% of full travel. ${all ? 'That is plenty, because hovering and slowing down need about a third.' : 'That is too little, so the travel has to be shorter.'}`);
+        if (!all) to = reach.far / ENOUGH;
       }
       add(name, text.join(' '), key, (best[id] = this.round10(key, to)));
     }
@@ -193,6 +239,9 @@ export class Calibration {
     if (d.rest) for (const [k, name] of [['vrStickHigh', 'Cyclic: height'], ['vrLeverHigh', 'Collective: height']]) add(name, 'Moved to where your hand rests.', k, d.rest.to[k]);
     return out;
   }
+  /** Whether the controls are as sensitive as the game comes, and putting them back to that. */
+  get plain() { return ADVISED.every(k => this.input.feel[k] === FEEL_DEFAULTS[k]); }
+  standard() { for (const k of ADVISED) this.input.feel[k] = FEEL_DEFAULTS[k]; this.fresh(...ADVISED); this.save(); }
   isUsed(x) { return x.key in this.used; }
   /** Takes a suggestion, or puts back what was there before. */
   use(x, on = !this.isUsed(x)) {
