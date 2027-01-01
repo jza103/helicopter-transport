@@ -15,7 +15,7 @@ const row = (label, value, onclick) => el('button', { onclick }, el('span', { te
 const SPEEDS = [1, 2, 4, 0.5, 0.25];
 /** The tabs over the missions: every map, then flight school. */
 const TABS = [...MAP_IDS.map(id => [id, MAPS[id].name]), ['school', 'Flight school']];
-export const tabOf = j => (j.kind === 'lesson' ? 'school' : j.map);
+export const tabOf = j => (j.kind === 'lesson' || j.drill ? 'school' : j.map);
 export function drawTabs(box, tabs, at, pick) {
   box.replaceChildren(...tabs.map(([id, name]) => { const b = el('button', { textContent: name, onclick: () => pick(id) }); b.setAttribute('aria-pressed', id === at); return b; }));
 }
@@ -28,7 +28,7 @@ export class DevPanel {
   get mission() {
     const g = this.app.game, s = g.test && SCENARIOS.find(s => s.id === g.test);
     // A flying skill borrows a mission for its setting, so rating that mission would be wrong.
-    if (s && findOf(s.id)) return testedOf(s.id);
+    if (s && (findOf(s.id) || s.drill)) return testedOf(s.id);
     if (s) return codeOf(s).startsWith(numberOf(s.job)) ? jobOf(s.job) : null;
     return g.current ?? jobOf(this.last) ?? null;
   }
@@ -37,7 +37,7 @@ export class DevPanel {
   /** What stands before a title on every screen. */
   named(j) { return this.numbers ? `${numberOf(j.id)} · ${j.title}` : j.title; }
   /** What runs differently from a normal game, for the corner of the screen. */
-  get marks() { const g = this.app.game, o = g.options; return [this.app.paths.story ? 'story' : 'developer', g.test && `test ${codeOf(g.test)}`, this.speed !== 1 && `speed × ${this.speed}`, !o.fuel && 'no fuel burn', !o.damage && 'no damage'].filter(Boolean).map(t => ` · ${t}`).join(''); }
+  get marks() { const g = this.app.game, o = g.options; return [this.app.paths.story ? 'story' : 'developer', g.test && !g.drill && `test ${codeOf(g.test)}`, this.speed !== 1 && `speed × ${this.speed}`, !o.fuel && 'no fuel burn', !o.damage && 'no damage'].filter(Boolean).map(t => ` · ${t}`).join(''); }
   verdictOn(id) { return RESULT(this.results[numberOf(id)]); }
 
   rate(change) {
@@ -68,7 +68,7 @@ export class DevPanel {
     if (g.current) {
       head('This mission');
       add(g.target() && !g.inLesson && !g.walk && row('Jump to the target', '', app.jump), row('Start it over', '', app.again), row('Refuel and repair, load included', '', app.service));
-      add(el('div', { className: 'choices' }, ...[1, 2, 3].map(m => el('button', { textContent: `Finish: ${MEDALS[m].toLowerCase()}`, onclick: () => app.finish(m) }))));
+      if (!g.drill) add(el('div', { className: 'choices' }, ...[1, 2, 3].map(m => el('button', { textContent: `Finish: ${MEDALS[m].toLowerCase()}`, onclick: () => app.finish(m) }))));
     }
     if (j?.find && !g.finds.includes(j.id)) { head('This hidden thing'); add(row('Jump close to it', '', app.jump), row('Start it over', '', app.again)); }
     head('While you test');

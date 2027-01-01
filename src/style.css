@@ -130,7 +130,7 @@ body:has(#live:not([hidden])) #notes { right: 366px; }
 [data-device=vr] #howTo { display: none; } #howTo { min-width: 0; }
 button.focus { outline: 3px solid var(--gold); outline-offset: 2px; }
 .rows .card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; text-align: left; padding: 11px 14px; line-height: 1.25; }
-#hangarList, #jobsList { grid-auto-rows: max-content; }
+#hangarList, #jobsList, #practiceList { grid-auto-rows: max-content; }
 .card strong { font-size: 21px; }
 .medal { display: inline-block; width: 18px; height: 18px; margin-right: 8px; border-radius: 50%; vertical-align: -2px; border: 3px solid #0003; } .m1 { background: #c98147; } .m2 { background: #d5dbe0; } .m3 { background: var(--gold); }
 .rows .card b { text-align: right; max-width: 170px; }
@@ -293,4 +293,4 @@ body:not(.playing) :is(#trims, #top, #actions, #sight, #sides, #inset, #live, #m
 @media (max-height: 559px), (max-width: 699px) { #result .album { grid-template-columns: repeat(3, 1fr); } }
 
 /* How full the crew makes the tank, in the Hangar. */
-#hangarList .levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } #hangarList .levels button { white-space: pre-line; min-height: 52px; padding: 4px; line-height: 1.15; } #hangarList .levels [aria-pressed=true] { background: var(--gold); color: #23313a; } #hangarList .levels :disabled { opacity: .6; }
+.rows .levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .rows .levels button { white-space: pre-line; min-height: 52px; padding: 4px; line-height: 1.15; } .rows .levels [aria-pressed=true] { background: var(--gold); color: #23313a; } .rows .levels :disabled { opacity: .6; }

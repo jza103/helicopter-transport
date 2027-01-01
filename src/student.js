@@ -75,16 +75,16 @@ const THANKS = { lever: 'thanksLever', cyclic: 'thanksCyclic', yaw: 'thanksYaw' 
 /* ---- A steady pair of hands ---- */
 /**
  * The controls that bring the helicopter to what `w` wants: { vx, vz, climb, yaw } in m/s, or `lean` as shares of the
- * largest tilt, or `turn` in rad/s. `m` remembers the lean that holds against the wind.
+ * largest tilt, or `turn` in rad/s. `load` is what hangs below, in kg. `m` remembers the lean that holds against the wind.
  */
-function fly(g, w, m, dt, assist) {
+export function fly(g, w, m, dt, assist) {
   const h = g.heli, S = g.spec, s = Math.sin(h.yaw), c = Math.cos(h.yaw), most = w.most ?? 0.45;
   const ex = w.vx - h.vx, ez = w.vz - h.vz, blow = Math.hypot(g.wind.x, g.wind.z), drag = (S.linearDrag + 0.6 * S.flatPlateArea * blow) / (massOf(h) * T.gravity * S.maxTilt);
   if (!h.grounded && Math.hypot(ex, ez) < 3) { m.x = clamp(m.x + ex * 0.02 * dt, -0.2, 0.2); m.z = clamp(m.z + ez * 0.02 * dt, -0.2, 0.2); }
   const push = v => clamp(v, -most, most), ax = push(ex * 0.09 + m.x - g.wind.x * drag), az = push(ez * 0.09 + m.z - g.wind.z * drag), lean = w.lean ?? { fwd: -ax * s - az * c, right: ax * c - az * s };
   // The stick only starts a lean, so watch the attitude and take each correction back out.
   const stick = (want, now, rate) => clamp((T.selfLevel * want + 1.2 * (want - now / S.maxTilt) - 0.15 * rate) / (0.2 + 0.8 * T.selfLevel), -1, 1);
-  const turn = w.turn ?? clamp(off(w.yaw, h.yaw) * 1.2, -0.5, 0.5), mass = massOf(h) * T.gravity;
+  const turn = w.turn ?? clamp(off(w.yaw, h.yaw) * 1.2, -0.5, 0.5), mass = (massOf(h) + (w.load ?? 0)) * T.gravity;
   m.cap = clamp(m.cap + (h.torque > 0.96 ? -0.3 : 0.1) * dt, 0.3, 1);
   const lever = w.down ? 0 : clamp(mass / S.fullThrust / (h.air ?? 1) / (1 + T.translationalLift * h.lift) + S.heaveDamping * (w.climb - g.wind.y) / S.fullThrust + (w.climb - h.vy) * 0.08, 0, m.cap);
   // On the ground the skids keep it level until they carry almost nothing.
@@ -97,7 +97,7 @@ function fly(g, w, m, dt, assist) {
   };
 }
 /** Towards a place, slowing down in time to stop above it. */
-function towards(h, p, most) { const dx = p.x - h.x, dz = p.z - h.z, d = Math.hypot(dx, dz) || 1, v = Math.min(most, d * 0.16); return { vx: dx / d * v, vz: dz / d * v }; }
+export function towards(h, p, most) { const dx = p.x - h.x, dz = p.z - h.z, d = Math.hypot(dx, dz) || 1, v = Math.min(most, d * 0.16); return { vx: dx / d * v, vz: dz / d * v }; }
 const climbTo = (h, y, down = 1.5, up = 2) => clamp((y - h.y) * 0.5, -down, up);
 
 /* ---- The first lesson ---- */

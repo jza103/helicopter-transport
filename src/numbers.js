@@ -80,6 +80,11 @@ const LIST = {
   508: ['calm', 'Can you calm it on purpose, or does it feel like luck?'],
   509: ['ring', 'Is the sideways escape clear from the instructions? Is it too easy?'],
   510: ['glide', 'Do you have enough time to flare and cushion the landing?'],
+  // The practice area (practice.js). Drills, no missions: they have no medal.
+  511: ['drillHover', 'Does the coach tell you something about your hands that you can use? Do the ball and the board help you hold still, above all in VR?'],
+  512: ['drillStop', 'Do the signs on the way in help you judge when to slow down? Is the first level slow enough to succeed?'],
+  513: ['drillMirror', 'Do you learn to read the mirror? Is it right that the numbers go away from the second level on?'],
+  514: ['drillLift', 'Does this teach you to lift without a yank? Does it feel the same as picking up a load in a mission?'],
   // Test flights that belong to no mission, by the id of the flight.
   601: ['byhand'], 602: ['signals'], 603: ['hover'], 604: ['slingview'], 605: ['fin'], 606: ['vrs'], 607: ['lee'], 608: ['lowfuel'], 609: ['worn'], 610: ['whiteout'], 611: ['downpour'], 612: ['engine'], 613: ['longbeam'], 614: ['floodlight'], 615: ['nightload'], 616: ['floatland'], 617: ['floatslide'],
   701: ['free'], 702: ['freeCity'], 703: ['freeArctic'], 704: ['freeJungle'],

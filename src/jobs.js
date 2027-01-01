@@ -354,7 +354,7 @@ export const medalRows = j => [[3, j.kind === 'lesson' || j.onFoot ? j.medal.gol
 /** How the current attempt stands: the medal it would earn right now, and why. Null when there is no job. */
 export function standing(g) {
   const j = g.current, run = g.run;
-  if (!j) return null;
+  if (!j || j.kind === 'practice') return null;
   const care = g.care ?? 100, t = targets(j, run, care), medal = t.gold ? 3 : t.silver ? 2 : 1;
   const now = j.medal.par ? (run.work ? clock(run.work) : '') : j.kind === 'rigging' ? `${run.tilt < 1 ? '' : `hung ${Math.round(run.tilt)}° off level, `}jaguar ${Math.floor(run.worst)}%` : j.kind === 'yard' ? (run.tilt < 1 ? '' : `worst ${Math.round(run.tilt)}° off level`) : j.kind === 'pour' ? `${Math.round(run.spilt)} kg spilled` : j.cargo && !j.medal.care ? `load ${Math.floor(run.worst)}%` : j.kind === 'fire' ? `${run.missed} missed` : j.kind === 'blast' ? `${run.missed} wasted${run.close ? `, ${run.close} too close` : ''}` : j.kind === 'saw' ? [run.wires && `${run.wires} ${run.wires > 1 ? 'wires' : 'wire'} cut`, run.healthy && `${run.healthy} healthy ${run.healthy > 1 ? 'trees' : 'tree'} cut`].filter(Boolean).join(', ') : j.kind === 'lineman' && (run.bonds || run.wires) ? (run.wires ? 'wire touched' : `bond broken ${run.bonds > 1 ? `${run.bonds} times` : 'once'}`) : g.care === null ? '' : j.kind === 'lesson' ? `score ${Math.floor(care)}` : `${Math.floor(care)}%`;
   const out = j.kind === 'lesson' || j.onFoot ? '' : run.hurt ? 'bronze at best after someone was hurt' : run.crashes ? 'no gold after a crash' : run.calm ? 'no gold with the wind off' : '';

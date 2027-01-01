@@ -2,6 +2,20 @@
 // and keeps the older ones. Each line starts with the mission numbers it is about, so it can be read while play-testing.
 export const RELEASES = [
   {
+    version: '0.73', date: '2026-12-31',
+    notes: [
+      'New: Pause, Practice area. Four drills you can fly as often as you like, in any helicopter you have, with no medals and nothing to lose. Each starts again by itself, and your own flight waits exactly as you left it.',
+      'After every try a coach tells you what your hands did and what to do instead, such as how often you moved the stick back and forth, or how fast you climbed when the line went tight. It also talks while you fly.',
+      'Show me, on the main button, lets the coach fly the drill first, with the controls moving along. My turn hands it back.',
+      'Each drill has four levels. 80 points bring the next one, two poor tries in a row bring an easier one back.',
+      '511 Hold a hover: stay over a ring at 5 m for 20 seconds. A yellow ball in front of a board shows from the seat which way you drift.',
+      '512 Slow down to a hover: come in at 50 to 110 km/h and stop over the pad. Signs along the way say how fast you should be when you pass them. Slowing down is as hard as before.',
+      '513 Line up with the mirror: bring the hook over one crate after another. In VR the sling screen stays dark here, so that you use the mirror. Its button still works.',
+      '514 Lift a load without a swing: the load is hooked up but lies off to the side. Get above it while the line is loose, then lift it straight up.',
+      'The drills are in the developer tools too, for your test results.',
+    ],
+  },
+  {
     version: '0.72', date: '2026-12-31',
     notes: [
       'VR: hold the collective and its trigger, and its thumbstick aims the searchlight or the camera. A light push is slow, for fine aiming. Press the thumbstick to point it straight ahead. Without the trigger it trims the pedals as before.',

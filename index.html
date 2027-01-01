@@ -7,7 +7,7 @@
 <meta name="claude:search" content="A 3D helicopter flying game in a low-poly autumn mountain valley. The player sling-loads cargo to a ridge, fights a forest fire with a water bucket and rescues a hiker with a hoist or a long rope, flies tourists on scenic tours and shuttles campers up a windy canyon. A world map shows the medals won in four places, and jobs in one place open jobs in others. One is a harbor city with towers, a loading dock and an oil rig: roof lifts, a police chase, and a pilot lowered onto a moving ship. Jobs earn medals and open a choice of branches and larger helicopters. Hovering, mountain wind, swinging loads and engine limits are the challenge, with sliders to tune the feel. Plays with touch, a controller or a keyboard. Similar in spirit to SnowRunner, as a flight sim.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="src/style.css?v=0.72">
+<link rel="stylesheet" href="src/style.css?v=0.73">
 <script type="importmap">{"imports":{"./vendor/three.min.js":"./vendor/three.min.js?v=0.186.1"}}</script>
 </head>
 <body>
@@ -146,6 +146,7 @@
     <button id="mapsBtn">World map</button>
     <button id="jobsBtn">Jobs and medals</button>
     <button id="schoolBtn">Flight school</button>
+    <button id="drillBtn">Practice area</button>
     <button id="hangarBtn">Hangar</button>
     <button id="codexBtn">Codex</button>
   </div>
@@ -236,6 +237,13 @@
   <button id="codexDone" class="main">Back</button>
 </section>
 
+<section id="practicePanel" class="sheet" hidden>
+  <h2>Practice area</h2>
+  <p>No medals and no risk. Every drill starts again by itself, and a coach says what your hands could do better. 80 points bring the next level.</p>
+  <div id="practiceList" class="rows"></div>
+  <button id="practiceDone" class="main">Back</button>
+</section>
+
 <section id="hangar" class="sheet" hidden>
   <h2>Hangar</h2>
   <p id="hangarNote"></p>
@@ -282,6 +290,6 @@
   <div id="testList" class="rows"></div>
   <button id="testDone" class="main">Back</button>
 </section>
-<script type="module" src="play/helicopter.js?v=0.72"></script>
+<script type="module" src="play/helicopter.js?v=0.73"></script>
 </body>
 </html>
