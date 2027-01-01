@@ -415,7 +415,7 @@ export class CockpitView {
 
   /** Names the buttons of a control beside it, while a hand holds it or is about to. */
   labels(pit, input, say) {
-    const near = input.settings.vrLabels ? pit.around(input) : new Set();
+    const near = input.settings.vrLabels && pit.mode !== 'tune' ? pit.around(input) : new Set();
     for (const k in this.guides) {
       const s = this.guides[k], side = pit.holder(k); s.m.visible = near.has(k); if (!near.has(k)) continue;
       const list = guide(k, side ?? (k === 'cyclic' || k === 'knob' ? 'right' : 'left'), !!side, say, input.settings.vrWrist, pit.force(input));

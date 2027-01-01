@@ -51,6 +51,8 @@ import { sync } from './student.js';
 import { PEOPLE, STUDENT } from './story.js';
 import { DRILLS, LAST, canCorrect, correct, easiest, flyOn as waitInAir, levelText, levelsOf, practice as drills, recordOf, restart, show, techniqueOf, wrongs } from './practice.js';
 import { GaugeEditor } from './panel.js';
+import { Calibration } from './calibrate.js';
+import { CalibratePanel } from './calibratepanel.js';
 import { GaugePanel, layoutName } from './gaugepanel.js';
 import { climbText, inUnits, lengthText, mass, massUnit, setName, speedText, units, useUnits } from './units.js';
 import { VR, canVR } from './vr.js';
@@ -203,6 +205,7 @@ vr = new VR({
   ended: () => { $('goVR').hidden = $('pauseVR').hidden = false; view.mode = flatView ?? 'chase'; view.eye = null; view.recentre(game.heli.yaw); view.resize(); if (running) pause(true); requestAnimationFrame(tick); },
 });
 vr.pit.editor = new GaugeEditor(() => input.settings);
+const guide = (vr.app.guide = new Calibration(input, vr.pit, () => { saveControls(); tuner.refresh(); }));
 const enterVR = () => vr.start().catch(e => report(`VR did not start: ${e.message}`));
 for (const id of ['goVR', 'pauseVR']) $(id).onclick = enterVR;
 canVR().then(yes => { for (const id of ['goVR', 'pauseVR']) $(id).hidden = !yes; });
@@ -234,6 +237,12 @@ const gauges = new GaugePanel($('gaugeList'), vr.pit.editor, () => saveControls(
 function openGauges(from) { gaugesFrom = from; if (!from) pause(true); only('gaugePanel'); gauges.show(); $('gaugeList').scrollTop = 0; $('gaugeDone').focus({ preventScroll: true }); }
 $('gaugeBtn').onclick = () => openGauges('settingsPanel');
 $('gaugeDone').onclick = () => { vr.pit.editor.carry = null; if (gaugesFrom) openSettings('gaugeBtn'); else { only(null); pause(false); } live.refresh(); };
+// The VR calibration guide. It works the same way.
+let guideFrom = null;
+const guidePanel = new CalibratePanel($('calList'), guide, () => (!vr.on ? 'page' : game.walk ? 'foot' : 'vr'));
+function openGuide(from) { guideFrom = from; if (!from) pause(true); only('calPanel'); guide.home(); guidePanel.refresh(); $('calDone').focus({ preventScroll: true }); }
+$('calBtn').onclick = () => openGuide('settingsPanel');
+$('calDone').onclick = () => { if (guideFrom) openSettings('calBtn'); else { only(null); pause(false); } live.refresh(); };
 // The message log, newest first.
 let messagesFrom = null;
 function openMessages(from) {
@@ -284,7 +293,7 @@ $('clock').onclick = () => turnTime();
 if (clockAt.get()) turnTime(true);
 
 // Settings over the running game
-live = new LivePanel($('live'), tuner, [{ name: 'Wind', value: windName, flip: nextWind }, { name: 'Time of day', value: timeName, flip: () => turnTime() }, { name: 'Arrange the VR gauges', value: () => layoutName(input.settings.panel), flip: () => openGauges(null) }], () => menu.save());
+live = new LivePanel($('live'), tuner, [{ name: 'Wind', value: windName, flip: nextWind }, { name: 'Time of day', value: timeName, flip: () => turnTime() }, { name: 'Arrange the VR gauges', value: () => layoutName(input.settings.panel), flip: () => openGauges(null) }, { name: 'VR calibration guide', value: () => 'Open', flip: () => openGuide(null) }], () => menu.save());
 const flyLive = () => { only(null); tuning = false; live.show(true); pause(false); };
 $('liveBtn').onclick = flyLive; $('tuneLive').onclick = flyLive;
 
@@ -992,7 +1001,7 @@ function feelLine(dt) {
 }
 
 function menus(actions, moves) {
-  const panel = ['start', 'pause', 'settingsPanel', 'gaugePanel', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel', 'mapsPanel', 'messagesPanel', 'codexPanel', 'devPanel', 'statesPanel', 'notesPanel', 'overridePanel', 'pathPanel', 'releasePanel', 'practicePanel', 'coachPanel'].map($).find(p => !p.hidden);
+  const panel = ['start', 'pause', 'settingsPanel', 'gaugePanel', 'calPanel', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel', 'mapsPanel', 'messagesPanel', 'codexPanel', 'devPanel', 'statesPanel', 'notesPanel', 'overridePanel', 'pathPanel', 'releasePanel', 'practicePanel', 'coachPanel'].map($).find(p => !p.hidden);
   if (panel?.id === 'notesPanel' && (actions.includes('dev') || actions.includes('pause'))) return closeNotes(true);
   if (panel?.id === 'notesPanel' && moves.includes('back')) return closeNotes(false);
   if (panel?.id === 'overridePanel' && actions.includes('pause')) { only(null); return pause(false); }
@@ -1000,6 +1009,7 @@ function menus(actions, moves) {
   if (panel?.id === 'settingsPanel' && actions.includes('pause')) { only(null); return pause(false); }
   if (panel?.id === 'settingsPanel' && moves.includes('back')) return $('settingsDone').click();
   if (panel?.id === 'gaugePanel') { gauges.refresh(); if (actions.includes('pause')) { vr.pit.editor.carry = null; only(null); return pause(false); } if (moves.includes('back')) return $('gaugeDone').click(); }
+  if (panel?.id === 'calPanel') { guidePanel.refresh(); if (actions.includes('pause')) { only(null); return pause(false); } if (moves.includes('back')) return $('calDone').click(); }
   if (panel?.id === 'start' && started && moves.includes('back')) return only('pause');
   if (panel?.id === 'practicePanel' && actions.includes('pause')) { only(null); return pause(false); }
   if (panel?.id === 'coachPanel' && actions.includes('pause')) return coachFly(game.drill && !game.coaching && waitInAir);
@@ -1054,7 +1064,8 @@ function frame(now) {
   if (vr.on) vr.read(dt);
   input.live = live.open && flying(); input.walk(!!game.walk); input.canStepOut = game.canStepOut; input.canLight = !game.walk && (canLight(game) || canLock(game)); input.heading = vr.on ? vr.heading : view.foot.yaw;
   if (flying()) sync(game, input);
-  input.update(flying() ? dt : 0);
+  const tuningHands = vr.on && vr.pit.mode === 'tune'; guide.sit(tuningHands); // before the controls, so a flight that goes on finds them as they were
+  input.update(flying() || tuningHands ? dt : 0); guide.update(dt);
   game.stickStays = vr.on && !vr.pit.force(input);
   if (game.walk) { game.walk.at = vr.on ? vr.pit.strap : -1; game.walk.hands = vr.on && flying() ? vr.hands() : null; } // in VR the hands say which strap, and carry things
   const actions = input.take().filter(a => !(a === 'keep' ? (saveControls(), tuner.refresh(), 1) : a === 'centre' && (vr.fresh = true))), moves = input.takeMenu();
