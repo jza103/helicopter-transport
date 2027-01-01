@@ -270,7 +270,7 @@ export class Cockpit {
   }
   tap(what, k, side, input) {
     if (this.adjust?.side === side) return this.setBack(side, input);
-    if (!what) { if (k === 'high') input.actions.push('pause'); return; }
+    if (!what) { input.actions.push(k === 'high' ? 'pause' : 'slower'); return; }
     if (what === 'cyclic' && k === 'low') return this.trimStick(input, side);
     this.pulse(side, 0.4, 25); input.actions.push(what === 'cyclic' ? 'hook' : k === 'low' ? 'freeze' : 'sling');
   }

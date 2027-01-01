@@ -25,8 +25,8 @@ export const MIRROR = { at: [0.34, -0.45, -1.9], hinge: [0.34, -1.12, -1.8], siz
 function guide(what, side, held, say, wrist) {
   const [low, high] = side === 'left' ? ['X', 'Y'] : ['A', 'B'], hold = held ? [] : [['Grip', 'Take hold']];
   if (what === 'cyclic') return [...hold, [wrist ? 'Lean' : 'Move', 'Cyclic'], ['Twist', 'Pedals'], [low, 'Trim here'], [`Hold ${low}`, 'Trim off'], [high, say.main || 'Hook'], [`Hold ${high}`, 'Settings'], ['Stick', 'Nudge trim']];
-  if (what === 'lever' && say.shift) return [['Trigger', say.camera ? 'Camera' : 'Light'], ['Stick', 'Aim it'], ['Press', 'Straight ahead'], [low, say.frozen ? 'Fly on' : 'Freeze'], [high, say.screenOn ? 'Screen off' : 'Screen']];
-  if (what === 'lever') return [...hold, [low, say.frozen ? 'Fly on' : 'Freeze'], [`Hold ${low}`, 'Pedal trim off'], [high, say.screenOn ? 'Screen off' : 'Screen'], [`Hold ${high}`, 'Settings'], ['Stick', 'Pedal trim'], ['+ Trigger', say.camera ? 'Aim camera' : 'Aim light']];
+  if (what === 'lever' && say.shift) return [['Trigger', say.camera ? 'Camera' : 'Light'], ['Stick', 'Aim it'], ['Press', 'Straight ahead'], [low, say.names.freeze || 'Freeze'], [high, say.screenOn ? 'Screen off' : 'Screen']];
+  if (what === 'lever') return [...hold, [low, say.names.freeze || 'Freeze'], [`Hold ${low}`, 'Pedal trim off'], [high, say.screenOn ? 'Screen off' : 'Screen'], [`Hold ${high}`, 'Settings'], ['Stick', 'Pedal trim'], ['+ Trigger', say.camera ? 'Aim camera' : 'Aim light']];
   return [[held ? 'Turn' : 'Grip', what === 'lamp' ? 'Aim' : 'Aim the mirror'], ['Trigger', what === 'lamp' ? say.lamp : say.mirror ? 'Fold away' : 'Turn to me']];
 }
 

@@ -400,6 +400,13 @@ export class Game {
     this.emit('attach', `Hooked ${c.name}${c.grade ? `, ${c.grade}` : ''}. ${this.weigh(c)}`);
   }
 
+  /** The coach flies, so the player only watches. */
+  get coaching() { return !!this.drill && !!this.field?.demo; }
+  /** m of sling line that are still loose while the load is on the ground, or null when there is nothing to lift. Climb this much above the load and it takes the weight. */
+  get lineLeft() {
+    const c = this.carry, h = this.heli; if (!c?.onGround || this.rig !== 'hook' || h.grounded || stowed(this)) return null;
+    return Math.max(0, this.line + this.slack - Math.hypot(h.x - c.x, h.y + 0.3 - c.y - (c.tall ?? 1.2), h.z - c.z));
+  }
   /** How long the line is now. After a job with a longer one it is reeled in, not snatched. */
   get line() { return this.rig === 'hook' ? Math.max(this.reel ?? 0, rigLine(this)) : rigLine(this); }
   // One end of the line is the helicopter, the other the hook or the hooked load.

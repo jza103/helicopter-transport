@@ -27,7 +27,7 @@ const SIDES = o => (abs(o.ahead) > abs(o.right) ? (o.ahead > 0 ? ['forward', 'ba
 /* ---- What the controls say ----
  * The coach keeps ten notes a second: where the helicopter was, how it moved, and where the controls were.
  */
-const EVERY = 0.1;
+const EVERY = 0.1, RECENT = 99; // s, and how many notes back the coach looks when asked in the middle of a try
 /** How often a control went one way and then back, by at least `least`, and how far on average. */
 export function swings(list, least) {
   let low = list[0], high = list[0], way = 0, n = 0, sum = 0;
@@ -41,7 +41,8 @@ const mean = list => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length);
 const most = (list, key) => max(0, ...list.map(key));
 function note(g, f, at) {
   const h = g.heli, c = f.in, v = fromNose(h, h.vx, h.vz), to = toward(h, at), b = g.carry ?? g.hook;
-  f.log.push({ t: f.t, fwd: c.fwd, right: c.right, yaw: c.yaw, lever: c.lever, x: h.x, z: h.z, y: h.y, high: h.y - groundHeight(at.x, at.z), ahead: to.ahead, side: to.right, va: v.ahead, vr: v.right, vy: h.vy, nose: h.yaw, up: h.pitch * DEG, d: far(h, at), v: pace(h), vrs: h.vrs, hook: far(b, at) });
+  const l = { t: f.t, fwd: c.fwd, right: c.right, yaw: c.yaw, lever: c.lever, x: h.x, z: h.z, y: h.y, high: h.y - groundHeight(at.x, at.z), ahead: to.ahead, side: to.right, va: v.ahead, vr: v.right, vy: h.vy, nose: h.yaw, up: h.pitch * DEG, d: far(h, at), v: pace(h), vrs: h.vrs, hook: far(b, at), hang: swing(g), taut: !!g.lineTaut && !!g.carry };
+  f.log.push(l); f.recent = [...(f.recent ?? []).slice(-RECENT), l];
 }
 /** What is worth saying about the stick: too busy, or held against something that a trim would hold. */
 function stickTips(log, tips, rests = false) {
@@ -58,7 +59,7 @@ function stickTips(log, tips, rests = false) {
  * the coach flies it: a speed over the ground, a climb and a heading for the steady hands in student.js.
  */
 export const PAD = { x: BASE.x, z: BASE.z }, SPOT = { x: BASE.x, z: BASE.z - 30 };
-const HOVER = { high: 5, time: 20 };
+const HOVER = { high: 5, time: 20, shown: 10 }; // m, s, and s when the coach shows how to get back into one
 /** What the pilot lines up in a hover, m ahead: a ball in front of a board. */
 export const BOARD = { ball: 16, far: 30, high: HOVER.high }, DOTS = HOVER.time / EVERY + 5;
 const STOP = { high: 10, tall: 4, hold: 2, brake: 0.85 }; // m, m either way, s, m/s² that is easy to hold
@@ -70,6 +71,8 @@ export const easySpeed = d => Math.sqrt(2 * STOP.brake * max(0, d - 4)) + min(1.
 export const rightSpeed = (level, d) => min(level.speed, easySpeed(d));
 /** The angle of the sling line from straight down, in degrees. */
 const swing = g => { const b = g.carry ?? g.hook; return Math.atan2(far(g.heli, b), max(1, g.heli.y + 0.3 - b.y - (g.carry?.tall ?? 0))) * DEG; };
+/** How much of the sling line is still loose, for the readouts. */
+export const lineText = g => (g.lineLeft > 0.05 ? `${m(g.lineLeft)} loose` : 'tight');
 const floor = p => groundHeight(p.x, p.z);
 const heightTo = (h, y, down = 1.5, up = 1.5) => clamp((y - h.y) * 0.5, -down, up);
 
@@ -78,7 +81,7 @@ const hover = {
   about: 'Stay over the ring at 5 m for 20 seconds. From the pilot’s seat, keep the yellow ball in the middle of the board ahead. If it moves off, follow it.',
   levels: [{ r: 6 }, { r: 4.5 }, { r: 3.2 }, { r: 2.2 }], tell: l => `a ring ${size(l.r * 2)} wide`,
   from: () => ({ ...SPOT, up: HOVER.high, yaw: 0 }), at: () => SPOT,
-  step(g, f) { f.begun ||= far(g.heli, SPOT) < f.level.r && pace(g.heli) < 2.5; if (!f.begun) { f.t = 0; f.log = []; } return f.t >= HOVER.time; },
+  step(g, f) { f.begun ||= far(g.heli, SPOT) < f.level.r && pace(g.heli) < 2.5; if (!f.begun) { f.t = 0; f.log = []; } return f.t >= (f.help ? HOVER.shown : HOVER.time); },
   review(g, f) {
     const { log, level } = f, tips = [], well = [], r = level.r, secs = log.length * EVERY;
     const inside = log.filter(l => l.d < r).length / max(1, log.length), d = mean(log.map(l => l.d)), high = log.map(l => l.high - HOVER.high), miss = mean(high.map(abs)), ahead = mean(log.map(l => -l.ahead)), side = mean(log.map(l => -l.side)), quick = most(log, l => l.v), nose = most(log, l => abs(off(l.nose, log[0].nose))) * DEG;
@@ -93,6 +96,9 @@ const hover = {
     if (miss < 0.7) well.push(`height within ${m(max(0.1, miss))}`); if (nose < 8) well.push('the nose stayed still'); if (busy < 0.25) well.push('a quiet hand on the stick');
     return { lost, tips, well, text: `Inside the ring ${round(inside * 100)}% of the time` };
   },
+  sofar: (g, f) => hover.review(g, { ...f, log: f.recent ?? [] }),
+  how: ['Look far ahead, at the board and the hills, not down at the ring. Far away you see a drift sooner.', 'When something far off starts to slide, lean against it at once, and only a little.', 'Take half of that lean back right away. A push goes on working for a moment after you make it.', 'Wait a second and see what it did. Then the next small push.', 'Height: move the collective by a finger’s width and leave it there. The answer comes a second or two later.', 'Keep the nose still with the pedals. More collective turns it to the right, so add a little left pedal. With the tail rotor assist on, that is done for you.', 'If you have to hold the stick off the middle all the time, hold that lean and set the trim.'],
+  signs: ['Ball below the middle of the board: you are too high. Above it: too low.', 'Ball off to one side: move that way.', 'You sway from side to side: you push too long. Smaller moves, and wait after each.'],
   live(g, f) {
     const h = g.heli, o = toward(h, SPOT), v = fromNose(h, h.vx, h.vz), fast = pace(h), up = h.y - floor(SPOT) - HOVER.high, c = f.in, against = -(c.fwd * v.ahead + c.right * v.right) / max(0.1, fast);
     if (h.grounded) return 'Raise the collective slowly and lift off to 5 m.';
@@ -136,6 +142,8 @@ const stop = {
     if (past < level.r * 0.6) well.push('no sliding past'); if (rise < 2.5) well.push('no climbing while you slowed'); if (!(hot?.over > 2)) well.push('you began to slow in time');
     return { lost, tips, well, text: `Stopped after ${round(f.t)} s` };
   },
+  how: ['Start early. Ease the stick back a little and keep the nose there. A small lean for a long time beats a big one late.', 'Lower the collective at the same time. With the nose up the rotor lifts you as well as slowing you, so you would climb.', 'Come down as you slow, and be near hover height before you are slow. Sinking steeply without speed puts you into your own downwash.', 'Below about 35 km/h, raise the collective. The extra lift from speed fades, and you sink unless the power is there first.', 'More collective turns the nose to the right, so add left pedal with it. With the tail rotor assist on, that is done for you.', 'Level the nose at walking pace, before you stand still. Held up any longer, it makes you fly backward.', 'Then hover: look far ahead, with small pushes only.'],
+  signs: ['“Right speed here” is the fastest speed that still leaves room to stop gently. The signs along the way say the same.', 'You climb while slowing down: the collective is too high for that nose.', 'You sink at the end: the collective came up too late.', 'You slide past the pad: the nose came up too late. Begin sooner, not harder.'],
   live(g, f) {
     const h = g.heli, d = PAD.z - h.z, v = pace(h), easy = rightSpeed(f.level, d), up = h.y - BASE.y - STOP.high;
     if (f.ok) return 'There. Hold it a moment.';
@@ -193,6 +201,8 @@ const mirror = {
     if (!f.passes) well.push('the hook stopped over the crate the first time'); if (v < 1.5) well.push('you came in slowly'); if (f.t < par) well.push(`only ${round(f.t)} s`);
     return { lost, tips, well, text: `Lined up after ${round(f.t)} s` };
   },
+  how: ['Come near with your eyes outside: fly slowly toward the red light until the crate shows in the mirror.', 'Find two things in the mirror, the hook and the crate. You fly the hook, not the helicopter.', 'Down in the mirror is ahead of you and up is behind you. Left and right are as you see them.', 'Make one small move toward the crate, at walking pace, and take the lean out again. The hook follows late, on its long line.', 'Start to stop a few meters before it. Wait until the hook hangs still, then do the last meter.', 'Come down until the hook is about a meter above the crate. Close together, you see at once which way it is off.', 'Hold it there. Look ahead to keep the hover, and only glance at the mirror.'],
+  signs: ['The crate moves away in the mirror: you read it the wrong way round. Down is ahead.', 'The hook swings past the crate: you came too fast. Wait, and let it settle before you move again.', 'The crate is not in the mirror: aim the mirror, or look outside again. In VR the blue knob on the panel turns it.'],
   live(g, f) {
     const h = g.heli, c = g.cargo[0], k = g.hook, o = fromNose(h, c.x - k.x, c.z - k.z), d = hypot(o.ahead, o.right), over = k.y - c.y - MIRROR.top, v = pace(h), hangs = swing(g);
     if (f.ok) return 'That is it. Hold it there.';
@@ -242,6 +252,19 @@ const lift = {
     if (d < 0.9) well.push('you were right above it'); if (tight.vy < 0.7) well.push('the line went tight gently'); if (peak < 5) well.push('it hangs still');
     return { lost, tips, well, text: `Largest swing ${round(peak)}°` };
   },
+  /** Before the load is off the ground there is nothing to grade yet, but there is enough to see. */
+  sofar(g, f) {
+    if (f.off) return lift.review(g, f);
+    const { log } = f, tips = [], well = [], pulled = log.filter(l => l.taut && l.d > 1.3), worst = pulled.sort((a, b) => b.d - a.d)[0], near = log.filter(l => l.d < 1.5), fast = most(near, l => l.v), last = log.at(-1);
+    if (worst) tips.push([40 + 10 * worst.d, `The line went tight while you were ${m(worst.d)} away from the load. Then it drags, and swings out as it lifts. Lower the collective a little, so that the line is loose, and move over the load first.`]);
+    if (fast > 1.6) tips.push([20 * fast, `You crossed over the load at ${kmh(fast)}. Start to stop a few meters before it, and arrive at walking pace.`]);
+    if (last && last.d < 1.3 && last.vy > 1) tips.push([30 * last.vy, `You are climbing at ${last.vy.toFixed(1)} m/s with the line nearly tight. Slow down to less than half a meter a second, or it yanks the load up.`]);
+    if (last && last.d > 1.3 && last.t > 15) tips.push([20, `You are still ${m(last.d)} away from it after ${round(last.t)} s. Make one clear move toward the load and stop above it. Do not climb before that.`]);
+    stickTips(f.recent ?? [], tips); if (!worst) well.push('the line stayed loose while you were off to the side');
+    return { lost: 0, tips, well, text: '' };
+  },
+  how: ['The load lies off to the side and the line is loose. Stay low, so that it stays loose.', 'Find the load in the mirror. Down in the mirror is ahead of you, up is behind you.', 'Move over it at walking pace, and start to stop before you are there.', 'Right above it, stand still first.', 'Now climb slowly, less than half a meter a second. The readout says how much loose line is left. As the line takes the weight, the controller buzzes.', 'The line is tight and straight: add a little more collective, slowly, and go straight up.', 'Once it is off the ground, hold still for a few seconds and let it settle.'],
+  signs: ['The line is tight and slants: stop climbing, lower the collective a little, and move over the load.', 'The load drags over the ground: the same.', 'It swings: move over it once, as it swings out, and then hold still. Chasing every swing makes it bigger.'],
   live(g, f) {
     const h = g.heli, c = g.carry; if (!c) return ''; const o = fromNose(h, c.x - h.x, c.z - h.z), d = hypot(o.ahead, o.right), v = pace(h), tight = g.lineTaut && g.tension > 0.1 * c.mass * T.gravity;
     const way = f.level.tell ? `The load is ${where(o)}.` : 'Find the load in the mirror.';
@@ -249,13 +272,13 @@ const lift = {
       if (tight && d > 1.3) return `Stop climbing. The line pulls sideways. Lower the collective a little, then move over the load. ${f.level.tell ? way : ''}`.trim();
       if (d > 1.3) return v > 1.2 + d * 0.2 ? 'Slowly. Start to stop before you are there.' : `${way} Stay low, so the line is loose, and move over it.`;
       if (v > 0.8) return 'Nearly above it. Stop first.';
-      if (!tight) return h.vy > 0.9 ? 'Right above. Climb slower, so that the line goes tight gently.' : 'Right above it. Now climb slowly until the line is tight.';
+      if (!tight) return h.vy > 0.9 ? 'Right above. Climb slower, so that the line goes tight gently.' : `Right above it. Now climb slowly until the line is tight${g.lineLeft > 0.05 ? `: ${m(g.lineLeft)} to go` : ''}.`;
       return 'The line is tight and straight. A little more collective, slowly.';
     }
     if (swing(g) > 9) return 'It swings. Move over it once as it swings out, then hold still.';
     return c.y - floor(c) < LIFT.clear ? 'It is off the ground. Keep climbing slowly, straight up.' : 'Hold still and let it settle.';
   },
-  gauge(g, f) { const h = g.heli, c = g.carry; if (!c) return null; return { name: 'Load', text: f.off ? 'off the ground' : 'see the mirror', bad: !f.off && g.lineTaut && far(c, h) > 1.3, extra: ['Swing', f.off ? `${round(swing(g))}°` : g.lineTaut ? 'line tight' : 'line loose'], ...(f.level.tell && !f.off && split(fromNose(h, c.x - h.x, c.z - h.z))) }; },
+  gauge(g, f) { const h = g.heli, c = g.carry; if (!c) return null; return { name: 'Load', text: f.off ? 'off the ground' : 'see the mirror', bad: !f.off && g.lineTaut && far(c, h) > 1.3, extra: f.off ? ['Swing', `${round(swing(g))}°`] : ['Line', lineText(g)], ...(f.level.tell && !f.off && split(fromNose(h, c.x - h.x, c.z - h.z))) }; },
   target: () => ({ ...SPOT, y: floor(SPOT) + 2, label: 'Get above the load' }), zone: () => ({ ...SPOT, r: 1.3 }),
   want(g, f) {
     const h = g.heli, c = g.carry ?? g.cargo[0], d = far(h, c), above = f.above ||= d < 0.5 && pace(h) < 0.35, tight = g.lineTaut;
@@ -277,7 +300,7 @@ export function easiest(g, id) { g.drills[id] = { ...recordOf(g, id), level: 0, 
 const PASS = 80, POOR = 45, REST = 10; // points for the next level, points that bring an easier one back the second time, and s to read what the coach says
 /** A full, undamaged helicopter where the drill starts. It hangs in the air until the player moves a control. */
 function prepare(g) {
-  const id = g.drill.id, R = RULES[id], was = g.field ?? {}, f = (g.field = { level: R.levels[recordOf(g, id).level], log: [], t: 0, in: was.in ?? { fwd: 0, right: 0, yaw: 0, lever: 0 }, last: (was.crashes ?? g.crashes) === g.crashes ? was.last ?? null : null, crashes: g.crashes, tries: was.tries ?? 0, demo: !!was.demo, mind: { x: 0, z: 0, cap: 1 } });
+  const id = g.drill.id, R = RULES[id], was = g.field ?? {}, f = (g.field = { level: R.levels[recordOf(g, id).level], log: [], t: 0, in: was.in ?? { fwd: 0, right: 0, yaw: 0, lever: 0 }, last: (was.crashes ?? g.crashes) === g.crashes ? was.last ?? null : afterCrash(g, was), crashes: g.crashes, tries: was.tries ?? 0, demo: !!was.demo && !was.help, mind: { x: 0, z: 0, cap: 1 } });
   const a = R.from(f.level, f), S = specOf(g.craft), v = a.speed ?? 0, ground = groundHeight(a.x, a.z);
   g.rig = R.rig; g.carry = null; g.cargo = []; g.slack = 0; g.lineTaut = false; g.tension = 0; g.held = !f.demo; g.pad = null;
   const h = (g.heli = Object.assign(newHeli(a.x, a.y ?? ground + a.up, a.z, a.yaw, g.craft), { grounded: false, vx: -sin(a.yaw) * v, vz: -cos(a.yaw) * v, air: g.place.air ?? 1 }));
@@ -303,26 +326,69 @@ function finish(g, f) {
   g.drills[id] = k; r.next = k.level > was ? `Next level: ${R.tell(R.levels[k.level])}.` : k.level < was ? `A little easier next: ${R.tell(R.levels[k.level])}.` : '';
   g.emit('good', ''); g.emit('drill', ''); g.emit('lesson', said(r));
 }
+const points = r => (r.crash ? 'Crashed.' : `${r.score} points.`);
 const upper = t => t[0].toUpperCase() + t.slice(1);
 const said = r => [`${r.score} points. ${r.text}.`, r.good && `Good: ${r.good}.`, ...r.tips, r.next].filter(Boolean).join(' ');
 /** The next try, where the helicopter is now or from the start again. */
 function again(g, f) {
   const R = RULES[g.drill.id]; if (R.fresh) return prepare(g);
-  Object.assign(f, { level: R.levels[recordOf(g, g.drill.id).level], log: [], t: 0, rest: undefined, begun: false, spoke: null }); R.set?.(g, f);
+  Object.assign(f, { level: R.levels[recordOf(g, g.drill.id).level], log: [], t: 0, rest: undefined, begun: false, spoke: null, recent: [], on: false, helped: false }); R.set?.(g, f);
   if (g.heli.fuel < 0.4 * g.spec.fuelMax) g.heli.fuel = 0.9 * g.spec.fuelMax;
 }
 
-/** The button: watch the coach while nothing has begun, or start over. */
-export const drillLabel = g => (g.field?.demo ? 'My turn' : g.held ? 'Show me' : 'Start over');
-export function drillButton(g) {
-  const f = g.field, show = !f.demo && g.held; f.demo = show; f.last = show ? null : f.last;
-  prepare(g); g.emit('respawn', show ? 'Watch the controls. Press the button when you want to fly.' : '');
+/* ---- Asking the coach ---- */
+/** What goes wrong in the try so far, the heaviest first: { now, tips, good }. `now` is the one thing to do next. */
+export function wrongs(g) {
+  const f = g.field, R = RULES[g.drill.id], over = f.rest !== undefined || (g.held && !f.on);
+  if (over) return { over, now: '', tips: f.last?.tips ?? [], good: f.last?.good ?? '', last: f.last };
+  if (!(f.recent?.length > 15)) return { now: upper(R.live(g, f)), tips: [], good: '', early: true };
+  const r = (R.sofar ?? R.review)(g, f), tips = r.tips.filter(t => t[0] > 10).sort((a, b) => b[0] - a[0]).slice(0, 3).map(t => t[1]);
+  return { now: upper(R.live(g, f)), tips, good: tips.length ? '' : r.well.filter(w => !/^only|sliding/.test(w)).slice(0, 2).join(' and ') }; // what only counts at the end is no praise yet
 }
+/** After a crash there are no points, but what led to it is worth the most. */
+function afterCrash(g, was) {
+  const last = was.log?.at(-1); if (was.demo && was.help) return { crash: true, tips: ['That was too low and too fast for the coach to save it. Ask a little sooner, while there is height left.'], good: '', next: '' };
+  if (was.demo || was.rest !== undefined || !last) return null;
+  const R = RULES[g.drill.id], tips = (R.sofar ?? R.review)(g, was).tips.sort((a, b) => b[0] - a[0]).slice(0, 2).map(t => t[1]);
+  if (last.vy < -2.5) tips.unshift(`You came down at ${(-last.vy).toFixed(1)} m/s. Raise the collective while there is still height left, because the answer takes a second or two.`);
+  return tips.length ? { crash: true, tips: tips.slice(0, 2), good: '', next: '' } : null;
+}
+/** The player asked the coach something and flies on. It waits in the air until a control moves. */
+export function flyOn(g) { const f = g.field; if (g.crashed || f.demo || f.rest !== undefined || (g.held && !f.on)) return; f.on = true; g.held = true; g.wait = 0.8; }
+/** Whether the coach can take over from here. */
+export const canCorrect = g => !!g.drill && !g.crashed && g.field.rest === undefined && !g.field.demo && !(g.held && !g.field.on);
+/** The coach takes the controls right where the helicopter is, puts it right and finishes the drill. That try has no points. */
+export function correct(g) {
+  if (!canCorrect(g)) return false;
+  Object.assign(g.field, { demo: true, help: true, last: null, t: 0, held: 0, mind: { x: 0, z: 0, cap: 1 }, does: null, spoke: null, above: false, trail: null, log: g.field.recent ?? [] }); g.held = false; g.wait = 0;
+  g.emit('coach', 'The coach has the controls. Press the button to take them back.'); return true;
+}
+/** The coach flies the drill from the start. */
+export function show(g) { g.field.demo = true; g.field.help = false; g.field.last = null; prepare(g); g.emit('respawn', 'Watch the controls. Press the button when you want to fly.'); }
+export function restart(g) { g.field.demo = false; prepare(g); g.emit('respawn', ''); }
 
+/** The button: watch the coach while nothing has begun, ask in the middle of a try, or take the controls back. */
+export const drillLabel = g => (g.field?.demo ? 'My turn' : g.held && !g.field?.on ? 'Show me' : 'Ask the coach');
+export function drillButton(g) {
+  const f = g.field;
+  if (!f.demo) return g.held && !f.on ? show(g) : g.emit('ask', '');
+  if (!f.help) return restart(g);
+  // Taken back in the air, where the coach has brought it. It waits for a control, and the try goes on without points.
+  Object.assign(f, { demo: false, help: false, helped: true, hands: null, on: true, t: 0, log: [], spoke: null }); g.held = true; g.wait = 0.8; g.emit('hands', 'You have the controls. Move any control to go on.');
+}
 /** What the coach says while you fly. It stays for a moment, so that it can be read, unless something else gets urgent. */
 function speak(g, f, dt) {
   const text = RULES[g.drill.id].live(g, f), kind = text.replace(/[\d.]+/g, ''); f.was = (f.was ?? 0) + (pace(g.heli) - (f.was ?? 0)) * min(1, 2.5 * dt);
   f.stays = (f.stays ?? 0) - dt; if (kind === f.kind) { f.spoke = f.fresh > 0 ? f.spoke : text; f.fresh = f.fresh > 0 ? f.fresh - dt : 0.5; } else if (f.stays <= 0 || !f.spoke) { f.kind = kind; f.spoke = text; f.stays = 1.6; }
+}
+
+/** What the coach's hands do, in words, because small moves are easy to miss. */
+function tellHands(f, dt) {
+  const c = f.hands, a = (f.slow ??= { fwd: c.fwd, right: c.right, lever: c.lever }), k = min(1, 3 * dt), rise = c.lever - a.lever;
+  a.fwd += (c.fwd - a.fwd) * k; a.right += (c.right - a.right) * k; a.lever += rise * min(1, 1.2 * dt);
+  if ((f.tells = (f.tells ?? 0) - dt) > 0 && f.does) return;
+  const along = abs(a.fwd) > abs(a.right), lean = along ? a.fwd : a.right, stick = abs(lean) < 0.06 ? '' : `stick ${abs(lean) < 0.25 ? 'a little ' : ''}${along ? (lean > 0 ? 'forward' : 'back') : lean > 0 ? 'right' : 'left'}`, lever = abs(rise) < 0.012 ? '' : `collective ${rise > 0 ? 'up' : 'down'}`;
+  f.does = upper([stick, lever].filter(Boolean).join(', ') || 'hands still'); f.tells = 0.9;
 }
 
 /** Has the shape that field.js expects. */
@@ -330,7 +396,7 @@ export const practice = {
   start: () => ({ log: [], t: 0, in: { fwd: 0, right: 0, yaw: 0, lever: 0 } }),
   hands(g, f, input, dt) {
     f.hands = f.demo ? fly(g, coachWants(g), f.mind, dt, input.assist) : null;
-    if (f.hands) f.hands.assist = input.assist; const c = f.hands ?? input; f.in = { fwd: c.fwd, right: c.right, yaw: c.yaw, lever: c.lever }; return c;
+    if (f.hands) { f.hands.assist = input.assist; tellHands(f, dt); } const c = f.hands ?? input; f.in = { fwd: c.fwd, right: c.right, yaw: c.yaw, lever: c.lever }; return c;
   },
   step(g, f, dt) {
     const R = RULES[g.drill.id];
@@ -339,7 +405,9 @@ export const practice = {
     if (far(g.heli, R.at(f)) > 480 || (!R.fresh && far(g.heli, SPOT) > 90)) { f.last = null; prepare(g); return g.emit('respawn', 'Too far away. From the start.'); }
     if (!R.step(g, f, dt)) return;
     // The coach shows it once, and then it is the player's turn.
-    if (f.demo) { f.demo = false; f.last = null; prepare(g); return g.emit('respawn', 'Now you. Move any control to start.'); }
+    if (f.demo) { f.demo = false; f.last = null; f.help = false; prepare(g); return g.emit('respawn', 'Now you. Move any control to start.'); }
+    // With the coach's help there are no points, but the words still count.
+    if (f.on && f.helped) { f.last = null; prepare(g); return g.emit('respawn', 'Well flown together. Now all of it alone.'); }
     finish(g, f);
   },
   dark: () => 0, done: () => false, care: (g, f) => f.last?.score ?? 100, result: () => '',
@@ -347,17 +415,25 @@ export const practice = {
   brief(g, f) {
     const R = RULES[g.drill.id], n = recordOf(g, g.drill.id).level + 1;
     // The message has all of it. Here is only what to do about it.
-    if (f.rest !== undefined || (g.held && f.last)) {
+    if (f.rest !== undefined || (g.held && !f.on && f.last)) {
       // In the air it comes in two parts: what happened, then what to do. Short lines are large on the cockpit's strip.
       const r = f.last, tip = r.tips[0], cut = tip && f.rest !== undefined ? tip.search(/(?<=[a-z%°]\.) /) : -1;
-      if (cut > 0) return f.rest > REST - 4 ? `${r.score} points. ${tip.slice(0, cut)}` : `${tip.slice(cut + 1)} ${r.next}`.trim();
-      return `${r.score} points. ${r.tips[0] ?? (r.good ? `Good: ${r.good}.` : '')} ${r.next}`.trim(); }
+      if (cut > 0) return f.rest > REST - 4 ? `${points(r)} ${tip.slice(0, cut)}` : `${tip.slice(cut + 1)} ${r.next}`.trim();
+      return `${points(r)} ${r.tips[0] ?? (r.good ? `Good: ${r.good}.` : '')} ${r.next}`.trim(); }
+    if (g.held && f.on) return f.spoke ?? upper(R.live(g, f));
     if (g.held) return `Level ${n} of ${R.levels.length}: ${R.tell(f.level)}. ${R.about}`;
-    return `${f.demo ? 'Watch. ' : ''}${f.spoke ?? upper(R.live(g, f))}`;
+    return `${f.demo ? `Coach: ${f.does?.toLowerCase() ?? 'hands on'}. ` : ''}${f.spoke ?? upper(R.live(g, f))}`;
   },
   gauge: (g, f) => RULES[g.drill.id].gauge(g, f),
   /** Whether the mirror is what this drill is about. */
   mirror: g => RULES[g.drill.id].rig === 'hook',
 };
 /** How the coach would fly this moment. */
-export const coachWants = g => RULES[g.drill.id].want(g, g.field);
+export const coachWants = g => {
+  const h = g.heli, w = RULES[g.drill.id].want(g, g.field);
+  // Out of its own downwash first: forward into clean air.
+  if (h.vrs > 0.15) return { vx: -sin(h.yaw) * 7, vz: -cos(h.yaw) * 7, climb: 0, yaw: h.yaw };
+  return w;
+};
+/** How a drill is flown, to read in peace: the steps, and what can be seen when it goes wrong. */
+export const techniqueOf = id => ({ title: RULES[id].name, steps: RULES[id].how, signs: RULES[id].signs });

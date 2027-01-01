@@ -23,7 +23,7 @@ export function itemsOf(panel) {
     if (e.matches('.tabs, .liveHead')) out.push({ kind: 'row', cells: [...e.children].map(b => ({ el: b.tagName === 'BUTTON' ? b : null, text: words(b), on: b.getAttribute('aria-pressed') === 'true' })), text: '' });
     else if (e.matches('.menu')) {
       const all = [...e.children].filter(shown);
-      for (let n = 0; n < all.length; n += 2) out.push({ kind: 'row', cells: all.slice(n, n + 2).map(b => ({ el: b, text: words(b), on: false })), text: '' });
+      for (let n = 0; n < all.length; n += 2) out.push({ kind: 'row', cells: all.slice(n, n + 2).map(b => ({ el: b, text: words(b), on: b.getAttribute('aria-pressed') === 'true' })), text: '' });
     } else if (e.matches('.tune')) {
       const s = e.querySelector('input'), undo = e.querySelector('.undo');
       out.push({ kind: 'slider', el: s, text: s.getAttribute('aria-label') ?? '', value: e.querySelector('output').textContent, at: (s.valueAsNumber - +s.min) / (+s.max - +s.min), more: [words(e.querySelector('p'))], undo: undo.style.visibility === 'hidden' ? null : undo });
@@ -37,6 +37,7 @@ export function itemsOf(panel) {
       out.push({ kind: 'button', el: e, text: main ? words(main) : value && rest.length ? words(value) : words(e), value: main && value ? words(value) : '', more: main ? rest : value && rest.length ? rest : [], off: e.disabled, on: e.getAttribute('aria-pressed') === 'true' });
     } else if (tag === 'INPUT' && e.type === 'range') out.push({ kind: 'slider', el: e, text: e.getAttribute('aria-label') ?? '', value: e.parentNode.querySelector('output')?.textContent ?? '', at: (e.valueAsNumber - +e.min) / (+e.max - +e.min) });
     else if (tag === 'LABEL' || tag === 'OUTPUT' || tag === 'TEXTAREA' || tag === 'svg' || tag === 'FIGURE') return;
+    else if (tag === 'OL' || tag === 'UL') [...e.children].forEach((li, i) => out.push({ kind: 'text', text: `${tag === 'OL' ? `${i + 1}.` : '•'} ${words(li)}` }));
     else if (tag === 'DETAILS' && !e.open) walk(e.querySelector('summary'));
     else if (e.children.length && e.querySelector('button, input, h3, p, summary, [data-ring]')) [...e.children].forEach(walk);
     else { const t = words(e); if (t) out.push({ kind: 'text', text: t }); }
@@ -157,7 +158,7 @@ export class Tablet {
     c.fillStyle = '#0e1418'; c.fillRect(0, H - BAR, W, BAR);
     const page = way => () => { this.scroll = Math.min(this.most, Math.max(0, this.scroll + way * (H - BAR) * 0.7)); };
     const live = panel?.id === 'live'; // the settings while flying
-    const bar = panel ? [...(this.most ? [['▲', 1, page(-1), this.scroll > 0], ['▼', 1, page(1), this.scroll < this.most]] : []), ...(done ? [[live ? 'Close' : 'Back', 1.6, () => done.click(), true, live]] : []), live ? ['Menu', 1.6, this.act.menu, true] : ['Fly', 1.6, this.act.resume, true, true]]
+    const bar = panel ? [...(this.most ? [['▲', 1, page(-1), this.scroll > 0], ['▼', 1, page(1), this.scroll < this.most]] : []), ...(done && done.textContent !== 'Fly on' ? [[live ? 'Close' : 'Back', 1.6, () => done.click(), true, live]] : []), live ? ['Menu', 1.6, this.act.menu, true] : ['Fly', 1.6, this.act.resume, true, true]]
       : [...(this.most ? [['▼', 0.7, () => { this.scroll = this.scroll < this.most ? Math.min(this.most, this.scroll + 400) : 0; }, true]] : []), ['Menu', 1, this.act.menu, true], ['Settings', 1.35, this.act.settings, true], ...(this.act.label() ? [[this.act.label(), 2, this.act.use, true, true]] : [])];
     const all = bar.reduce((n, b) => n + b[1], 0), wide = W - PAD * 2 + 10; let x = PAD;
     this.bar = bar.map(([label, share, go, on, main]) => {

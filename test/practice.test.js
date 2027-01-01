@@ -1,14 +1,17 @@
 // The practice area: every drill flown well and badly, and what the coach makes of it.
-import test from 'node:test';
+import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, STEP } from '../src/game.js';
 import { startPractice } from '../src/scenarios.js';
 import { AIRCRAFT } from '../src/aircraft.js';
-import { DRILLS, coachWants, drillButton, easiest, easySpeed, recordOf, swings } from '../src/practice.js';
+import { DRILLS, canCorrect, coachWants, correct, drillButton, easiest, easySpeed, flyOn, lineText, recordOf, swings, techniqueOf, wrongs } from '../src/practice.js';
 import { fly } from '../src/student.js';
 import { standing } from '../src/jobs.js';
 
 const calm = { fuel: true, damage: true, wind: 'light', night: false }, still = { fwd: 0, right: 0, yaw: 0, assist: false };
+// Crates and loads lie somewhere else every time. The same places on every run, so that a failure means something has changed.
+let seed = 1; Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+beforeEach(() => { seed = 20260; });
 const begin = (id, more = {}, options = calm) => { const g = startPractice(id, options, more); g.held = false; g.wait = 0; return g; };
 /** Flies one try as the coach would, with `spoil` changing what the hands want or do. */
 function once(id, { level = 0, craft = 'small', spoil = (g, w, hands) => hands(w), secs = 125, wind = 'light' } = {}) {
@@ -53,6 +56,38 @@ test('levels go up after a good try and down after two poor ones, and the record
 });
 test('a crash starts the drill over, and no drill counts as a mission', () => {
   const g = begin('drillStop'); for (let t = 0; t < 40 && !g.crashes; t += STEP) g.step({ ...still, fwd: 1, lever: 0 }); assert.equal(g.crashes, 1);
-  for (let t = 0; t < 4 && !g.held; t += STEP) g.step({ ...still, lever: 0 }); assert.ok(g.held && g.heli.agl > 10 && !g.field.last); assert.equal(standing(g), null); assert.ok(g.inLesson && !g.canSwitch && !g.done.length && !g.marshals.length);
+  for (let t = 0; t < 4 && !g.held; t += STEP) g.step({ ...still, lever: 0 }); assert.ok(g.held && g.heli.agl > 10); assert.match(g.brief, /Crashed\. You came down at/); assert.equal(standing(g), null); assert.ok(g.inLesson && !g.canSwitch && !g.done.length && !g.marshals.length);
   drillButton(g); assert.ok(g.field.demo);
+});
+
+/** Flies for a while with hands that `spoil` the coach's, and stops in the middle of the try. */
+function half(id, secs, spoil, more = {}) { const g = begin(id, more), mind = { x: 0, z: 0, cap: 1 }; for (let t = 0; t < secs; t += STEP) g.step({ ...spoil(g, coachWants(g), w => fly(g, w, mind, STEP, false), t), assist: false }); assert.equal(g.crashes, 0); return g; }
+const MESS = {
+  drillHover: [7, (g, w, f, t) => { const c = f({ ...w, climb: 0.9 }); return { ...c, fwd: c.fwd + 0.45 * Math.sin(t * 4), right: c.right + 0.4 * Math.sin(t * 3.3) }; }, /back and forth|too high/],
+  drillStop: [14, (g, w, f) => f({ ...w, vx: 3, vz: 14 }), /still doing .* where .* leaves room/],
+  drillMirror: [7, (g, w, f) => f({ ...w, vx: -w.vx, vz: -w.vz }), /down is ahead of you/],
+  drillLift: [6, (g, w, f) => f({ ...w, vx: 0, vz: 0, climb: 1 }), /line went tight while|dragged the load|when it left the ground/],
+};
+test('asked in the middle of a try, the coach says what is wrong, takes over from there and finishes it', () => {
+  for (const craft of ['small', 'heavy']) for (const { id } of DRILLS) {
+    const [secs, spoil, says] = MESS[id], g = half(id, secs, spoil, { craft }); assert.equal(g.buttonLabel, 'Ask the coach'); g.events.length = 0; g.toggleHook(); assert.ok(g.events.some(e => e.type === 'ask') && !g.field.demo);
+    const w = wrongs(g), at = { ...g.heli }; assert.match(w.tips.join(' '), says, `${craft} ${id}`); assert.ok(w.now && canCorrect(g));
+    assert.ok(correct(g)); assert.ok(g.coaching && g.heli.x === at.x && g.heli.vz === at.vz && g.buttonLabel === 'My turn', 'from right where it is');
+    for (let t = 0; t < 90 && g.coaching; t += STEP) { g.step({ ...still, lever: 0 }); if (t > 0.1 && g.coaching) assert.match(g.brief, /^Coach: (stick|collective|hands)/); }
+    assert.ok(!g.coaching && g.held && g.crashes === 0 && !recordOf(g, id).tries, `${craft} ${id}: ${g.brief}`);
+  }
+});
+test('the controls can be taken back from the coach in the air, and that try has no points', () => {
+  const g = half('drillStop', 8, MESS.drillStop[1]); correct(g); for (let t = 0; t < 4; t += STEP) g.step(still);
+  const at = { ...g.heli }; g.events.length = 0; g.toggleHook(); assert.ok(!g.coaching && g.held && g.heli.x === at.x && g.events.some(e => e.type === 'hands')); assert.equal(g.buttonLabel, 'Ask the coach');
+  g.held = false; const mind = { x: 0, z: 0, cap: 1 }; for (let t = 0; t < 90 && !g.held; t += STEP) g.step({ ...fly(g, coachWants(g), mind, STEP, false), assist: false }); assert.ok(g.held && !recordOf(g, 'drillStop').tries); assert.equal(g.buttonLabel, 'Show me');
+});
+test('flying on after a question waits for a control and keeps the try', () => {
+  const g = half('drillHover', 5, (g, w, f) => f(w)), t = g.field.t; flyOn(g); assert.ok(g.held && g.field.t === t && g.buttonLabel === 'Ask the coach' && canCorrect(g)); assert.doesNotMatch(g.brief, /Level 1/);
+});
+test('every drill has its technique to read, with steps and signs', () => { for (const { id } of DRILLS) { const t = techniqueOf(id); assert.ok(t.steps.length >= 6 && t.signs.length >= 3, id); } });
+test('the loose line is counted down until it takes the weight', () => {
+  const g = begin('drillLift'), mind = { x: 0, z: 0, cap: 1 }; let low = 99, seen = [];
+  for (let t = 0; t < 60 && g.carry.onGround; t += STEP) { g.step({ ...fly(g, coachWants(g), mind, STEP, false), assist: false }); const left = g.lineLeft; if (left === null) break; seen.push(left); if (left === 0) assert.ok(g.lineTaut || low < 0.1); low = left; }
+  assert.ok(seen[5] > 1 && seen.includes(0)); assert.equal(g.lineLeft, null, 'nothing to count once it hangs'); g.carry.onGround = true; assert.match(lineText(g), /tight|loose/);
 });

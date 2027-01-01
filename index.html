@@ -7,7 +7,7 @@
 <meta name="claude:search" content="A 3D helicopter flying game in a low-poly autumn mountain valley. The player sling-loads cargo to a ridge, fights a forest fire with a water bucket and rescues a hiker with a hoist or a long rope, flies tourists on scenic tours and shuttles campers up a windy canyon. A world map shows the medals won in four places, and jobs in one place open jobs in others. One is a harbor city with towers, a loading dock and an oil rig: roof lifts, a police chase, and a pilot lowered onto a moving ship. Jobs earn medals and open a choice of branches and larger helicopters. Hovering, mountain wind, swinging loads and engine limits are the challenge, with sliders to tune the feel. Plays with touch, a controller or a keyboard. Similar in spirit to SnowRunner, as a flight sim.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="src/style.css?v=0.76">
+<link rel="stylesheet" href="src/style.css?v=0.77">
 <script type="importmap">{"imports":{"./vendor/three.min.js":"./vendor/three.min.js?v=0.186.1"}}</script>
 </head>
 <body>
@@ -112,7 +112,7 @@
   <b id="windNow">0 km/h</b>
 </div>
 <div id="pedals"><i id="pedalNeed"></i><i id="pedalNow"></i><i id="pedalTrim"></i><span id="pedalName">Tail rotor</span></div>
-<div id="actions"><div id="strap" hidden><button id="shorter" aria-label="Shorten the strap">−</button><b id="strapLong"></b><button id="longer" aria-label="Lengthen the strap">+</button></div><button id="switch" hidden>Hangar</button><button id="out" hidden>Get out</button><button id="sling" hidden>Sling view</button><button id="light" hidden>Light on</button><button id="camera">First person</button><button id="hook">Hook up</button></div>
+<div id="actions"><div id="strap" hidden><button id="shorter" aria-label="Shorten the strap">−</button><b id="strapLong"></b><button id="longer" aria-label="Lengthen the strap">+</button></div><button id="slow" hidden>Full speed</button><button id="switch" hidden>Hangar</button><button id="out" hidden>Get out</button><button id="sling" hidden>Sling view</button><button id="light" hidden>Light on</button><button id="camera">First person</button><button id="hook">Hook up</button></div>
 <div id="trims"><button id="trimPedal">Trim tail</button><button id="trim">Trim</button></div>
 <div id="stickL" class="stick lever"><i></i></div>
 <div id="stickR" class="stick"><i></i></div>
@@ -251,6 +251,15 @@
   <button id="practiceDone" class="main">Back</button>
 </section>
 
+<section id="coachPanel" class="sheet" hidden>
+  <h2 id="coachTitle">The coach</h2>
+  <div id="coachList" class="rows"></div>
+  <div id="coachMenu" class="menu"></div>
+  <h3 id="coachPaceName">How fast the coach flies</h3>
+  <div id="coachPace" class="tabs"></div>
+  <button id="coachDone" class="main">Fly on</button>
+</section>
+
 <section id="hangar" class="sheet" hidden>
   <h2>Hangar</h2>
   <p id="hangarNote"></p>
@@ -297,6 +306,6 @@
   <div id="testList" class="rows"></div>
   <button id="testDone" class="main">Back</button>
 </section>
-<script type="module" src="play/helicopter.js?v=0.76"></script>
+<script type="module" src="play/helicopter.js?v=0.77"></script>
 </body>
 </html>
