@@ -42,7 +42,7 @@ export const defaults = () => ({
   bind: { cyclic: 's0', look: 's1', ...PEDALS_ON_TRIGGERS, trim: 'b2', trimPedal: 'b1', trimCyclic: 'b10', hook: 'b0', out: '', view: 'b3', sling: '', recentre: 'b11', light: '', heat: '', live: 'b8', pause: 'b9', dev: '', jump: '', again: '', nextTest: '', freeze: '' },
   dpadPedals: true, dualSense: true, medalList: true, slingView: true, slingMirror: false, noseCue: true, callout: true, autoFuel: true, invertX: false, invertY: false, cameraFollows: false, cockpitLevel: false,
   assistPad: false, assistVR: false, vrLatch: false, vrWrist: false, vrSnap: false, vrLabels: true, vrMirror: true, coachPace: 0.5, vrTablet: false, vrFollow: true, assistOther: true, swapThumbs: false,
-  units: cleanUnits(), panel: cleanPanel(),
+  vrCyclic: 'stay', units: cleanUnits(), panel: cleanPanel(),
   tune: freshTune(),
 });
 
@@ -66,6 +66,7 @@ export function load(saved) {
   for (const a of ACTIONS) if (!kept.has(a.id) && ACTIONS.some(o => kept.has(o.id) && bind[o.id] === bind[a.id])) bind[a.id] = '';
   const out = { ...d, bind, units: cleanUnits(saved.units), panel: cleanPanel(saved.panel), tune: cleanTune(saved.tune) };
   for (const k in d) if (typeof d[k] === 'boolean' && typeof saved[k] === 'boolean') out[k] = saved[k];
+  if (['stay', 'force', 'craft'].includes(saved.vrCyclic)) out.vrCyclic = saved.vrCyclic;
   return out;
 }
 

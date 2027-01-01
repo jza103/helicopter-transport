@@ -29,14 +29,36 @@ test('VR: leaning and twisting a hand come out apart', () => {
   near(turnOf(none, about('x', -20)), 20, 0, 0); near(turnOf(none, about('z', -15)), 0, 15, 0); near(turnOf(none, about('y', -30)), 0, 0, 30);
   near(turnOf(about('y', 50), about('y', 40)), 0, 0, 10);
 });
-test('VR: the stick follows the hand while it is held, not the wrist, and springs back when let go', () => {
+test('VR: the stick follows the hand while it is held, not the wrist, and stays when let go', () => {
   const { input, pit, run, r } = seat(), [x, , z] = r.p, reach = input.feel.vrReach;
   r.p[2] = z - 0.05; run(); assert.equal(input.fwd, 0); r.p[2] = z;
   r.squeeze = 1; run(0.1); assert.equal(pit.holder('cyclic'), 'right'); assert.ok(Math.abs(input.fwd) < 0.001);
   r.q = about('x', -30); run(); assert.ok(Math.abs(input.fwd) < 0.001, 'a turned wrist does nothing');
   r.p[2] = z - reach * 0.6; run(); assert.ok(input.fwd > 0.4 && Math.abs(input.right) < 0.01 && input.yaw === 0, `${input.fwd}`);
   assert.ok(pit.places(input).cyclic[2] < z - 0.05, 'the grip goes along with the hand');
-  r.p[2] = z; r.p[0] = x - reach; run(1); assert.ok(input.right < -0.99); r.squeeze = 0; run(1); assert.ok(Math.abs(input.fwd) < 0.01 && Math.abs(input.right) < 0.01);
+  r.p[2] = z; r.p[0] = x - reach; run(1); assert.ok(input.right < -0.99); const left = input.right; r.squeeze = 0; run(1); assert.ok(Math.abs(input.right - left) < 0.001, 'nothing brings it back');
+  // Taken again anywhere near the grip it goes on from there, also when the hand had gone past the end.
+  const at = pit.places(input).cyclic; r.p = [...at]; r.squeeze = 1; run(0.1); assert.ok(input.right < -0.99); r.p[0] += reach * 0.5; run(); assert.ok(input.right > -0.6 && input.right < -0.3, `${input.right}`);
+  // Hold the lower button to center it, and a new start centers a stick that nobody holds.
+  r.low = true; run(1); r.low = false; run(0.1); assert.ok(Math.abs(input.right) < 0.001); r.p[0] += reach * 0.6; run(); r.squeeze = 0; run(0.1); assert.ok(input.right > 0.4); input.clearTrim(); run(0.1); assert.equal(input.right, 0);
+});
+test('VR: force trim springs the stick back to its trim, and the button lets the spring go', () => {
+  const { input, pit, run, r } = seat(), z = r.p[2], reach = input.feel.vrReach; input.settings.vrCyclic = 'craft';
+  assert.ok(!pit.force(input), 'the Wren has friction'); pit.craft = 'heavy'; assert.ok(pit.force(input));
+  r.squeeze = 1; run(0.1); r.p[2] = z - reach * 0.6; run(); assert.ok(input.fwd > 0.4); r.squeeze = 0; run(1); assert.ok(Math.abs(input.fwd) < 0.01);
+  r.p[2] = pit.places(input).cyclic[2]; r.squeeze = 1; run(0.1); r.low = true; run(1); r.p[2] -= reach * 0.6; run(); const was = input.fwd; assert.ok(was > 0.4); assert.equal(input.trim.fwd, 0, 'not before it comes up');
+  r.low = false; run(0.1); assert.deepEqual(input.take(), ['trimmed']); assert.ok(Math.abs(input.fwd - was) < 0.01); r.squeeze = 0; run(1); assert.ok(Math.abs(input.fwd - was) < 0.01, 'the new trim holds');
+  r.p[2] = pit.places(input).cyclic[2]; r.squeeze = 1; run(0.1); r.press = true; run(1); r.press = false; assert.ok(Math.abs(input.fwd) < 0.01, 'pressing the thumbstick takes it off');
+  // Letting go of the grip with the button still down trims there too.
+  r.low = true; run(0.1); r.p[2] -= reach * 0.5; run(); const now = input.fwd; r.squeeze = 0; run(1); assert.ok(now > 0.3 && Math.abs(input.fwd - now) < 0.01);
+});
+test('VR: the hand feels friction as an even rub, and force trim as taps that quicken with the stretch', () => {
+  const { input, pit, run, r } = seat(), z = r.p[2], reach = input.feel.vrReach, count = s => { pit.pulses = []; run(s); return pit.pulses.filter(p => p.side === 'right').length; };
+  r.squeeze = 1; run(0.5); r.p[2] = z - reach * 0.5; assert.ok(count(0.5) > 0, 'moving rubs'); assert.equal(count(1), 0, 'holding it still is silent');
+  input.settings.vrCyclic = 'force'; const half = count(2); r.p[2] = z - reach * 0.95; run(0.5); const far = count(2); assert.ok(half > 5 && far > half * 1.3, `${half} ${far}`);
+  r.low = true; run(0.5); assert.equal(count(1), 0, 'no spring while the button is down'); r.low = false; run(0.2); assert.equal(count(1), 0, 'at rest on its new trim');
+  input.feel.vrStickFeel = 0; r.p[2] = z; run(0.5); assert.equal(count(1), 0, 'switched off');
+  const s = defaults(); assert.equal(s.vrCyclic, 'stay'); s.vrCyclic = 'craft'; assert.equal(load(JSON.parse(JSON.stringify(save(s)))).vrCyclic, 'craft'); assert.equal(load({ v: 1, vrCyclic: 'x' }).vrCyclic, 'stay');
 });
 test('VR: as an option the stick follows the wrist', () => {
   const { input, run, r } = seat(); input.settings.vrWrist = true; r.squeeze = 1; run(0.1);

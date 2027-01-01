@@ -104,7 +104,7 @@ export class Input {
   }
   trimUp() { this.trimHeld = null; }
   clearTrim(which = 'trim') {
-    if (which !== 'trimPedal') { this.trim.fwd = this.trim.right = 0; this.wait.cyclic = false; }
+    if (which !== 'trimPedal') { this.trim.fwd = this.trim.right = 0; this.wait.cyclic = false; if (this.cockpit && !this.cockpit.holder('cyclic')) this.cockpit.center(); } // a stick that stays where it was left would keep its lean
     if (which !== 'trimCyclic') { this.trim.yaw = 0; this.wait.yaw = false; }
   }
   /** Makes these positions the ones that every control rests at, whatever the player holds now. */

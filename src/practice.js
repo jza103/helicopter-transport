@@ -44,7 +44,7 @@ function note(g, f, at) {
   const l = { t: f.t, fwd: c.fwd, right: c.right, yaw: c.yaw, lever: c.lever, x: h.x, z: h.z, y: h.y, high: h.y - groundHeight(at.x, at.z), ahead: to.ahead, side: to.right, va: v.ahead, vr: v.right, vy: h.vy, nose: h.yaw, up: h.pitch * DEG, d: far(h, at), v: pace(h), vrs: h.vrs, hook: far(b, at), hang: swing(g), taut: !!g.lineTaut && !!g.carry };
   f.log.push(l); f.recent = [...(f.recent ?? []).slice(-RECENT), l];
 }
-/** What is worth saying about the stick: too busy, or held against something that a trim would hold. */
+/** What is worth saying about the stick: too busy, or held against something that a trim would hold. `rests` is false for a stick that stays by itself (`g.stickStays`). */
 function stickTips(log, tips, rests = false) {
   const secs = max(1, log.length * EVERY), a = swings(log.map(l => l.fwd), 0.22), b = swings(log.map(l => l.right), 0.22), busy = a.n + b.n, size = (a.n * a.size + b.n * b.size) / max(1, busy);
   if (busy / secs > 0.45) tips.push([15 + 25 * min(2, busy / secs) + 20 * size, `You moved the stick back and forth ${busy} times, by ${round(size * 50)}% of its travel. Each push goes on working for a moment after you make it. Push a little, take half of it back at once, and wait to see what it did.`]);
@@ -86,7 +86,7 @@ const hover = {
     const { log, level } = f, tips = [], well = [], r = level.r, secs = log.length * EVERY;
     const inside = log.filter(l => l.d < r).length / max(1, log.length), d = mean(log.map(l => l.d)), high = log.map(l => l.high - HOVER.high), miss = mean(high.map(abs)), ahead = mean(log.map(l => -l.ahead)), side = mean(log.map(l => -l.side)), quick = most(log, l => l.v), nose = most(log, l => abs(off(l.nose, log[0].nose))) * DEG;
     const lost = 60 * (1 - inside) + 25 * clamp(d / r - 0.35, 0, 1) + 14 * max(0, miss - 0.6) + 0.5 * max(0, nose - 10) + 6 * max(0, mean(log.map(l => l.v)) - 0.6);
-    const busy = stickTips(log, tips, true);
+    const busy = stickTips(log, tips, !g.stickStays);
     if (quick > 2.2 && busy < 0.45) tips.push([14 * quick, `You let the drift grow to ${kmh(quick)} before you answered. Look far ahead, not at the ring. When something far off starts to slide, lean against it at once, and only a little.`]);
     if (hypot(ahead, side) > 0.45 * r) tips.push([20 + 20 * hypot(ahead, side) / r, `On average you were ${where({ ahead, right: side })} of the middle. Stop the drift first. Then give one tiny push back towards the middle, and stop again.`.replace('right below', 'a little off')]);
     const lever = swings(log.map(l => l.lever), 0.06), err = mean(high);

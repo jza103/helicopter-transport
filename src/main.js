@@ -708,7 +708,7 @@ function hint(step) {
   const lines = {
     touch: [`Slide your ${lever} thumb up to raise the collective. It stays where you leave it.`, `Hold your ${stick} thumb and lean it to tilt. Let go to level out.`, 'Tap Trim while leaning to hold that lean. Hold Trim to clear it.'],
     keyboard: ['Hold W to raise the collective. It stays where you leave it.', 'Use the arrow keys to tilt and A and D for the tail rotor.', 'Press T while tilting to hold that tilt. Hold T to clear it.'],
-    vr: ['Take the collective with your left hand and squeeze to hold it. Pull it up slowly. It stays where you leave it.', `Your right hand holds the stick. Lean it to tilt${input.assist ? '' : ', and twist it like a jar lid for the pedals'}.`, 'The cards beside the controls name their buttons. X on the collective freezes the helicopter in a steady hover, and flies on.'],
+    vr: ['Take the collective with your left hand and squeeze to hold it. Pull it up slowly. It stays where you leave it.', `Your right hand holds the stick. Lean it to tilt${input.assist ? '' : ', and twist it like a jar lid for the pedals'}.${vr.on && vr.pit.force(input) ? ' Let go and it springs back to its trim.' : ' Let go and it stays where you left it, so bring it back yourself.'}`, 'The cards beside the controls name their buttons. X on the collective freezes the helicopter in a steady hover, and flies on.'],
     gamepad: [`Hold ${tokenName(b.colUp)} to raise the collective. It stays where you leave it.`,
       input.assist ? `Tilt with the ${tokenName(b.cyclic).toLowerCase()}.` : `Torque swings the nose right. Hold ${tokenName(b.pedalL)} to keep it straight.`,
       b.trim && b.trimPedal ? `${tokenName(b.trim)} trims everything where you hold it, ${tokenName(b.trimPedal)} only the tail rotor. Hold to clear.` : 'Set up trim buttons under Pause, Settings, Controls.'],
@@ -1055,6 +1055,7 @@ function frame(now) {
   input.live = live.open && flying(); input.walk(!!game.walk); input.canStepOut = game.canStepOut; input.canLight = !game.walk && (canLight(game) || canLock(game)); input.heading = vr.on ? vr.heading : view.foot.yaw;
   if (flying()) sync(game, input);
   input.update(flying() ? dt : 0);
+  game.stickStays = vr.on && !vr.pit.force(input);
   if (game.walk) { game.walk.at = vr.on ? vr.pit.strap : -1; game.walk.hands = vr.on && flying() ? vr.hands() : null; } // in VR the hands say which strap, and carry things
   const actions = input.take().filter(a => !(a === 'keep' ? (saveControls(), tuner.refresh(), 1) : a === 'centre' && (vr.fresh = true))), moves = input.takeMenu();
   if (flying()) {
@@ -1082,7 +1083,7 @@ function frame(now) {
       if (a === 'recentre') { if (game.walk) view.foot.yaw = game.walk.face; else view.recentre(game.heli.yaw); }
       if (a === 'trimmed') { reply({ trim: input.assist ? 'Trim set' : 'Cyclic and tail rotor trimmed', trimPedal: 'Tail rotor trimmed', trimCyclic: 'Cyclic trimmed' }[input.trimWhich]); sound.tone(700, 0.04, 0.08); }
       if (a === 'assisted') reply('Tail rotor assist is on, so it needs no trim');
-      if (a === 'cleared') { reply({ trim: 'Trim cleared', trimPedal: 'Tail rotor trim cleared', trimCyclic: 'Cyclic trim cleared' }[input.trimWhich]); sound.tone(420, 0.06, 0.08); }
+      if (a === 'cleared') { reply({ trim: 'Trim cleared', trimPedal: 'Tail rotor trim cleared', trimCyclic: 'Cyclic trim cleared', center: 'Cyclic centered' }[input.trimWhich]); sound.tone(420, 0.06, 0.08); }
     }
   } else menus(actions, moves);
   if (flying() && live.open) { for (const m of moves) live.move(m); tuner.tick(); if (!vr.on) $('live').style.setProperty('--under', $('top').getBoundingClientRect().bottom + 8 + 'px'); }
