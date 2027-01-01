@@ -13,7 +13,7 @@ import { gameCamera, mirrorCamera, rampCamera, sideCamera } from './slingview.js
 import { FindsView, skyStone } from './findsview.js';
 import { aimsLamp, aimsLight, darkness, fieldOf, lamp } from './field.js';
 import { shot } from './cityjobs.js';
-import { C, mat, box, cyl, put, cast, person, fuse, settle, Puffs } from './parts.js';
+import { C, mat, box, cyl, put, cast, person, fuse, settle, Puffs, softBlob } from './parts.js';
 import { CABINS } from './cabin.js';
 import { CabinView } from './cabinview.js';
 import { dropPoint } from './snow.js';
@@ -197,6 +197,8 @@ function farParts(land, not) {
   return parts.map(o => { const s = new THREE.Box3().setFromObject(o).getBoundingSphere(new THREE.Sphere()); return { o, c: s.center, r: s.radius }; });
 }
 
+const HOOK_FOOT = { x: 0.45, z: 0.45 }, FLAT = { x: 0, z: 0 }, UPWARD = new THREE.Vector3(0, 1, 0);
+
 export class View {
   constructor(canvas) {
     this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -224,9 +226,12 @@ export class View {
     this.rope.geometry.setIndex(idx); this.rope.frustumCulled = false; this.s.add(this.rope);
     this.twin = new TwinHooks(this.s, this.hook, () => { const m = new THREE.Mesh(this.rope.geometry.clone(), this.rope.material); m.frustumCulled = false; this.s.add(m); return m; });
 
-    this.cabin = new CabinView(); this.cabin.g.visible = false; this.s.add(this.cabin.g); this.jib = new THREE.Vector3(); this.rigging = new RiggingView(this.s); this.marshals = new CrewView(this.s); this.foot = { yaw: 0, pitch: 0, inside: false };
+    this.cabin = new CabinView(); this.cabin.g.visible = false; this.s.add(this.cabin.g); this.jib = new THREE.Vector3(); this.rigging = new RiggingView(this.s); this.normal = new THREE.Vector3(); this.turn = new THREE.Quaternion(); this.marshals = new CrewView(this.s); this.foot = { yaw: 0, pitch: 0, inside: false };
 
-    // Depth cue: a ring on the ground directly under the load.
+    // Depth cues under the load: its shadow straight down, whatever the sun does, and a ring that closes in on it.
+    const flatBlob = new THREE.PlaneGeometry(1, 1); flatBlob.rotateX(-Math.PI / 2);
+    this.shade = new THREE.Mesh(flatBlob, new THREE.MeshBasicMaterial({ map: softBlob(), color: 0x000000, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6 }));
+    this.shade.renderOrder = 1; this.s.add(this.shade);
     this.under = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.45, 28), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
     this.under.rotation.x = -Math.PI / 2; this.s.add(this.under);
     // Shows where the bucket's water would land.
@@ -471,6 +476,8 @@ export class View {
     if (this.cargoOf !== game.cargo) {
       this.cargo.forEach(m => this.s.remove(m, ...(m.userData.flag ? [m.userData.flag] : []))); this.cargoOf = game.cargo;
       this.cargo = game.cargo.map(c => { const m = c.kind === 'logs' ? logModel(c) : c.long ? longLoad(c) : cargoModel(c.kind, c); this.s.add(m); if (m.userData.flag) this.s.add(m.userData.flag); return m; });
+      // Half the width and length of each load, as it is built.
+      this.feet = this.cargo.map(m => { const s = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()); return { x: Math.max(0.3, s.x / 2), z: Math.max(0.3, s.z / 2) }; });
     }
     // Ground crews: a small bob when they walk, flat on the ground when they were hit.
     if (this.crewOf !== game.crew) { this.crew?.forEach(m => this.s.remove(m)); this.crewOf = game.crew; this.crew = game.crew.map((_, i) => { const m = cast(person(i % 2 ? 0xe8782a : 0xf2c230)); put(m, new THREE.Mesh(new THREE.SphereGeometry(0.23, 8, 5, 0, 7, 0, 1.6), mat(C.cream)), 0, 1.7, 0); this.s.add(m); return m; }); }
@@ -504,11 +511,19 @@ export class View {
     const two = this.twin.update(game, (...a) => this.drawRope(...a)); if (two) this.hook.visible = false;
     this.rope.visible = (this.mode !== 'down' || !!game.walk) && !inside && game.rig !== 'saw' && !two; // it would run straight into the lens
 
-    const low = game.carry ?? game.hook, lg = Math.max(WATER, floorAt(game, low.x, low.z, low.y));
+    const low = game.carry ?? game.hook, lg = Math.max(WATER, floorAt(game, low.x, low.z, low.y)), gap = Math.max(0, low.y - lg);
+    const foot = (game.carry && this.feet[game.cargo.indexOf(game.carry)]) || HOOK_FOOT, round = Math.min(3.2, Math.max(1.3, Math.max(foot.x, foot.z) * 1.1));
+    const hung = !h.grounded && !inside && !game.crashed && game.rig !== 'saw';
     this.under.position.set(low.x, lg + 0.25, low.z);
-    this.under.visible = !h.grounded && !inside && !game.crashed && low.y - lg > 0.8;
-    this.under.scale.setScalar(1 + Math.min(2.2, (low.y - lg) / 40));
+    this.under.visible = hung && gap > 0.15;
+    this.under.scale.setScalar((round + Math.min(4, gap * 0.25)) / 1.1);
     this.under.material.color.set(game.hookable() ? 0x9dff8a : 0xffffff);
+    // The shadow lies on the slope, turns with the load, and grows darker and sharper as the load comes down.
+    this.shade.visible = hung && gap < 60;
+    const slope = lg > WATER ? groundSlope(low.x, low.z, low.y) : FLAT, spread = 1.35 + Math.min(1, gap / 20);
+    this.shade.quaternion.setFromUnitVectors(UPWARD, this.normal.set(-slope.x, 1, -slope.z).normalize()).multiply(this.turn.setFromAxisAngle(UPWARD, game.carry?.yaw ?? 0));
+    this.shade.position.set(low.x, lg + 0.12, low.z); this.shade.scale.set(foot.x * 2 * spread, 1, foot.z * 2 * spread);
+    this.shade.material.opacity = 0.75 - 0.6 * Math.min(1, gap / 30);
 
     const zone = game.zone;
     this.zone.visible = !!zone;
@@ -584,10 +599,10 @@ export class View {
   /** Points the second camera at what matters now, and returns what would be in its way. */
   aimSmall(game, h) {
     const c = this.small, place = v => this.place(v);
-    let hidden = [this.heli.g, this.heli.cabin, this.nose, this.zone];
-    if (this.lineman(game)) { place(sideCamera(h, AIRCRAFT[h.craft].look.scale)); hidden = [this.heli.cabin, this.nose, this.zone]; }
-    else if (this.leaning(game)) { place(sideCamera(h, AIRCRAFT[h.craft].look.scale, -1)); this.treetop.show(true); hidden = [this.heli.cabin, this.cabin.g, this.nose, this.zone]; }
-    else if (this.ramp(game)) { place(rampCamera(h, RAMP)); hidden = [this.heli.cabin, this.nose, this.zone]; }
+    let hidden = [this.heli.g, this.heli.cabin, this.nose, this.beam];
+    if (this.lineman(game)) { place(sideCamera(h, AIRCRAFT[h.craft].look.scale)); hidden = [this.heli.cabin, this.nose, this.beam]; }
+    else if (this.leaning(game)) { place(sideCamera(h, AIRCRAFT[h.craft].look.scale, -1)); this.treetop.show(true); hidden = [this.heli.cabin, this.cabin.g, this.nose, this.beam]; }
+    else if (this.ramp(game)) { place(rampCamera(h, RAMP)); hidden = [this.heli.cabin, this.nose, this.beam]; }
     else if (aimsLamp(game) || aimsLight(game)) {
       const l = lamp(game); c.up.set(0, 1, 0); c.position.set(h.x, h.y - 0.5, h.z); c.lookAt(l.x, l.y + 0.8, l.z);
       c.fov = Math.min(60, Math.max(3, 2 * Math.atan(l.r * 1.15 / l.d) * 180 / Math.PI)); hidden = [this.heli.g, this.heli.cabin, this.nose];
@@ -604,7 +619,7 @@ export class View {
   }
 
   // Drawn to a texture first, then flipped and bent like a round convex mirror. The helicopter's own
-  // belly and line show in it; the game's markers do not.
+  // belly and line show in it, and the red ring of the target. The game's other markers do not.
   renderMirror(game, h) {
     const { x, y, w, h: tall } = this.inset, c = this.small, r = this.r, low = innerHeight - y - tall, size = Math.round(w * r.getPixelRatio() * 1.4);
     if (!this.glass) {
@@ -627,7 +642,7 @@ export class View {
     this.pane.material.uniforms.bend.value = c.fov * Math.PI / 360;
     c.aspect = 1; c.updateProjectionMatrix(); this.dome.position.copy(c.position);
     // From the pilot's seat the hull is not drawn, but the mirror still sees it.
-    const show = [...this.heli.shell.map(o => [o, true]), ...[this.heli.cabin, this.nose, this.zone, this.under, this.aimRing].map(o => [o, false])], were = show.map(([o]) => o.visible);
+    const show = [...this.heli.shell.map(o => [o, true]), ...[this.heli.cabin, this.nose, this.beam, this.under, this.aimRing].map(o => [o, false])], were = show.map(([o]) => o.visible);
     show.forEach(([o, on]) => { o.visible = on; });
     r.shadowMap.autoUpdate = false; r.setRenderTarget(this.glass); r.render(this.s, c); r.setRenderTarget(null); r.shadowMap.autoUpdate = true;
     show.forEach(([o], i) => { o.visible = were[i]; });

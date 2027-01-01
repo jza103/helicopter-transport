@@ -4,7 +4,7 @@ import { MAPS, MAP_IDS } from './maps.js';
 import { TRAILS, findsOn, stepsOf } from './findlist.js';
 import { canShow, isFound, nextStep } from './finds.js';
 import { suited, wing } from './craftmedals.js';
-import { inNeed, isWaiting, listening, ringLine, waiting, PLACES } from './calls.js';
+import { AT_BASE, inNeed, isWaiting, listening, ringLine, waiting, PLACES } from './calls.js';
 import { MEDALS, craftWait, isOpen, jobsOn, leadsText, lockedBy, mapLockedBy, mapOpen } from './jobs.js';
 
 const W = 600, H = 470;
@@ -39,6 +39,8 @@ const lock = '<svg class="lock" viewBox="0 0 16 18" aria-hidden="true"><path d="
 const el = (tag, name, ...inside) => { const e = document.createElement(tag); if (name) e.className = name; e.append(...inside); return e; };
 const count = (game, id) => { const jobs = jobsOn(id); return { all: jobs.length, done: jobs.filter(j => game.did(j.id)).length, won: n => jobs.filter(j => game.medals[j.id] === n).length }; };
 const medals = c => [3, 2, 1].filter(n => c.won(n)).flatMap(n => [el('i', 'm' + n), String(c.won(n))]);
+/** The medals and the count in words, because the VR tablet shows text and no colored dots. */
+const inWords = (e, c) => { e.dataset.say = [...[3, 2, 1].filter(n => c.won(n)).map(n => `${c.won(n)} ${MEDALS[n].toLowerCase()}`), `${c.done} of ${c.all} jobs done`].join(', '); return e; };
 
 /** Each helicopter with a medal of its own on this job, and what it has won. */
 export const wingMarks = (game, j) => suited(j).map(c => { const m = wing(game, j, c); return el('span', m ? 'won' : '', el('i', 'm' + m), `${AIRCRAFT[c].name}: ${m ? MEDALS[m].toLowerCase() : 'none yet'}`); });
@@ -50,6 +52,8 @@ function missionRows(game, at, act, named) {
   const free = listening(game), row = (j, tag, text, click) => { const b = el('button', 'job', el('i', 'todo'), el('strong', '', named(j)), el('b', '', tag), ...(text ? [el('span', '', text)] : [])); b.disabled = !click; b.onclick = click; return b; };
   const rows = available(game, at).map(j => {
     const calls = at === 'valley' && isWaiting(game, j.id), flies = game.current === j && !game.test;
+    const away = j.kind === 'teach' && !flies && !game.atBase;
+    if (calls && free && away) return row(j, 'Land at the base first', AT_BASE, () => act.job(j.id));
     return row(j, flies ? 'Flying now' : calls && free ? 'Take the job' : calls ? 'Waiting for you' : 'Open', calls ? ringLine(j.id, game) : j.about ?? j.brief, calls && free ? () => act.take(j.id) : () => act.job(j.id));
   });
   if (at === 'valley') rows.push(...inNeed(game).filter(j => game.calls.seen.includes(j.id)).map(j => row(j, 'Fly there', `${PLACES[j.id].label}. Land near and ask.`, null)));
@@ -70,7 +74,7 @@ export function drawWorld({ picture, detail, game, at, can, finds, act, named })
   picture.innerHTML = svg;
   for (const id of MAP_IDS) {
     const c = count(game, id), open = reached(id), b = el('button', 'pin' + (open ? '' : ' closed'), el('strong', '', MAPS[id].name)), line = el('span', '');
-    if (open) line.append(...medals(c), el('em', '', `${c.done}/${c.all}`)); else line.innerHTML = lock + 'Locked';
+    if (open) inWords(line, c).append(...medals(c), el('em', '', `${c.done}/${c.all}`)); else line.innerHTML = lock + 'Locked';
     b.append(line); b.setAttribute('aria-pressed', id === at); b.dataset.map = id; b.onclick = () => act.look(id);
     b.style.left = PINS[id].x / W * 100 + '%'; b.style.top = PINS[id].y / H * 100 + '%'; picture.append(b);
   }
@@ -92,7 +96,7 @@ export function drawWorld({ picture, detail, game, at, can, finds, act, named })
   const hidden = findsOn(at), got = hidden.filter(f => isFound(game, f.id)).length, turn = el('button', 'turn', finds ? 'Every job on this map' : `Notebook: ${got} of ${hidden.length} hidden things found${at === 'valley' && waiting(game).length ? `, ${waiting(game).length} ${waiting(game).length > 1 ? 'calls' : 'call'} waiting` : ''}`);
   turn.setAttribute('aria-expanded', !!finds); turn.onclick = act.finds; turn.hidden = !open;
   if (finds && open) jobs.splice(0, Infinity, part(`Missions you can fly now: ${available(game, at).length}`, missionRows(game, at, act, named)), part(`Hidden things: ${got} of ${hidden.length} found`, [...TRAILS.filter(t => t.map === at).flatMap(t => trailRows(game, t, act, named)), ...hidden.filter(f => !f.trail).map(f => findRow(game, f, act, named))]));
-  detail.replaceChildren(el('div', 'placeHead', el('h3', '', m.name), el('span', '', ...medals(c), el('em', '', `${c.done} of ${c.all} jobs`))), el('p', finds && open ? 'gone' : '', open ? m.about : `${mapLockedBy(game, at)} Then you can fly here.`), go, free, turn, ...jobs);
+  detail.replaceChildren(el('div', 'placeHead', el('h3', '', m.name), inWords(el('span', '', ...medals(c), el('em', '', `${c.done} of ${c.all} jobs`)), c)), el('p', finds && open ? 'gone' : '', open ? m.about : `${mapLockedBy(game, at)} Then you can fly here.`), go, free, turn, ...jobs);
   detail.scrollTop = 0;
 }
 

@@ -2,6 +2,7 @@
 // The page's own menus and readouts stay in charge. The tablet and the gauges show what they say.
 import * as THREE from '../vendor/three.min.js';
 import { AIRCRAFT } from './aircraft.js';
+import { below } from './callout.js';
 import { CABINS } from './cabin.js';
 import { Cockpit, buzz, caughtUp } from './cockpit.js';
 import { CockpitView, MIRROR, Sign, fill } from './cockpitview.js';
@@ -274,7 +275,7 @@ export class VR {
     } else if (glass && turn === 1) {
       const m = this.rig.matrixWorld, p = mirror.at.applyMatrix4(m), d = mirror.d.transformDirection(m), up = mirror.up.transformDirection(m);
       view.place({ p, look: p.clone().add(d), up, fov: input.feel.vrMirrorWide });
-      this.picture(c.reflected, [...view.heli.shell.map(o => [o, true]), ...[view.heli.cabin, view.nose, view.zone, view.under, view.aimRing, view.field.beam].map(o => [o, false])]);
+      this.picture(c.reflected, [...view.heli.shell.map(o => [o, true]), ...[view.heli.cabin, view.nose, view.beam, view.under, view.aimRing, view.field.beam].map(o => [o, false])]);
     } else r.shadowMap.needsUpdate = turn === 2 || this.count % 2 === 0;
     r.render(view.s, this.cam);
   }
@@ -303,12 +304,13 @@ export class VR {
     // What the player can put right in the cockpit comes before what the people on board mind.
     const blind = ['left', 'right'].find(k => this.pit.holds[k]?.what === 'lever' && this.seen?.[k].blind > 0.8), warn = toast ? $('toast').textContent : $('warn').textContent, calm = warn ? '' : game.frozen ? 'Frozen. Press X on the collective, or Fly on, to go on' : blind ? `The headset cannot see your ${blind} hand. Glance at it, or raise the collective with Lever up` : minds;
     const lift = $('lifting').parentNode, fuel = h.fuel / game.spec.fuelMax, turns = h.rpm, red = '#ff6a4d', gold = '#ffc861';
+    const under = h.grounded || game.walk ? null : below(game);
     const lamp = canLock(game) ? (game.lampOff ? 'Light on' : 'Light off') : canLight(game) ? (game.light ? 'Light off' : 'Light on') : 'No light by day', screenOn = s.slingView && !!look.name;
     this.pit.off = new Set(heat ? ['hook'] : []);
     return {
       warn: warn || calm, calm: !warn && !!calm, brief: $('brief').textContent, frozen: !!game.frozen, mirror: s.vrMirror, air: game.gauge?.air, target: t, lit: lampLit(game) && !h.grounded, gaze: this.byGaze(game), on: { light: lampLit(game) && !h.grounded, heat: !!game.ir, sling: s.slingView, tablet: s.vrTablet, mirror: s.vrMirror },
       craft: [['FUEL', `${Math.round(fuel * 100)}%`, fuel, fuel < 0.2 ? red : null], ['LOAD', $('lifting').textContent, this.sheet(game), lift.classList.contains('bad') ? red : lift.classList.contains('tight') ? gold : null], ['ROTOR', `${Math.round(turns * 100)}%`, turns / 1.15, turns < 0.92 && !h.grounded ? red : null]],
-      data: [...(dwell > 0.02 ? [['Hold it', `${Math.round(dwell * 100)}%`, false]] : []), ...(t ? [[t.label, far + ' m', !!t.heavy]] : []), ...cells], title: [$('job').textContent, $('medals').hidden ? '' : words($('medalNow'))].filter(Boolean).join(' · '), text: this.heard(game),
+      data: [...(dwell > 0.02 ? [['Hold it', `${Math.round(dwell * 100)}%`, false]] : []), ...(t ? [[t.label, far + ' m', !!t.heavy]] : []), ...(under && under.gap < 30 ? [[`${under.name[0].toUpperCase()}${under.name.slice(1)} height`, under.text, false]] : []), ...cells], title: [$('job').textContent, $('medals').hidden ? '' : words($('medalNow'))].filter(Boolean).join(' · '), text: this.heard(game),
       screen: look.name ? look.title : '', screenOn, main: heat ? game.buttonLabel : game.buttonLabel || 'Hook',
       names: { hook: heat ? '' : game.buttonLabel, light: $('light').hidden ? '' : 'Light', heat: game.inLesson ? '' : 'Infrared', freeze: game.frozen ? 'Fly on' : h.grounded ? '' : 'Freeze', out: game.canStepOut ? 'Get out' : '' }, ready: { hook: game.buttonReady && !heat, freeze: game.frozen, tablet: !$('result').hidden && $('result').classList.contains('tips') && !s.vrTablet }, lamp,
       foot: `${$('version').textContent} · ${Math.round(this.fps)} frames per second`,

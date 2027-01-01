@@ -11,6 +11,7 @@ const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const at = (x, z) => ({ x, z, y: groundHeight(x, z) });
 useWorld(VALLEY);
 export const MOST = 3; // calls that wait at a time
+export const AT_BASE = `${STUDENT} is waiting at the base. Land on the base pad first, then say yes.`;
 const TALK = 2.6, PRESS = 0.8; // m to talk to someone, s before the button answers, so that nobody takes a job by accident
 const TOWER = LANDMARKS.tower;
 
@@ -25,12 +26,12 @@ export const PLACES = {
 /** What Robin says when a call comes in, and what the caller says once you take the job. */
 export const CALLS = {
   survey: { ring: `${PEOPLE.sawyer.name} from the sawmill called. The new saw blade is lying right here beside our pad. No hurry.`, who: 'sawyer', yes: 'You are taking it? Good! The mill has been quiet for three weeks, and I do not like quiet. Set it down in the ring, and mind the paint.' },
-  student: { ring: 'It is me. I would still like that first lesson, whenever you have time.', who: 'student', yes: 'Really? Now? I will get my jacket.' },
+  student: { ring: 'It is me. I would still like that first lesson. I am waiting at the base pad, whenever you have time.', who: 'student', yes: 'Really? Now? I will get my jacket.' },
   scenic: { ring: `${PEOPLE.guide.name} from the tour office has two guests who would love to see the lake. They like it slow.`, who: 'guide', yes: 'Wonderful! They are waiting by the pad. Pick them up yourself, please. They have never been near a helicopter.' },
   rescue: { ring: `The mountain rescue needs us. A hiker is stuck on a ledge above the lake with a bad ankle. ${PEOPLE.ranger.name} is with them.`, who: 'ranger', yes: 'Good to hear you. The hiker is warm and in good spirits, so fly it right, not fast.' },
   search: { ring: `${PEOPLE.ranger.name} called. Somebody did not come back from a walk, and it will be dark by the time you get there.`, who: 'ranger', yes: 'My people are on foot with torches. You are our eyes. Find anything warm, then put the light on it.' },
   lumber: { ring: `${PEOPLE.sawyer.name} says thank you, and that you may fly her Mule now. She has lumber for a helipad up on the ridge.`, who: 'sawyer', yes: 'The Mule stands on my pad with a full tank. Look at the lumber before you hook it up: my people can do it, or you can.' },
-  circuit: { ring: 'It is me again. I think I can fly a whole circuit. Would you sit beside me?', who: 'student', yes: 'I have been practicing in my head all night.' },
+  circuit: { ring: 'It is me again. I think I can fly a whole circuit. Would you sit beside me? I am at the base pad.', who: 'student', yes: 'I have been practicing in my head all night.' },
   flatbed: { ring: `${PEOPLE.grower.name} from the orchard has a new truck with a landing pad on top, and nobody who dares to land on it.`, who: 'grower', yes: 'Finally, somebody with nerve! I park it on the valley road. Mind the edges, it is only a truck.' },
   loading: { ring: `The river took the old bridge, and ${PEOPLE.sawyer.name} has two trucks waiting on the wrong side of it. She says it is like stacking a shelf.`, who: 'sawyer', yes: 'My people hold the tag lines and turn each load for you. Hold it low and still, and it will lie like a book on a shelf.' },
   rigyard: { ring: `A rigging lesson! ${PEOPLE.sawyer.name} will teach us to strap up a load so that it hangs straight. Two cranes are waiting beside the sawmill.`, who: 'sawyer', yes: 'So you want to learn rigging. Good. My cranes are patient, and so am I.' },
