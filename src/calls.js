@@ -2,7 +2,7 @@
 // have them. Between jobs the player is always in free flight there, so this runs next to it. Works on a Game; no rendering here.
 // `g.calls` remembers which calls have come (`rung`), who has been noticed from the air (`seen`), and the one coming in right now.
 import { TUNE as T } from './tuning.js';
-import { BASE, LANDMARKS, VALLEY, roadX, groundHeight } from './terrain.js';
+import { BASE, LANDMARKS, VALLEY, ranchAt, roadX, groundHeight } from './terrain.js';
 import { useWorld } from './world.js';
 import { JOBS, flying, jobOf } from './jobs.js';
 import { says, lineOf, PEOPLE, STUDENT } from './story.js';
@@ -13,12 +13,13 @@ useWorld(VALLEY);
 export const MOST = 3; // calls that wait at a time
 export const AT_BASE = `${STUDENT} is waiting at the base. Land on the base pad first, then say yes.`;
 const TALK = 2.6, PRESS = 0.8; // m to talk to someone, s before the button answers, so that nobody takes a job by accident
-const TOWER = LANDMARKS.tower;
+const TOWER = LANDMARKS.tower, GATE = ranchAt(-1, -5.4);
 
 /** Where Robin stands when not flying, answering the radio. */
 export const RADIO = at(BASE.x - 11, BASE.z - 6);
 /** Jobs that nobody calls about: where someone needs help, how that looks from the air, and what the radio says if it is missed for long. */
 export const PLACES = {
+  goats: { who: 'rancher', ...at(GATE.x, GATE.z), label: 'Somebody beside an empty pen', hint: 'Somebody waves beside an empty pen, and there are goats all over the meadow. Land near and ask.', heard: `${PEOPLE.rancher.name} keeps goats in the meadow west of the river. The lodge has had no cheese this week, and somebody should ask why.` },
   stranded: { who: 'driver', ...at(roadX(285) + 4.6, 285), label: 'Somebody is waving', hint: 'Somebody is waving on the valley road, beside a truck that stands still. Land near and ask.', heard: `The lodge is missing its groceries. ${PEOPLE.driver.name} should have been there with the truck hours ago. Look along the valley road when you are out.` },
   treetop: { who: 'modeler', ...at(200, 219), label: 'Bonus: somebody waves a remote control', hint: 'A bonus, if you feel like it: something red is stuck in the top of a tree, and somebody below it waves a remote control. Land in the clearing and ask.', heard: `${PEOPLE.modeler.name} flies model helicopters in the clearing beside the valley road. I have not seen one in the air for days. Have a look when you are out there.` },
   watch: { who: 'watchman', ...at(TOWER.x - 4.5, TOWER.z + 3.2), label: 'An orange sheet on the tower', hint: 'An orange sheet hangs from the railing of the lookout tower. That means somebody needs help. Land near and ask.', heard: `${PEOPLE.watchman.name} at the lookout tower has not called in today, and that never happens. Have a look when you pass by.` },

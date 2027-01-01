@@ -1,6 +1,6 @@
 // Every map: its ground, its pads and what else the rules need to know about it.
 // A map opens with the first of its jobs that does (`mapOpen` in jobs.js).
-import { VALLEY, LODGE, BASE, RIDGE, HOSPITAL, CAMP, WORKSHOP, MILL, FARM, CUT, LOG_TRUCKS, CRANES, POLES, LANDMARKS, HEADSTONE } from './terrain.js';
+import { VALLEY, LODGE, BASE, RIDGE, HOSPITAL, CAMP, WORKSHOP, MILL, FARM, CUT, LOG_TRUCKS, CRANES, POLES, LANDMARKS, HEADSTONE, SHED } from './terrain.js';
 import { CITY, HELIPORT, CITY_SHOP, DOCK, RIG } from './city.js';
 import { ARCTIC, VILLAGE, SNOW_SHOP, STATION, looseSnow } from './arctic.js';
 import { JUNGLE, POST, JUNGLE_SHOP, YARD } from './jungle.js';
@@ -23,7 +23,7 @@ export const MAPS = {
       { id: 'hospital', name: 'The hospital', x: HOSPITAL.x, z: HOSPITAL.z, r: 9, fuel: never, open: always },
     ],
     // Round things to run into, on top of the solids of the ground itself.
-    obstacles: [{ x: BASE.x - 27, z: BASE.z + 4, r: 10, h: 9 }, { x: HOSPITAL.x + 21, z: HOSPITAL.z, r: 9, h: 10, name: 'the hospital' }, { x: MILL.x - 31, z: MILL.z + 4, r: 9, h: 8, name: 'the sawmill' }, { x: LODGE.x + 4, z: LODGE.z - 30, r: 9, h: 10, name: 'the lodge' }, ...Object.values(LANDMARKS), ...LOG_TRUCKS.map(t => ({ x: t.x, z: t.z, r: 4, h: 3.4, name: 'a log truck' })), ...CRANES.map(c => ({ x: c.x, z: c.z, r: 3, h: 4, name: 'a crane' })), ...POLES.map(p => ({ ...p, r: 0.4, h: 14, name: 'a power pole' })), HEADSTONE, ...bodies('valley')],
+    obstacles: [{ x: BASE.x - 27, z: BASE.z + 4, r: 10, h: 9 }, { x: HOSPITAL.x + 21, z: HOSPITAL.z, r: 9, h: 10, name: 'the hospital' }, { x: MILL.x - 31, z: MILL.z + 4, r: 9, h: 8, name: 'the sawmill' }, { x: LODGE.x + 4, z: LODGE.z - 30, r: 9, h: 10, name: 'the lodge' }, ...Object.values(LANDMARKS), ...LOG_TRUCKS.map(t => ({ x: t.x, z: t.z, r: 4, h: 3.4, name: 'a log truck' })), ...CRANES.map(c => ({ x: c.x, z: c.z, r: 3, h: 4, name: 'a crane' })), ...POLES.map(p => ({ ...p, r: 0.4, h: 14, name: 'a power pole' })), HEADSTONE, SHED, ...bodies('valley')],
     stores: [[FARM, 'the farm'], [MILL, 'the sawmill'], [CUT, 'the cut']],
   },
   city: {

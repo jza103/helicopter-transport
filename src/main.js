@@ -711,6 +711,7 @@ function handleEvents() {
     if (e.type === 'lift') { sound.tone(120, 0.12, 0.2, 'triangle', 170); input.rumble(0.3, 80); }
     if (e.type === 'putdown') { sound.tone(95, 0.12, 0.3, 'triangle', 60); input.rumble(0.4, 90); }
     if (e.type === 'ratchet') { [0, 70, 140].forEach(t => setTimeout(() => sound.tone(900, 0.03, 0.12, 'square', 700), t)); input.rumble(0.4, 120); }
+    if (e.type === 'baa') { const from = game.walk ?? game.heli; sound.baa(0.4 * Math.max(0, 1 - Math.hypot(e.x - from.x, e.y - from.y, e.z - from.z) / 130), e.high); }
     if (e.type === 'wave') sound.tone(700, 0.12, 0.1, 'triangle', 980);
     if (e.type === 'settle') { sound.tone(70, 0.5, 0.5, 'sine', 38); input.rumble(0.7, 220); saveGame(); }
     if (e.type === 'pick') { if (game.awayNext) openMaps(null); else openJobs(null); return; }

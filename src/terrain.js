@@ -8,7 +8,7 @@ export const RIDGE = { x: -300, z: -320, y: 125 };
 // The fire burns on a lower slope by the river; the hiker waits on a small ledge.
 export const FIRE = { x: 235, z: -85 };
 export const HIKER = { x: 345, z: -1290, y: 95 };
-const LEDGE = { x: 345, z: -345, y: 86 }; // an empty one, on the slope above the fires
+export const LEDGE = { x: 345, z: -345, y: 86 }; // a small one on the slope above the fires, where a young goat gets stuck
 
 // Through the Narrows, where the river cuts the mountains north of the valley, lies a lake with a lodge.
 export const NARROWS = { from: 560, to: 1150 }; // m north of the middle of the map
@@ -61,6 +61,11 @@ export const SEARCH2 = { x: 225, z: -515, r: 90 };
 export const ROCKS2 = [[200, -550], [255, -525], [190, -480], [265, -470]].map(([x, z]) => ({ x, z, lee: { x: x + 0.5, z: z - 4.6 } }));
 export const FARM = { x: -95, z: -190, y: 18 };
 export const LOADING = { x: FARM.x + 34, z: FARM.z + 8, r: 9 }; // beside the truck
+// Goats live in the meadow west of the river. Places there are given as s, meters past the gate into the pen, and w, meters to the right of it.
+export const RANCH = { x: -27.3, z: -60.1, ux: -0.2936, uz: -0.9559, deep: 28, wide: 14, gate: 3, wing: [-15, 13] };
+export const ranchAt = (s, w) => ({ x: RANCH.x + RANCH.ux * s - RANCH.uz * w, z: RANCH.z + RANCH.uz * s + RANCH.ux * w });
+export const inRanch = (x, z) => ({ s: (x - RANCH.x) * RANCH.ux + (z - RANCH.z) * RANCH.uz, w: -(x - RANCH.x) * RANCH.uz + (z - RANCH.z) * RANCH.ux });
+export const SHED = { ...ranchAt(24.5, -9), r: 3.6, h: 2.7, name: 'the goat shed' };
 // A wildfire burns along the hillside east of the river, in a long line.
 export const FRONT = Array.from({ length: 14 }, (_, i) => ({ x: 215 + i * 11 + 8 * Math.sin(i * 0.7), z: -275 + i * 10 }));
 // Level places on and below that hillside where a light helicopter can land afterwards.

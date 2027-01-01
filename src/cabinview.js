@@ -90,16 +90,17 @@ export class CabinView {
   update(game, dt, hands, vr) {
     const { craft } = game; if (this.craft !== craft) { this.shell?.removeFromParent(); this.g.add((this.shell = this.shells[craft] ??= shellOf(craft))); this.craft = craft; this.who = []; }
     if (!this.g.visible) return;
-    const { seats, litter } = CABINS[craft], { people, litter: ill, boxes, cat } = insideOf(game), shots = photographers(game);
+    const { seats, litter } = CABINS[craft], { people, litter: ill, boxes, cat, kid } = insideOf(game), shots = photographers(game);
     // A moment after the last photo of a stop they look at their pictures.
     if (this.stop !== game.stop || this.tour !== game.tour) { this.since = this.tour === game.tour && game.stop > this.stop ? 0 : 99; this.stop = game.stop; this.tour = game.tour; }
     this.since += dt; this.time = game.time; this.bounds.makeEmpty();
     people.forEach((p, i) => this.sit(game, p, i, seats[p.seat], shots, dt));
     if (ill) this.lie(litter);
     for (let i = 0; i < boxes; i++) { const o = seats[1 + i], loose = game.field?.box, x = o.x + (loose?.slide ?? 0) * 0.4 * (loose?.way ?? 1), { z } = o; this.box(null, x, -0.55, z, 0.4, 0.36, 0.34, 0xf4f1ea); this.box(null, x, -0.35, z, 0.42, 0.05, 0.36, 0xd9412b); this.mark(x, -0.5, z); }
+    if (kid) this.goat(seats[0]);
     if (cat > 0) this.snowcat(cat);
     // An empty seat beside the pilot, or a teacher or a student in it, keeps its controls. For passengers they are taken out, as in real helicopters.
-    if (!people.some(p => p.seat === 0 && !['teacher', 'student'].includes(p.kind))) { this.controls(seats[0].x, hands); this.mark(seats[0].x, -0.7, -0.3); }
+    if (!kid && !people.some(p => p.seat === 0 && !['teacher', 'student'].includes(p.kind))) { this.controls(seats[0].x, hands); this.mark(seats[0].x, -0.7, -0.3); }
     if (!vr) { this.controls(0, hands); this.mark(0, -0.7, -0.3); this.box(null, -0.42, -0.86, -0.98, 0.75, 0.2, 0.2, COCKPITS[craft].panel); this.box(null, -0.42, -0.74, -0.95, 0.8, 0.03, 0.28, COCKPITS[craft].hood); this.box(null, -0.42, -0.755, -0.805, 0.8, 0.012, 0.012, COCKPITS[craft].edge); }
     this.bounds.getBoundingSphere(this.reach); this.reach.radius += 0.75; this.boxes.end(this.reach); this.balls.end(this.reach);
   }
@@ -204,6 +205,15 @@ export class CabinView {
     this.box(m, 0, -0.06, 0, 0.52, 0.06, 1.72, 0xe8782a); this.box(m, 0, 0.06, 0.18, 0.44, 0.18, 1.25, 0x2f7e94); this.box(m, 0, 0.11, -0.42, 0.4, 0.17, 0.2, 0xf4f1ea); this.box(m, 0, 0.02, -0.68, 0.4, 0.08, 0.28, 0xf4f1ea);
     for (const k of [-0.15, 0.45]) this.box(m, 0, 0.155, k, 0.5, 0.02, 0.06, 0x23272c);
     this.balls.add(m, 0, 0.13, -0.67, 0.1, 0.1, 0.12, SKIN[0]); this.balls.add(m, 0, 0.12, -0.71, 0.108, 0.1, 0.11, HAIR[0]);
+  }
+  /** A young goat on the seat beside the pilot. It looks out, at the pilot, and down at its hooves, and wobbles along with the helicopter. */
+  goat({ x, z }) {
+    const t = this.time, m = this.turned(this.body, x, -0.72, z + 0.02, 0.15), fur = 0xe9dfcc, dark = 0x8a5a38, hoof = 0x2c2622; this.mark(x, -0.4, z);
+    this.box(m, 0, 0.13, 0.02, 0.24, 0.24, 0.44, fur); this.box(m, 0, 0.27, 0.26, 0.05, 0.09, 0.05, fur); for (const s of [-1, 1]) { this.box(m, s * 0.08, 0.03, -0.28, 0.055, 0.06, 0.22, dark); this.box(m, s * 0.08, 0.03, -0.41, 0.06, 0.065, 0.06, hoof); this.box(m, s * 0.15, 0.06, 0.1, 0.08, 0.12, 0.24, dark); }
+    const look = Math.sin(t * 0.43) > 0.3 ? -1.25 : Math.sin(t * 0.43) < -0.5 ? 0.9 : 0.1; this.peer = (this.peer ?? 0) + (look - (this.peer ?? 0)) * 0.05;
+    this.turned(this.chest, x, -0.5, z - 0.18, 0.15 + this.peer * 0.4); this.box(this.chest, 0, 0.12, -0.03, 0.13, 0.3, 0.14, dark);
+    const h = this.turned(this.head, x - 0.02 * this.peer, -0.2, z - 0.24, this.peer, -0.12 + 0.05 * Math.sin(t * 2.3), 0.1 * Math.sin(t * 0.7)); this.box(h, 0, 0, -0.03, 0.15, 0.15, 0.17, dark); this.box(h, 0, -0.025, -0.15, 0.1, 0.1, 0.13, fur); this.box(h, 0, -0.03, -0.215, 0.07, 0.06, 0.012, 0xd9a08c);
+    const ear = 0.02 * Math.sin(t * 5) * (Math.sin(t) > 0.6 ? 1 : 0); for (const s of [-1, 1]) { this.box(h, s * 0.13, 0.02 + ear * s, 0.02, 0.14, 0.03, 0.07, dark); this.box(h, s * 0.045, 0.1, 0.03, 0.03, 0.08, 0.03, 0x6a5d50); this.box(h, s * 0.077, 0.025, -0.06, 0.012, 0.028, 0.034, 0x14100e); }
   }
   /** The refuge's snowcat, which drives in over the ramp. */
   snowcat(k) {

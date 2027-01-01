@@ -18,6 +18,7 @@ import { LOG, nextLogs, liftAtCut } from '../src/logging.js';
 import { LESSONS } from '../src/school.js';
 import { DECK, markOf, onTruck, seenFrom } from '../src/truckjobs.js';
 import { handOf } from '../src/treetop.js';
+import { COUNT, isIn, penned, reachOf, scattered } from '../src/goats.js';
 import { TOURS, stepTour } from '../src/tours.js';
 import { CABINS, insideOf, photographers } from '../src/cabin.js';
 import { better, suitText, verdict } from '../src/suits.js';
@@ -58,7 +59,7 @@ import { HIGHRISE, ROOFS, BLAZE, towers, HELIPORT, streetZ, RIG, RIG_DROP, LANE,
 import { VILLAGE, STATION, STATION_DROP, FOOTINGS, SKI_TOP, SKI_END, CORNICES, DEBRIS, CLINIC, HERD, PEN, THIN, REFUGE, ROPE_START, ROPE_END, RIB, FALLEN } from '../src/arctic.js';
 import { JUNGLE, TABLETOP, THRONE, POST, DIG, VILLAGES, FORMS, CHUTE, YARD, SCAN, CROSSING, CLEARING, IDOL, PLINTH } from '../src/jungle.js';
 import { treeReach } from '../src/world.js';
-import { SEARCH2, ROCKS2, LAKE_LINE, LAWN, LODGE, RING, HOLLOWS, SPLIT, BASE, LUMBER, RIDGE, ROCKS, FIRE, FRONT, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, MILL, POWER, LOG_YARD, BUS, SEEDS, TANK_SPOT, HIGHFIRE, powerAt, alongPower, wireY, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
+import { LEDGE, inRanch, ranchAt, SEARCH2, ROCKS2, LAKE_LINE, LAWN, LODGE, RING, HOLLOWS, SPLIT, BASE, LUMBER, RIDGE, ROCKS, FIRE, FRONT, HIKER, AMBULANCE, HOSPITAL, CAMP, ORCHARD, SEARCH, MILL, POWER, LOG_YARD, BUS, SEEDS, TANK_SPOT, HIGHFIRE, powerAt, alongPower, wireY, roadX, WORKSHOP, WATER, canyonZ, riverX, groundHeight, trees } from '../src/terrain.js';
 import { MULE_SPOT } from '../src/terrain.js';
 
 const still = { x: 0, y: 0, z: 0 };
@@ -680,7 +681,7 @@ test('nothing before the Mule needs it, wherever the player goes first', () => {
 });
 test('bronze is enough to open everything, whichever job is flown first, and every map calls the player back', () => {
   for (const order of [a => a[0], a => a.at(-1)]) {
-    const g = new Game(), trips = []; let next; g.calls.seen.push('stranded', 'watch', 'treetop'); // both noticed from the air
+    const g = new Game(), trips = []; let next; g.calls.seen.push('stranded', 'watch', 'treetop', 'goats'); // all noticed from the air
     while ((next = order(allOpen(g)))) { finish(g, next.id); trips.push(next.map); }
     assert.ok(JOBS.every(j => j.kind === 'lesson' || g.medals[j.id] === 1)); assert.ok(!g.choosing);
     assert.ok(new Set(trips).size === 4 && trips.filter((m, i) => m !== trips[i - 1]).length > 4, 'maps are not played one after another');
@@ -2134,7 +2135,7 @@ test('the satellite: the Wren rests on the ice for the straps, the Atlas lifts i
 
 // Jason's test plan and notes use these numbers. Add new ones at the end of a line, and never change one.
 const FIXED = {
-  1: 'survey scenic rescue search lumber fuel fire frost harvest inspect canyon transport peaks evacuate saw lineman logging power firetank wildfire hotspots seeding student circuit rigyard stranded watch flatbed loading treetop',
+  1: 'survey scenic rescue search lumber fuel fire frost harvest inspect canyon transport peaks evacuate saw lineman logging power firetank wildfire hotspots seeding student circuit rigyard stranded watch flatbed loading treetop goats',
   2: 'courier news chase rooftop shuttle ship overboard pump bends recover capsized liferaft saltspray roughsea',
   3: 'herd ice icebase heliski beacon blast gullies towers haulrope satellite refuge',
   4: 'scan tapir canopy jaguar medicine relief bridge flood homes doctor',
@@ -2207,7 +2208,7 @@ test('jumping to the target leaves a calm hover near it, with the load still on 
 test('test results lead to the next untested mission and read well as text', () => {
   const r = { 101: { ok: true, note: '', v: '0.41', code: '101a', craft: 'small' }, 102: { ok: false, note: 'Too\n bumpy ', v: '0.41', code: '102b', craft: 'medium' }, 103: { ok: null, note: 'Later', v: '0.41', code: '103', craft: 'small' } };
   assert.equal(nextUntested(r, 'survey').job, 'rescue'); assert.equal(nextUntested(r, 'glide').id, 'drillHover'); assert.equal(nextUntested(r, 'drillLift').id, 'bear'); assert.equal(nextUntested(r, 'dryroom').job, 'rescue'); assert.equal(codeOf(nextFlight('lumber', 'lumber') ?? 'job1'), '105a'); assert.equal(codeOf(nextFlight('job1', 'lumber')), '105b');
-  assert.equal(report(r, '0.41'), 'Helicopter Transport test results, v0.41, 3 of 103 missions and finds\n101 Get the sawmill running: Works. (101a, Wren, v0.41)\n102 Fly a scenic tour: Needs work. (102b, Mule, v0.41) Too bumpy\n103 Rescue the injured hiker: Has a note. (103, Wren, v0.41) Later');
+  assert.equal(report(r, '0.41'), 'Helicopter Transport test results, v0.41, 3 of 104 missions and finds\n101 Get the sawmill running: Works. (101a, Wren, v0.41)\n102 Fly a scenic tour: Needs work. (102b, Mule, v0.41) Too bumpy\n103 Rescue the injured hiker: Has a note. (103, Wren, v0.41) Later');
 });
 
 // Things to find, and the helicopters' own light.
@@ -2444,7 +2445,7 @@ test('whoever is on board sits in the cabin', () => {
   assert.deepEqual(inside('photo').people, [{ seat: 0, kind: 'tourist' }, { seat: 2, kind: 'tourist' }]); assert.equal(inside('campbus').people.length, 6);
   const home = inside('ledgeHome'); assert.ok(home.people.length === 12 && home.cat === 1); assert.equal(inside('slot').people.length, 5);
   const ward = inside('ward'); assert.ok(ward.litter && ward.people[0].kind === 'medic'); assert.equal(inside('photo', g => { g.crashed = 1; }).people.length, 0);
-  for (const s of SCENARIOS) { const g = startScenario(s.id, all), { people, litter, boxes } = insideOf(g), { seats } = CABINS[g.craft]; assert.ok(people.every(p => seats[p.seat]) && new Set(people.map(p => p.seat)).size === people.length, s.id); if (g.heli.cabin && !['lineman', 'flatbed'].includes(s.job)) assert.ok(people.length || litter || boxes, `${s.id} carries nobody`); }
+  for (const s of SCENARIOS) { const g = startScenario(s.id, all), { people, litter, boxes, kid } = insideOf(g), { seats } = CABINS[g.craft]; assert.ok(people.every(p => seats[p.seat]) && new Set(people.map(p => p.seat)).size === people.length, s.id); if (g.heli.cabin && !['lineman', 'flatbed'].includes(s.job)) assert.ok(people.length || litter || boxes || kid, `${s.id} carries nobody`); }
 });
 test('the tourist whose window it is points until it faces the sight, then takes the photos', () => {
   const g = startScenario('photo', { wind: 'off' }), h = g.heli, s = TOURS.river.stops[2], o = s.landmark, face = off => { h.yaw = Math.atan2(h.x - o.x, h.z - o.z) + off; };
@@ -2769,4 +2770,40 @@ test('a box at the far end of the valley sends the pilot back to the helicopter,
 test('every build has release notes, newest first', () => {
   assert.equal(RELEASES[0].version, VERSION);
   for (const [i, r] of RELEASES.entries()) { assert.ok(r.notes.length, r.version); if (i) assert.ok(Number(r.version) < Number(RELEASES[i - 1].version), r.version); }
+});
+
+/* ---- The ranch ---- */
+/** Where to hover to drive the herd on: behind the goat with the bell, seen from the next group or the gate, and never over the goats. */
+function dogSpot(g) {
+  const f = g.field, h = g.heli, lead = f.herd[0], out = f.herd.filter(o => !isIn(o)), strays = out.filter(o => !o.with && o !== lead).sort((a, b) => far2(a, lead) - far2(b, lead)), who = isIn(lead) ? out[0] ?? lead : lead, p = inRanch(who.x, who.z);
+  const to = (!isIn(lead) && strays[0]) || (Math.abs(p.w) > 4 && p.s > -22 ? ranchAt(-32, 0) : ranchAt(p.s > -14 ? 8 : -12, 0)), l = far2(to, who) || 1, r = far2(h, who) || 1, wx = (h.x - who.x) / r, wz = (h.z - who.z) / r, beside = -(wx * (to.x - who.x) + wz * (to.z - who.z)) / l < 0.5 && r < 60;
+  const spot = { x: who.x - (to.x - who.x) / l * 26, z: who.z - (to.z - who.z) / l * 26 }; if (!beside) return { ...spot, up: 14 };
+  const side = Math.sign(wx * (spot.z - who.z) - wz * (spot.x - who.x)) || 1, wide = r < 45 ? 40 : 0; return { x: h.x - wz * side * 60 + wx * wide, z: h.z + wx * side * 60 + wz * wide, up: 30 };
+}
+test('the goats: found beside an empty pen, driven in behind the one with the bell, and the kid fetched from its ledge', () => {
+  const g = afterFirst('student', 'scenic'), h = g.heli, p = PLACES.goats; assert.ok(!isOpen(g, jobOf('goats')));
+  flyTo(g, p, () => 45, () => g.calls.seen.includes('goats'), 160); landAt(g, { ...ranchAt(-16, -16), y: p.y }); for (let t = 0; t < 120 && g.buttonLabel !== 'Get out'; t++) settle(g, 1); press(g, 'Get out'); walkTo(g, p, () => /Talk/.test(g.buttonLabel)); g.toggleHook(); assert.equal(g.current?.id, 'goats'); assert.match(g.brief, /Get back in/);
+  walkTo(g, h, () => g.buttonLabel === 'Get in'); g.toggleHook(); const f = g.field; g.options.wind = 'off'; h.fuel = g.spec.fuelMax;
+  flyTo(g, ranchAt(-16, -16), () => 45, () => h.y > 35); flyTo(g, { x: 40, z: 100 }, () => 45, () => far2(h, { x: 40, z: 100 }) < 15);
+  for (let t = 0; t < 500 && !f.shut; t += STEP) { const s = dogSpot(g); g.step(pilot(g, s, groundHeight(h.x, h.z) + s.up, 11)); assert.equal(g.crashed, 0); }
+  assert.ok(f.shut && f.in === COUNT, `${f.in} in, ${f.join} joined`); assert.ok(f.patience > 60, `patience ${f.patience}`);
+  flyTo(g, LEDGE, () => 130, () => h.y > 110 && f.phase === 'kid', 60); assert.match(g.events.findLast(e => e.type === 'said').text, /one short/); flyTo(g, LEDGE, () => 125, () => near(g, LEDGE)); landAt(g, LEDGE); assert.ok(Math.abs(h.y - LEDGE.y) < 2);
+  press(g, 'Get out'); walkTo(g, f.box, () => g.buttonLabel === 'Pick up the kid'); press(g, 'Pick up the kid'); walkTo(g, h, () => g.buttonLabel === 'Put her on the seat'); press(g, 'Put her on the seat'); settle(g, 0.1); assert.equal(h.cabin, 9); press(g, 'Get in');
+  const spot = ranchAt(-16, -18); flyTo(g, LEDGE, () => 120, () => h.y > 105); flyTo(g, spot, () => 100, () => near(g, spot)); landAt(g, { ...spot, y: groundHeight(spot.x, spot.z) });
+  press(g, 'Get out'); press(g, 'Lift her out'); walkTo(g, p, () => g.buttonLabel === 'Hand her over'); press(g, 'Hand her over'); settle(g, 0.1); assert.ok(g.did('goats') && !h.cabin); assert.ok(g.medals.goats >= 1);
+});
+test('goats run from the rotor wind, fall over when it comes too close, and get up again', () => {
+  const at = (id, move, secs, craft = 'small') => { const g = startScenario(id, { ...all, wind: 'off' }), f = g.field, h = g.heli; g.craft = h.craft = craft; Object.assign(h, { grounded: false, lever: 0.6 }); for (let t = 0; t < secs; t += STEP) { move(h, f, g, t); FIELD.goats.step(g, f, STEP); } return { g, f }; }, over = (o, dx, up) => h => { Object.assign(h, { x: o.x + dx, z: o.z, y: groundHeight(o.x, o.z) + up }); };
+  const mid = { x: 8, z: 42 };
+  assert.equal(at('goatgather', over(mid, 20, 60), 5).f.herd[0].run, 0, 'high up, nothing happens');
+  const run = at('goatgather', over(mid, 22, 12), 4).f; assert.ok(run.herd[0].x < mid.x - 4 && run.fell === 0, 'away from the helicopter');
+  const low = at('goatgather', over(mid, 0, 5), 1.5); assert.ok(low.f.fell > 2 && low.f.patience < 95 && low.f.herd[0].down > 0); assert.match(FIELD.goats.brief(low.g, low.f), /Too close/); for (let t = 0; t < 8; t += STEP) { low.g.heli.y = 90; FIELD.goats.step(low.g, low.f, STEP); } assert.ok(low.f.herd.every(o => !o.down));
+  assert.ok(reachOf(at('goatgather', () => {}, 0.1, 'tandem').g).shy > 1.4 * reachOf(run && at('goatgather', () => {}, 0.1).g).shy);
+  // From behind the pen they are blown out again, and no fence lets a goat through.
+  const g = startScenario('goatdrive', all), f = g.field; f.herd = penned(); const b = ranchAt(20, 0); Object.assign(g.heli, { grounded: false, lever: 0.6, ...b, y: 20 }); f.herd.pop(); f.herd.push({ ...scattered()[21] }); for (let t = 0; t < 20; t += STEP) FIELD.goats.step(g, f, STEP); assert.ok(f.in < COUNT - 1, `${f.in} stayed in`);
+  for (const o of f.herd) { const q = inRanch(o.x, o.z); assert.ok(isIn(o) || q.s < 1, `through the fence at ${q.s}, ${q.w}`); }
+});
+test('the kid: on a replay she jumps in and is lifted out without leaving the seat, and a hard landing costs patience', () => {
+  const g = startScenario('goathome', { ...all, wind: 'off' }); settle(g, 0.5); g.field.crew = true; assert.match(g.brief, /lift her out/); const h = g.heli; g.touchdown = 4; g.step({ ...centred, lever: 0 }); assert.ok(FIELD.goats.care(g, g.field) < 100); press(g, 'Have her lifted out'); settle(g, 0.1); assert.ok(g.did('goats') || g.won || !g.current);
+  const k = startScenario('goatkid', { ...all, wind: 'off' }); landAt(k, LEDGE); k.field.crew = true; settle(k, 0.5); press(k, 'Whistle for her'); assert.equal(k.field.box.at, 'cabin');
 });

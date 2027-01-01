@@ -6,7 +6,7 @@ import { board } from './tours.js';
 import { Game } from './game.js';
 import { BRANCHES, JOBS } from './jobs.js';
 import { fit, needsNoLine, rigLine } from './missions.js';
-import { LUMBER, FALLS, LAKE, LAKE_LINE, LAWN, LODGE, SEARCH2, BUS, CAMP, SEEDS, TANK_SPOT, HIGHFIRE, FRONT, BURNT, BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, CUT, LOG_YARD, POWER, powerAt, wireY, riverX, canyonZ, groundHeight } from './terrain.js';
+import { LEDGE, ranchAt, LUMBER, FALLS, LAKE, LAKE_LINE, LAWN, LODGE, SEARCH2, BUS, CAMP, SEEDS, TANK_SPOT, HIGHFIRE, FRONT, BURNT, BASE, RIDGE, FIRE, HIKER, AMBULANCE, HOSPITAL, WATER, SEARCH, FARM, ORCHARD, MILL, CUT, LOG_YARD, POWER, powerAt, wireY, riverX, canyonZ, groundHeight } from './terrain.js';
 import { DITCHED, STANDS, WRECK, LIGHTHOUSE, HIGHRISE, ROOFS, BLAZE, RIG, RIG_DROP, LANE, SLIP, streetX, streetZ } from './city.js';
 import { VILLAGE, STATION_DROP, FOOTINGS, LIFT, ROPE_START, WHEELS, SKI_TOP, SKI_END, CORNICES, DEBRIS, HERD, PEN, THIN, REFUGE, RIB, FALLEN, STATION } from './arctic.js';
 import { DIG, VILLAGES, FORMS, SCAN, YARD, CROSSING, PLOTS, CLEARING, IDOL, PLINTH } from './jungle.js';
@@ -26,6 +26,7 @@ import { PLACES } from './calls.js';
 import { ERRANDS } from './errands.js';
 import { PARKED } from './truckjobs.js';
 import { STUCK } from './treetop.js';
+import { mustered, penned } from './goats.js';
 import { FINDS, stepsOf } from './findlist.js';
 import { numberOf } from './numbers.js';
 import { DRILLS } from './practice.js';
@@ -64,6 +65,13 @@ const JOB_FLIGHTS = {
     { id: 'loading', name: 'From the pad' },
     { id: 'bedload', name: 'Set the first load on the flatbed', carry: true, fuel: 0.7, turn: -Math.PI / 2, at: { x: PARKED.flat.x - 22, z: PARKED.flat.z - 3, up: 24 } },
     { id: 'logload', name: 'Logs between the stakes', carry: true, sent: 3, load: 3, fuel: 0.7, turn: -Math.PI / 2, at: { x: PARKED.logs.x - 22, z: PARKED.logs.z, up: 24 } },
+  ],
+  goats: [
+    { id: 'goats', name: 'From the pad', craft: 'small' },
+    { id: 'goatgather', name: 'Behind the goat with the bell', craft: 'small', fuel: 0.8, set: { begun: true }, turn: 0.5, at: { x: 26, z: 82, up: 22 } },
+    { id: 'goatdrive', name: 'All of them, 55 m from the gate', craft: 'small', fuel: 0.8, set: { begun: true, herd: mustered(-55) }, turn: 0.3, at: { ...ranchAt(-105, 0), up: 22 } },
+    { id: 'goatkid', name: 'The kid on the ledge', craft: 'small', fuel: 0.7, set: { begun: true, phase: 'kid', shut: true, herd: penned() }, turn: -Math.PI / 2, at: { x: LEDGE.x - 75, z: LEDGE.z, up: 12, over: LEDGE.y } },
+    { id: 'goathome', name: 'Hand the kid over', craft: 'small', fuel: 0.6, set: { begun: true, phase: 'kid', shut: true, herd: penned(), box: { ...LOADED(9).box, name: 'kid' } }, cabin: 9, turn: 0, landed: true, at: { ...ranchAt(-16, -16), up: 0 } },
   ],
   treetop: [
     { id: 'treetop', name: 'From the pad', craft: 'small' },

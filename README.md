@@ -32,7 +32,7 @@ A new player starts as a flight instructor: the first job teaches Robin one cont
 
 Pause, then Practice area, has four drills to fly as often as you like, in any of your helicopters: hold a hover, slow down to a hover, line up with the mirror, and lift a load that lies off to the side without a swing. A coach watches your controls and says after each try what your hands could do better. Show me lets the coach fly it first. Every drill has four levels; 80 points bring the next one. Your own flight waits exactly as it was.
 
-Between jobs you are always in free flight in the valley. Jobs come to you: Robin calls on the radio, and the main button takes the job. Not now? It waits in the Notebook as long as you like. Three jobs have no call: fly about and look for somebody who needs help, then land and talk to them. Pause, Jobs and medals, still has every job, to start or to fly again.
+Between jobs you are always in free flight in the valley. Jobs come to you: Robin calls on the radio, and the main button takes the job. Not now? It waits in the Notebook as long as you like. Four jobs have no call: fly about and look for somebody who needs help, then land and talk to them. Pause, Jobs and medals, still has every job, to start or to fly again.
 
 Some work is done on foot: carrying a box, strapping it down, bringing guests to the door. In VR your hands do it. Squeeze both grips at the sides of a box to lift it and let go to set it down, take the end of the strap and pull, and wave a raised hand.
 
@@ -90,6 +90,7 @@ Pause, Settings, then Tune the feel, has presets and a slider for almost everyth
 | `src/errands.js` | The box: carrying, loading, strapping and handing it over, with the button or with real hands, and the two jobs with it |
 | `src/guests.js` | The first tourists: waving them over, keeping them out of the zone by the tail rotor |
 | `src/truckjobs.js` | Trucks on the valley road: landing on a flatbed, parked and moving, and loading a flatbed and a logging truck; drawn by `src/trucksview.js` |
+| `src/goats.js` | The ranch in the meadow: goats that run from the rotor wind and follow the one with the bell, and the missing kid; drawn, with the pen and the grass, by `src/ranchview.js` |
 | `src/treetop.js` | The model helicopter stuck in a tree, which the passenger grabs from the door; drawn by `src/treetopview.js` |
 | `src/cityjobs.js` | Organ courier between roofs, and the news camera; drawn by `src/cityjobsview.js` |
 | `src/overboard.js` | Finding and lifting a sailor out of the sea at night; drawn by `src/cityjobsview.js` |

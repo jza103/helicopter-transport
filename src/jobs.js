@@ -6,7 +6,7 @@ import { POST, DIG, VILLAGES, CHUTE, YARD, CROSSING, PLOTS, IDOL, PLINTH } from 
 import { MAPS } from './maps.js';
 import { LEVEL } from './rigging.js';
 import { BAR, LOADS as YARD_LOADS } from './yard.js';
-import { PEOPLE, STUDENT } from './story.js';
+import { BELL, PEOPLE, STUDENT } from './story.js';
 import { AIRCRAFT } from './aircraft.js';
 import { PARKED } from './truckjobs.js';
 
@@ -89,6 +89,11 @@ export const JOBS = [
     id: 'treetop', branch: 'start', needs: ['scenic'], found: true, bonus: true, kind: 'treetop', title: 'Pick a model helicopter out of a tree', about: `${called('modeler')} has flown a model helicopter into the top of a tree. Take them along, hold a hover beside the treetop, and they lean out of the left door and grab it. A model glider is stuck in another one.`,
     done: `${called('modeler')} flies again. Look out for a very small helicopter over the clearing.`, medal: comfort(60, 85, 'models'),
     tips: ['Your passenger sits on your left. Come in slowly with the treetop on your left side, a little below the cabin floor.', 'Your rotor wind shakes the tree and works the model loose. Get your bearings a little way off, then go in and hold still.', 'Stay above the treetops. The rotor reaches further than the arm.'],
+  },
+  {
+    id: 'goats', branch: 'start', needs: ['scenic'], found: true, kind: 'goats', title: 'Bring the goats home', about: `${called('rancher')}’s goats are all over the meadow west of the river. Drive ${BELL}, the goat with the bell, and the others follow her. Lead her past every group, then through the gate. And then count them.`,
+    done: `All of them are home, and ${called('rancher')} has bought a better latch.`, medal: comfort(60, 85, `${called('rancher')}’s patience`),
+    tips: [`Goats run from the wind of your rotor. Come in low, 10 to 20 m above the grass, on the far side of ${BELL}, and she runs the other way.`, `Goats near ${BELL} join her. If you push her too hard, the slow ones fall behind and stop.`, 'Come too close and a goat gets such a fright that it goes stiff and falls over. It gets up again, but it costs patience.', 'Do not fly past the gate. From behind the pen, you would blow them out again.'],
   },
   {
     id: 'lumber', branch: 'lift', needs: ['survey'], craft: 'medium', title: 'Build the ridge helipad', brief: 'Land at the sawmill and take the Mule, because the lumber is too heavy for the Wren. Then sling it up to the ridge.', medal: SLING,

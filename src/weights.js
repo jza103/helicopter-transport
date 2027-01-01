@@ -7,7 +7,7 @@ import { RIGS } from './missions.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 /** What sits in the cabin on jobs that carry no people. */
-const IN_CABIN = { medicine: 'Medicine', errand: 'Box', flatbed: 'Spray' };
+const IN_CABIN = { medicine: 'Medicine', errand: 'Box', goats: 'Kid', flatbed: 'Spray' };
 
 /**
  * Everything besides the bare helicopter, in kilograms, and how much of that it can hover with at height y:

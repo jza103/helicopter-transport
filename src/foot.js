@@ -183,7 +183,7 @@ const placed = (g, c) => { const to = g.zone; return !!to && far(c, to) < (to.r 
 const inLine = g => { const c = !g.carry && g.rig === 'hook' && nearLoad(g, LEASH); return c && !c.straps && far(c, g.heli) < g.line + ARM ? c : null; };
 export function footBrief(g) {
   if (g.walk.sit) return 'Look around. Walk, or press the button, to stand up.';
-  if (onErrand(g)) return g.field && fieldOf(g).brief(g, g.field);
+  if (g.current?.kind === 'goats' || onErrand(g)) return g.field && fieldOf(g).brief(g, g.field);
   if (fetching(g)) return guestBrief(g);
   const w = g.walk, c = g.carry, near = nearLoad(g, LEASH);
   if (muleWaits(g) && !w.hook) return byMule(g) ? 'Climb into the Mule.' : 'Walk over to the Mule and get in.';

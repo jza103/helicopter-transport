@@ -14,7 +14,7 @@ const TOP = 16.2; // m, the platform of the tower
 const ARMS = { idle: () => [0.12, 0, 0.12, 0], wave: t => { const a = 2.45 + 0.45 * sin(t * 6); return [a, 0, a, 0]; }, walk: t => [0.1, 0.5 * sin(t * 8), 0.1, -0.5 * sin(t * 8)], radio: () => [0.12, 0, 0.2, 2.2] };
 
 /** Somebody with arms that move. The rest of the body is one mesh. */
-class Someone {
+export class Someone {
   constructor(scene, coat, hat) {
     const g = (this.g = person(coat)), sleeve = mat(coat);
     if (hat) { put(g, cyl(0.21, 0.23, 0.14, mat(hat), 8), 0, 1.84, 0); put(g, box(0.3, 0.04, 0.22, mat(hat)), 0, 1.79, -0.22); }
@@ -81,12 +81,12 @@ export class CallsView {
     this.sign.visible = did('scenic'); this.shelter.visible = did('rescue') && doing !== 'rescue'; this.lamp.visible = did('search') && doing !== 'search';
     if (did('survey') && Math.random() < dt * 3) this.smoke.add({ life: 7, x: MILL.x - 31, y: MILL.y + 9.5, z: MILL.z + 8, vx: 0, vy: 2.2, vz: 0 }); this.smoke.update(dt, 0, { x: game.wind.x * 0.4, z: game.wind.z * 0.4 });
 
-    const b = onErrand(game) ? game.field.box : null, at = b && boxAt(game), k = AIRCRAFT[h.craft].look.scale, open = !!w && Math.hypot(w.x - h.x, w.z - h.z) < 30 && (!!q || (!!b && b.at !== 'gone'));
-    this.crate.visible = !!b && b.at !== 'gone' && (b.at !== 'cabin' || !!w); this.pump.visible = game.current?.id === 'stranded'; this.battery.visible = !this.pump.visible;
+    const b = onErrand(game) ? game.field.box : null, goat = game.current?.kind === 'goats', at = b && boxAt(game), k = AIRCRAFT[h.craft].look.scale, open = !!w && Math.hypot(w.x - h.x, w.z - h.z) < 30 && (!!q || (!!b && b.at !== 'gone'));
+    this.crate.visible = !!b && !goat && b.at !== 'gone' && (b.at !== 'cabin' || !!w); this.pump.visible = game.current?.id === 'stranded'; this.battery.visible = !this.pump.visible;
     if (at) { this.crate.position.set(at.x, at.y, at.z); this.crate.rotation.y = at.yaw; }
     const edge = sill(game), turn = h.yaw + ((game.side ?? 1) < 0 ? Math.PI : 0), place = (o, p) => { o.position.set(p.x, p.y, p.z); o.rotation.y = turn; };
     this.door.visible = open; place(this.door, edge); this.door.scale.setScalar(k);
-    this.strap.visible = open && b?.at === 'cabin' && b.tight > 0; if (this.strap.visible) { place(this.strap, edge); this.strap.position.y += b.tight < 1 ? 0.12 : 0.02; }
+    this.strap.visible = open && !goat && b?.at === 'cabin' && b.tight > 0; if (this.strap.visible) { place(this.strap, edge); this.strap.position.y += b.tight < 1 ? 0.12 : 0.02; }
     this.end.visible = open && b?.at === 'cabin' && b.tight < 1; if (this.end.visible) { const e = strapEnd(game), hand = game.field.pull && w.hands?.[game.field.pull.i]; place(this.end, hand ?? e); }
     this.tail.visible = !!q && q.at !== 'in' && h.grounded; if (this.tail.visible) { this.tail.position.set(h.x, h.y + 0.12, h.z); this.tail.rotation.y = h.yaw; this.tail.scale.setScalar(k); this.tail.material.opacity = game.time - q.stopped < 1.5 ? 0.6 : 0.3; }
   }

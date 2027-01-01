@@ -2,6 +2,16 @@
 // and keeps the older ones. Each line starts with the mission numbers it is about, so it can be read while play-testing.
 export const RELEASES = [
   {
+    version: '0.75', date: '2026-12-31',
+    notes: [
+      '131: new mission, Bring the goats home. The ranch from the trailer stands in the meadow west of the river, and the goats have run away. Goats run from the wind of your rotor, and the others follow Duchess, the one with the bell. Drive her past the other groups and through the gate.',
+      '131: come too close and a goat goes stiff and falls over, as some real goats do. It gets up again, but it costs patience. Then one kid is still missing, and has to be fetched from a small ledge by hand.',
+      '131: nobody announces this one. After the first tour (102), fly over the meadow, land beside the empty pen and talk to Hank. Or pick it under Jobs and medals or Test flights. In VR, lift the kid with both hands.',
+      'The grass in that meadow bends in the rotor wind. That shows how far goats feel it.',
+      'Codex: a new entry about herding goats with helicopters. Settings, Tune the feel has a group for goats.',
+    ],
+  },
+  {
     version: '0.74', date: '2026-12-31',
     notes: [
       'VR: the gauges used most are in the middle now. The climb gauge is front and center, with collective and cyclic on its left and the compass with the drift dot on its right. Height is at the right end, torque and rotor are under it, and the artificial horizon is on the small plate below.',
