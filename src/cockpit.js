@@ -21,12 +21,15 @@ export const STICK_ARM = 0.48, STICK_LEAN = 0.28; // m from the floor to the gri
 export const CYCLICS = { stay: 'Stays there', force: 'Springs back to its trim', craft: 'Differs by helicopter' };
 export const nextCyclic = now => { const all = Object.keys(CYCLICS); return all[(all.indexOf(now) + 1) % all.length]; };
 const PULL = 0.07; // m a hand pulls a strap for one notch
+// Steady hand: the stick may trail the hand by CATCH of its full travel at most. The hand's speed is taken over STEADY seconds,
+// and by wrist 2° a second count as 1 cm/s.
+const CATCH = 0.25, STEADY = 0.05, WRIST = 0.005;
 const ZONE = 0.05, HOLD = 0.6, HOLD_TO_ADJUST = 0.3; // m, and seconds
 
 /** What the thumbstick can change in flight while the upper button is held, by the control that the hand holds. */
 const item = key => GROUPS.flatMap(g => g.items).find(i => i.key === key);
 export const ADJUSTS = {
-  cyclic: ['vrReach', 'vrTilt', 'vrCyclicCurve', 'vrCyclicDead', 'vrSmooth', 'vrSlide', 'vrTwist', 'vrTwistCurve', 'vrTwistDead', 'vrStickHigh', 'vrStickFeel', 'vrHaptic'].map(item),
+  cyclic: ['vrReach', 'vrTilt', 'vrCyclicCurve', 'vrSteady', 'vrSteadyFrom', 'vrCyclicDead', 'vrSmooth', 'vrSlide', 'vrTwist', 'vrTwistCurve', 'vrTwistDead', 'vrStickHigh', 'vrStickFeel', 'vrHaptic'].map(item),
   lever: ['vrHaptic', 'vrTravel', 'vrLeverDead', 'vrLeverHigh', 'vrPedalTrim', 'vrAimSpeed', 'vrSeatUp', 'vrSeatBack', 'vrScreen'].map(item),
   foot: ['vrTurn', 'vrTurnCurve', 'vrHaptic'].map(item),
 };
@@ -146,7 +149,9 @@ export class Cockpit {
     this.raw = { fwd: 0, right: 0, twist: 0 }; this.wrote = undefined;
     for (const side of ['left', 'right']) this.regrip(side, { raw: { ...this.raw }, lever: input.lever });
   }
-  regrip(side, more) { const h = this.hands[side], hold = this.holds[side]; if (h && hold) Object.assign(hold, { p: [...h.p], q: [...h.q] }, more); }
+  regrip(side, more) { const h = this.hands[side], hold = this.holds[side]; if (h && hold) Object.assign(hold, { p: [...h.p], q: [...h.q], slow: null }, more); }
+  /** When one of these settings has changed under the hand, it goes on from where the control is, so that nothing jumps. */
+  settled(side, more, ...values) { const hold = this.holds[side], now = values.join(); if (hold.feel !== undefined && hold.feel !== now) this.regrip(side, more); hold.feel = now; }
 
   letGo(side, input) { if (this.holds[side]) { if (this.freed === side) this.trimStick(input, side); if (this.holds[side].what === 'knob') input.actions.push('keep'); this.holds[side] = null; this.pulse(side, 0.25, 25); } }
   take(side, what, input) {
@@ -228,16 +233,33 @@ export class Cockpit {
     const f = this.feel(input), side = this.holder('cyclic'), want = { fwd: 0, right: 0, twist: 0 }; this.want = side ? want : null;
     if (side) {
       const hold = this.holds[side], h = this.hands[side]; if (!h) return;
+      this.settled(side, { raw: { ...this.raw } }, input.settings.vrWrist, f.vrReach, f.vrTilt, f.vrSlide, f.vrTwist, f.vrSteady);
       // The grip goes where the hand takes it. As an option it answers to leaning the wrist, and only partly to moving.
       const t = turnOf(hold.q, h.q), moved = i => h.p[i] - hold.p[i], slide = i => Math.atan(moved(i) / STICK_ARM) / RAD * f.vrSlide;
       if (input.settings.vrWrist) { want.fwd = hold.raw.fwd + (t.fwd - slide(2)) / f.vrTilt; want.right = hold.raw.right + (t.right + slide(0)) / f.vrTilt; }
       else { want.fwd = hold.raw.fwd - moved(2) / f.vrReach; want.right = hold.raw.right + moved(0) / f.vrReach; }
       want.twist = hold.raw.twist + t.twist / f.vrTwist;
+      if (f.vrSteady > 1) { this.want = { ...want }; this.steady(hold, want, input.settings.vrWrist ? f.vrTilt * WRIST : f.vrReach, f, dt); }
     }
     // Let go, friction keeps it where it is, or force trim springs it back. The twist for the pedals always springs back.
     else if (!this.force(input)) { want.fwd = this.raw.fwd; want.right = this.raw.right; }
     const ease = 1 - Math.exp(-dt / Math.max(0.001, side ? f.vrSmooth : 0.07));
     for (const k in want) this.raw[k] += (want[k] - this.raw[k]) * ease;
+  }
+
+  /**
+   * Steady hand: while the hand moves slowly the stick goes only a part of the way, wherever it is held, so small corrections
+   * are fine. What is left of the way grows into a gap between hand and stick. The nearer that is to its limit, the more
+   * the stick follows, and quick moves close it again. A hand at rest never moves the stick. `size`: m for full stick.
+   */
+  steady(hold, want, size, f, dt) {
+    const s = (hold.slow ??= { fwd: want.fwd, right: want.right, v: [0, 0], gap: { fwd: 0, right: 0 } }), d = { fwd: want.fwd - s.fwd, right: want.right - s.right }, ease = 1 - Math.exp(-dt / STEADY);
+    s.fwd = want.fwd; s.right = want.right; s.v = [s.v[0] + (d.fwd / dt - s.v[0]) * ease, s.v[1] + (d.right / dt - s.v[1]) * ease];
+    const from = f.vrSteadyFrom / 4, k = clamp((Math.hypot(...s.v) * size - from) / (f.vrSteadyFrom - from), 0, 1), fast = k * k * (3 - 2 * k), part = 1 / f.vrSteady + (1 - 1 / f.vrSteady) * fast;
+    for (const a of ['fwd', 'right']) {
+      const gap = s.gap[a], out = gap * d[a] > 0 ? Math.min(1, Math.abs(gap) / CATCH) ** 2 : 0, close = Math.sign(gap) * Math.min(Math.abs(gap), Math.abs(d[a]) * fast / 2);
+      s.gap[a] = clamp(gap + d[a] * (1 - part) * (1 - out) - close, -CATCH, CATCH); want[a] -= s.gap[a];
+    }
   }
 
   /**
@@ -259,7 +281,7 @@ export class Cockpit {
 
   collective(input) {
     const f = this.feel(input), side = this.holder('lever'), h = side && this.hands[side]; if (!h) return;
-    const hold = this.holds[side];
+    const hold = this.holds[side]; this.settled(side, { lever: input.lever, last: null }, f.vrTravel);
     if (this.wrote !== undefined && Math.abs(this.wrote - input.lever) > 1e-6) { hold.lever = input.lever; hold.p = [...(hold.last ?? h.p)]; } // something else has moved it, and what the hand did since counts from there
     hold.last = [...h.p];
     // The dead zone is play: the lever waits until the hand has gone that far from where it is, in either direction.

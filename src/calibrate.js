@@ -1,7 +1,8 @@
 // The VR calibration guide: measures the player's own hands on the cyclic, the pedals and the collective, and says which
 // settings suit them. No drawing and no page code. The flight waits meanwhile, and its controls come back as they were.
 import { LEVER, STICK } from './cockpit.js';
-import { FEEL_DEFAULTS, GROUPS, show } from './feel.js';
+import { GROUPS, show } from './feel.js';
+import { valueIn } from './presets.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const item = key => GROUPS.flatMap(g => g.items).find(i => i.key === key);
@@ -223,8 +224,8 @@ export class Calibration {
     }
     const s = d.still;
     if (s) {
-      // The same wandering is a smaller share of the stick once its travel is longer.
-      const k = s.full / (best.cyclic ?? was(this.key('cyclic'))), move = s.move * k, shake = s.shake * k, dead = was('vrCyclicDead'), need = Math.min(0.1, Math.ceil(move * 125) / 100), moved = this.input.settings.vrWrist ? `${(s.move * s.full).toFixed(1)}°` : cm(s.move * s.full);
+      // The same wandering is a smaller share of the stick once its travel is longer, or with Steady hand.
+      const k = s.full / (best.cyclic ?? was(this.key('cyclic'))) / f.vrSteady, move = s.move * k, shake = s.shake * k, dead = was('vrCyclicDead'), need = Math.min(0.1, Math.ceil(move * 125) / 100), moved = this.input.settings.vrWrist ? `${(s.move * s.full).toFixed(1)}°` : cm(s.move * s.full);
       const low = move <= dead;
       add('Cyclic: dead zone', `Held still, your hand wandered ${moved}, which is ${(move * 100).toFixed(1)}% of full stick. ${low && dead - need <= 0.03 ? 'The dead zone covers that.' : low ? 'The dead zone is larger than you need, and a smaller one answers sooner.' : 'A dead zone that size keeps the stick quiet around its trim.'}`, 'vrCyclicDead', low && dead - need <= 0.03 ? dead : need);
       const smooth = was('vrSmooth'), calm = clamp(Math.ceil(shake / 0.2 * 100) / 100, 0, 0.12), more = calm > smooth + 0.015, less = smooth > 0.08 && calm < smooth - 0.04;
@@ -239,9 +240,11 @@ export class Calibration {
     if (d.rest) for (const [k, name] of [['vrStickHigh', 'Cyclic: height'], ['vrLeverHigh', 'Collective: height']]) add(name, 'Moved to where your hand rests.', k, d.rest.to[k]);
     return out;
   }
-  /** Whether the controls are as sensitive as the game comes, and putting them back to that. */
-  get plain() { return ADVISED.every(k => this.input.feel[k] === FEEL_DEFAULTS[k]); }
-  standard() { for (const k of ADVISED) this.input.feel[k] = FEEL_DEFAULTS[k]; this.fresh(...ADVISED); this.save(); }
+  /** A control preset was picked: what was measured about sensitivity belonged to the settings before. */
+  preset() { for (const k in this.used) if (ADVISED.includes(k)) delete this.used[k]; for (const k of ['cyclic', 'pedals', 'lever']) delete this.data[k]; }
+  /** Whether the controls are as sensitive as the control preset that was picked last, and putting them back to that. */
+  get plain() { return ADVISED.every(k => this.input.feel[k] === valueIn(this.input.settings.vrPreset, k)); }
+  standard() { for (const k of ADVISED) this.input.feel[k] = valueIn(this.input.settings.vrPreset, k); this.fresh(...ADVISED); this.save(); }
   isUsed(x) { return x.key in this.used; }
   /** Takes a suggestion, or puts back what was there before. */
   use(x, on = !this.isUsed(x)) {

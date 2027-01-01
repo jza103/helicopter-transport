@@ -4,6 +4,7 @@ import { Calibration, STEPS, judge, nextTry, pathOf } from '../src/calibrate.js'
 import { Cockpit } from '../src/cockpit.js';
 import { Input } from '../src/input.js';
 import { defaults } from '../src/controls.js';
+import { pickPreset } from '../src/presets.js';
 
 const RAD = Math.PI / 180, DT = 1 / 72;
 const hand = at => ({ p: [...at], q: [0, 0, 0, 1], tip: [0, 0, -0.15], squeeze: 0, trigger: 0, press: false, low: false, high: false, x: 0, y: 0 });
@@ -74,4 +75,13 @@ test('calibration: the controls come to resting hands, and the flight gets its o
 test('VR: the collective can wait for a hand that wanders', () => {
   const p = player(); p.pit.mode = 'fly'; p.input.feel.vrLeverDead = 0.01; p.run(0.1); p.l.squeeze = 1; p.run(0.1); const y = p.me.l[1], was = p.input.lever;
   p.me.l[1] = y + 0.008; p.run(0.1); assert.ok(Math.abs(p.input.lever - was) < 1e-9); p.me.l[1] = y + 0.05; p.run(0.1); assert.ok(Math.abs(p.input.lever - was - 0.04 / 0.28) < 1e-6); p.me.l[1] = y + 0.035; p.run(0.1); assert.ok(Math.abs(p.input.lever - was - 0.04 / 0.28) < 1e-6, 'and when it turns round');
+});
+
+test('calibration: it goes on from a control preset, and puts that preset back', () => {
+  const p = player(0.0002), f = p.input.feel; pickPreset(p.input.settings, 'steady'); p.go('still'); p.run(11); assert.ok(!found(p.guide, 'Cyclic: dead zone').key, found(p.guide, 'Cyclic: dead zone').text);
+  // Following the dot by what the sign shows, with Steady hand on.
+  p.go('cyclic'); const gain = 0.05; for (let i = 0; i < 280 / DT && p.guide.phase === 'run'; i++) p.frame(me => { const [x, y] = p.guide.dot(), [tx, ty] = p.guide.target; me.r[0] += (tx - x) * gain * 0.2; me.r[2] -= (ty - y) * gain * 0.2; });
+  const x = found(p.guide, 'Cyclic: sensitivity'); assert.ok(x, `it came to an end, ${p.guide.phase}`); assert.equal(f.vrReach, 0.14, 'nothing changed yet'); assert.equal(f.vrSteady, 3);
+  p.guide.use({ key: 'vrReach', to: 0.21 }); assert.ok(!p.guide.plain); p.guide.standard(); assert.equal(f.vrReach, 0.14); assert.ok(p.guide.plain);
+  p.guide.use({ key: 'vrReach', to: 0.21 }); pickPreset(p.input.settings, 'long'); p.guide.preset(); assert.ok(!found(p.guide, 'Cyclic: sensitivity') && !('vrReach' in p.guide.used), 'another preset has to be measured again');
 });

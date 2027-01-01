@@ -1,6 +1,7 @@
 // The Tune screen: presets, sliders, live curves, export and import.
 import { SECTIONS, sectionFor } from './menu.js';
 import { DEFAULTS, GROUPS, PRESETS, applies, applyFlight, presetOf, respondAs, show, usePreset } from './feel.js';
+import { nextPreset, presetText } from './presets.js';
 import { inUnits, nextUnit, nextSet, setName, CHOICES } from './units.js';
 import { exportText, importText } from './controls.js';
 
@@ -118,8 +119,8 @@ export class TuneMenu {
  * directly; on a controller the D-pad does, while everything else keeps flying.
  */
 export class LivePanel {
-  /** options: switches that come before the general ones. save: called when a switch has changed. */
-  constructor(root, tuner, options, save) {
+  /** options: switches that come before the general ones. save: called when a switch has changed. picked: when a control preset was. */
+  constructor(root, tuner, options, save, picked = () => {}) {
     Object.assign(this, { root, tuner, at: 0, picked: 0 }); this.switches = [];
     const step = (label, text, click) => el('button', { ariaLabel: label, textContent: text, onclick: click });
     this.title = el('b');
@@ -140,6 +141,7 @@ export class LivePanel {
         ...s.blocks.flatMap(b => {
           const g = GROUPS.find(g => g.id === b.group);
           return [el('h4', { textContent: g.name }),
+            ...(g.id === 'vrpresets' ? [this.switch({ name: 'Preset for your hands. Press for the next one', value: () => presetText(settings), flip: () => { nextPreset(settings); picked(); save(); } })] : []),
             ...b.cycles.map(([key, name, names, next]) => this.switch({ key, name, value: () => names[settings[key]], flip: () => { settings[key] = next(settings[key]); save(); } })),
             ...b.toggles.map(([key, name, on = 'On', off = 'Off']) => this.switch({ key, name, value: () => (settings[key] ? on : off), flip: () => { settings[key] = !settings[key]; save(); } })),
             ...group(g)];

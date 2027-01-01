@@ -5,6 +5,7 @@ import { Input } from '../src/input.js';
 import { defaults, load, save } from '../src/controls.js';
 import { AREA, GAUGES, GaugeEditor, LAYOUTS, cleanPanel, covers, drop, placesOf } from '../src/panel.js';
 import { FEEL_DEFAULTS } from '../src/feel.js';
+import { HAND_PRESETS, PRESET_KEYS, backToOwn, hasOwn, nextPreset, ownChanges, pickPreset, presetNow, valueIn } from '../src/presets.js';
 import { freeze } from '../src/steady.js';
 import { Game, STEP } from '../src/game.js';
 import { has, sync } from '../src/student.js';
@@ -132,14 +133,14 @@ test('VR: controls click in the hand that moves them', () => {
 test('VR: a hand that is out of sight for a moment keeps its hold', () => {
   const { input, pit, run, l } = seat(); l.squeeze = 1; run(0.1); l.p[1] += 0.14; run(0.1); const was = input.lever; pit.hands.left = null; run(); assert.equal(input.lever, was); assert.equal(pit.holder('lever'), 'left');
 });
-test('VR: two hands lift off, hover and set down again', () => {
-  const { input, pit, l, r } = seat(), g = new Game(), h = g.heli; g.options.wind = 'off'; input.settings.assistVR = true; l.squeeze = r.squeeze = 1;
+for (const preset of HAND_PRESETS) test(`VR: two hands lift off, hover and set down again with the preset ${preset.name}`, () => {
+  const { input, pit, l, r } = seat(), g = new Game(), h = g.heli; pickPreset(input.settings, preset.id); const travel = input.feel.vrTravel, reach = input.feel.vrReach / 0.12; l.p = [...pit.places(input).lever]; g.options.wind = 'off'; input.settings.assistVR = true; l.squeeze = r.squeeze = 1;
   const base = l.p[1], grip = [...r.p], ground = h.y, clamp = (v, m) => Math.min(m, Math.max(-m, v)); let most = 0;
   for (let i = 0; i < 72 * 50 && !g.crashed; i++) {
     const t = i / 72, want = t < 25 ? ground + 8 : ground - 1, climb = clamp((want - h.y) * 0.4, t < 25 ? 1.5 : 0.8);
-    l.p[1] = Math.min(base + 0.28, Math.max(base, l.p[1] + clamp((climb - h.vy) * 0.06, 0.08) / 72));
+    l.p[1] = Math.min(base + travel, Math.max(base, l.p[1] + clamp((climb - h.vy) * 0.06, 0.08) / 72));
     const s = Math.sin(h.yaw), c = Math.cos(h.yaw), ahead = -(h.vx * s + h.vz * c), side = h.vx * c - h.vz * s;
-    r.p[0] = grip[0] - clamp(side * 0.034, 0.06); r.p[2] = grip[2] + clamp(ahead * 0.034, 0.06);
+    r.p[0] = grip[0] - clamp(side * 0.034, 0.06) * reach; r.p[2] = grip[2] + clamp(ahead * 0.034, 0.06) * reach;
     pit.dt = 1 / 72; input.update(1 / 72); for (let k = 0; k < 5; k++) if ((i * 5 + k) % 3 === 0) g.step(input, STEP);
     most = Math.max(most, h.y - ground);
   }
@@ -229,4 +230,39 @@ test('VR: a hand takes a gauge off the panel, by reaching or by pointing, and pu
   const own = at(); e.use('climb'); assert.equal(at(), LAYOUTS.climb.at); e.use('own'); assert.equal(at(), own, 'kept'); e.undo(); e.undo(); e.undo(); e.undo(); assert.equal(at(), first);
   // A tap moves nothing, and a menu that closes puts back what is in hand.
   r.tip = [...at().height, -0.63]; r.squeeze = 1; step(); r.squeeze = 0; step(); assert.equal(at(), first); r.squeeze = 1; step(); r.tip[0] -= 0.3; step(); pit.arranging = false; step(); assert.equal(e.carry, null); assert.equal(at(), first);
+});
+
+/** Moves the right hand sideways by d at a steady speed, in m and m/s. */
+const slide = ({ r, run }, d, speed) => { const n = Math.max(1, Math.round(Math.abs(d) / speed * 72)); for (let i = 0; i < n; i++) { r.p[0] += d / n; run(1 / 72); } run(0.3); };
+test('Steady hand: slow moves are finer wherever the stick is held, quick ones stay normal', () => {
+  const s = seat(), { input, r, run } = s, f = input.feel; f.vrSteady = 3; f.vrCyclicCurve = 1; f.vrCyclicDead = 0; r.squeeze = 1; run(0.1);
+  slide(s, 0.01, 0.03); assert.ok(Math.abs(input.right - 0.01 / f.vrReach / 3) < 0.01, `near the center ${input.right}`);
+  slide(s, 0.05, 0.6); const held = input.right; assert.ok(held > 0.38, `a quick move ${held}`);
+  slide(s, 0.01, 0.03); assert.ok(Math.abs(input.right - held - 0.01 / f.vrReach / 3) < 0.012, `held away from the center ${input.right - held}`);
+  const still = input.right; run(3); assert.ok(Math.abs(input.right - still) < 1e-4, 'a hand at rest moves nothing');
+});
+test('Steady hand: the stick never falls far behind the hand, catches up, and never goes against it', () => {
+  const s = seat(), { input, pit, r, run } = s, f = input.feel; f.vrSteady = 4; f.vrSmooth = 0; f.vrReach = 0.2; r.squeeze = 1; run(0.1); const from = r.p[0], gap = () => (r.p[0] - from) / f.vrReach - pit.raw.right;
+  slide(s, 0.15, 0.03); assert.ok(gap() > 0.1 && gap() <= 0.2501, `${gap()}`); const slow = gap(); slide(s, 0.04, 0.8); slide(s, -0.15, 0.8); assert.ok(Math.abs(gap()) < slow / 2, `closed by quick moves, ${gap()}`);
+  // Slow one way and quick the other, over and over, as a hand might do in a long hover.
+  for (let i = 0; i < 40; i++) { slide(s, 0.03, 0.03); slide(s, -0.03, 0.5); assert.ok(Math.abs(gap()) <= 0.2501); }
+  for (const v of [0.02, 0.3, 0.05, 0.9]) for (const way of [1, -1]) for (let i = 0; i < 12; i++) { const was = pit.raw.right; r.p[0] += way * v / 72; run(1 / 72); assert.ok((pit.raw.right - was) * way >= -1e-9, 'against the hand'); }
+  r.squeeze = 0; run(0.5); const left = input.right; r.squeeze = 1; run(0.1); assert.ok(Math.abs(input.right - left) < 1e-6, 'taking it again moves nothing');
+});
+test('Steady hand works by wrist too, and a setting changed under the hands moves nothing', () => {
+  const { input, r, l, run } = seat(), f = input.feel; input.settings.vrWrist = true; f.vrCyclicCurve = 1; f.vrCyclicDead = 0; r.squeeze = l.squeeze = 1; run(0.1);
+  const lean = (a, b) => { for (let i = 0; i <= 72; i++) { r.q = about('x', a + (b - a) * i / 72); run(1 / 72); } run(0.2); return input.fwd; };
+  const plain = lean(0, -6); lean(-6, 0); f.vrSteady = 3; run(0.1); const was = input.fwd, fine = lean(0, -6) - was; assert.ok(plain > 0.15 && fine > 0.2 * plain && fine < 0.5 * plain, `${plain} ${fine}`);
+  input.settings.vrWrist = false; run(0.1); r.p[0] += 0.05; l.p[1] += 0.1; run(0.5); const at = [input.fwd, input.right, input.lever]; assert.ok(at[2] > 0.1);
+  for (const p of HAND_PRESETS) { for (const k of ['vrReach', 'vrSteady', 'vrTravel']) f[k] = valueIn(p.id, k); run(0.3); [input.fwd, input.right, input.lever].forEach((v, i) => assert.ok(Math.abs(v - at[i]) < 0.01, `${p.id} ${i} ${v} ${at[i]}`)); }
+});
+test('VR presets: in range, tunable, saved, and the settings from before come back', () => {
+  for (const p of HAND_PRESETS) { const s = defaults(); pickPreset(s, p.id); assert.equal(presetNow(load(JSON.parse(JSON.stringify(save(s))))), p.id, 'on the sliders and saved'); assert.equal(presetNow(s), p.id); assert.ok(Object.keys(p.feel).every(k => PRESET_KEYS.includes(k))); }
+  let s = load({ v: 1, tune: { feel: { vrReach: 0.16, vrSeatUp: 0.1 } } }); assert.equal(s.tune.feel.vrReach, 0.16, 'an older save stays as it is'); assert.ok(!presetNow(s) && !hasOwn(s));
+  pickPreset(s, 'steady'); pickPreset(s, 'long'); s = load(JSON.parse(JSON.stringify(save(s)))); assert.ok(hasOwn(s)); assert.equal(s.tune.feel.vrSeatUp, 0.1, 'the seat is no part of it');
+  backToOwn(s); assert.equal(s.tune.feel.vrReach, 0.16); assert.equal(s.tune.feel.vrTravel, 0.28); assert.ok(!hasOwn(s));
+  pickPreset(s, 'steady'); s.tune.feel.vrReach = 0.2; assert.equal(ownChanges(s), 1); pickPreset(s, 'quick'); backToOwn(s); assert.deepEqual([s.vrPreset, s.tune.feel.vrReach, s.tune.feel.vrSteady], ['steady', 0.2, 3]);
+  const seen = HAND_PRESETS.map(() => { nextPreset(s); return presetNow(s); }); assert.deepEqual(seen, HAND_PRESETS.map(p => p.id)); nextPreset(s); assert.equal(s.tune.feel.vrReach, 0.2, 'round to your own');
+  assert.equal(load({ v: 1, vrPreset: 'x', vrOwn: { feel: { vrReach: 99 } } }).vrOwn.feel.vrReach, 0.3);
+  assert.deepEqual(s.tune.flight, defaults().tune.flight, 'how the helicopters fly is never touched');
 });

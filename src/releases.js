@@ -2,6 +2,17 @@
 // and keeps the older ones. Each line starts with the mission numbers it is about, so it can be read while play-testing.
 export const RELEASES = [
   {
+    version: '0.83', date: '2027-01-01',
+    notes: [
+      'VR: six control presets, at the top of Settings, Controls, VR: Standard, Steady hand, Extra steady, Long stick, Real stick and Quick. If the cyclic and the pedals feel too sensitive, start with Steady hand or Extra steady. Nothing changes until you pick one.',
+      'VR presets: in the settings while flying, one row goes round all of them, so you can compare them in a hover. Picking one never makes the controls jump.',
+      'VR presets: tune any of them further with the sliders below. Your own settings are kept when you pick a preset, and one button brings them back. Heights, seat and vibration are no part of a preset.',
+      'VR, new sliders: Steady hand, slow moves are finer, and the hand speed where the stick is normal again. Small corrections are then as fine with the stick held forward as in the middle. The cyclic curve alone only helps near the center. The stick may lag a little behind your hand and catches up during your next big move.',
+      'The presets are about your hands and go along to every helicopter. What makes each helicopter fly its own way is not touched. The flying presets under Tune the feel are still there for that.',
+      'VR calibration: works on top of any preset. Its button to put settings back now goes back to the preset you picked.',
+    ],
+  },
+  {
     version: '0.82', date: '2027-01-01',
     notes: [
       'VR calibration, fixed: the reach tests moved on after eight seconds, before you had been to all sides, and then advised a travel as short as the little you had moved. That is why the cyclic and the pedals became far too sensitive. Now only you end these tests, with A or X, and the sign shows how far you have been to each side.',
