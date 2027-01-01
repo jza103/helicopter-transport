@@ -48,6 +48,7 @@ import { useWorld } from './world.js';
 import { freeze } from './steady.js';
 import { sync } from './student.js';
 import { PEOPLE, STUDENT } from './story.js';
+import { climbText, inUnits, lengthText, mass, massUnit, setName, speedText, units, useUnits } from './units.js';
 import { VR, canVR } from './vr.js';
 
 const $ = id => document.getElementById(id);
@@ -65,6 +66,7 @@ const saved = () => paths.game();
 let game = saved();
 const saveGame = () => { if (!game.test && (started || store.get())) store.set(game.save()); };
 const input = new Input($('surface'), $('stickL'), $('stickR'), load(controls.get()));
+useUnits(input.settings.units);
 const sound = new Sound();
 let view;
 try { view = new View($('scene')); } catch (e) {
@@ -93,7 +95,7 @@ const about = () => game.current?.title ?? (game.free ? 'Free flight' : null) ??
 function toast(text, long, middle = false) {
   if (!middle) return messages.add(text, { long, about: about(), time: input.feel.messageTime });
   messages.note(text, { about: about(), warning: true });
-  $('toast').textContent = text; $('toast').classList.add('on'); toastFor = Math.max(6, text.length / 13);
+  $('toast').textContent = inUnits(text); $('toast').classList.add('on'); toastFor = Math.max(6, text.length / 13);
 }
 // Feedback on a button the player just pressed.
 const reply = text => messages.add(text, { quiet: true, time: input.feel.messageTime });
@@ -104,7 +106,7 @@ function drawNotes() {
   drawn = messages.now;
   // Kept elements stay in place, so only a new message is animated and read out.
   const old = [...$('notes').children];
-  $('notes').replaceChildren(...drawn.map(m => old.find(e => e.message === m) ?? Object.assign(document.createElement('div'), { message: m, textContent: m.text })));
+  $('notes').replaceChildren(...drawn.map(m => old.find(e => e.message === m) ?? Object.assign(document.createElement('div'), { message: m, textContent: inUnits(m.text) })));
 }
 
 
@@ -115,7 +117,7 @@ function showResult(r) {
   if (!r) return;
   const title = r.find ? 'Found' : `${MEDALS[r.medal]} medal`;
   messages.note(`${title}. ${[r.title, ...r.lines].map(l => l.replace(/\.?$/, '.')).join(' ')}`, { about: about() });
-  const line = t => Object.assign(document.createElement('span'), { textContent: t }), head = document.createElement('strong');
+  const line = t => Object.assign(document.createElement('span'), { textContent: inUnits(t) }), head = document.createElement('strong');
   head.append(...(r.find ? [] : [dot(r.medal)]), r.find ? `Found, ${game.finds.length} of ${FINDS.length}` : title);
   const album = !r.find && jobOf(r.id)?.kind === 'tour' && photos.length ? [Object.assign(document.createElement('span'), { className: 'album' })] : [];
   album[0]?.append(...photos.map(p => Object.assign(document.createElement('img'), { src: p.url, alt: 'A picture from the flight' })));
@@ -128,7 +130,7 @@ function showTips(j) {
   if (!j?.tips || tipped.has(j.id) || resultFor > 0) return;
   tipped.add(j.id); resultFor = 45;
   messages.note(`Before you go. ${j.tips.join(' ')}`, { about: j.title });
-  const add = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+  const add = (tag, text) => Object.assign(document.createElement(tag), { textContent: inUnits(text) });
   $('result').className = 'tips'; $('result').hidden = false;
   const all = [add('strong', 'Before you go'), ...j.tips.map(t => add('span', t)), add('em', 'Tap to close. It stays in Pause, Messages.')];
   // A small screen has no room for it over the helicopter, so there it opens with a tap.
@@ -157,7 +159,7 @@ function toggleSling() {
   reply(`${mirrored ? 'Sling view' : look.name}: ${mirrored ? SLING[to] : to === 'off' ? 'off' : 'on'}.${look.none && to !== 'off' ? ` ${look.none}.` : ''}`);
 }
 const SLING = { camera: 'game camera', mirror: 'mirror', off: 'off' };
-const showStyle = () => { $('slingStyle').textContent = `Sling view: ${SLING[slingNow(input.settings)]}`; };
+const showStyle = () => { $('slingStyle').textContent = `Sling view: ${SLING[slingNow(input.settings)]}`; $('unitsBtn').textContent = `Units: ${setName(units)}`; };
 $('slingStyle').onclick = () => { turnSling(input.settings); menu.save(); };
 /** What works the sling view on the device in hand. */
 function slingKey() {
@@ -197,7 +199,9 @@ const enterVR = () => vr.start().catch(e => report(`VR did not start: ${e.messag
 for (const id of ['goVR', 'pauseVR']) $(id).onclick = enterVR;
 canVR().then(yes => { for (const id of ['goVR', 'pauseVR']) $(id).hidden = !yes; });
 const menu = new ControlsMenu($('bindings'), $('controlTabs'), $('padNote'), input, () => { saveControls(); tuner?.save(); });
-function saveControls() { controls.set(packControls(input.settings)); thumbs(); showStyle(); }
+function saveControls() {
+  const was = JSON.stringify(units); useUnits(input.settings.units); if (JSON.stringify(units) !== was) { drawn = null; $('notes').replaceChildren(); }
+  controls.set(packControls(input.settings)); thumbs(); showStyle(); }
 let tuner = null;
 tuner = new TuneMenu($('tuneList'), input, () => { saveControls(); menu.show(); live?.refresh(); }, { triggers: () => menu.dualButton() });
 let live = null;
@@ -213,6 +217,7 @@ function thumbs() {
 }
 thumbs(); showStyle();
 $('controls').onclick = $('tuneControls').onclick = () => { only('controlsPanel'); menu.open(); };
+$('unitsBtn').onclick = () => { only('controlsPanel'); menu.open(); menu.pick('general'); const b = $('set-units'); b.scrollIntoView({ block: 'start' }); b.focus({ preventScroll: true }); };
 $('controlsDone').onclick = () => { menu.cancel(); openSettings('controls'); };
 // The message log, newest first.
 let messagesFrom = null;
@@ -221,7 +226,7 @@ function openMessages(from) {
   $('messagesPanel').hidden = false;
   const list = $('messagesList'), now = Date.now(), piece = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
   $('messagesNote').textContent = messages.log.length ? 'Newest first. Red ones were warnings.' : 'Nothing yet. Tips, warnings and job news from this visit collect here.';
-  list.replaceChildren(...messages.log.map(m => { const d = document.createElement('div'); d.className = m.warning ? 'said warning' : 'said'; d.append(piece('small', `${ago(now - m.at)} · ${m.about}`), piece('span', m.text + (m.times > 1 ? ` (${m.times} times)` : ''))); return d; }));
+  list.replaceChildren(...messages.log.map(m => { const d = document.createElement('div'); d.className = m.warning ? 'said warning' : 'said'; d.append(piece('small', `${ago(now - m.at)} · ${m.about}`), piece('span', inUnits(m.text) + (m.times > 1 ? ` (${m.times} times)` : ''))); return d; }));
   list.scrollTop = 0; $('messagesDone').focus({ preventScroll: true });
 }
 function closeMessages(flyNow) { $('messagesPanel').hidden = true; if (flyNow || !messagesFrom) pause(false); else $(messagesFrom).hidden = false; }
@@ -277,7 +282,7 @@ const cardsIn = list => (title, lines, tag, click, medal) => {
   const b = document.createElement('button'), h = document.createElement('strong'), v = document.createElement('b');
   h.textContent = title; v.textContent = tag; b.className = 'card'; b.append(h, v);
   if (medal) { const m = document.createElement('i'); m.className = 'medal m' + medal; h.prepend(m); }
-  for (const l of lines) { const p = document.createElement('span'); if (l.medal) p.className = 'target', p.append(dot(l.medal), l.text); else if (l.wings) p.className = 'wings', p.append(...wingMarks(game, l.wings)); else p.textContent = l; b.append(p); }
+  for (const l of lines) { const p = document.createElement('span'); if (l.medal) p.className = 'target', p.append(dot(l.medal), inUnits(l.text)); else if (l.wings) p.className = 'wings', p.append(...wingMarks(game, l.wings)); else p.textContent = inUnits(l); b.append(p); }
   b.disabled = !click; b.onclick = click; list.append(b);
 };
 
@@ -390,7 +395,7 @@ function openHangar(from) {
     const crew = !!game.pad?.fuel(game) && game.heli.grounded && game.heli.lever < 0.25 && !game.crashed, pct = v => `${Math.round(v * 100)}%`, row = document.createElement('div');
     card('How full?', ['Fuel is weight: the emptier the tank, the more you can lift, and the sooner you have to land. The crew pumps it in or out, and fills up to this level until you finish a mission. Stay parked while they pump.', 'The buttons show what each level lets you lift from here.', `In the tank now: ${Math.round(game.heli.fuel)} kg, ${pct(game.heli.fuel / game.spec.fuelMax)}.`], crew ? '' : 'On a pad', null);
     row.className = 'levels';
-    for (const v of LEVELS) { const b = document.createElement('button'); b.textContent = `${pct(v)}\n${liftWith(game, v)} kg`; b.disabled = !crew; b.setAttribute('aria-pressed', Math.abs(game.tank - v) < 0.01); b.onclick = () => { setTank(game, v); saveGame(); openHangar(hangarFrom); }; row.append(b); }
+    for (const v of LEVELS) { const b = document.createElement('button'); b.textContent = inUnits(`${pct(v)}\n${liftWith(game, v)} kg`); b.disabled = !crew; b.setAttribute('aria-pressed', Math.abs(game.tank - v) < 0.01); b.onclick = () => { setTank(game, v); saveGame(); openHangar(hangarFrom); }; row.append(b); }
     list.append(row);
     card('Fill the tank after every landing', [input.settings.autoFuel ? 'The crew starts as soon as you are parked with them.' : 'Nothing goes in until you pick a level here.'], input.settings.autoFuel ? 'On' : 'Off', () => { input.settings.autoFuel = game.autoFuel = !input.settings.autoFuel; saveControls(); openHangar(hangarFrom); });
     title('Helicopters');
@@ -425,7 +430,7 @@ function showTests(tab = testsTab ?? (dev.mission?.find ? 'finds' : dev.mission 
   list.textContent = '';
   const row = (label, value, click) => {
     const b = document.createElement('button'), n = document.createElement('span'), v = document.createElement('b');
-    n.textContent = label; v.textContent = value; b.append(n, v); b.onclick = click; list.append(b);
+    n.textContent = inUnits(label); v.textContent = value; b.append(n, v); b.onclick = click; list.append(b);
     return b;
   };
   const head = t => { const h = document.createElement('h3'); h.textContent = t; list.append(h); };
@@ -552,7 +557,7 @@ const savesPanel = new SavesPanel($('pathList'), {
   play: (at, id) => { if (at !== paths.at || (paths.story && id !== paths.id)) switchPath(at, id); only(null); pause(false); },
   download: (name, text) => { const a = Object.assign(document.createElement('a'), { download: name, href: URL.createObjectURL(new Blob([text], { type: 'application/json' })) }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); },
   // What the page keeps in hand has to be read again, or it would write the old state back.
-  restored: o => { dev.results = dev.app.tests.get() ?? {}; if (o.controls) { Object.assign(input.settings, load(controls.get())); thumbs(); showStyle(); } },
+  restored: o => { dev.results = dev.app.tests.get() ?? {}; if (o.controls) { Object.assign(input.settings, load(controls.get())); useUnits(input.settings.units); thumbs(); showStyle(); } },
 });
 function openPaths() { saveGame(); only('pathPanel'); savesPanel.show(); $('pathDone').focus({ preventScroll: true }); }
 $('pathBtn').onclick = openPaths;
@@ -700,7 +705,8 @@ function drawCompass(yaw, from, to) {
   if (sea) place($('toSwell'), x(-sea.from * 180 / Math.PI)); else $('toSwell').style.display = 'none';
 }
 
-const num = (id, v) => { if ($(id).textContent !== v) $(id).textContent = v; };
+/** Writes a readout, in the player's units. `exact` is for what has them already. */
+const num = (id, text, exact = false) => { const v = exact ? text : inUnits(text); if ($(id).textContent !== v) $(id).textContent = v; };
 function hud(dt) {
   const h = game.heli, j = game.current, sought = quarry(game), hunt = findOf(game.hunt), flight = game.test && !j && SCENARIOS.find(s => s.id === game.test), spied = !game.inLesson && findBrief(game);
   num('job', j ? dev.named(j) : flight ? dev.named({ id: flight.id, title: flight.name }) : game.free ? (game.calls.ring ? `${STUDENT} is calling` : 'Free flight') : game.awayNext ? 'You are needed elsewhere' : game.choosing ? 'Pick your next job' : 'All jobs done');
@@ -732,12 +738,12 @@ function hud(dt) {
 
   dev.notice(game); if (!told) num('version', `v${VERSION}${dev.marks}`);
 
-  num('height', Math.round(h.agl) + ' m');
-  num('speed', Math.round(Math.hypot(h.vx, h.vz) * 3.6) + ' km/h');
+  num('height', lengthText(h.agl), true);
+  num('speed', speedText(Math.hypot(h.vx, h.vz)), true);
   // Green speed: the rotor is in clean air and lifting more for the same collective.
   $('speed').parentNode.classList.toggle('good', !h.grounded && h.lift > 0.5);
   if (h.lift > 0.9 && Math.hypot(h.vx, h.vz) > 8 && !h.grounded && !hud.told) { hud.told = true; toast('Translational lift: extra lift from speed, until you slow down', true); }
-  num('climb', (h.vy > 0.05 ? '+' : h.vy < -0.05 ? '−' : '') + Math.abs(h.vy).toFixed(1) + ' m/s');
+  num('climb', climbText(h.vy), true);
   num('fuel', Math.round(h.fuel / game.spec.fuelMax * 100) + '%');
   $('fuel').parentNode.classList.toggle('bad', h.fuel < game.spec.fuelMax * 0.2);
   const risk = !h.grounded && h.airspeed < T.vrsMaxAirspeed && h.sinkRatio > T.vrsEnter * 0.75;
@@ -751,7 +757,7 @@ function hud(dt) {
   if (load) { num('loadName', load.grade ? `Cargo, ${load.grade}` : 'Cargo'); num('load', Math.ceil(load.health) + '%'); $('load').parentNode.classList.toggle('bad', load.health < 50); }
   // Wind over the ground, with an arrow for rising or sinking air.
   const w = game.wind, blow = Math.hypot(w.x, w.z);
-  num('windNow', game.options.wind === 'off' ? 'Wind off' : Math.round(blow * 3.6) + ' km/h' + (w.y > 0.7 ? ' ▲' : w.y < -0.7 ? ' ▼' : ''));
+  num('windNow', game.options.wind === 'off' ? 'Wind off' : speedText(blow) + (w.y > 0.7 ? ' ▲' : w.y < -0.7 ? ' ▼' : ''));
   $('windBox').className = w.y > 0.7 ? 'up' : w.y < -0.7 ? 'down' : '';
 
   const used = h.power / Math.max(1, h.powerLimit);
@@ -762,7 +768,7 @@ function hud(dt) {
   if ((hud.weigh = (hud.weigh ?? 0) - dt) <= 0 || hud.sheet?.of !== game) { hud.weigh = 0.4; hud.can = Math.floor(game.canLift() / 10) * 10; hud.sheet = null; }
   if (!hud.sheet) { hud.sheet = Object.assign(loadSheet(game), { of: game }); drawLoadBar($('liftBar'), $('liftParts'), hud.sheet); }
   const kg = Math.round(game.payload), share = kg / Math.max(1, hud.can);
-  num('craft', AIRCRAFT[game.craft].name); num('lifting', kg ? `${kg} / ${hud.can} kg` : `Lifts ${hud.can} kg`);
+  num('craft', AIRCRAFT[game.craft].name); num('lifting', (kg ? `${mass(kg)} / ` : 'Lifts ') + `${mass(hud.can)} ${massUnit()}`, true);
   $('lifting').parentNode.classList.toggle('bad', share > 1); $('lifting').parentNode.classList.toggle('tight', share > 0.85 && share <= 1);
   num('used', Math.min(199, Math.round(used * 100)) + '%');
 
@@ -828,7 +834,7 @@ function hud(dt) {
   sound.update(h, !game.crashed, warn, game.rain.here);
 
   const long = game.walk ? strapAtHand(game) : 0;
-  $('strap').hidden = !long; if (long) num('strapLong', `${long.toFixed(1)} m`);
+  $('strap').hidden = !long; if (long) num('strapLong', lengthText(long, true), true);
   num('camera', game.walk ? (view.foot.inside ? 'From behind' : 'First person') : { chase: 'First person', cockpit: 'Look down', down: 'Chase view' }[view.mode]);
   document.body.classList.toggle('onfoot', !!game.walk);
   $('out').hidden = !game.canStepOut;
@@ -843,11 +849,11 @@ function hud(dt) {
   const goal = standing(game), all = short.matches ? performance.now() < peek : input.settings.medalList;
   $('medals').hidden = !goal || resultFor > 0;
   if (goal) {
-    const own = all ? wingText(game) : '', key = [game.current.id, goal.medal, goal.now, goal.out, own, all, short.matches].join();
+    const own = all ? wingText(game) : '', key = [game.current.id, goal.medal, goal.now, goal.out, own, all, short.matches, ...Object.values(units)].join();
     if (hud.goal !== key) {
       hud.goal = key;
-      $('medalNow').replaceChildren(dot(goal.medal), short.matches && !all ? MEDALS[goal.medal] : `${MEDALS[goal.medal]} so far${goal.now ? `, ${goal.now}` : ''}${goal.out ? `, ${goal.out}` : ''}`);
-      $('medalRows').replaceChildren(...(all ? goal.rows.map(r => { const s = document.createElement('span'); s.className = r.met ? 'met' : ''; s.append(dot(r.medal), upper(r.text)); return s; }) : []), ...(own ? [Object.assign(document.createElement('span'), { className: 'own', textContent: own })] : []));
+      $('medalNow').replaceChildren(dot(goal.medal), short.matches && !all ? MEDALS[goal.medal] : `${MEDALS[goal.medal]} so far${goal.now ? `, ${inUnits(goal.now)}` : ''}${goal.out ? `, ${inUnits(goal.out)}` : ''}`);
+      $('medalRows').replaceChildren(...(all ? goal.rows.map(r => { const s = document.createElement('span'); s.className = r.met ? 'met' : ''; s.append(dot(r.medal), inUnits(upper(r.text))); return s; }) : []), ...(own ? [Object.assign(document.createElement('span'), { className: 'own', textContent: inUnits(own) })] : []));
     }
   }
   const gauge = game.gauge, more = gauge?.extra;
@@ -873,7 +879,7 @@ function hud(dt) {
     // The readouts beside the helicopter come first: the marker's words move over to their left.
     const by = $('callout').hidden ? null : $('callout').getBoundingClientRect(), hits = by && x + half > by.left && x - half < by.right && y > by.top && y - mk.offsetHeight < by.bottom;
     mk.style.translate = `${hits ? (by.left - half > (tall ? 64 : 244) ? by.left - half : by.right + half) : x}px ${y}px`;
-    num('markText', t.heavy ? `${t.label}, too heavy for the ${AIRCRAFT[game.craft].name}` : t.label); mk.classList.toggle('heavy', !!t.heavy); num('markDist', Math.round(Math.hypot(t.x - (game.walk ?? h).x, t.z - (game.walk ?? h).z)) + ' m');
+    num('markText', t.heavy ? `${t.label}, too heavy for the ${AIRCRAFT[game.craft].name}` : t.label); mk.classList.toggle('heavy', !!t.heavy); num('markDist', lengthText(Math.hypot(t.x - (game.walk ?? h).x, t.z - (game.walk ?? h).z)), true);
   }
   if ((toastFor -= dt) < 0) $('toast').classList.remove('on');
 }

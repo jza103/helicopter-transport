@@ -2,6 +2,17 @@
 // and keeps the older ones. Each line starts with the mission numbers it is about, so it can be read while play-testing.
 export const RELEASES = [
   {
+    version: '0.71', date: '2026-12-31',
+    notes: [
+      'Units: pick metric, imperial or aviation units, or mix your own, under Settings, Units. Speed can be km/h, mph or knots, climb m/s, ft/min or knots, heights and distances meters or feet, weight kg or lb, temperature °C or °F. They count everywhere: gauges, readouts, messages, medals and sliders.',
+      'VR: torque and rotor speed share one gauge. White is torque, green is the rotor, and it turns red when the rotor gets too slow.',
+      'VR: the height gauge has the height above the ground in lit digits, as a radar altimeter shows it, with tenths of a meter below 10 m.',
+      'VR: the climb gauge has 0 at 9 o’clock, so the needle goes up in a climb and down in a descent.',
+      'VR: an artificial horizon in the middle of the panel. The gauge for collective and cyclic moved to a small plate under the right end.',
+      'Every helicopter has a cockpit of its own, in first person and in VR. The Wren is a cream and leather bubble with glass overhead, the Mule a red and canvas workhorse, the Atlas teal steel with bolts and switches overhead, the Bison dark blue with screens instead of dials. Controls, buttons and gauges stay in the same places.',
+    ],
+  },
+  {
     version: '0.70', date: '2026-12-31',
     notes: [
       '123, 124: Robin only gets in at the base. Taken in the air, the call now asks you to land on the base pad first, and it waits for you. Robin can no longer appear beside you mid flight.',

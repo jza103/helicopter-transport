@@ -6,6 +6,7 @@ import { CABINS, insideOf, photographers } from './cabin.js';
 import { STICK, STICK_ARM, STICK_LEAN, LEVER } from './cockpit.js';
 import { has } from './student.js';
 import { AIRCRAFT } from './aircraft.js';
+import { COCKPITS } from './cockpits.js';
 import { C, mat, box, cyl, put, beam, fuse } from './parts.js';
 
 export const FLOOR = -1.14;
@@ -20,9 +21,11 @@ const SKIN = [0xd9a27a, 0x8d5a3c, 0xe8bc98, 0xb57a52], HAIR = [0x3a2a20, 0x1f1b1
 
 /** Seats, floor, walls and roof of one helicopter, as one mesh. The front doors are off and the nose is glass, to see the load by leaning out. */
 function shellOf(craft) {
-  const { left, right, back, seats, nose = 0 } = CABINS[craft], g = new THREE.Group(), dark = mat(C.dark), gray = mat(0x4a555d), cloth = mat(0x6b5a48), trim = mat(AIRCRAFT[craft].look.body);
-  const mid = (left + right) / 2, wide = right - left, front = -0.42, deep = back - front, bar = (a, b, w = 0.03) => beam(g, a, b, w, dark);
-  put(g, box(wide, 0.03, deep, gray), mid, FLOOR, back - deep / 2); put(g, box(wide, 0.04, back + 0.35, gray), mid, ROOF, (back - 0.35) / 2); put(g, box(wide, ROOF - FLOOR, 0.04, gray), mid, (ROOF + FLOOR) / 2, back);
+  const { left, right, back, seats, nose = 0 } = CABINS[craft], look = COCKPITS[craft], g = new THREE.Group(), dark = mat(C.dark), gray = mat(look.walls), floor = mat(look.floor), roof = mat(look.roof), frame = mat(look.frame), cloth = mat(look.cloth), trim = mat(AIRCRAFT[craft].look.body), edge = mat(look.edge), thick = look.bar;
+  const mid = (left + right) / 2, wide = right - left, front = -0.42, deep = back - front, bar = (a, b, w = thick) => beam(g, a, b, w, frame), bubble = look.nose === 'bubble';
+  put(g, box(wide, 0.03, deep, floor), mid, FLOOR, back - deep / 2);
+  // Glass over the head of the Wren's pilot, with one rib across; a roof from the windshield on in all others.
+  const over = bubble ? 0.42 : -0.35; put(g, box(wide, 0.04, back - over, roof), mid, ROOF, (back + over) / 2); if (bubble) for (const x of [left, mid, right]) bar([x, ROOF, 0.42], [x, ROOF, -0.35]); put(g, box(wide, ROOF - FLOOR, 0.04, gray), mid, (ROOF + FLOOR) / 2, back);
   const chair = ({ x, z, face, bench, own }) => {
     const o = put(g, new THREE.Group(), x, 0, z); o.rotation.y = face;
     if (bench) { put(o, box(0.56, 0.05, 0.42, cloth), 0, -0.76, 0); put(o, box(0.56, 0.4, 0.04, cloth), 0, -0.35, 0.2); return; }
@@ -31,15 +34,37 @@ function shellOf(craft) {
   chair({ x: 0, z: 0.06, face: 0, own: true }); // the back of the pilot's own seat is low, to see the people behind it
   seats.forEach(chair);
   // The nose is as wide as the front of a small cabin, also where the hold behind it is wider.
-  const r = right - nose * 0.45, l = left + nose * 0.45, posts = [[r, r - 0.12, right], [l, l + 0.2, left]];
+  const r = right - nose * 0.45, l = left + nose * 0.45, m = (l + r) / 2, posts = [[r, r - 0.12, right], [l, l + 0.2, left]];
+  /** A window post from the roof to the floor. On the bubble it bulges outward. */
+  const post = (x, inner, z, w) => {
+    const a = [x, 0.45, -0.35], b = [inner, -0.34, z], c = [inner, FLOOR, z - (z < -1 ? 0 : 0.07)];
+    if (!bubble) { bar(a, b, w); if (c) bar(b, c, w); return; }
+    const at = t => { const u = 1 - t, v = [x, 0.06, -1.1], e = [inner, FLOOR, -0.98]; return [0, 1, 2].map(i => u * u * a[i] + 2 * u * t * v[i] + t * t * e[i]); }; for (let i = 0; i < 9; i++) bar(at(i / 9), at((i + 1) / 9), w);
+  };
   for (const [x, inner, side] of posts) {
-    bar([x, 0.45, -0.35], [inner, -0.34, -0.98]); bar([inner, -0.34, -0.98], [inner, FLOOR, -1.05]); bar([x, FLOOR, -0.45], [inner, FLOOR, -1.05]); bar([side, FLOOR, back], [side, FLOOR, -0.45], 0.05);
+    post(x, inner, -0.98); bar([x, FLOOR, -0.45], [inner, FLOOR, -1.05]); bar([side, FLOOR, back], [side, FLOOR, -0.45], 0.05);
     bar([side, ROOF, 0.52], [side, FLOOR, 0.52], 0.05); bar([side, ROOF, back - 0.03], [side, FLOOR, back - 0.03], 0.05);
     // Behind the front door the wall comes up to the elbows, with the paint of the outside along its edge.
     const from = 0.52, long = back - from; put(g, box(0.03, 0.46, long, gray), side, FLOOR + 0.23, from + long / 2); put(g, box(0.05, 0.05, long, trim), side, FLOOR + 0.48, from + long / 2); put(g, box(0.04, 0.12, long, gray), side, ROOF - 0.06, from + long / 2);
     for (let z = from + 1.5; z < back - 0.6; z += 1.5) bar([side, ROOF, z], [side, FLOOR, z], 0.045);
   }
-  const m = (l + r) / 2; bar([r, 0.45, -0.35], [l, 0.45, -0.35], 0.04); bar([r - 0.12, FLOOR, -1.05], [l + 0.2, FLOOR, -1.05]); bar([m, 0.45, -0.35], [m, -0.34, -1.12], 0.022); bar([r - 0.12, -0.34, -0.98], [m, -0.34, -1.12], 0.022); bar([l + 0.2, -0.34, -0.98], [m, -0.34, -1.12], 0.022);
+  bar([r, 0.45, -0.35], [l, 0.45, -0.35], thick * 1.2); bar([r - 0.12, FLOOR, -1.05], [l + 0.2, FLOOR, -1.05]); post(m, m, -1.12, thick * 0.75);
+  if (!bubble) { bar([r - 0.12, -0.34, -0.98], [m, -0.34, -1.12], thick * 0.75); bar([l + 0.2, -0.34, -0.98], [m, -0.34, -1.12], thick * 0.75); }
+  if (look.nose === 'plain') { // canvas straps along the roof, and a rolled-up net behind the front seats
+    for (let z = 0.7; z < back; z += 0.45) put(g, box(wide, 0.025, 0.07, cloth), mid, ROOF - 0.03, z); put(g, cyl(0.05, 0.05, 0.7, cloth, 8), mid, ROOF - 0.09, 0.5).rotation.z = Math.PI / 2;
+  }
+  if (look.nose === 'heavy' || look.nose === 'wide') {
+    // Switches over the head, between the two seats, and a second row of windows above the eyes.
+    const o = put(g, new THREE.Group(), m, ROOF - 0.075, -0.06); o.rotation.x = 0.3; put(o, box(0.4, 0.05, 0.5, mat(look.hood))); const lamps = [C.red, 0xf2c230, 0x58c777, 0x7fd0e8, 0xf7ecd8].map(c => mat(c));
+    for (let i = 0; i < 5; i++) for (let k = 0; k < 5; k++) put(o, box(0.03, 0.018, 0.03, (i * 3 + k) % 4 ? dark : lamps[(i + k * 2) % 5]), (i - 2) * 0.07, -0.032, (k - 2) * 0.085);
+    const t = 0.24, y = 0.45 - 0.79 * t, z = -0.35 - 0.63 * t; bar([r - 0.12 * t, y, z], [m, y, -0.35 - 0.77 * t], thick * 0.7); bar([l + 0.2 * t, y, z], [m, y, -0.35 - 0.77 * t], thick * 0.7);
+  }
+  if (look.nose === 'heavy') for (const [x, , side] of posts) { const s = side < 0 ? 1 : -1; bar([x + s * 0.02, 0.3, -0.3], [x + s * 0.02, 0.02, -0.3], 0.022); for (let z = 0.7; z < back; z += 0.3) put(g, box(0.06, 0.03, 0.03, edge), side, FLOOR + 0.38, z); }
+  if (look.nose === 'wide') {
+    // The nose is closed below the windshield on the far side, and light runs along the roof of the hold.
+    put(g, box(m - l - 0.2, 0.34, 0.03, frame), (m + l + 0.2) / 2, -0.53, -1.02); post((l * 2 + m) / 3, (l * 2 + m) / 3 + 0.08, -1.03, thick * 0.6);
+    const glow = mat(0xffffff); for (const x of [left + 0.12, right - 0.12]) put(g, box(0.05, 0.02, back - 1, glow), x, ROOF - 0.03, back / 2 + 0.4);
+  }
   bar([0.2, FLOOR + 0.08, -0.9], [-0.2, FLOOR + 0.08, -0.9], 0.03);
   fuse(g); const one = g.children.at(-1); one.material.emissive.set(0x0b0d0f); return one;
 }
@@ -75,7 +100,7 @@ export class CabinView {
     if (cat > 0) this.snowcat(cat);
     // An empty seat beside the pilot, or a teacher or a student in it, keeps its controls. For passengers they are taken out, as in real helicopters.
     if (!people.some(p => p.seat === 0 && !['teacher', 'student'].includes(p.kind))) { this.controls(seats[0].x, hands); this.mark(seats[0].x, -0.7, -0.3); }
-    if (!vr) { this.controls(0, hands); this.mark(0, -0.7, -0.3); this.box(null, -0.42, -0.86, -0.98, 0.75, 0.2, 0.2, C.dark); this.box(null, -0.42, -0.74, -0.95, 0.8, 0.03, 0.28, 0x4a555d); }
+    if (!vr) { this.controls(0, hands); this.mark(0, -0.7, -0.3); this.box(null, -0.42, -0.86, -0.98, 0.75, 0.2, 0.2, COCKPITS[craft].panel); this.box(null, -0.42, -0.74, -0.95, 0.8, 0.03, 0.28, COCKPITS[craft].hood); this.box(null, -0.42, -0.755, -0.805, 0.8, 0.012, 0.012, COCKPITS[craft].edge); }
     this.bounds.getBoundingSphere(this.reach); this.reach.radius += 0.75; this.boxes.end(this.reach); this.balls.end(this.reach);
   }
 

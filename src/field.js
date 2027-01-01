@@ -258,7 +258,7 @@ function driftLayer(l, dt) {
 }
 const airNow = (g, f) => {
   const high = wash(g).high, now = airTemp(f, high), good = inLayer(f, high) >= 0.5, moving = Math.abs(g.heli.vy) > 0.5, warmer = airTemp(f, high + Math.sign(g.heli.vy)) > now;
-  return { text: now.toFixed(1) + '°', good, share: clamp((now + 3) / (HEART + 3), 0, 1), say: good ? 'Warm. Hold this height' : !moving ? 'Too cold. Climb or descend' : warmer ? 'Getting warmer' : 'Getting colder' };
+  return { text: now.toFixed(1) + ' °C', good, share: clamp((now + 3) / (HEART + 3), 0, 1), say: good ? 'Warm. Hold this height' : !moving ? 'Too cold. Climb or descend' : warmer ? 'Getting warmer' : 'Getting colder' };
 };
 const newLayer = () => { const [low, high] = layerSpan(), mid = low + Math.random() * (high - low); return { mid, goal: mid, wait: 45 + Math.random() * 20 }; };
 const frost = {
@@ -285,7 +285,7 @@ const frost = {
   target(g, f) {
     if (!f.begun) return { x: ORCHARD.x, z: ORCHARD.z, y: ORCHARD.y + 10, label: 'Orchard' };
     const b = f.blocks.reduce((a, b) => (b.temp < a.temp ? b : a));
-    return { x: b.x, y: b.y + 3, z: b.z, label: `Coldest, ${b.temp.toFixed(1)}°` };
+    return { x: b.x, y: b.y + 3, z: b.z, label: `Coldest, ${b.temp.toFixed(1)} °C` };
   },
   brief(g, f) {
     if (!f.begun) return 'Frost is coming to the orchard. A layer of warmer air floats somewhere above the trees. Find it and push it down.';

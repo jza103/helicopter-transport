@@ -1,6 +1,7 @@
 // Everything the Tune screen can change, with its range and a plain description.
 // Values are stored in the units of tuning.js; ranges are in the units shown, which
 // are the stored value times `scale`.
+import { unitOf } from './units.js';
 import { TUNE } from './tuning.js';
 
 const DEG = 180 / Math.PI;
@@ -360,9 +361,10 @@ export const applyFlight = tune => Object.assign(TUNE, tune.flight);
 export function usePreset(tune, id) { tune.flight = { ...DEFAULTS.flight, ...PRESETS.find(p => p.id === id).flight }; }
 export const presetOf = tune => PRESETS.find(p => Object.keys(DEFAULTS.flight).every(k => tune.flight[k] === (p.flight[k] ?? DEFAULTS.flight[k])))?.id ?? 'custom';
 
+/** A value as its slider shows it, in the player's units. */
 export function show(item, v) {
-  const n = v * item.scale, digits = Math.min(2, Math.max(0, -Math.floor(Math.log10(item.step) + 1e-9)));
-  return n.toFixed(digits) + (item.unit ? (/^[°%×]/.test(item.unit) ? '' : ' ') + item.unit : '');
+  const [unit, k] = unitOf(item.unit, `${item.name} ${item.about}`), n = v * item.scale * k, digits = Math.min(2, Math.max(0, -Math.floor(Math.log10(item.step * k) + 1e-9)));
+  return n.toFixed(digits) + (unit ? (/^[°%×]/.test(unit) ? '' : ' ') + unit : '');
 }
 
 /** Stick or trigger travel to output: dead zone, then curve, then sensitivity. */
