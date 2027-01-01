@@ -64,7 +64,7 @@ Open the page in the browser of a Quest 3, or in Chrome or Edge on a computer wi
 - White on the torque gauge is torque, green is rotor speed. The climb gauge has 0 at 9 o'clock. The digits in the height gauge are the height above the ground.
 - Left of the climb gauge, the input gauge shows the collective from bottom to top and the cyclic from above, forward up. White is what you give, blue is the trim.
 - Pause, Settings, VR gauge layout lets you put the gauges where you want them: reach for one or point at it, squeeze, move it and let go. It starts in the FAA standard order.
-- Not sure whether the controls are too sensitive or you need practice? Pause, Settings, VR calibration guide, in the headset, measures how still your hands are, how far they reach, and how quickly you hit targets with your own setting, a finer one and a coarser one. Then it suggests settings, which you can take one by one and put back.
+- Not sure whether the controls are too sensitive or you need practice? Pause, Settings, VR calibration guide, in the headset, measures how still your hands are, how far they reach, and how closely you follow a moving dot with your own setting, finer ones and a coarser one. Then it suggests settings, which you can take one by one and put back.
 - To press a cockpit button, put a fingertip on it and pull the trigger. The orange and blue ones beside the collective set its height and the seat's.
 - The panel carries what you need in flight: the strip on top shows what to do now or a warning, the screen below it fuel, load, how far the job is and the last message. The compass has a gold mark for the target and blue waves for where the swell comes from.
 - The tablet comes with the menus. The Tablet button on the panel keeps it in view while you fly. Touch it or point at it, and pull a trigger. The Screen button hides the second screen.
@@ -158,7 +158,7 @@ Pause, Settings, then Tune the feel, has presets and a slider for almost everyth
 | `src/cockpitview.js` | VR: the cockpit around the pilot, its gauges, buttons and screens, and the hands |
 | `src/cabin.js` | Where the pilot's eyes and the seats are in each helicopter, who sits in them, and what tourists do at a photo stop |
 | `src/panel.js`, `src/gaugepanel.js` | Where the gauges stand on the VR panel: the two layouts, moving gauges by hand or with a pointer; the screen for it |
-| `src/calibrate.js`, `src/calibratepanel.js`, `src/calibrateview.js` | The VR calibration guide: measuring the player's hands and what it suggests; its screen; the sign and the targets in the cockpit |
+| `src/calibrate.js`, `src/calibratepanel.js`, `src/calibrateview.js` | The VR calibration guide: measuring the player's hands and what it suggests; its screen; the sign and the dot to follow in the cockpit |
 | `src/cockpits.js` | What makes each helicopter's cockpit its own: paint, window frames, panel and gauges |
 | `src/gauges.js` | The scales of the cockpit gauges in every unit, where their needles point, and the digits of the radar altimeter |
 | `src/units.js` | Units of measure: what can be picked, and turning every readout and text into them |

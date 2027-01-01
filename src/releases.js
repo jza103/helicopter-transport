@@ -2,6 +2,16 @@
 // and keeps the older ones. Each line starts with the mission numbers it is about, so it can be read while play-testing.
 export const RELEASES = [
   {
+    version: '0.82', date: '2027-01-01',
+    notes: [
+      'VR calibration, fixed: the reach tests moved on after eight seconds, before you had been to all sides, and then advised a travel as short as the little you had moved. That is why the cyclic and the pedals became far too sensitive. Now only you end these tests, with A or X, and the sign shows how far you have been to each side.',
+      'VR calibration: reach no longer makes a control more sensitive, unless less than half of its travel is in easy reach. Hovering and slowing down need about a third.',
+      'VR calibration, too sensitive or not: follow a moving dot instead of hitting rings. It moves as the coach moves the controls, small and slow in a hover, larger while slowing down, then small again. Only how closely and steadily you follow counts, not speed.',
+      'VR calibration: every setting gets a round of 42 seconds, and the first 12 are only for getting used to it. As long as a finer setting clearly helps, the next round tries one finer still. Before it advises a change you fly your own setting once more.',
+      'VR calibration: Put the standard settings back, in the guide, undoes the sensitivity, dead zones and smoothing of all three controls in one press.',
+    ],
+  },
+  {
     version: '0.81', date: '2027-01-01',
     notes: [
       'Settings, Controls has been reorganized. Each tab is now grouped by what you are setting, such as Cyclic, Pedals, Collective or Mirror, with the switches and sliders for it together. The same groups show in the settings while flying.',
