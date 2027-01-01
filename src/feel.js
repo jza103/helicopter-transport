@@ -242,9 +242,12 @@ export const GROUPS = [
     p('pourRate', 'Concrete pours', 30, 300, 5, 'kg/s', 'How fast the skip fills under the mixer and empties over a pier. Slower means a longer steady hover.'),
     p('concreteSets', 'Concrete sets in', 40, 300, 10, 's', 'How long you have from the mixer until the concrete in the skip is hard and wasted.'),
   ] },
-  { id: 'messages', set: 'feel', name: 'Messages on screen', items: [
+  // The device tabs of the Controls screen, one group for each part of the controls (SECTIONS in menu.js).
+  { id: 'flying', set: 'feel', name: 'Flying', items: [] },
+  { id: 'screen', set: 'feel', name: 'On screen', items: [
     p('messageTime', 'Messages stay for', 0.5, 3, 0.1, '×', 'How long pop-up messages stay on screen. Every message is also kept under Pause, Messages.'),
   ] },
+  { id: 'camera', set: 'feel', name: 'Camera', items: [] },
   { id: 'slingview', set: 'feel', name: 'Sling view', items: [
     p('slingSize', 'Sling view size', 0.7, 1.6, 0.05, '%', 'How big the second view is on screen. Small screens limit it.', 100),
     p('slingWidth', 'Game camera: width of view', 3, 14, 0.5, 'm', 'How much shows to each side of the load. Lower zooms in on the load, higher shows more of what is around it.'),
@@ -252,30 +255,37 @@ export const GROUPS = [
     p('mirrorWide', 'Mirror: how much it shows', 30, 110, 5, '°', 'A rounder mirror shows more, but makes the load look smaller and further away.'),
     p('mirrorTilt', 'Mirror: tilt', 0, 60, 1, '°', 'Zero faces straight down. Higher tilts it back towards the skids and belly. Forward is down in the mirror, and it leans with the helicopter.'),
   ] },
-  { id: 'triggers', set: 'feel', name: 'Trigger pressure (DualSense)', items: [
-    p('triggerForce', 'Trigger pressure', 0, 1, 0.05, '%', 'How hard the triggers push against your finger while they fly the tail rotor. It stiffens as you pull. Zero lets them move freely.', 100),
-    p('triggerLink', 'Linked triggers', 0, 1, 0.05, '%', 'Real pedals are joined, so pushing one moves the other. This is how much pulling one trigger stiffens the other.', 100),
-  ] },
-  { id: 'pad', set: 'feel', name: 'Controller feel', curves: [['Cyclic', 'padCyclic'], ['Tail rotor', 'padPedal'], ['Collective', 'padLever']], items: [
+  { id: 'padcyclic', set: 'feel', name: 'Cyclic', curves: [['Cyclic', 'padCyclic']], items: [
     p('padCyclicSens', 'Cyclic sensitivity', 0.2, 1.5, 0.05, '%', 'Output at full stick. Below 100% you never reach full tilt.', 100),
     p('padCyclicCurve', 'Cyclic curve', 1, 4, 0.1, '', '1 is a straight line. Higher is finer near the center and steeper at the edge.'),
     p('padCyclicDead', 'Cyclic dead zone', 0, 0.4, 0.01, '%', 'Stick movement near the center that is ignored. Raise it if the helicopter drifts with the stick released.', 100),
+    p('padSmooth', 'Stick smoothing', 0, 0.5, 0.02, 's', 'Softens quick cyclic movements. Too much feels laggy.'),
+    p('padTrimStep', 'D-pad trim speed', 0.05, 1, 0.05, '/s', 'How fast the D-pad nudges the cyclic trim.'),
+  ] },
+  { id: 'padpedals', set: 'feel', name: 'Tail rotor', curves: [['Tail rotor', 'padPedal']], items: [
     p('padPedalSens', 'Tail rotor sensitivity', 0.2, 1.5, 0.05, '%', 'Output with the trigger fully pulled.', 100),
     p('padPedalCurve', 'Tail rotor curve', 1, 4, 0.1, '', '1 is a straight line. Higher is finer for small pulls.'),
     p('padPedalDead', 'Tail rotor dead zone', 0, 0.4, 0.01, '%', 'Trigger travel that is ignored at the start of the pull.', 100),
     p('padPedalRamp', 'Tail rotor on buttons', 0.5, 8, 0.1, '/s', 'Only when the tail rotor is on plain buttons: how fast pedal builds while you hold one.'),
+    p('padPedalStep', 'D-pad tail rotor speed', 0.02, 1, 0.02, '/s', 'How fast D-pad left and right nudge the tail rotor. Low is best for tiny corrections.'),
+  ] },
+  { id: 'padlever', set: 'feel', name: 'Collective', curves: [['Collective', 'padLever']], items: [
     p('padLeverSens', 'Collective speed', 0.1, 1.5, 0.05, 'of range/s', 'How fast the collective moves at full input. One second at 1 takes it from bottom to top.'),
     p('padLeverCurve', 'Collective curve', 1, 4, 0.1, '', 'Only for triggers and sticks. Higher is finer for small inputs.'),
     p('padLeverDead', 'Collective dead zone', 0, 0.4, 0.01, '%', 'Only for triggers and sticks.', 100),
     p('padLeverStart', 'Bumper tap size', 0.02, 0.6, 0.02, 'of range/s', 'Only for buttons: collective speed at the moment you press. Lower gives finer taps.'),
     p('padLeverRamp', 'Bumper build-up', 0, 3, 0.1, 's', 'Only for buttons: how long you hold before the collective reaches full speed.'),
-    p('padSmooth', 'Stick smoothing', 0, 0.5, 0.02, 's', 'Softens quick cyclic movements. Too much feels laggy.'),
-    p('padTrimStep', 'D-pad trim speed', 0.05, 1, 0.05, '/s', 'How fast the D-pad nudges the cyclic trim.'),
-    p('padPedalStep', 'D-pad tail rotor speed', 0.02, 1, 0.02, '/s', 'How fast D-pad left and right nudge the tail rotor. Low is best for tiny corrections.'),
+  ] },
+  { id: 'padcamera', set: 'feel', name: 'Camera', items: [
     p('lookSpeed', 'Camera speed', 0.5, 6, 0.1, '', 'How fast the camera turns at full stick.'),
     p('lookCurve', 'Camera curve', 1, 4, 0.1, '', 'Higher is slower near the center.'),
   ] },
-  { id: 'touch', set: 'feel', name: 'Touch feel', curves: [['Cyclic', 'touchCyclic'], ['Tail rotor', 'touchPedal']], items: [
+  { id: 'triggers', set: 'feel', name: 'Triggers', items: [
+    p('triggerForce', 'Trigger pressure', 0, 1, 0.05, '%', 'How hard the triggers push against your finger while they fly the tail rotor. It stiffens as you pull. Zero lets them move freely.', 100),
+    p('triggerLink', 'Linked triggers', 0, 1, 0.05, '%', 'Real pedals are joined, so pushing one moves the other. This is how much pulling one trigger stiffens the other.', 100),
+  ] },
+  { id: 'assist', set: 'feel', name: 'Flying help', items: [] },
+  { id: 'touch', set: 'feel', name: 'Touch', curves: [['Cyclic', 'touchCyclic'], ['Tail rotor', 'touchPedal']], items: [
     p('touchCyclicSens', 'Cyclic sensitivity', 0.2, 1.5, 0.05, '%', 'Output with your thumb at the edge of the circle.', 100),
     p('touchCyclicCurve', 'Cyclic curve', 1, 4, 0.1, '', '1 is a straight line. Higher is finer near the center.'),
     p('touchCyclicDead', 'Cyclic dead zone', 0, 0.4, 0.01, '%', 'Thumb movement near the center that is ignored.', 100),
@@ -286,42 +296,50 @@ export const GROUPS = [
     p('touchPedalCurve', 'Tail rotor curve', 1, 4, 0.1, '', 'Higher is finer for small sideways movements.'),
     p('touchPedalDead', 'Tail rotor dead zone', 0, 0.6, 0.02, '%', 'Sideways movement that is ignored, so sliding the collective does not turn you.', 100),
   ] },
-  { id: 'vr', set: 'feel', name: 'VR: cyclic and pedals', items: [
-    p('vrReach', 'Cyclic: hand travel for full stick', 5, 30, 1, 'cm', 'How far you move your hand, forward or to a side, for full cyclic. Longer is finer. In a Black Hawk it is about 13 cm.', 100),
-    p('vrCyclicCurve', 'Cyclic curve', 1, 4, 0.1, '', '1 is a straight line. Higher is finer near the center.'),
-    p('vrCyclicDead', 'Cyclic dead zone', 0, 0.3, 0.01, '%', 'Movement near the center that is ignored.', 100),
-    p('vrSmooth', 'Cyclic smoothing', 0, 0.3, 0.01, 's', 'Softens shaky hands. Too much feels laggy.'),
-    p('vrTwist', 'Pedals: twist for full pedal', 15, 70, 1, '°', 'How far you twist the stick, like a jar lid, for full tail rotor. More is finer.'),
-    p('vrTwistDead', 'Pedals: twist that is ignored', 0, 15, 0.5, '°', 'Keeps the nose still while you only move the stick.'),
-    p('vrTwistCurve', 'Pedal curve', 1, 4, 0.1, '', '1 is a straight line. Higher is finer for small twists.'),
-    p('vrStickHigh', 'Cyclic: height', -30, 30, 1, 'cm', 'Moves the stick up or down.', 100),
-    p('vrStickFeel', 'Cyclic: forces you feel', 0, 2, 0.1, '%', 'How strongly the controller stands in for the forces on a real stick: a light rub where friction holds it, or taps that get faster as the spring of force trim stretches. Zero is off.', 100),
-    p('vrTilt', 'Cyclic by wrist: lean for full stick', 10, 60, 1, '°', 'Only when the cyclic follows your wrist: how far you lean it for full cyclic. More is finer.'),
-    p('vrSlide', 'Cyclic by wrist: moving your hand counts', 0, 1, 0.05, '%', 'Only when the cyclic follows your wrist: how much moving your whole hand counts as well.', 100),
-  ] },
-  { id: 'vrlever', set: 'feel', name: 'VR: collective and seat', items: [
-    p('vrTravel', 'Collective: travel', 12, 50, 1, 'cm', 'How far you pull from the bottom to full collective. Longer is finer.', 100),
-    p('vrLeverDead', 'Collective: dead zone', 0, 2, 0.1, 'cm', 'How far your hand may move before the collective follows. It keeps the collective still in a hand that is not. Too much feels loose.', 100),
-    p('vrLeverHigh', 'Collective: height', -30, 30, 1, 'cm', 'Moves the collective up or down to suit your chair and arms. The orange buttons beside it do the same.', 100),
-    p('vrPedalTrim', 'Pedal trim speed', 0.02, 1, 0.02, '/s', 'How fast the thumbstick of the hand on the collective trims the pedals.'),
-    p('vrAimSpeed', 'Light and camera: turning speed', 10, 180, 5, '°/s', 'How fast the light or camera turns at full thumbstick, with the trigger on the collective pulled. A light push is much slower.'),
-    p('vrSeatUp', 'Seat: height', -30, 30, 1, 'cm', 'Raises or lowers you in the cockpit. The blue buttons beside the collective do the same.', 100),
-    p('vrSeatBack', 'Seat: back', -30, 30, 1, 'cm', 'Moves you away from the panel, or closer to it.', 100),
-  ] },
-  { id: 'vrmore', set: 'feel', name: 'VR: vibration, walking and mirror', items: [
-    p('vrScreen', 'Second screen: size', 0.6, 1.6, 0.1, '%', 'How large the screen beside the panel is. It is only there while it has something to show.', 100),
-    p('vrHaptic', 'Vibration', 0, 2.5, 0.1, '%', 'How strongly the controllers shake: clicks as controls move, stops, buttons and warnings. In the cockpit: hold Y on the collective and move its thumbstick.', 100),
-    p('vrTurn', 'On foot: turning speed', 45, 540, 15, '°/s', 'How fast you turn at full thumbstick when you walk around.'),
-    p('vrTurnCurve', 'On foot: turning curve', 1, 4, 0.1, '', '1 is a straight line. Higher turns slower for a small push, and as fast at full.'),
-    p('vrMirrorUp', 'Mirror: tilt', -40, 40, 1, '°', 'Turns the mirror outside up or down. Zero shows the belly and what hangs below. The blue knob in the cockpit does the same.'),
-    p('vrMirrorSide', 'Mirror: turn', -40, 40, 1, '°', 'Turns the mirror outside to the left or right.'),
-    p('vrMirrorWide', 'Mirror: how much it shows', 30, 110, 5, '°', 'A rounder mirror shows more, but makes the load look smaller and further away.'),
-  ] },
-  { id: 'keys', set: 'feel', name: 'Keyboard feel', items: [
+  { id: 'keys', set: 'feel', name: 'Keyboard', items: [
     p('keyCyclicSens', 'Cyclic strength', 0.2, 1, 0.05, '%', 'Cyclic while an arrow key is held.', 100),
     p('keyCyclicRamp', 'Cyclic and pedal build-up', 0.5, 8, 0.1, '/s', 'How fast cyclic and pedal grow while a key is held.'),
     p('keyCyclicBack', 'Return to center', 0.5, 12, 0.1, '/s', 'How fast they return when you let go.'),
     p('keyLeverSens', 'Collective speed', 0.05, 1, 0.01, 'of range/s', 'How fast W and S move the collective.'),
+  ] },
+  { id: 'vrcyclic', set: 'feel', name: 'Cyclic', items: [
+    p('vrReach', 'Cyclic: hand travel for full stick', 5, 30, 1, 'cm', 'How far you move your hand, forward or to a side, for full cyclic. Longer is finer. In a Black Hawk it is about 13 cm.', 100),
+    p('vrTilt', 'Cyclic by wrist: lean for full stick', 10, 60, 1, '°', 'Only when the cyclic follows your wrist: how far you lean it for full cyclic. More is finer.'),
+    p('vrSlide', 'Cyclic by wrist: moving your hand counts', 0, 1, 0.05, '%', 'Only when the cyclic follows your wrist: how much moving your whole hand counts as well.', 100),
+    p('vrCyclicCurve', 'Cyclic curve', 1, 4, 0.1, '', '1 is a straight line. Higher is finer near the center.'),
+    p('vrCyclicDead', 'Cyclic dead zone', 0, 0.3, 0.01, '%', 'Movement near the center that is ignored.', 100),
+    p('vrSmooth', 'Cyclic smoothing', 0, 0.3, 0.01, 's', 'Softens shaky hands. Too much feels laggy.'),
+    p('vrStickHigh', 'Cyclic: height', -30, 30, 1, 'cm', 'Moves the stick up or down.', 100),
+    p('vrStickFeel', 'Cyclic: forces you feel', 0, 2, 0.1, '%', 'How strongly the controller stands in for the forces on a real stick: a light rub where friction holds it, or taps that get faster as the spring of force trim stretches. Zero is off.', 100),
+  ] },
+  { id: 'vrpedals', set: 'feel', name: 'Pedals', items: [
+    p('vrTwist', 'Pedals: twist for full pedal', 15, 70, 1, '°', 'How far you twist the stick, like a jar lid, for full tail rotor. More is finer.'),
+    p('vrTwistDead', 'Pedals: twist that is ignored', 0, 15, 0.5, '°', 'Keeps the nose still while you only move the stick.'),
+    p('vrTwistCurve', 'Pedal curve', 1, 4, 0.1, '', '1 is a straight line. Higher is finer for small twists.'),
+    p('vrPedalTrim', 'Pedal trim speed', 0.02, 1, 0.02, '/s', 'How fast the thumbstick of the hand on the collective trims the pedals.'),
+  ] },
+  { id: 'vrlever', set: 'feel', name: 'Collective', items: [
+    p('vrTravel', 'Collective: travel', 12, 50, 1, 'cm', 'How far you pull from the bottom to full collective. Longer is finer.', 100),
+    p('vrLeverDead', 'Collective: dead zone', 0, 2, 0.1, 'cm', 'How far your hand may move before the collective follows. It keeps the collective still in a hand that is not. Too much feels loose.', 100),
+    p('vrLeverHigh', 'Collective: height', -30, 30, 1, 'cm', 'Moves the collective up or down to suit your chair and arms. The orange buttons beside it do the same.', 100),
+  ] },
+  { id: 'vrhands', set: 'feel', name: 'Hands and buttons', items: [
+    p('vrHaptic', 'Vibration', 0, 2.5, 0.1, '%', 'How strongly the controllers shake: clicks as controls move, stops, buttons and warnings. In the cockpit: hold Y on the collective and move its thumbstick.', 100),
+  ] },
+  { id: 'vrseat', set: 'feel', name: 'Seat, screens and light', items: [
+    p('vrSeatUp', 'Seat: height', -30, 30, 1, 'cm', 'Raises or lowers you in the cockpit. The blue buttons beside the collective do the same.', 100),
+    p('vrSeatBack', 'Seat: back', -30, 30, 1, 'cm', 'Moves you away from the panel, or closer to it.', 100),
+    p('vrScreen', 'Second screen: size', 0.6, 1.6, 0.1, '%', 'How large the screen beside the panel is. It is only there while it has something to show.', 100),
+    p('vrAimSpeed', 'Light and camera: turning speed', 10, 180, 5, '°/s', 'How fast the light or camera turns at full thumbstick, with the trigger on the collective pulled. A light push is much slower.'),
+  ] },
+  { id: 'vrmirror', set: 'feel', name: 'Mirror', items: [
+    p('vrMirrorUp', 'Mirror: tilt', -40, 40, 1, '°', 'Turns the mirror outside up or down. Zero shows the belly and what hangs below. The blue knob in the cockpit does the same.'),
+    p('vrMirrorSide', 'Mirror: turn', -40, 40, 1, '°', 'Turns the mirror outside to the left or right.'),
+    p('vrMirrorWide', 'Mirror: how much it shows', 30, 110, 5, '°', 'A rounder mirror shows more, but makes the load look smaller and further away.'),
+  ] },
+  { id: 'vrfoot', set: 'feel', name: 'On foot', items: [
+    p('vrTurn', 'On foot: turning speed', 45, 540, 15, '°/s', 'How fast you turn at full thumbstick when you walk around.'),
+    p('vrTurnCurve', 'On foot: turning curve', 1, 4, 0.1, '', '1 is a straight line. Higher turns slower for a small push, and as fast at full.'),
   ] },
 ];
 
@@ -333,6 +351,34 @@ export const FEEL_DEFAULTS = {
   messageTime: 1, slingSize: 1, slingWidth: 6.5, slingAngle: 0, mirrorWide: 60, mirrorTilt: 22,
   keyCyclicSens: 1, keyCyclicRamp: 1.8, keyCyclicBack: 5, keyLeverSens: 0.26,
 };
+/** Held part way: a trigger or half a stick. A button is only on or off. */
+const analog = token => /^(a|b6$|b7$)/.test(token ?? '');
+const pedalsAnalog = s => analog(s.bind.pedalL) && analog(s.bind.pedalR);
+/**
+ * When a setting does anything, going by the other choices. One that does nothing is left off every screen; its value
+ * is kept. A setting that is not listed always counts. `now.vr`: the headset is on. `now.dual`: a DualSense is connected.
+ */
+const WHEN = {
+  centerShift: s => s.realCenter,
+  noseCue: (s, now) => !now.vr, cockpitLevel: (s, now) => !now.vr, invertX: (s, now) => !now.vr, invertY: (s, now) => !now.vr,
+  slingMirror: (s, now) => s.slingView && !now.vr, // the cockpit screen has no mirror
+  slingSize: (s, now) => s.slingView && !now.vr,
+  slingWidth: (s, now) => s.slingView && (now.vr || !s.slingMirror), slingAngle: (s, now) => s.slingView && (now.vr || !s.slingMirror),
+  mirrorWide: (s, now) => s.slingView && s.slingMirror && !now.vr, mirrorTilt: (s, now) => s.slingView && s.slingMirror && !now.vr,
+  dpadPedals: s => !s.assistPad, padPedalStep: s => !s.assistPad && s.dpadPedals,
+  padPedalCurve: pedalsAnalog, padPedalDead: pedalsAnalog, padPedalRamp: s => !pedalsAnalog(s),
+  padLeverCurve: s => analog(s.bind.colUp) || analog(s.bind.colDown), padLeverDead: s => analog(s.bind.colUp) || analog(s.bind.colDown),
+  padLeverStart: s => !(analog(s.bind.colUp) && analog(s.bind.colDown)), padLeverRamp: s => !(analog(s.bind.colUp) && analog(s.bind.colDown)),
+  triggerForce: (s, now) => now.dual && s.bind.pedalL === 'b6' && s.bind.pedalR === 'b7',
+  triggerLink: (s, now) => now.dual && s.bind.pedalL === 'b6' && s.bind.pedalR === 'b7',
+  vrReach: s => !s.vrWrist, vrTilt: s => s.vrWrist, vrSlide: s => s.vrWrist,
+  vrStickFeel: s => s.tune.feel.vrHaptic > 0,
+  vrPedalTrim: s => !s.assistVR,
+  vrTurn: s => !s.vrSnap, vrTurnCurve: s => !s.vrSnap,
+  vrMirrorUp: s => s.vrMirror, vrMirrorSide: s => s.vrMirror, vrMirrorWide: s => s.vrMirror,
+};
+export const applies = (key, settings, now = {}) => !WHEN[key] || !!WHEN[key](settings, now);
+
 const items = GROUPS.flatMap(g => g.items.map(i => ({ ...i, set: g.set })));
 export const DEFAULTS = {
   flight: Object.fromEntries(items.filter(i => i.set === 'flight').map(i => [i.key, TUNE[i.key]])),

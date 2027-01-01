@@ -2,6 +2,15 @@
 // and keeps the older ones. Each line starts with the mission numbers it is about, so it can be read while play-testing.
 export const RELEASES = [
   {
+    version: '0.81', date: '2027-01-01',
+    notes: [
+      'Settings, Controls has been reorganized. Each tab is now grouped by what you are setting, such as Cyclic, Pedals, Collective or Mirror, with the switches and sliders for it together. The same groups show in the settings while flying.',
+      'A setting that does nothing with your other choices is now hidden. For example, VR shows hand travel when the cyclic follows your hand, and the wrist settings only when it follows your wrist. Your values are kept and come back with the setting.',
+      'Also hidden when they do nothing: on-foot turning speed with turning in steps, mirror sliders with the mirror folded away, sling view settings with the view off, trigger pressure without a DualSense, and controller sliders that only work with triggers or only with buttons.',
+      'Tune the feel now has two headings, one for the helicopter and the air and one for the jobs.',
+    ],
+  },
+  {
     version: '0.80', date: '2027-01-01',
     notes: [
       'New option: Settings, Controls, General, Cyclic in the middle. Set it to As in a real helicopter and the middle of the stick no longer holds you level. The place that does moves while you fly, so find it by watching the horizon. It works on every device and is off at first.',

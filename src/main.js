@@ -209,13 +209,13 @@ const guide = (vr.app.guide = new Calibration(input, vr.pit, () => { saveControl
 const enterVR = () => vr.start().catch(e => report(`VR did not start: ${e.message}`));
 for (const id of ['goVR', 'pauseVR']) $(id).onclick = enterVR;
 canVR().then(yes => { for (const id of ['goVR', 'pauseVR']) $(id).hidden = !yes; });
-const menu = new ControlsMenu($('bindings'), $('controlTabs'), $('padNote'), input, () => { saveControls(); tuner?.save(); });
+const menu = new ControlsMenu($('bindings'), $('controlTabs'), $('padNote'), input, () => { saveControls(); tuner?.save(); }, () => vr.on);
 let mirrorWas = null; // the mirror settings before a drill switched them (showMirror)
 function saveControls() {
   const was = JSON.stringify(units); useUnits(input.settings.units); if (JSON.stringify(units) !== was) { drawn = null; $('notes').replaceChildren(); }
   controls.set({ ...packControls(input.settings), ...mirrorWas }); thumbs(); showStyle(); }
 let tuner = null;
-tuner = new TuneMenu($('tuneList'), input, () => { saveControls(); menu.show(); live?.refresh(); }, { triggers: () => menu.dualButton() });
+tuner = new TuneMenu($('tuneList'), input, () => { saveControls(); menu.show(); live?.refresh(); }, { triggers: () => menu.dualButton() }, () => vr.on);
 let live = null;
 menu.adopt(tuner);
 let tuning = false; // flying from the Tune screen, so pausing goes back to it

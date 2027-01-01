@@ -7,7 +7,7 @@
 import { trimmed } from './controls.js';
 import { PANEL_Z } from './panel.js';
 import { AIRCRAFT } from './aircraft.js';
-import { FEEL_DEFAULTS, GROUPS, respond } from './feel.js';
+import { FEEL_DEFAULTS, GROUPS, respond, applies } from './feel.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -30,8 +30,6 @@ export const ADJUSTS = {
   lever: ['vrHaptic', 'vrTravel', 'vrLeverDead', 'vrLeverHigh', 'vrPedalTrim', 'vrAimSpeed', 'vrSeatUp', 'vrSeatBack', 'vrScreen'].map(item),
   foot: ['vrTurn', 'vrTurnCurve', 'vrHaptic'].map(item),
 };
-
-const BY_WRIST = ['vrTilt', 'vrSlide']; // these do nothing while the cyclic follows the hand
 
 /** The buttons in the cockpit: a fingertip on one, then the trigger. `set` moves something for as long as the trigger stays pulled. */
 export const BUTTONS = [
@@ -343,7 +341,7 @@ export class Cockpit {
   straight(side) { this.lamp = { yaw: 0, pitch: -0.3 }; this.aimed = this.ahead = true; this.pulse(side, 0.6, 35); }
 
   /* ---- Changing settings in flight ---- */
-  startAdjust(side, what, input) { if (this.adjust) return; this.adjust = { side, what, list: ADJUSTS[what].filter(i => input.settings.vrWrist ? i.key !== 'vrReach' : !BY_WRIST.includes(i.key)), wait: 0, away: true }; this.pulse(side, 0.5, 40); }
+  startAdjust(side, what, input) { if (this.adjust) return; this.adjust = { side, what, list: ADJUSTS[what].filter(i => applies(i.key, input.settings, { vr: true })), wait: 0, away: true }; this.pulse(side, 0.5, 40); }
   endAdjust(side, input) { if (this.adjust?.side === side) { this.adjust = null; input.actions.push('keep'); this.pulse(side, 0.3, 25); } }
   get adjusting() { const a = this.adjust; return a && a.list[this.at[a.what] % a.list.length]; }
   /** Up and down pick a setting, left and right change it. Held sideways it keeps going, faster after a moment. */

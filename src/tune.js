@@ -1,6 +1,6 @@
 // The Tune screen: presets, sliders, live curves, export and import.
 import { SECTIONS, sectionFor } from './menu.js';
-import { DEFAULTS, GROUPS, PRESETS, applyFlight, presetOf, respondAs, show, usePreset } from './feel.js';
+import { DEFAULTS, GROUPS, PRESETS, applies, applyFlight, presetOf, respondAs, show, usePreset } from './feel.js';
 import { inUnits, nextUnit, nextSet, setName, CHOICES } from './units.js';
 import { exportText, importText } from './controls.js';
 
@@ -10,24 +10,29 @@ const NS = 'http://www.w3.org/2000/svg';
 /** Slider groups that belong to one device or to the screen. They are under Controls. */
 const elsewhere = SECTIONS.flatMap(s => s.groups);
 
+/** A heading above the first group of each kind. */
+const HEADINGS = { hover: 'The helicopter and the air', saw: 'Jobs' };
+
 export class TuneMenu {
   /** extras: per group, a function that makes one more button for it while flying. */
-  constructor(root, input, changed, extras = {}) {
-    Object.assign(this, { root, input, changed, extras, rows: [], graphs: [] });
+  constructor(root, input, changed, extras = {}, inVR = () => false) {
+    Object.assign(this, { root, input, changed, extras, inVR, rows: [], graphs: [] });
     this.presets = PRESETS.map(p => {
       const b = el('button', { id: 'preset-' + p.id, onclick: () => { usePreset(this.tune, p.id); this.save(); } }, el('b', { textContent: p.name }), el('span', { textContent: p.about }));
       return [b, p.id];
     });
     this.note = el('p', { className: 'note' });
-    root.append(el('h3', { textContent: 'Flying presets' }), el('div', { className: 'presets' }, ...this.presets.map(p => p[0])), this.note, el('h3', { textContent: 'Sliders' }), el('button', { id: 'tuneControls', textContent: 'Controller, touch, keyboard and VR: under Controls' }));
+    root.append(el('h3', { textContent: 'Flying presets' }), el('div', { className: 'presets' }, ...this.presets.map(p => p[0])), this.note, el('button', { id: 'tuneControls', textContent: 'Controller, touch, keyboard and VR: under Controls' }));
     this.groups = {};
     for (const g of GROUPS) {
       const box = el('details', { id: 'tune-' + g.id }, el('summary', { textContent: g.name }));
       if (g.curves) box.append(el('div', { className: 'curves' }, ...g.curves.map(([name, key]) => this.graph(name, key))));
       for (const i of g.items) box.append(this.row(g.set, i));
-      box.append(el('button', { textContent: 'Reset this section', onclick: () => { this.putBack([g.id]); this.save(); } }));
+      box.append(el('button', { className: 'resetSection', textContent: 'Reset this section', onclick: () => { this.putBack([g.id]); this.save(); } }));
       this.groups[g.id] = box;
-      if (!elsewhere.includes(g.id)) root.append(box);
+      if (elsewhere.includes(g.id)) continue;
+      if (HEADINGS[g.id]) root.append(el('h3', { textContent: HEADINGS[g.id] }));
+      root.append(box);
     }
     this.text = el('textarea', { id: 'settingsText', rows: 4, spellcheck: false, placeholder: 'Paste a settings export here to load it', ariaLabel: 'Settings export' });
     this.result = el('p', { className: 'note', role: 'status' });
@@ -45,8 +50,9 @@ export class TuneMenu {
     const value = el('output'), reset = el('button', { className: 'undo', textContent: 'Reset', ariaLabel: 'Reset ' + i.name, onclick: () => { this.tune[set][i.key] = DEFAULTS[set][i.key]; this.save(); } });
     const slider = el('input', { type: 'range', id: id + i.key, min: i.min, max: i.max, step: i.step, ariaLabel: i.name });
     slider.oninput = () => { this.tune[set][i.key] = slider.valueAsNumber / i.scale; this.save(); };
-    const about = el('p'); this.rows.push({ set, i, value, reset, slider, about });
-    return el('div', { className: 'tune' }, el('label', { htmlFor: slider.id, textContent: i.name }), value, reset, slider, about);
+    const about = el('p'), box = el('div', { className: 'tune' }, el('label', { htmlFor: slider.id, textContent: i.name }), value, reset, slider, about);
+    this.rows.push({ set, i, value, reset, slider, about, box });
+    return box;
   }
 
   graph(name, key) {
@@ -64,7 +70,9 @@ export class TuneMenu {
     const id = presetOf(this.tune);
     for (const [b, p] of this.presets) b.setAttribute('aria-pressed', p === id);
     this.note.textContent = id === 'custom' ? 'You are using your own flying settings. Picking a preset replaces them.' : '';
+    const now = { vr: this.inVR(), dual: this.input.dual.on };
     for (const r of this.rows) {
+      r.box.hidden = !applies(r.i.key, this.input.settings, now);
       const v = this.tune[r.set][r.i.key], text = show(r.i, v);
       if (r.value.textContent !== text) r.value.textContent = text;
       const about = inUnits(r.i.about); if (r.about.textContent !== about) r.about.textContent = about;
@@ -129,10 +137,14 @@ export class LivePanel {
     this.sections = [
       ...SECTIONS.map(s => ({ id: s.id, name: s.name, box: el('div', {},
         ...(s.id === 'general' ? options : []).map(o => this.switch(o)),
-        ...(s.cycles ?? []).map(([key, name, names, next]) => this.switch({ name, value: () => names[settings[key]], flip: () => { settings[key] = next(settings[key]); save(); } })),
-        ...s.toggles.map(([key, name, on = 'On', off = 'Off']) => this.switch({ name, value: () => (settings[key] ? on : off), flip: () => { settings[key] = !settings[key]; save(); } })),
-        ...(s.units ? [el('h4', { textContent: 'Units' }), this.switch({ name: 'All units', value: () => setName(settings.units), flip: () => { settings.units = nextSet(settings.units); save(); } }), ...Object.entries(CHOICES).map(([k, c]) => this.switch({ name: c.name, value: () => c.list[settings.units[k]][0], flip: () => { settings.units[k] = nextUnit(settings.units, k); save(); } }))] : []),
-        ...s.groups.map(id => GROUPS.find(g => g.id === id)).flatMap(g => [el('h4', { textContent: g.name }), ...group(g)])) })),
+        ...s.blocks.flatMap(b => {
+          const g = GROUPS.find(g => g.id === b.group);
+          return [el('h4', { textContent: g.name }),
+            ...b.cycles.map(([key, name, names, next]) => this.switch({ key, name, value: () => names[settings[key]], flip: () => { settings[key] = next(settings[key]); save(); } })),
+            ...b.toggles.map(([key, name, on = 'On', off = 'Off']) => this.switch({ key, name, value: () => (settings[key] ? on : off), flip: () => { settings[key] = !settings[key]; save(); } })),
+            ...group(g)];
+        }),
+        ...(s.units ? [el('h4', { textContent: 'Units' }), this.switch({ name: 'All units', value: () => setName(settings.units), flip: () => { settings.units = nextSet(settings.units); save(); } }), ...Object.entries(CHOICES).map(([k, c]) => this.switch({ name: c.name, value: () => c.list[settings.units[k]][0], flip: () => { settings.units[k] = nextUnit(settings.units, k); save(); } }))] : [])) })),
       ...GROUPS.filter(g => !elsewhere.includes(g.id)).map(g => ({ id: g.id, name: g.name, box: el('div', {}, ...group(g)) })),
     ];
     this.list = el('div', { className: 'rows' }, ...this.sections.map(s => s.box));
@@ -148,9 +160,15 @@ export class LivePanel {
     this.switches.push([b, o]);
     return b;
   }
-  refresh() { for (const [b, o] of this.switches) b.lastChild.textContent = o.value(); }
+  refresh() {
+    const t = this.tuner, now = { vr: t.inVR(), dual: t.input.dual.on };
+    for (const [b, o] of this.switches) { b.lastChild.textContent = o.value(); b.hidden = !!o.key && !applies(o.key, t.input.settings, now); }
+    if (this.sections) this.keep();
+  }
+  /** Rows come and go with the choices, so the picked one is followed to its new place. */
+  keep() { const i = this.rows.indexOf(this.pickedRow); if (i >= 0) this.picked = i; else if (this.picked >= 0) this.pick(Math.min(this.picked, this.rows.length - 1)); }
   get open() { return !this.root.hidden; }
-  get rows() { return [...this.sections[this.at].box.querySelectorAll('button.live, div.live')]; }
+  get rows() { return [...this.sections[this.at].box.querySelectorAll('button.live, div.live')].filter(r => !r.hidden); }
 
   show(on = !this.open) {
     if (on === this.open) return;
@@ -178,6 +196,7 @@ export class LivePanel {
     this.head.classList.toggle('picked', this.picked < 0);
     rows.forEach((r, n) => r.classList.toggle('picked', n === this.picked));
     rows.forEach((r, n) => r.classList.toggle('shown', n === Math.max(0, this.picked)));
+    this.pickedRow = rows[this.picked];
     rows[this.picked]?.scrollIntoView({ block: 'nearest' });
   }
   move(m) {
