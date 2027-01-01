@@ -30,6 +30,8 @@ In the valley, Ada's notebook is a trail: each page leads to the next, and the l
 
 A new player starts as a flight instructor: the first job teaches Robin one control at a time, and with it the player. You take a control over by moving it, and Robin gets it back when you let go. In the circuits that come later, the main button says what is wrong. The lesson can be skipped under Jobs and medals.
 
+Pause, then Practice area, has four drills to fly as often as you like, in any of your helicopters: hold a hover, slow down to a hover, line up with the mirror, and lift a load that lies off to the side without a swing. A coach watches your controls and says after each try what your hands could do better. Show me lets the coach fly it first. Every drill has four levels; 80 points bring the next one. Your own flight waits exactly as it was.
+
 Between jobs you are always in free flight in the valley. Jobs come to you: Robin calls on the radio, and the main button takes the job. Not now? It waits in the Notebook as long as you like. Three jobs have no call: fly about and look for somebody who needs help, then land and talk to them. Pause, Jobs and medals, still has every job, to start or to fly again.
 
 Some work is done on foot: carrying a box, strapping it down, bringing guests to the door. In VR your hands do it. Squeeze both grips at the sides of a box to lift it and let go to set it down, take the end of the strap and pull, and wave a raised hand.
@@ -107,6 +109,7 @@ Pause, Settings, then Tune the feel, has presets and a slider for almost everyth
 | `src/missions.js` | Water bucket, fire, rescue by winch or on a rope |
 | `src/field.js` | Night search, police chase, orchard frost; drawn by `src/fieldview.js` |
 | `src/school.js` | Flight school: the ten lessons and how they are graded |
+| `src/practice.js` | The practice area: four drills, how each try is judged, what the coach says and how the coach flies it; drawn by `src/practiceview.js` |
 | `src/saw.js` | Tree saw and power line; drawn by `src/sawview.js` |
 | `src/lineman.js` | Live power line: the lineman, the bond to the wire, exact contact with the wires; drawn by `src/linemanview.js` |
 | `src/weights.js` | What everything on board weighs, for the load bar, and how full the crew makes the tank |

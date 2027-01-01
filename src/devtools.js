@@ -9,6 +9,7 @@ import { JOBS, flying, jobOf } from './jobs.js';
 import { floorAt } from './maps.js';
 import { fit, needsNoLine, resetRig, rigFor, rigLine, rigsFor } from './missions.js';
 import { byNumber, numberOf } from './numbers.js';
+import { DRILLS } from './practice.js';
 import { SCENARIOS, codeOf, hangStill, startScenario } from './scenarios.js';
 import { storyReport } from './storynotes.js';
 import { WATER } from './world.js';
@@ -55,13 +56,14 @@ export function empty(g) {
 /** Ends the job in hand with this medal, as if it had just been flown. */
 export function finishNow(g, medal) {
   const j = g.current;
-  if (!j) return false;
+  if (!j || g.drill) return false;
   empty(g); g.held = false;
   g.finishJob('Finished with the developer tools.', j.medal.care ? [0, 1, j.medal.care[0], 100][medal] : 100, medal);
   return true;
 }
 /** Starts the job in hand over, from the pad. */
 export function startOver(g, options) {
+  if (g.drill) { g.field.last = null; g.placeAtPad(); return g; }
   if (g.test) return startScenario(g.test, options);
   const j = g.current;
   if (!j) return null;
@@ -101,10 +103,10 @@ export function jump(g) {
 
 // Test results, by mission number: { ok: true, false or null, note, code, v, craft }.
 export const RESULT = r => (r?.ok === true ? 'Works' : r?.ok === false ? 'Needs work' : r?.note ? 'Has a note' : '');
-/** Everything that gets a verdict: the missions, then the things to find. */
-export const TESTED = [...[...JOBS].sort(byNumber), ...FINDS.map(f => ({ id: f.id, title: f.name, map: f.map, find: true }))];
+/** Everything that gets a verdict: the missions, the drills, then the things to find. */
+export const TESTED = [...[...JOBS].sort(byNumber), ...DRILLS.map(d => ({ id: d.id, title: d.title, map: d.map, drill: true })), ...FINDS.map(f => ({ id: f.id, title: f.name, map: f.map, find: true }))];
 export const testedOf = id => TESTED.find(o => o.id === id);
-const FIRST = TESTED.map(o => ({ of: o.id, ...SCENARIOS.find(s => (o.find ? s.id === o.id : s.job === o.id && s.id !== 'byhand')) }));
+const FIRST = TESTED.map(o => ({ of: o.id, ...SCENARIOS.find(s => (o.find || o.drill ? s.id === o.id : s.job === o.id && s.id !== 'byhand')) }));
 /** The next mission without a verdict, after the one just flown and then from the top, as a test flight. */
 export function nextUntested(results, job) {
   const at = FIRST.findIndex(s => s.of === job), left = s => results[numberOf(s.of)]?.ok == null && s.of !== job;

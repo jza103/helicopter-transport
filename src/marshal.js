@@ -27,7 +27,7 @@ function besideOf(g, c) {
   return null;
 }
 function muster(g) {
-  const out = [];
+  const out = []; if (g.drill) return out; // practice is flown alone
   for (const c of g.cargo) {
     if (!served(c) || c.delivered) continue;
     const m = out.find(m => far(m.home, c) < SHARE); if (m) { m.loads.push(c); continue; }

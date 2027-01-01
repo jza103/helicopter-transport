@@ -7,6 +7,7 @@ import { aimsLamp, aimsLight, fieldOf, stowHeat } from './field.js';
 import { newCrew, stepCrew } from './crew.js';
 import { cutsOf, restoreCuts, stepWires } from './saw.js';
 import { setUp, borrow, giveBack } from './school.js';
+import { drillButton, drillLabel, setDrill } from './practice.js';
 import { JOBS, LOADS, MEDALS, flying, jobIndex, jobOf, isOpen, openJobs, allOpen, mapOpen, placeName, newRun, judge, upgrade } from './jobs.js';
 import { board, endTour, stepTour, tourWaiting, tourTarget, tourBrief } from './tours.js';
 import { RIGS, patientGoes, suits, rigFor, needsNoLine, newFires, resetRig, fit, laySaw, slidePole, rigsFor, rigLoad, rigLine, rigFloor, rigButton, rigLabel, stepRig, rigTarget, rigBrief, rigDone, stowed } from './missions.js';
@@ -46,6 +47,7 @@ export class Game {
     this.map = 'valley'; this.movers = []; this.snow = newSnow(); this.rain = newRain(); useWorld(this.place.world);
     this.time = 0; this.job = 0; this.crashes = 0; this.flown = 0; this.lastPad = 'base'; this.rig = 'hook'; this.hook = {}; this.fires = newFires();
     this.craft = 'small'; this.fleet = {}; this.tour = null; this.loan = null; this.schooled = false;
+    this.drill = null; this.drills = { ...saved?.drills }; this.wait = 0; // the drill being flown, how the player did in each so far, and s before a held flight starts (practice.js)
     this.done = []; this.medals = {}; this.wings = {}; this.best = {}; this.run = newRun();
     this.kept = { jobs: [], craft: [] }; // opened under older rules, so it stays open
     this.fault = null; // where the player's saw has cut into the power line, a list (wireCuts in saw.js)
@@ -93,7 +95,8 @@ export class Game {
   get awayNext() { return this.choosing && !this.schooled && !openJobs(this).length; }
   /** What the controls of both seats show while a student flies too, or null when the player's own hands are all there is. */
   get given() { return this.field?.hands ?? null; }
-  get inLesson() { return this.current?.kind === 'lesson'; }
+  /** Flight school or the practice area: nothing counts, and the button starts over. */
+  get inLesson() { return !!this.drill || this.current?.kind === 'lesson'; }
   /** Parked on the map's first pad. */
   get atBase() { const h = this.heli, p = this.home; return h.y - groundHeight(h.x, h.z) < 0.5 && Math.hypot(h.vx, h.vy, h.vz) < 1 && Math.hypot(h.x - p.x, h.z - p.z) < this.place.pads[0].r; }
   get canPick() { return !this.walk && (!(this.carry || this.heli?.cabin) || this.inLesson) && !this.aboard && !this.tour && !this.crashed; }
@@ -176,13 +179,13 @@ export class Game {
     const own = this.loan ?? this;
     if (!this.loan) this.stable();
     return {
-      v: 7, calls: { rung: this.calls.rung, seen: this.calls.seen, heard: this.calls.heard, roam: this.calls.roam }, map: own.map, kept: this.kept, fault: this.fault, openAll: this.openAll, craft: own.craft, fleet: own.fleet, done: this.done, medals: this.medals, wings: this.wings, best: this.best, finds: this.finds, free: this.free, stones: this.stones, floats: this.floats, lent: this.lent, tank: this.tank, run: this.loan ? {} : this.run, job: this.loan ? this.loan.job : this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: own.lastPad, rig: own.rig, fires: this.fires.map(f => f.heat), cut: cutsOf(this.field),
+      v: 7, calls: { rung: this.calls.rung, seen: this.calls.seen, heard: this.calls.heard, roam: this.calls.roam }, map: own.map, kept: this.kept, fault: this.fault, openAll: this.openAll, craft: own.craft, fleet: own.fleet, done: this.done, medals: this.medals, wings: this.wings, best: this.best, drills: this.drills, finds: this.finds, free: this.free, stones: this.stones, floats: this.floats, lent: this.lent, tank: this.tank, run: this.loan ? {} : this.run, job: this.loan ? this.loan.job : this.current?.id ?? null, crashes: this.crashes, flown: this.flown, lastPad: own.lastPad, rig: own.rig, fires: this.fires.map(f => f.heat), cut: cutsOf(this.field),
       cargo: (this.loan ? [] : this.cargo).map(({ x, y, z, yaw, delivered, health, straps, best }) => ({ x, y, z, yaw, delivered, health, straps, best })),
     };
   }
 
   emit(type, text, more) { this.events.push({ type, text, ...more }); }
-  get current() { return JOBS[this.job] ?? null; }
+  get current() { return this.drill ?? JOBS[this.job] ?? null; }
 
   loadCargo() {
     this.parked = null; this.lampLock = null;
@@ -227,7 +230,7 @@ export class Game {
     // A patient or passengers start over with you. Cargo and fires do not.
     if (['tour', 'rescue'].includes(this.current?.kind)) this.run = newRun();
     if (fieldOf(this)?.restart) { this.run = newRun(); this.field = fieldOf(this).start(this); }
-    if (this.inLesson) { this.run = newRun(); setUp(this); }
+    if (this.inLesson) { this.run = newRun(); (this.drill ? setDrill : setUp)(this); }
   }
 
   crash(why) {
@@ -319,6 +322,7 @@ export class Game {
   /** A free flight with nothing to hook up anywhere near. */
   get idle() { return this.free && this.rig === 'hook' && !this.carry && !this.cargo.some(c => Math.hypot(c.x - this.heli.x, c.z - this.heli.z) < 80); }
   get buttonLabel() {
+    if (this.drill) return drillLabel(this);
     if (this.inLesson) return 'Start over';
     if (this.walk) return footLabel(this);
     if (this.mustRig) return 'Get out';
@@ -337,7 +341,7 @@ export class Game {
     return this.carry ? 'Release' : canGetOut(this) && !this.hookable() ? 'Get out' : 'Hook up';
   }
   get buttonReady() {
-    if (this.inLesson) return false;
+    if (this.inLesson) return this.held && !!this.drill;
     if (this.walk) return footReady(this);
     if (this.mustRig || ringing(this)) return true;
     if (this.choosing && !this.carry) return true;
@@ -362,6 +366,7 @@ export class Game {
 
   toggleHook() {
     if (this.crashed) return;
+    if (this.drill) return drillButton(this);
     if (this.inLesson) return this.placeAtPad();
     if (this.walk) return footButton(this);
     if (this.buttonLabel === 'Get out') return getOut(this);

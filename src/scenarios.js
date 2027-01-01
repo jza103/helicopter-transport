@@ -28,6 +28,7 @@ import { PARKED } from './truckjobs.js';
 import { STUCK } from './treetop.js';
 import { FINDS, stepsOf } from './findlist.js';
 import { numberOf } from './numbers.js';
+import { DRILLS } from './practice.js';
 
 const facingRidge = Math.atan2(BASE.x - RIDGE.x, BASE.z - RIDGE.z);
 // Towards the ridge from the valley, the last stretch of the usual route.
@@ -409,10 +410,14 @@ const NEARBY = {
 const before = f => (f.trail ? stepsOf(f.trail).slice(0, stepsOf(f.trail).indexOf(f)).map(o => o.id) : []);
 const FIND_FLIGHTS = FINDS.map(f => { const [x, z, up] = NEARBY[f.id]; return { id: f.id, name: f.name, job: 'end', map: f.map, craft: f.sea ? 'medium' : 'small', night: f.how === 'light', rig: f.how === 'ring' ? 'hook' : 'none', hunt: true, free: true, finds: before(f), face: f, at: { x: f.x + x, z: f.z + z, up, ...(f.sea && { over: WATER }) } }; });
 
+/** The drills of the practice area (practice.js). */
+const DRILL_FLIGHTS = DRILLS.map(d => ({ id: d.id, name: d.title, job: 'end', drill: true, carry: d.id === 'drillLift' }));
+
 /** The list on the Test flights screen: every job in order, then things that belong to no job. */
 export const SCENARIO_GROUPS = [
   ...JOBS.map(j => ({ job: j.id, name: j.branch === 'start' ? `First job: ${j.title}` : `${BRANCHES[j.branch]}: ${j.title}`, items: JOB_FLIGHTS[j.id].map(s => ({ ...s, job: j.id })) })),
   { name: 'Flying skills', items: SKILLS },
+  { name: 'Practice area', items: DRILL_FLIGHTS },
   { name: 'Things to find', items: FIND_FLIGHTS },
   { name: 'Free flight', items: [{ id: 'free', name: 'Autumn valley, everything unlocked', free: true, job: 'end' }, { id: 'freeCity', name: 'Harbor city, everything unlocked', free: true, job: 'end', map: 'city' }, { id: 'freeArctic', name: 'Frozen north, everything unlocked', free: true, job: 'end', map: 'arctic' }, { id: 'freeJungle', name: 'Deep jungle, everything unlocked', free: true, job: 'end', map: 'jungle' }, { id: 'calls', name: 'The valley after the first job, with calls on the radio', free: true, radio: true, craft: 'small', job: 'end', only: ['survey', 'student'] }] },
 ];
@@ -442,8 +447,16 @@ export function hangStill(g) {
   ready(g);
 }
 
+/** A drill in a game of its own. `drills` is the player's record, which the drill writes to, and `craft` what they want to fly. */
+export function startPractice(id, options, { craft = 'small', drills = {} } = {}) {
+  const g = new Game(); g.drill = DRILLS.find(d => d.id === id);
+  Object.assign(g, { test: id, options: { ...options, night: false }, drills, craft, free: false, loan: {}, job: JOBS.length, flown: 30 });
+  g.loadCargo(); g.heli = null; g.placeAtPad(); return g;
+}
+
 export function startScenario(id, options) {
-  const s = SCENARIOS.find(s => s.id === id), g = new Game();
+  const s = SCENARIOS.find(s => s.id === id); if (s.drill) return startPractice(id, options);
+  const g = new Game();
   g.test = id; g.options = { ...options, night: !!s.night, ...(s.wind && { wind: s.wind }) }; g.light = !!s.night; g.hunt = s.hunt ? id : null;
   if (s.finds) g.finds = [...s.finds];
   if (s.again) g.done.push(s.job);

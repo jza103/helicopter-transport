@@ -34,6 +34,7 @@ import { CallsView } from './callsview.js';
 import { fetching } from './guests.js';
 import { ValleyJobsView } from './valleyjobsview.js';
 import { TrucksView, truckLoad } from './trucksview.js';
+import { PracticeView } from './practiceview.js';
 import { TreetopView } from './treetopview.js';
 import { PEOPLE } from './story.js';
 import { DRAFT, floatsModel, Spray } from './coastview.js';
@@ -226,7 +227,7 @@ export class View {
     this.rope.geometry.setIndex(idx); this.rope.frustumCulled = false; this.s.add(this.rope);
     this.twin = new TwinHooks(this.s, this.hook, () => { const m = new THREE.Mesh(this.rope.geometry.clone(), this.rope.material); m.frustumCulled = false; this.s.add(m); return m; });
 
-    this.cabin = new CabinView(); this.cabin.g.visible = false; this.s.add(this.cabin.g); this.jib = new THREE.Vector3(); this.rigging = new RiggingView(this.s); this.normal = new THREE.Vector3(); this.turn = new THREE.Quaternion(); this.marshals = new CrewView(this.s); this.foot = { yaw: 0, pitch: 0, inside: false };
+    this.practice = new PracticeView(this.s); this.cabin = new CabinView(); this.cabin.g.visible = false; this.s.add(this.cabin.g); this.jib = new THREE.Vector3(); this.rigging = new RiggingView(this.s); this.normal = new THREE.Vector3(); this.turn = new THREE.Quaternion(); this.marshals = new CrewView(this.s); this.foot = { yaw: 0, pitch: 0, inside: false };
 
     // Depth cues under the load: its shadow straight down, whatever the sun does, and a ring that closes in on it.
     const flatBlob = new THREE.PlaneGeometry(1, 1); flatBlob.rotateX(-Math.PI / 2);
@@ -543,7 +544,7 @@ export class View {
     this.maps[this.map].update?.(game, dt, this.dark);
     this.field.update(game, dt, this.dark, this.ir, this.foot); this.finds.update(game, dt);
     this.yard.g.visible = this.map === 'valley' && Math.hypot(h.x - RIG_YARD.x, h.z - RIG_YARD.z) < 700;
-    if (this.map === 'valley') { this.sawView.update(game, dt, this.chips); this.linemanView.update(game, dt); this.embers.update(game, dt); this.valleyJobs.update(game, dt); this.calls.update(game, dt); this.trucks.update(game, dt); this.treetop.update(game, dt, this.cabin.g.visible); this.yard.update(game, dt); } this.chips.update(dt, 9.8);
+    if (this.map === 'valley') { this.sawView.update(game, dt, this.chips); this.linemanView.update(game, dt); this.embers.update(game, dt); this.valleyJobs.update(game, dt); this.calls.update(game, dt); this.trucks.update(game, dt); this.treetop.update(game, dt, this.cabin.g.visible); this.yard.update(game, dt); } this.practice.update(game); this.chips.update(dt, 9.8);
     this.blowMotes(game, dt);
     this.blowDust(h, dt); this.spray.update(game, dt, groundHeight(h.x, h.z));
     if (this.vr) this.vr.place(game, h, dt, this.heli); else this.moveCamera(game, h, dt);
