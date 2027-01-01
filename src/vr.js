@@ -4,6 +4,7 @@ import * as THREE from '../vendor/three.min.js';
 import { AIRCRAFT } from './aircraft.js';
 import { below } from './callout.js';
 import { CABINS } from './cabin.js';
+import { CalibrateView } from './calibrateview.js';
 import { Cockpit, buzz, caughtUp } from './cockpit.js';
 import { CockpitView, MIRROR, Sign, fill, sharedParts } from './cockpitview.js';
 import { strainLevel, strainOf } from './comfort.js';
@@ -99,7 +100,7 @@ export class VR {
     if (this.fresh && head) this.sitDown();
     this.seat.matrix.copy(this.base ?? this.m.identity()); this.seat.matrix.elements[13] += this.app.game.walk ? 0 : feel.vrSeatUp; this.seat.matrix.elements[14] += this.app.game.walk ? 0 : feel.vrSeatBack;
     this.seat.matrixWorldNeedsUpdate = true;
-    pit.craft = this.app.game.heli.craft; pit.dt = dt; pit.mode = !flying ? 'menu' : this.app.game.walk ? 'foot' : 'fly'; pit.hands.left = pit.hands.right = null; this.pads = {}; this.seen ??= { left: {}, right: {} };
+    pit.craft = this.app.game.heli.craft; pit.dt = dt; pit.mode = !flying ? (this.app.panel()?.id === 'calPanel' && !this.app.game.walk ? 'tune' : 'menu') : this.app.game.walk ? 'foot' : 'fly'; pit.hands.left = pit.hands.right = null; this.pads = {}; this.seen ??= { left: {}, right: {} };
     this.m.multiplyMatrices(this.seat.matrix, this.headAt); this.head.setFromMatrixPosition(this.m); this.gaze.set(0, 0, -1).transformDirection(this.m);
     for (const src of this.session.inputSources) {
       const side = src.handedness, pad = src.gamepad; if (!(side in pit.hands) || !pad || !src.gripSpace) continue;
@@ -222,6 +223,7 @@ export class VR {
       const { input } = this.app; this.cockpit.update(game, this.pit, input, say);
       this.reflects = this.cockpit.aimMirror(input.settings.vrMirror, input.feel, this.v.setFromMatrixPosition(this.m.multiplyMatrices(this.seat.matrix, this.headAt)).clone(), dt);
     }
+    if (this.pit.mode === 'tune') this.guide ??= new CalibrateView(this.rig); this.guide?.update(this.app.guide, this.pit.mode === 'tune');
     this.onFoot(game, dt, say); this.ring.visible = say.gaze && !game.walk; if (this.ring.visible) this.ring.material.color.set(game.field?.on ? 0xffc861 : 0xfff6e6);
     this.app.view.r.toneMappingExposure = game.ir && !game.walk ? -1 : 1;
     const i = game.walk && this.pit.adjusting; // the card with the setting in hand is in the cockpit

@@ -300,6 +300,7 @@ export const GROUPS = [
   ] },
   { id: 'vrlever', set: 'feel', name: 'VR: collective and seat', items: [
     p('vrTravel', 'Collective: travel', 12, 50, 1, 'cm', 'How far you pull from the bottom to full collective. Longer is finer.', 100),
+    p('vrLeverDead', 'Collective: dead zone', 0, 2, 0.1, 'cm', 'How far your hand may move before the collective follows. It keeps the collective still in a hand that is not. Too much feels loose.', 100),
     p('vrLeverHigh', 'Collective: height', -30, 30, 1, 'cm', 'Moves the collective up or down to suit your chair and arms. The orange buttons beside it do the same.', 100),
     p('vrPedalTrim', 'Pedal trim speed', 0.02, 1, 0.02, '/s', 'How fast the thumbstick of the hand on the collective trims the pedals.'),
     p('vrAimSpeed', 'Light and camera: turning speed', 10, 180, 5, '°/s', 'How fast the light or camera turns at full thumbstick, with the trigger on the collective pulled. A light push is much slower.'),
@@ -327,7 +328,7 @@ export const FEEL_DEFAULTS = {
   padCyclicSens: 1, padCyclicCurve: 1.5, padCyclicDead: 0.12, padPedalSens: 1, padPedalCurve: 2.2, padPedalDead: 0.02, padPedalRamp: 2.4, triggerForce: 0.7, triggerLink: 0.7,
   padLeverSens: 0.42, padLeverCurve: 1.5, padLeverDead: 0.05, padLeverStart: 0.1, padLeverRamp: 0.9, padSmooth: 0, padTrimStep: 0.3, padPedalStep: 0.16, lookSpeed: 2.4, lookCurve: 1.5,
   touchCyclicSens: 1, touchCyclicCurve: 1.8, touchCyclicDead: 0, touchReach: 96, touchLeverFine: 520, touchLeverFast: 190, touchPedalSens: 1, touchPedalCurve: 1.5, touchPedalDead: 0.3,
-  vrReach: 0.12, vrTurn: 240, vrTurnCurve: 1.5, vrTilt: 28, vrSlide: 0.4, vrCyclicCurve: 1.3, vrCyclicDead: 0.02, vrSmooth: 0.04, vrStickFeel: 1, vrTwist: 35, vrTwistDead: 4, vrTwistCurve: 1.4, vrPedalTrim: 0.2, vrAimSpeed: 60, vrTravel: 0.28, vrScreen: 1, vrLeverHigh: 0, vrStickHigh: 0, vrSeatUp: 0, vrSeatBack: 0, vrMirrorUp: 0, vrMirrorSide: 0, vrMirrorWide: 60, vrHaptic: 1.2,
+  vrReach: 0.12, vrTurn: 240, vrTurnCurve: 1.5, vrTilt: 28, vrSlide: 0.4, vrCyclicCurve: 1.3, vrCyclicDead: 0.02, vrSmooth: 0.04, vrStickFeel: 1, vrTwist: 35, vrTwistDead: 4, vrTwistCurve: 1.4, vrPedalTrim: 0.2, vrAimSpeed: 60, vrTravel: 0.28, vrLeverDead: 0, vrScreen: 1, vrLeverHigh: 0, vrStickHigh: 0, vrSeatUp: 0, vrSeatBack: 0, vrMirrorUp: 0, vrMirrorSide: 0, vrMirrorWide: 60, vrHaptic: 1.2,
   messageTime: 1, slingSize: 1, slingWidth: 6.5, slingAngle: 0, mirrorWide: 60, mirrorTilt: 22,
   keyCyclicSens: 1, keyCyclicRamp: 1.8, keyCyclicBack: 5, keyLeverSens: 0.26,
 };

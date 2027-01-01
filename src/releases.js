@@ -2,6 +2,17 @@
 // and keeps the older ones. Each line starts with the mission numbers it is about, so it can be read while play-testing.
 export const RELEASES = [
   {
+    version: '0.79', date: '2027-01-01',
+    notes: [
+      'VR: a calibration guide, in the headset under Pause, Settings, VR calibration guide, and in the settings while flying. Eight short tests measure your hands on the cyclic, the pedals and the collective. The flight waits meanwhile.',
+      'VR calibration, holding still: shows how far your hands wander when you think they are still, and whether that calls for a dead zone or more smoothing.',
+      'VR calibration, reach: shows whether you can reach full travel comfortably, and how much your wrist twists the pedals without you wanting it.',
+      'VR calibration, too sensitive or not: four rounds of bringing a dot into a ring, with your setting, a finer one, a coarser one and yours again. If neither is clearly better, the setting is fine and practice is what helps.',
+      'VR calibration, results: every suggestion says why, and can be taken and put back one by one. Only the height of the controls changes before you agree.',
+      'VR: the collective can have a dead zone too, under Settings, Controls, VR. It is off until you set it or the guide suggests it.',
+    ],
+  },
+  {
     version: '0.78', date: '2027-01-01',
     notes: [
       'VR: let go of the cyclic and it stays where you left it. It no longer springs back to the middle, so bring the helicopter level yourself before you take your hand off. The pedals, which you twist, still spring back to their trim.',
