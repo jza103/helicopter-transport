@@ -533,6 +533,7 @@ export class Game {
     const fuelBefore = h.fuel, wearBefore = h.wear, pull = this.stepLine(dt); holdHook(this);
     const ground = floorAt(this, h.x, h.z, h.y);
     const wasV = { x: h.vx, y: h.vy, z: h.vz };
+    h.real = !!this.realCenter;
     stepHeli(h, input, dt, Math.max(ground, h.floats ? surfaceAt(this, h.x, h.z).y : WATER), pull, this.wind, t);
     if (!this.options.fuel || this.walk) h.fuel = Math.max(h.fuel, fuelBefore);
     if (!this.options.damage) h.wear = wearBefore;

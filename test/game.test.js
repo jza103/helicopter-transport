@@ -7,7 +7,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { DEFAULTS } from '../src/feel.js';
 import { gameCamera, mirrorCamera } from '../src/slingview.js';
 import { TUNE as T } from '../src/tuning.js';
-import { newHeli, stepHeli, massOf, powerNeeded, engineLimit } from '../src/flight.js';
+import { newHeli, stepHeli, massOf, powerNeeded, engineLimit, stickFor } from '../src/flight.js';
 import { AIRCRAFT, specOf } from '../src/aircraft.js';
 import { windAt } from '../src/wind.js';
 import { fireLeft, fit, stepRig, stowed } from '../src/missions.js';
@@ -76,6 +76,20 @@ const fly = (h, secs, c = centred, each = () => {}) => {
   return h;
 };
 
+test('the realistic middle of the stick: speed and wind move the place that holds it level, and full travel stays', () => {
+  const level = (real, { v = 0, wind = still, cabin = 0, craft = 'medium', torque = 0.6 } = {}) => {
+    const h = newHeli(0, 300, 0, 0, craft); Object.assign(h, { real, cabin, grounded: false, lever: 0.6, blade: 0.6 });
+    for (let t = 0; t < 3; t += STEP) { Object.assign(h, { vx: 0, vy: 0, vz: -v, torque, pitch: 0, roll: 0, pitchV: 0, rollV: 0, yaw: 0 }); stepHeli(h, centred, STEP, 0, still, wind, t); } return h;
+  };
+  const off = level(false, { v: 40, cabin: 300 }); assert.ok(off.levelF === 0 && off.levelR === 0, 'off, nothing moves');
+  const slow = level(true), fast = level(true, { v: 40 }); assert.ok(Math.abs(slow.levelF) < 0.01 && slow.levelR < -0.04, 'a hover wants a little left'); assert.ok(fast.levelF > 0.25, `${fast.levelF}`);
+  assert.ok(level(true, { wind: { x: 0, y: 0, z: 12 } }).levelF > 0.07, 'wind from ahead counts as speed'); assert.ok(level(true, { wind: { x: -12, y: 0, z: 0 } }).levelR > slow.levelR + 0.05, 'wind from the right wants right');
+  assert.ok(level(true, { cabin: 300 }).levelF > 0.04); assert.equal(level(true, { craft: 'tandem' }).levelR, 0, 'no tail rotor, no left');
+  // In the middle of the stick the nose comes up at speed. Held at the level place it does not.
+  const nose = (real, held) => { const h = newHeli(0, 300, 0); Object.assign(h, { real, grounded: false, lever: 0.6, blade: 0.6, vz: -40, torque: 0.6, levelF: real ? 0.28 : 0 }); for (let t = 0; t < 1.5; t += STEP) stepHeli(h, { fwd: held ? stickFor(0, h.levelF) : 0, right: 0, yaw: 0 }, STEP, 0, still, still, t); return h.pitch; };
+  assert.ok(nose(true, false) > nose(false, false) + 0.05, `${nose(true, false)} ${nose(false, false)}`); assert.ok(Math.abs(nose(true, true) - nose(false, false)) < 0.02);
+  assert.equal(stickFor(1, 0.3), 1); assert.equal(stickFor(-1, 0.3), -1);
+});
 test('forward flight needs less power than hovering', () => {
   const w = 2000 * 9.81;
   assert.ok(powerNeeded(w, 20, 0, 100) < 0.8 * powerNeeded(w, 0, 0, 100));
