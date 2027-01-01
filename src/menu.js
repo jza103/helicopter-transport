@@ -1,9 +1,10 @@
 // The controls panel, and moving through any panel with a controller.
 import { ACTIONS, defaults, tokenName, triggersHold, setTriggers } from './controls.js';
-import { CHOICES, cleanUnits, nextSet, nextUnit, setName } from './units.js';
+import { CHOICES, cleanUnits, inUnits, nextSet, nextUnit, setName } from './units.js';
 import { CYCLICS, nextCyclic } from './cockpit.js';
 import { drawTabs } from './devpanel.js';
 import { applies } from './feel.js';
+import { HAND_PRESETS, backToOwn, hasOwn, nameOf, ownChanges, pickPreset, presetNow } from './presets.js';
 
 /**
  * The tabs of the Controls screen, which are also the first pages of the settings while flying. Each block is a group of
@@ -48,6 +49,7 @@ export const SECTIONS = [
     block('keys'),
   ]),
   tab('vr', 'VR', [
+    block('vrpresets'),
     block('vrcyclic', [['vrWrist', 'Cyclic follows', 'Turning your wrist', 'Moving your hand']], [['vrCyclic', 'Letting go of the cyclic', CYCLICS, nextCyclic]]),
     block('vrpedals', [['assistVR', 'Tail rotor assist']]),
     block('vrlever'),
@@ -85,6 +87,7 @@ export class ControlsMenu {
       if (s.id === 'controller') this.boxes[s.id].append(note);
       for (const { group, toggles, cycles } of s.blocks) {
         box = this.above[group] = [];
+        if (group === 'vrpresets') this.presetRows(box);
         for (const [key, label, names, next] of cycles) { const b = row(key, label); b.onclick = () => { const s = input.settings; s[key] = next(s[key]); this.save(); }; this.units.push([b, s => names[s[key]]]); }
         for (const [key, label, on = 'On', off = 'Off'] of toggles) { const b = row(key, label); b.onclick = () => { const s = input.settings; s[key] = !s[key]; this.save(); }; this.toggles.push([b, key, on, off]); }
         if (group !== 'triggers') continue;
@@ -127,11 +130,24 @@ export class ControlsMenu {
     }
     this.show();
   }
+  /** The control presets of VR, and the way back from them. */
+  presetRows(box) {
+    const make = (tag, more, ...kids) => { const e = Object.assign(document.createElement(tag), more); e.append(...kids); return e; }, change = f => () => { f(this.input.settings); this.picked?.(); this.save(); };
+    this.presets = HAND_PRESETS.map(p => [make('button', { id: 'hands-' + p.id, onclick: change(s => pickPreset(s, p.id)) }, make('b', { textContent: p.name }), make('span', { textContent: inUnits(p.about) })), p]);
+    this.own = make('button', { id: 'hands-own', onclick: change(backToOwn) }, make('span', { textContent: 'Go back to your own settings' }), make('b')); this.presetNote = make('p', { className: 'note' });
+    box.push(make('p', { className: 'note', textContent: 'These set how finely the controls answer your hands, the same in every helicopter. Each helicopter still flies its own way: for that, see the flying presets under Tune the feel.' }), make('div', { className: 'presets' }, ...this.presets.map(p => p[0])), this.presetNote, this.own);
+  }
+  showPresets(s) {
+    const now = presetNow(s), n = ownChanges(s); for (const [b, p] of this.presets) { b.setAttribute('aria-pressed', p.id === now); b.lastChild.textContent = inUnits(p.about); }
+    this.own.hidden = !hasOwn(s);
+    this.presetNote.textContent = now ? 'You can tune it further with the sliders below.' : `${s.vrPreset === 'standard' ? 'You are using your own settings' : `${nameOf(s.vrPreset)}, with ${n} ${n === 1 ? 'setting' : 'settings'} of your own`}. Picking a preset replaces them, and then a button here brings them back.`;
+  }
   reset(section) {
     this.cancel(); const s = this.input.settings, fresh = defaults();
     for (const [key] of [...section.toggles, ...section.cycles]) s[key] = fresh[key];
     if (section.units) s.units = cleanUnits();
     if (section.id === 'controller') s.bind = fresh.bind;
+    if (section.id === 'vr') pickPreset(s, 'standard');
     this.tuner.putBack(section.groups); this.save();
   }
   open() { this.pick(sectionFor(this.input.device)); this.tuner.refresh(); }
@@ -152,6 +168,7 @@ export class ControlsMenu {
   show() {
     const s = this.input.settings, c = this.input.capture;
     for (const [b, key, on, off] of this.toggles) { b.lastChild.textContent = s[key] ? on : off; b.setAttribute('aria-pressed', s[key]); b.hidden = !applies(key, s, this.now); }
+    this.showPresets(s);
     for (const [b, value] of this.units) b.lastChild.textContent = value(s);
     this.swap.lastChild.textContent = { pedals: 'Tail rotor', collective: 'Collective', custom: 'Custom' }[triggersHold(s)];
     const d = this.input.dual; for (const b of this.duals) b.lastChild.textContent = d.on ? 'On' : d.note || (d.supported ? 'Connect' : 'Needs Chrome or Edge on a computer');

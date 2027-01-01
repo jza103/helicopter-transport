@@ -2,6 +2,7 @@
 // headset the tablet shows it.
 import { STEPS } from './calibrate.js';
 import { GROUPS, show } from './feel.js';
+import { nameOf } from './presets.js';
 import { inUnits } from './units.js';
 
 const el = (tag, more) => Object.assign(document.createElement(tag), more);
@@ -12,10 +13,10 @@ export class CalibratePanel {
   constructor(box, guide, state) { Object.assign(this, { box, guide, state }); }
   /** Draws it again when something has changed. */
   refresh() {
-    const g = this.guide, key = [this.state(), g.phase, g.at, g.step && g.takes(), Object.entries(g.used), g.plain].join('|'); if (key === this.seen) return; this.seen = key;
+    const g = this.guide, key = [this.state(), g.phase, g.at, g.step && g.takes(), Object.entries(g.used), g.plain, g.input.settings.vrPreset].join('|'); if (key === this.seen) return; this.seen = key;
     const state = this.state(), p = text => el('p', { textContent: inUnits(text) }), out = [];
     const button = (name, about, click, pressed) => { const b = el('button', { onclick: () => { click(); this.refresh(); } }); b.append(el('strong', { textContent: inUnits(name) })); if (about) b.append(el('small', { textContent: inUnits(about) })); if (pressed !== undefined) b.setAttribute('aria-pressed', pressed); return b; };
-    const standard = () => (g.plain ? [] : [button('Put the standard settings back', 'Sensitivity, dead zones and smoothing of all three controls, as the game comes. The heights stay.', () => g.standard())]);
+    const standard = () => (g.plain ? [] : [button(g.input.settings.vrPreset === 'standard' ? 'Put the standard settings back' : `Put the preset ${nameOf(g.input.settings.vrPreset)} back`, 'Sensitivity, dead zones and smoothing of all three controls. The heights stay.', () => g.standard())]);
     const list = () => STEPS.map((s, i) => button(s.name, g.data[s.id] ? 'Done. Press to do it again.' : '', () => g.open(i)));
     if (state !== 'vr') out.push(p(state === 'foot' ? 'Get back in the helicopter first. The guide needs your hands on the controls.' : 'This guide measures your hands on the VR controls, so open it in the headset: Fly in VR, then Menu, Settings, VR calibration guide.'));
     else if (g.phase === 'home') out.push(p('Eight tests, about fifteen minutes. You can stop anywhere, and do each by itself. They measure your own hands and then say whether the controls are too sensitive, not sensitive enough, or fine and a matter of practice. Your flight waits as it is, and only the height of the controls changes before you agree.'), button('Start with the first test', '', () => g.open(0, true)), ...standard(), ...(Object.keys(g.data).length ? [button('Results so far', '', () => { g.phase = 'result'; })] : []), el('h3', { textContent: 'Or one test' }), ...list());

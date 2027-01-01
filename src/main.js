@@ -217,7 +217,7 @@ function saveControls() {
 let tuner = null;
 tuner = new TuneMenu($('tuneList'), input, () => { saveControls(); menu.show(); live?.refresh(); }, { triggers: () => menu.dualButton() }, () => vr.on);
 let live = null;
-menu.adopt(tuner);
+menu.adopt(tuner); menu.picked = () => guide.preset();
 let tuning = false; // flying from the Tune screen, so pausing goes back to it
 $('tuneBtn').onclick = () => { only('tunePanel'); tuner.open(); };
 $('tuneBack').onclick = () => { tuning = false; openSettings('tuneBtn'); };
@@ -293,7 +293,7 @@ $('clock').onclick = () => turnTime();
 if (clockAt.get()) turnTime(true);
 
 // Settings over the running game
-live = new LivePanel($('live'), tuner, [{ name: 'Wind', value: windName, flip: nextWind }, { name: 'Time of day', value: timeName, flip: () => turnTime() }, { name: 'Arrange the VR gauges', value: () => layoutName(input.settings.panel), flip: () => openGauges(null) }, { name: 'VR calibration guide', value: () => 'Open', flip: () => openGuide(null) }], () => menu.save());
+live = new LivePanel($('live'), tuner, [{ name: 'Wind', value: windName, flip: nextWind }, { name: 'Time of day', value: timeName, flip: () => turnTime() }, { name: 'Arrange the VR gauges', value: () => layoutName(input.settings.panel), flip: () => openGauges(null) }, { name: 'VR calibration guide', value: () => 'Open', flip: () => openGuide(null) }], () => menu.save(), () => guide.preset());
 const flyLive = () => { only(null); tuning = false; live.show(true); pause(false); };
 $('liveBtn').onclick = flyLive; $('tuneLive').onclick = flyLive;
 
