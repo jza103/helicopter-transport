@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SONGS, DRUMS, readBar, notesOf, lengthOf, songsOf } from '../src/songs.js';
-import { Jukebox, REST } from '../src/music.js';
+import { SONGS, DRUMS, readBar, notesOf, loopOf, songsOf } from '../src/songs.js';
+import { Jukebox } from '../src/music.js';
 import { STATIONS, KEPT, linkOf, embedURL } from '../src/radio.js';
 import { MAP_IDS } from '../src/maps.js';
 import { defaults, load, save } from '../src/controls.js';
@@ -22,50 +22,63 @@ test('every song adds up: each bar is full, and it lasts one to four minutes', (
       assert.ok(song.parts[name], `${song.id} has no part ${name}`);
       assert.ok(DRUMS[how.drums], how.drums);
     }
-    const long = lengthOf(song);
-    assert.ok(long > 60 && long < 240, `${song.id} lasts ${Math.round(long)} s`);
+    const long = loopOf(song);
+    assert.ok(long > 90 && long < 240, `${song.id} lasts ${Math.round(long)} s`);
     for (const n of notesOf(song)) if (!'kshwl'.includes(n.voice)) assert.ok(n.midi >= 30 && n.midi <= 96, `${song.id}: note ${n.midi} for ${n.voice}`);
+  }
+});
+
+test('no song has a silence in it: tune, chords, bass and drums all the way round', () => {
+  for (const song of SONGS) {
+    const notes = notesOf(song), long = loopOf(song), bar = song.steps * 30 / song.bpm;
+    const starts = [...new Set(notes.map(n => n.at))];
+    starts.forEach((at, i) => assert.ok((starts[i + 1] ?? long + starts[0]) - at <= 60 / song.bpm, `${song.id}: a gap at ${at.toFixed(1)} s`));
+    // Every bar has its share of tune.
+    const tune = notes.filter(n => !['pad', 'strings', 'bass', 'k', 's', 'h', 'w', 'l'].includes(n.voice));
+    for (let b = 0; b < Math.round(long / bar); b++) assert.ok(new Set(tune.filter(n => n.at >= b * bar - 0.01 && n.at < (b + 1) * bar - 0.01).map(n => n.at)).size >= 3, `${song.id}: bar ${b + 1} has hardly any tune`);
+    assert.ok(notes.every(n => n.at < long), `${song.id}: a note past the end`);
   }
 });
 
 const deck = () => {
   const heard = [];
-  const box = new Jukebox(() => { const voice = { notes: 0, stopped: false }; heard.push(voice); return { note: () => voice.notes++, stop: () => (voice.stopped = true) }; }, () => 0);
+  const box = new Jukebox(() => { const voice = { times: [], stopped: false }; heard.push(voice); return { note: (n, when) => voice.times.push(when), stop: () => (voice.stopped = true) }; }, () => 0);
   return { box, heard };
 };
 const run = (box, from, to, map = 'valley') => { for (let t = from; t < to; t += 0.2) box.tick(t, map); };
 
-test('by itself the music goes through the songs of the map, with a quiet spell between', () => {
+test('by itself the map\'s songs run straight into each other', () => {
   const { box, heard } = deck();
   run(box, 0, 4);
   assert.equal(box.song.id, songsOf('valley')[0].id);
-  assert.ok(heard[0].notes > 0);
   const end = box.from + box.length;
-  run(box, 4, end + 2);
-  assert.equal(box.song, null);
-  run(box, end + 2, end + REST[1] + 3);
+  run(box, 4, end + 1);
   assert.equal(box.song.id, songsOf('valley')[1].id);
-  box.tick(end + REST[1] + 4, 'city'); // another map takes over
-  assert.equal(box.song, null);
-  assert.ok(heard[1].stopped);
-  run(box, end + REST[1] + 4, end + REST[1] + 8, 'city');
+  assert.equal(box.from, end);
+  assert.equal(heard.length, 1); // the same instruments, so the last notes ring on
+  box.tick(end + 2, 'city'); // another map takes over
+  assert.ok(heard[0].stopped);
+  run(box, end + 2, end + 6, 'city');
   assert.equal(box.song.map, 'city');
 });
 
-test('a picked song plays on any map, can be repeated, and the music can be stopped', () => {
+test('a picked song goes round without a gap on any map, and the music can be stopped', () => {
   const { box, heard } = deck();
   box.play('aurora', 0);
   run(box, 0, 5, 'valley'); run(box, 5, 8, 'city');
   assert.equal(box.song.id, 'aurora');
-  box.repeat = true;
-  run(box, 8, lengthOf(box.song) + 5, 'city');
+  const end = box.from + box.length;
+  run(box, 8, end + 5, 'city');
   assert.equal(box.song.id, 'aurora');
-  assert.equal(heard.length, 2);
+  assert.equal(box.from, end);
+  const times = heard[0].times;
+  assert.ok(times.some(t => Math.abs(t - end) < 1e-9), 'starts again on the beat');
+  assert.equal(heard.length, 1);
   box.stop();
-  run(box, 300, 400, 'city');
+  run(box, 400, 500, 'city');
   assert.equal(box.song, null);
-  assert.ok(heard[1].stopped);
-  box.resume(400);
+  assert.ok(heard[0].stopped);
+  box.resume(500);
   assert.equal(box.song.map, 'city');
 });
 
@@ -73,9 +86,9 @@ test('a sleeping page does not play what it missed all at once', () => {
   const { box, heard } = deck();
   box.play('morning', 0);
   box.tick(0, 'valley');
-  const before = heard[0].notes;
+  const before = heard[0].times.length;
   box.tick(60, 'valley');
-  assert.ok(heard[0].notes - before < 40, `${heard[0].notes - before} notes at once`);
+  assert.ok(heard[0].times.length - before < 60, `${heard[0].times.length - before} notes at once`);
 });
 
 test('links: YouTube in its forms, https streams, and nothing else', () => {
@@ -88,10 +101,10 @@ test('links: YouTube in its forms, https streams, and nothing else', () => {
 });
 
 test('the music settings are kept', () => {
-  const s = { ...defaults(), music: false, musicRepeat: true, musicLevel: 4, musicLinks: ['youtu.be/dQw4w9WgXcQ'] };
+  const s = { ...defaults(), music: false, musicLevel: 4, musicLinks: ['youtu.be/dQw4w9WgXcQ'] };
   assert.deepEqual(load(save(s)), load(save(load(save(s)))));
   const back = load(save(s));
-  assert.deepEqual([back.music, back.musicRepeat, back.musicLevel, back.musicLinks], [false, true, 4, s.musicLinks]);
+  assert.deepEqual([back.music, back.musicLevel, back.musicLinks], [false, 4, s.musicLinks]);
   const odd = load({ v: 1, musicLevel: 9, musicLinks: ['nonsense', 5, ...Array(20).fill('youtu.be/dQw4w9WgXcQ')] });
   assert.deepEqual([odd.musicLevel, odd.musicLinks.length], [2, KEPT]);
 });

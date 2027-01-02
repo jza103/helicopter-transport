@@ -2,6 +2,15 @@
 // and keeps the older ones. Each line starts with the mission numbers it is about, so it can be read while play-testing.
 export const RELEASES = [
   {
+    version: '0.85', date: '2027-01-02',
+    notes: [
+      'Music, fixed: a fault in v0.84 played the eight bars of each part all at once and then fell silent. That was the short burst of notes before a long pause.',
+      'All twelve songs are rewritten as full pieces, with tune, chords, bass and drums from start to end. Each one keeps its name and the feel of its map.',
+      'Every song loops: the end runs into the beginning. By itself the music goes from one song of the map straight into the next. A song you pick goes round until you pick another, or press Songs of this map.',
+      'The music is a little louder.',
+    ],
+  },
+  {
     version: '0.84', date: '2027-01-02',
     notes: [
       'Music: three new songs for each map, made for the game. By itself the music follows the map you are on, with a quiet spell between two songs.',

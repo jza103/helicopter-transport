@@ -13,7 +13,7 @@ export class MusicPanel {
     this.sound = sound; this.settings = settings; this.save = save; this.inVR = inVR;
     this.station = null; this.video = null; this.failed = false; this.shown = '';
     const s = settings();
-    sound.music.on = s.music; sound.music.repeat = s.musicRepeat; sound.level = s.musicLevel;
+    sound.music.on = s.music; sound.level = s.musicLevel;
     this.air = new Audio(); this.air.preload = 'none';
     this.air.onerror = () => { if (this.station) { this.failed = true; this.show(); } };
     this.air.onplaying = () => { this.failed = false; this.show(); };
@@ -22,13 +22,13 @@ export class MusicPanel {
 
   get now() { return this.sound.ctx?.currentTime ?? 0; }
   /** A few words for a button: what plays. */
-  name() { return this.video ? 'YouTube' : this.station ? this.station.name : !this.sound.music.on ? 'Off' : this.sound.music.song?.name ?? 'A quiet spell'; }
+  name() { return this.video ? 'YouTube' : this.station ? this.station.name : !this.sound.music.on ? 'Off' : this.sound.music.song?.name ?? 'Starting'; }
 
   keep() {
     const s = this.settings(), m = this.sound.music;
     // The radio and videos are not started again by themselves, so they leave the choice about the songs as it was.
     if (!this.station && !this.video) s.music = m.on;
-    s.musicRepeat = m.repeat; s.musicLevel = this.sound.level; this.save();
+    s.musicLevel = this.sound.level; this.save();
   }
 
   silenceOutside() {
@@ -108,9 +108,9 @@ export class MusicPanel {
     this.shown = `${playing} ${m.on}`;
     const about = this.station?.about ? `. ${this.station.about}.` : '';
     $('musicNow').textContent = this.video ? 'Playing from YouTube.' : this.station ? (this.failed ? `${this.station.name} could not be reached.` : `Radio: ${this.station.name}${about}`)
-      : !m.on ? 'The music is off.' : m.song ? `Playing: ${m.song.name}` : 'A quiet spell between two songs.';
+      : !m.on ? 'The music is off.' : m.song ? `Playing: ${m.song.name}` : 'The music is about to start.';
     $('musicStop').textContent = this.station || this.video || m.on ? 'Stop the music' : 'Music on';
-    $('musicRepeat').textContent = `Repeat song: ${m.repeat ? 'on' : 'off'}`;
+    $('musicRepeat').textContent = `Loop this song: ${m.repeat ? 'on' : 'off'}`;
     $('musicUp').textContent = `Louder (${this.sound.level + 1} of ${LOUDNESS.length})`;
     $('musicOwn').hidden = this.inVR();
     for (const b of $('musicList').querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.play === playing);

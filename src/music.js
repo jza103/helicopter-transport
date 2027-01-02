@@ -1,11 +1,10 @@
 // Plays the songs of songs.js: which one comes next, and their instruments, all synthesised.
-// By itself it goes through the songs of the map in use, with a quiet spell between two. A song the player picks plays at
-// once, and after it the map's songs go on, unless it is set to repeat.
-import { SONGS, notesOf, songById, songsOf } from './songs.js';
+// By itself it goes through the songs of the map in use, one running straight into the next. A song the player picks
+// plays at once and goes round and round until something else is chosen.
+import { SONGS, loopOf, notesOf, songById, songsOf } from './songs.js';
 
 const AHEAD = 1.5; // seconds of notes handed to the audio clock ahead of time; a hidden page wakes only once a second
-export const REST = [14, 30]; // seconds of quiet between two songs
-export const LOUDNESS = [0.1, 0.2, 0.3, 0.4, 0.5]; // any louder and the drums of the jungle songs would clip
+export const LOUDNESS = [0.2, 0.4, 0.7, 1, 1.4];
 
 /** Which song sounds when. It knows no audio: `out` starts a song and gives back { note(n, when), stop() }. */
 export class Jukebox {
@@ -19,22 +18,25 @@ export class Jukebox {
 
   begin(song, now) {
     this.end();
-    this.song = song; this.last[song.map] = song.id; this.notes = notesOf(song); this.i = 0; this.from = now + 0.15; this.voice = this.out(); this.due = null;
-    this.length = this.notes.reduce((end, n) => Math.max(end, n.at + n.len), 0);
+    this.voice = this.out(); this.due = null; this.queue(song, now + 0.15);
   }
+
+  /** The notes of a song from the moment `from`, on the instruments already playing. */
+  queue(song, from) { this.song = song; this.last[song.map] = song.id; this.notes = notesOf(song); this.length = loopOf(song); this.i = 0; this.from = from; }
 
   end() { this.voice?.stop(); this.voice = null; this.song = null; }
 
   /** The player picks a song: music comes on if it was off. */
-  play(id, now) { const song = songById(id); if (!song) return; this.on = true; this.picked = true; this.begin(song, now); }
+  play(id, now) { const song = songById(id); if (!song) return; this.on = true; this.picked = true; this.repeat = true; this.begin(song, now); }
   /** The one after the song that sounds, or the map's next. */
   skip(now) {
     const from = this.song ?? songById(this.last[this.map]), at = SONGS.indexOf(from);
-    this.play((this.picked && at >= 0 ? SONGS[(at + 1) % SONGS.length] : this.upNext(this.map)).id, now);
+    if (this.picked && at >= 0) return this.play(SONGS[(at + 1) % SONGS.length].id, now);
+    this.on = true; this.begin(this.upNext(this.map), now);
   }
   stop() { this.on = false; this.picked = false; this.due = null; this.end(); }
   /** Music on again, with the map's own songs. */
-  resume(now) { this.on = true; this.picked = false; this.begin(this.upNext(this.map), now); }
+  resume(now) { this.on = true; this.picked = false; this.repeat = false; this.begin(this.upNext(this.map), now); }
 
   tick(now, map) {
     if (map !== this.map) {
@@ -44,16 +46,17 @@ export class Jukebox {
     }
     if (!this.on) return;
     if (!this.song) {
-      this.due ??= now + 2.5;
+      this.due ??= now + 1;
       if (now < this.due) return;
       this.picked = false; this.begin(this.upNext(map), now);
     }
     // After a long sleep, such as a hidden page, what was missed is dropped, not played all at once.
-    while (this.i < this.notes.length && this.from + this.notes[this.i].at < now + AHEAD) { const n = this.notes[this.i++]; if (this.from + n.at > now - 0.1) this.voice.note(n, this.from + n.at); }
-    if (this.i < this.notes.length || now < this.from + this.length + 0.5) return;
-    if (this.repeat) return this.begin(this.song, now + 1.5);
-    this.song = null; this.voice = null; this.picked = false; // the last notes ring on by themselves
-    this.due = now + REST[0] + this.random() * (REST[1] - REST[0]);
+    for (;;) {
+      while (this.i < this.notes.length && this.from + this.notes[this.i].at < now + AHEAD) { const n = this.notes[this.i++]; if (this.from + n.at > now - 0.1) this.voice.note(n, this.from + n.at); }
+      // The next time through, or the next song, starts on the very beat where this one ends.
+      if (this.i < this.notes.length || this.from + this.length >= now + AHEAD) return;
+      this.queue(this.repeat ? this.song : this.upNext(this.map), this.from + this.length);
+    }
   }
 }
 
