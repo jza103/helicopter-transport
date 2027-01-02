@@ -7,7 +7,7 @@
 <meta name="claude:search" content="A 3D helicopter flying game in a low-poly autumn mountain valley. The player sling-loads cargo to a ridge, fights a forest fire with a water bucket and rescues a hiker with a hoist or a long rope, flies tourists on scenic tours and shuttles campers up a windy canyon. A world map shows the medals won in four places, and jobs in one place open jobs in others. One is a harbor city with towers, a loading dock and an oil rig: roof lifts, a police chase, and a pilot lowered onto a moving ship. Jobs earn medals and open a choice of branches and larger helicopters. Hovering, mountain wind, swinging loads and engine limits are the challenge, with sliders to tune the feel. Plays with touch, a controller or a keyboard. Similar in spirit to SnowRunner, as a flight sim.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="src/style.css?v=0.83">
+<link rel="stylesheet" href="src/style.css?v=0.84">
 <script type="importmap">{"imports":{"./vendor/three.min.js":"./vendor/three.min.js?v=0.186.1"}}</script>
 </head>
 <body>
@@ -167,6 +167,7 @@
   </div>
   <div class="menu last">
     <button id="settingsBtn">Settings</button>
+    <button id="musicBtn">Music</button>
     <button id="homeBtn">Main screen</button>
     <button id="releaseBtn">Release notes</button>
   </div>
@@ -184,6 +185,30 @@
   <button id="wind">Wind</button>
   <button id="mute">Turn sound off</button>
   <button id="settingsDone" class="main">Back</button>
+</section>
+
+<div id="video" hidden><button id="videoClose">Close video</button><div id="videoFrame"></div></div>
+
+<section id="musicPanel" class="sheet" hidden>
+  <h2>Music</h2>
+  <p id="musicNow"></p>
+  <div class="menu">
+    <button id="musicStop">Stop the music</button>
+    <button id="musicNext">Next song</button>
+    <button id="musicRepeat">Repeat: off</button>
+    <button id="musicMap">Songs of this map</button>
+    <button id="musicDown">Quieter</button>
+    <button id="musicUp">Louder</button>
+  </div>
+  <div id="musicList"></div>
+  <div id="musicOwn">
+    <h3>YouTube or your own station</h3>
+    <input id="musicLink" type="url" placeholder="Paste a YouTube link or stream address" aria-label="YouTube link or stream address">
+    <button id="musicPlay">Play the link</button>
+    <p id="musicLinkNote"></p>
+    <div id="musicLinks" class="rows"></div>
+  </div>
+  <button id="musicDone" class="main">Back</button>
 </section>
 
 <section id="calPanel" class="sheet" hidden>
@@ -312,6 +337,6 @@
   <div id="testList" class="rows"></div>
   <button id="testDone" class="main">Back</button>
 </section>
-<script type="module" src="play/helicopter.js?v=0.83"></script>
+<script type="module" src="play/helicopter.js?v=0.84"></script>
 </body>
 </html>
