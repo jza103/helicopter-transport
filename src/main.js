@@ -27,6 +27,7 @@ import { LEVELS, liftWith, loadSheet, setTank } from './weights.js';
 import { strainLevel, strainOf } from './comfort.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
+import { MusicPanel } from './musicpanel.js';
 import { View } from './view.js';
 import { SCENARIOS, SCENARIO_GROUPS, codeOf, startPractice, startScenario } from './scenarios.js';
 import { LivePanel, TuneMenu } from './tune.js';
@@ -184,7 +185,7 @@ function pause(on) {
   if (on && tuning) { $('tunePanel').hidden = false; tuner.refresh(); }
   if (!on) { tuning = false; document.activeElement?.blur(); }
   document.body.classList.toggle('playing', running);
-  if (on) { saveGame(); input.release(); $(tuning ? 'tuneFly' : 'resume').focus({ preventScroll: true }); sound.ctx?.suspend(); } else { sound.start(); last = 0; }
+  if (on) { saveGame(); input.release(); $(tuning ? 'tuneFly' : 'resume').focus({ preventScroll: true }); sound.pause(true); } else { sound.pause(false); last = 0; }
 }
 const padText = () => ({
   connected: 'Controller connected.',
@@ -206,7 +207,7 @@ vr = new VR({
 });
 vr.pit.editor = new GaugeEditor(() => input.settings);
 const guide = (vr.app.guide = new Calibration(input, vr.pit, () => { saveControls(); tuner.refresh(); }));
-const enterVR = () => vr.start().catch(e => report(`VR did not start: ${e.message}`));
+const enterVR = () => (tunes.enterVR(), vr.start()).catch(e => report(`VR did not start: ${e.message}`));
 for (const id of ['goVR', 'pauseVR']) $(id).onclick = enterVR;
 canVR().then(yes => { for (const id of ['goVR', 'pauseVR']) $(id).hidden = !yes; });
 const menu = new ControlsMenu($('bindings'), $('controlTabs'), $('padNote'), input, () => { saveControls(); tuner?.save(); }, () => vr.on);
@@ -292,8 +293,13 @@ function turnTime(on = !game.options.night) {
 $('clock').onclick = () => turnTime();
 if (clockAt.get()) turnTime(true);
 
+// Music: the game's songs, which follow the map by themselves, internet radio and YouTube (musicpanel.js).
+const tunes = new MusicPanel(sound, () => input.settings, () => saveControls(), () => vr.on);
+$('musicBtn').onclick = () => { sound.start(); only('musicPanel'); tunes.show(); $('musicStop').focus({ preventScroll: true }); };
+$('musicDone').onclick = () => { only('pause'); $('musicBtn').focus({ preventScroll: true }); };
+
 // Settings over the running game
-live = new LivePanel($('live'), tuner, [{ name: 'Wind', value: windName, flip: nextWind }, { name: 'Time of day', value: timeName, flip: () => turnTime() }, { name: 'Arrange the VR gauges', value: () => layoutName(input.settings.panel), flip: () => openGauges(null) }, { name: 'VR calibration guide', value: () => 'Open', flip: () => openGuide(null) }], () => menu.save(), () => guide.preset());
+live = new LivePanel($('live'), tuner, [{ name: 'Wind', value: windName, flip: nextWind }, { name: 'Time of day', value: timeName, flip: () => turnTime() }, { name: 'Arrange the VR gauges', value: () => layoutName(input.settings.panel), flip: () => openGauges(null) }, { name: 'VR calibration guide', value: () => 'Open', flip: () => openGuide(null) }, { name: 'Music: next song', value: () => tunes.name(), flip: () => tunes.next() }, { name: 'Radio station', value: () => tunes.station?.name ?? 'Off', flip: () => tunes.nextStation() }, { name: 'Music', value: () => (tunes.station || sound.music.on ? 'On' : 'Off'), flip: () => tunes.toggle() }], () => menu.save(), () => guide.preset());
 const flyLive = () => { only(null); tuning = false; live.show(true); pause(false); };
 $('liveBtn').onclick = flyLive; $('tuneLive').onclick = flyLive;
 
@@ -694,7 +700,7 @@ $('light').onclick = () => { $('light').blur(); toggleLight(game); };
 $('out').onclick = () => { $('out').blur(); door(game); };
 $('restart').onclick = () => { game.placeAtPad(); takeOver(); pause(false); };
 $('cargoBack').onclick = () => { game.returnCargo(); pause(false); toast('Cargo is back where it started'); };
-$('mute').onclick = () => { sound.mute(!sound.muted); $('mute').textContent = sound.muted ? 'Turn sound on' : 'Turn sound off'; };
+$('mute').onclick = () => { sound.mute(!sound.muted); tunes.mute(); $('mute').textContent = sound.muted ? 'Turn sound on' : 'Turn sound off'; };
 /** Starts the save in hand over. Only its progress goes. Notes and test results have their own place and stay. */
 function eraseSave() {
   if (paths.story) past.mark(game, 'Before starting the story over');
@@ -702,8 +708,12 @@ function eraseSave() {
 }
 addEventListener('resize', () => view.resize());
 addEventListener('pagehide', () => input.dual.release());
-document.addEventListener('visibilitychange', () => { if (document.hidden) input.dual.release(); if (document.hidden && running && !vr.on) pause(true); });
-document.addEventListener('contextmenu', e => { if (!e.target.matches('textarea')) e.preventDefault(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) input.dual.release();
+  if (document.hidden && running && !vr.on) pause(true);
+  if (!vr.on) { sound.ctx?.[document.hidden ? 'suspend' : 'resume'](); tunes.hidden(document.hidden); } // no music from a page that is out of sight
+});
+document.addEventListener('contextmenu', e => { if (!e.target.matches('textarea, input[type=url]')) e.preventDefault(); });
 
 const FOOT_HINTS = {
   touch: 'Left thumb walks, right thumb looks around. The button does whatever is closest at hand.',
@@ -929,7 +939,7 @@ function hud(dt) {
   num('warn', text); $('warn').classList.toggle('on', !!text);
   if (warn === 'vrs' && (hud.buzz = (hud.buzz ?? 0) - dt) < 0) { hud.buzz = 0.25; input.rumble(0.3 + 0.5 * h.vrs, 220); }
   feelLine(dt);
-  sound.update(h, !game.crashed, warn, game.rain.here);
+  sound.map = game.map; sound.update(h, !game.crashed, warn, game.rain.here);
 
   const long = game.walk ? strapAtHand(game) : 0;
   $('strap').hidden = !long; if (long) num('strapLong', lengthText(long, true), true);
@@ -1001,13 +1011,14 @@ function feelLine(dt) {
 }
 
 function menus(actions, moves) {
-  const panel = ['start', 'pause', 'settingsPanel', 'gaugePanel', 'calPanel', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel', 'mapsPanel', 'messagesPanel', 'codexPanel', 'devPanel', 'statesPanel', 'notesPanel', 'overridePanel', 'pathPanel', 'releasePanel', 'practicePanel', 'coachPanel'].map($).find(p => !p.hidden);
+  const panel = ['start', 'pause', 'settingsPanel', 'gaugePanel', 'calPanel', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel', 'mapsPanel', 'messagesPanel', 'codexPanel', 'devPanel', 'statesPanel', 'notesPanel', 'overridePanel', 'pathPanel', 'releasePanel', 'practicePanel', 'coachPanel', 'musicPanel'].map($).find(p => !p.hidden);
   if (panel?.id === 'notesPanel' && (actions.includes('dev') || actions.includes('pause'))) return closeNotes(true);
   if (panel?.id === 'notesPanel' && moves.includes('back')) return closeNotes(false);
   if (panel?.id === 'overridePanel' && actions.includes('pause')) { only(null); return pause(false); }
   if (panel?.id === 'overridePanel' && moves.includes('back')) return $('overrideDone').click();
   if (panel?.id === 'settingsPanel' && actions.includes('pause')) { only(null); return pause(false); }
   if (panel?.id === 'settingsPanel' && moves.includes('back')) return $('settingsDone').click();
+  if (panel?.id === 'musicPanel') { tunes.refresh(); if (actions.includes('pause')) { only(null); return pause(false); } if (moves.includes('back')) return $('musicDone').click(); }
   if (panel?.id === 'gaugePanel') { gauges.refresh(); if (actions.includes('pause')) { vr.pit.editor.carry = null; only(null); return pause(false); } if (moves.includes('back')) return $('gaugeDone').click(); }
   if (panel?.id === 'calPanel') { guidePanel.refresh(); if (actions.includes('pause')) { only(null); return pause(false); } if (moves.includes('back')) return $('calDone').click(); }
   if (panel?.id === 'start' && started && moves.includes('back')) return only('pause');
@@ -1051,7 +1062,7 @@ function menus(actions, moves) {
     if (m === 'down') moveFocus(panel, 1);
     if (m === 'left' || m === 'right') nudge(panel, m === 'right' ? 1 : -1);
     if (m === 'ok') { const b = document.activeElement; (panel.contains(b) && /BUTTON|SUMMARY/.test(b.tagName) ? b : panel.querySelector('.main')).click(); return; }
-    if (m === 'back') { if (panel.id === 'controlsPanel') $('controlsDone').click(); else if (panel.id === 'tunePanel') $('tuneBack').click(); else if (panel.id === 'testPanel') $('testDone').click(); else if (panel.id === 'hangar') $('hangarDone').click(); else if (panel.id === 'jobsPanel') $('jobsDone').click(); else if (panel.id === 'mapsPanel') $('mapsDone').click(); else if (panel.id === 'messagesPanel') $('messagesDone').click(); else if (panel.id === 'codexPanel') $('codexDone').click(); else if (panel.id === 'pause') $('resume').click(); return; }
+    if (m === 'back') { if (panel.id === 'controlsPanel') $('controlsDone').click(); else if (panel.id === 'tunePanel') $('tuneBack').click(); else if (panel.id === 'testPanel') $('testDone').click(); else if (panel.id === 'hangar') $('hangarDone').click(); else if (panel.id === 'jobsPanel') $('jobsDone').click(); else if (panel.id === 'mapsPanel') $('mapsDone').click(); else if (panel.id === 'messagesPanel') $('messagesDone').click(); else if (panel.id === 'codexPanel') $('codexDone').click(); else if (panel.id === 'musicPanel') $('musicDone').click(); else if (panel.id === 'pause') $('resume').click(); return; }
   }
 }
 

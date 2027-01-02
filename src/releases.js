@@ -2,6 +2,16 @@
 // and keeps the older ones. Each line starts with the mission numbers it is about, so it can be read while play-testing.
 export const RELEASES = [
   {
+    version: '0.84', date: '2027-01-02',
+    notes: [
+      'Music: three new songs for each map, made for the game. By itself the music follows the map you are on, with a quiet spell between two songs.',
+      'Pause, then Music: pick any song from any map, go to the next one, repeat one, turn it louder or quieter, or stop it. The helicopter is silent in menus, and the music plays on.',
+      'Internet radio, on the same screen: KEXP Seattle and four Radio Paradise channels. You can also paste the https stream address of any other station.',
+      'YouTube: paste a link on the Music screen. Its player stays on screen while it plays, because YouTube does not allow hidden playing. It does not work in VR.',
+      'VR: the Music screen is on the tablet, and the settings while flying have Music on or off, next song and radio station.',
+    ],
+  },
+  {
     version: '0.83', date: '2027-01-01',
     notes: [
       'VR: six control presets, at the top of Settings, Controls, VR: Standard, Steady hand, Extra steady, Long stick, Real stick and Quick. If the cyclic and the pedals feel too sensitive, start with Steady hand or Extra steady. Nothing changes until you pick one.',

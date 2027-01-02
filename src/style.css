@@ -307,3 +307,14 @@ body:not(.playing) :is(#trims, #top, #actions, #sight, #sides, #inset, #live, #m
 #coachList .note :is(p, li) { color: var(--ink); font-size: 17px; } #coachMenu:empty, #coachPace:empty { display: none; } #coachPace { margin: 2px 0; }
 #practiceList .how-to { min-height: 44px; margin-top: -4px; }
 #coachPaceName { margin: 6px 0 0; }
+
+#musicList, #musicOwn { display: grid; gap: 8px; }
+#musicOwn[hidden] { display: none; }
+#musicLink { font: inherit; padding: 10px; border-radius: 8px; border: 0; min-width: 0; }
+/* YouTube's player: at least 200 by 200, whole, with nothing over it */
+#video { position: fixed; right: 8px; bottom: 130px; z-index: 9; display: grid; gap: 4px; justify-items: end; }
+#video[hidden] { display: none; }
+#videoFrame iframe { display: block; width: 240px; height: 200px; border: 0; border-radius: 6px; }
+/* On a small screen the video goes to the top, clear of the thumbs, and menus make room beside or below it */
+@media (max-width: 699px) { #video { top: 8px; bottom: auto; right: auto; left: 50%; translate: -50%; justify-items: center; } body:has(#video:not([hidden])) .sheet { top: 250px; margin-block: 0; max-height: calc(100% - 258px); } }
+@media (min-width: 700px) and (max-height: 559px) { #video { top: 8px; bottom: auto; right: auto; left: 8px; justify-items: start; } body:has(#video:not([hidden])) .sheet { left: 256px; right: 8px; } }

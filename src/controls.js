@@ -1,6 +1,7 @@
 // Controller bindings and control settings: defaults, names, saving. No page code.
 // A binding is a token: "b6" is a button or trigger, "a3-" half a stick axis,
 // "s0" and "s1" are the whole left and right sticks.
+import { cleanLinks } from './radio.js';
 import { cleanPanel } from './panel.js';
 import { cleanUnits } from './units.js';
 import { cleanOwn, cleanPreset } from './presets.js';
@@ -43,6 +44,7 @@ export const defaults = () => ({
   bind: { cyclic: 's0', look: 's1', ...PEDALS_ON_TRIGGERS, trim: 'b2', trimPedal: 'b1', trimCyclic: 'b10', hook: 'b0', out: '', view: 'b3', sling: '', recentre: 'b11', light: '', heat: '', live: 'b8', pause: 'b9', dev: '', jump: '', again: '', nextTest: '', freeze: '' },
   dpadPedals: true, dualSense: true, medalList: true, slingView: true, slingMirror: false, noseCue: true, callout: true, autoFuel: true, invertX: false, invertY: false, cameraFollows: false, cockpitLevel: false,
   realCenter: false, assistPad: false, assistVR: false, vrLatch: false, vrWrist: false, vrSnap: false, vrLabels: true, vrMirror: true, coachPace: 0.5, vrTablet: false, vrFollow: true, assistOther: true, swapThumbs: false,
+  music: true, musicRepeat: false, musicLevel: 2, musicLinks: [],
   vrCyclic: 'stay', vrPreset: 'standard', vrOwn: null, units: cleanUnits(), panel: cleanPanel(),
   tune: freshTune(),
 });
@@ -68,6 +70,8 @@ export function load(saved) {
   const out = { ...d, bind, units: cleanUnits(saved.units), panel: cleanPanel(saved.panel), vrPreset: cleanPreset(saved.vrPreset), vrOwn: cleanOwn(saved.vrOwn), tune: cleanTune(saved.tune) };
   for (const k in d) if (typeof d[k] === 'boolean' && typeof saved[k] === 'boolean') out[k] = saved[k];
   if (['stay', 'force', 'craft'].includes(saved.vrCyclic)) out.vrCyclic = saved.vrCyclic;
+  if (Number.isInteger(saved.musicLevel) && saved.musicLevel >= 0 && saved.musicLevel < 5) out.musicLevel = saved.musicLevel;
+  out.musicLinks = cleanLinks(saved.musicLinks);
   return out;
 }
 

@@ -24,6 +24,8 @@ Every mission has a fixed number, listed in `src/numbers.js` and used on screen,
 
 Pause, then Codex, explains every kind of mission: how the work is done in the real world, a true example, what the game changes, and the sources.
 
+Pause, then Music, has three songs for each map, which by themselves follow the map you are on. Any of them can be picked, repeated or stopped. The same screen plays internet radio, a pasted stream address, and, on the flat screen only, a YouTube link.
+
 Pause, then Time of day, turns day into night. At night every helicopter can switch on its light (H, the Light button, or hold the right stick button): the Wren has a narrow, long beam, the Mule a wide floodlight. I puts infrared goggles on or takes them off. Twenty-four hidden things are scattered over the maps, some found with the light, some on foot, some by landing. Pause, then Free flight, leaves the job in hand to look for them: only there do odd things in the landscape get a message, and a few never do. Pause, then Notebook, or the main button in free flight, opens the Notebook, which lists the missions you can fly now and keeps the clues.
 
 In the valley, Ada's notebook is a trail: each page leads to the next, and the last step is a ring in which three stones have to be flown into the right places.
@@ -141,6 +143,8 @@ Pause, Settings, then Tune the feel, has presets and a slider for almost everyth
 | `src/past.js` | Earlier moments of a story save, and copying a game in the middle of a mission |
 | `src/storynotes.js` | Notes written while playing the story: rules and screen |
 | `src/tuning.js`, `src/feel.js`, `src/tune.js` | Flight numbers; sliders and presets; the Tune screen |
+| `src/songs.js`, `src/music.js` | The songs of each map as notes; which one plays when, and the synthesised instruments |
+| `src/radio.js`, `src/musicpanel.js` | Internet radio stations and pasted links; the Music screen |
 | `src/version.js` | The version on screen |
 | `src/releases.js` | The release notes shown in the game, newest first |
 | `src/maps.js` | The list of maps: pads, edges, and what the player stands on or runs into |
