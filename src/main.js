@@ -55,7 +55,8 @@ import { GaugeEditor } from './panel.js';
 import { Calibration } from './calibrate.js';
 import { CalibratePanel } from './calibratepanel.js';
 import { GaugePanel, layoutName } from './gaugepanel.js';
-import { climbText, inUnits, lengthText, mass, massUnit, setName, speedText, units, useUnits } from './units.js';
+import { SETS, climbText, inUnits, lengthText, mass, massUnit, setName, speedText, units, useUnits } from './units.js';
+import { COURSE, NOT_HERE, standardsOf } from './license.js';
 import { VR, canVR } from './vr.js';
 
 const $ = id => document.getElementById(id);
@@ -101,7 +102,7 @@ function takeOver() {
 // Notices have their own corner, clear of the objective and the view, and all of them go in the log.
 // Only a crash, when there is nothing left to fly, uses the middle of the screen.
 const messages = new Messages();
-const about = () => (game.drill ? 'Practice area' : null) ?? game.current?.title ?? (game.free ? 'Free flight' : null) ?? game.place.name;
+const about = () => (game.drill ? (game.drill.course ? 'Pilot license course' : 'Practice area') : null) ?? game.current?.title ?? (game.free ? 'Free flight' : null) ?? game.place.name;
 function toast(text, long, middle = false) {
   if (!middle) return messages.add(text, { long, about: about(), time: input.feel.messageTime });
   messages.note(text, { about: about(), warning: true });
@@ -213,7 +214,7 @@ canVR().then(yes => { for (const id of ['goVR', 'pauseVR']) $(id).hidden = !yes;
 const menu = new ControlsMenu($('bindings'), $('controlTabs'), $('padNote'), input, () => { saveControls(); tuner?.save(); }, () => vr.on);
 let mirrorWas = null; // the mirror settings before a drill switched them (showMirror)
 function saveControls() {
-  const was = JSON.stringify(units); useUnits(input.settings.units); if (JSON.stringify(units) !== was) { drawn = null; $('notes').replaceChildren(); }
+  const was = JSON.stringify(units); applyUnits(); if (JSON.stringify(units) !== was) { drawn = null; $('notes').replaceChildren(); }
   controls.set({ ...packControls(input.settings), ...mirrorWas }); thumbs(); showStyle(); }
 let tuner = null;
 tuner = new TuneMenu($('tuneList'), input, () => { saveControls(); menu.show(); live?.refresh(); }, { triggers: () => menu.dualButton() }, () => vr.on);
@@ -406,6 +407,8 @@ $('openAll').onclick = () => { game.openAll = !game.openAll; saveGame(); openJob
 $('jobsBtn').onclick = () => openJobs('pause');
 $('schoolBtn').onclick = () => openJobs('pause', true);
 $('drillBtn').onclick = () => openPractice('pause');
+$('courseBtn').onclick = () => openCourse('pause');
+$('courseHome').onclick = () => openCourse('start');
 $('jobsDone').onclick = () => closeJobs(false);
 
 // The practice area: pick a drill and a helicopter. The flight it interrupts waits, and the record of each drill is part of the save.
@@ -473,6 +476,39 @@ function openPractice(from, keep = false) {
 }
 $('practiceDone').onclick = () => { only(practiceFrom); $(practiceFrom === 'pause' ? 'drillBtn' : 'jobsDone').focus({ preventScroll: true }); };
 
+// The pilot license course (license.js): the maneuvers of the checkride, flown on the training airfield like drills.
+let courseFrom = 'pause';
+function openCourse(from, keep = false) {
+  courseFrom = from; const home = game.test ? back() : game, list = $('courseList'), card = cardsIn(list), top = keep ? list.scrollTop : 0, own = Object.keys(AIRCRAFT).filter(id => id === 'small' || home.owns(id)), craft = trainer ?? 'small';
+  only('coursePanel'); list.textContent = '';
+  const title = t => list.append(Object.assign(document.createElement('h3'), { textContent: t }));
+  const pick = (choices, on, click) => { const row = Object.assign(document.createElement('div'), { className: 'levels' }); for (const [id, name] of choices) { const b = Object.assign(document.createElement('button'), { textContent: name, onclick: () => click(id) }); b.setAttribute('aria-pressed', id === on); row.append(b); } list.append(row); };
+  if (game.drill) card('Back to what you were doing', ['Your own flight waits exactly as you left it.'], 'Stop the course', leavePractice);
+  const passed = COURSE.filter(d => (recordOf(home, d.id).passed ?? 0) > 1).length;
+  title('Helicopter. The Wren is the size of a common trainer.');
+  pick(own.map(id => [id, AIRCRAFT[id].name]), craft, id => { trainer = id; openCourse(from, true); });
+  title('How strictly it is judged');
+  pick([[false, 'Checkride limits'], [true, 'Twice as wide']], !!home.drills.wide, wide => { home.drills.wide = wide; store.set(home.save()); openCourse(from, true); });
+  title(`${passed} of ${COURSE.length} passed to checkride limits`);
+  let group = '';
+  for (const d of COURSE) {
+    if (d.group !== group) title(inUnits((group = d.group)));
+    const r = recordOf(home, d.id), tag = /^[IVX]/.test(d.ref) ? `Test task ${d.ref}` : d.ref === 'extra' ? 'Not on the helicopter test' : 'From the FAA handbook';
+    const lines = [d.about, `${tag}. ${standardsOf(d.id)}`, r.tries ? `${r.passed > 1 ? 'Passed' : r.passed ? 'Passed with wider limits' : 'Not passed yet'}. Best ${r.best} points, last ${r.last.join(', ')}.` : 'Not flown yet.'];
+    card(dev.named(d), aviation(() => lines.map(inUnits)), game.drill?.id === d.id ? 'Start over' : 'Start', () => train(d.id));
+    list.append(Object.assign(document.createElement('button'), { className: 'how-to', textContent: `How to: ${d.title.toLowerCase()}`, onclick: () => openTechnique(d.id, () => openCourse(from, true)) }));
+  }
+  title('Not in the game');
+  for (const t of NOT_HERE) list.append(Object.assign(document.createElement('p'), { textContent: t }));
+  list.append(Object.assign(document.createElement('p'), { textContent: 'Limits are from the FAA Airman Certification Standards for the private helicopter rating, FAA-S-ACS-15. Check the current edition and your instructor: they are what counts.' }));
+  list.scrollTop = top;
+}
+$('courseDone').onclick = () => { only(courseFrom); $(courseFrom === 'start' ? 'courseHome' : 'courseBtn').focus({ preventScroll: true }); };
+/** The course speaks in knots and feet, as a student hears them, whatever the settings say. */
+const FLYING = SETS.find(s => s.name === 'Aviation').units;
+const applyUnits = () => useUnits(game.drill?.course ? FLYING : input.settings.units);
+function aviation(make) { useUnits(FLYING); try { return make(); } finally { applyUnits(); } }
+
 const rated = (id, y) => { const s = specOf(id); return Math.floor((hoverMass(y, s, 0, game.place.air) - s.emptyMass - s.fuelMax - T.hookMass) / 10) * 10; };
 const wonBy = id => { const t = tally(game, id); return `Its own medals: ${t.won} of ${t.all}${t.won ? `, ${t.gold} gold` : ''}.`; };
 // The hangar: choose a helicopter while parked on a pad.
@@ -519,6 +555,7 @@ $('hangarDone').onclick = () => closeHangar(false);
 function fly(next) {
   if (!next.drill) parked = null;
   showMirror(!!next.drill && drills.mirror(next));
+  useUnits(next.drill?.course ? FLYING : input.settings.units);
   showResult(null); clearToasts(); photos = []; game = next; useOptions(); view.grow = null; view.eye = null; view.recentre(game.heli.yaw);
   input.clearTrim(); input.setLever(game.heli.lever);
 }
@@ -534,8 +571,8 @@ function showTests(tab = testsTab ?? (dev.mission?.find ? 'finds' : dev.mission 
   };
   const head = t => { const h = document.createElement('h3'); h.textContent = t; list.append(h); };
   if (game.test) row('Back to my saved game', '', () => { fly(back()); only(null); pause(false); });
-  const groupTab = g => (g.job ? tabOf(jobOf(g.job)) : g.name === 'Things to find' ? 'finds' : 'other');
-  drawTabs($('testMaps'), [...MAP_IDS.map(id => [id, MAPS[id].name]), ['school', 'Flight school'], ['finds', 'Finds'], ['other', 'Other']], tab, id => { showTests(id); list.scrollTop = 0; });
+  const groupTab = g => (g.job ? tabOf(jobOf(g.job)) : g.name === 'Things to find' ? 'finds' : g.name === 'Pilot license course' ? 'license' : 'other');
+  drawTabs($('testMaps'), [...MAP_IDS.map(id => [id, MAPS[id].name]), ['school', 'Flight school'], ['license', 'License course'], ['finds', 'Finds'], ['other', 'Other']], tab, id => { showTests(id); list.scrollTop = 0; });
   for (const group of SCENARIO_GROUPS.filter(g => groupTab(g) === tab).sort((a, b) => (a.job ? byNumber(a.job, b.job) : 0))) {
     head(group.job ? dev.named(jobOf(group.job)) : group.name);
     if (group.job) list.lastChild.append(Object.assign(document.createElement('b'), { textContent: dev.verdictOn(group.job) }));
@@ -640,7 +677,7 @@ $('overrideDone').onclick = () => only('pause');
 // The saves: several stories and the developer path.
 function showPath() {
   const s = paths.story;
-  $('pauseNote').textContent = [paths.name, game.drill ? 'Practice area' : game.test ? 'Test flight' : about()].join(' · ');
+  $('pauseNote').textContent = [paths.name, game.drill ? about() : game.test ? 'Test flight' : about()].join(' · ');
   $('toolsName').textContent = s ? 'Story' : 'Developer';
   $('notesBtn').hidden = $('overrideBtn').hidden = !s; $('devBtn').hidden = $('tests').hidden = s;
 }
@@ -1011,7 +1048,7 @@ function feelLine(dt) {
 }
 
 function menus(actions, moves) {
-  const panel = ['start', 'pause', 'settingsPanel', 'gaugePanel', 'calPanel', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel', 'mapsPanel', 'messagesPanel', 'codexPanel', 'devPanel', 'statesPanel', 'notesPanel', 'overridePanel', 'pathPanel', 'releasePanel', 'practicePanel', 'coachPanel', 'musicPanel'].map($).find(p => !p.hidden);
+  const panel = ['start', 'pause', 'settingsPanel', 'gaugePanel', 'calPanel', 'controlsPanel', 'testPanel', 'tunePanel', 'hangar', 'jobsPanel', 'mapsPanel', 'messagesPanel', 'codexPanel', 'devPanel', 'statesPanel', 'notesPanel', 'overridePanel', 'pathPanel', 'releasePanel', 'practicePanel', 'coursePanel', 'coachPanel', 'musicPanel'].map($).find(p => !p.hidden);
   if (panel?.id === 'notesPanel' && (actions.includes('dev') || actions.includes('pause'))) return closeNotes(true);
   if (panel?.id === 'notesPanel' && moves.includes('back')) return closeNotes(false);
   if (panel?.id === 'overridePanel' && actions.includes('pause')) { only(null); return pause(false); }
@@ -1022,7 +1059,8 @@ function menus(actions, moves) {
   if (panel?.id === 'gaugePanel') { gauges.refresh(); if (actions.includes('pause')) { vr.pit.editor.carry = null; only(null); return pause(false); } if (moves.includes('back')) return $('gaugeDone').click(); }
   if (panel?.id === 'calPanel') { guidePanel.refresh(); if (actions.includes('pause')) { only(null); return pause(false); } if (moves.includes('back')) return $('calDone').click(); }
   if (panel?.id === 'start' && started && moves.includes('back')) return only('pause');
-  if (panel?.id === 'practicePanel' && actions.includes('pause')) { only(null); return pause(false); }
+  if ((panel?.id === 'practicePanel' || (panel?.id === 'coursePanel' && courseFrom === 'pause')) && actions.includes('pause')) { only(null); return pause(false); }
+  if (panel?.id === 'coursePanel' && moves.includes('back')) return $('courseDone').click();
   if (panel?.id === 'coachPanel' && actions.includes('pause')) return coachFly(game.drill && !game.coaching && waitInAir);
   if (panel?.id === 'coachPanel' && moves.includes('back')) return $('coachDone').click();
   if (panel?.id === 'practicePanel' && moves.includes('back')) return $('practiceDone').click();

@@ -87,7 +87,7 @@ export class MusicPanel {
     const group = (title, buttons) => [make('h3', { textContent: title }), Object.assign(make('div', { className: 'menu' }), {})].map((e, i) => { if (i) e.append(...buttons); return e; });
     $('musicList').replaceChildren(
       ...group('Internet radio', STATIONS.map(s => button(s.name, () => this.tune(s), { play: s.id }))),
-      ...Object.values(MAPS).flatMap(map => group(`Songs: ${map.name}`, songsOf(map.id).map(s => button(s.name, () => this.song(s.id), { play: s.id })))),
+      ...Object.values(MAPS).filter(map => !map.course).flatMap(map => group(`Songs: ${map.name}`, songsOf(map.id).map(s => button(s.name, () => this.song(s.id), { play: s.id })))),
     );
     $('musicStop').onclick = () => this.toggle();
     $('musicNext').onclick = () => this.next();

@@ -7,7 +7,7 @@
 <meta name="claude:search" content="A 3D helicopter flying game in a low-poly autumn mountain valley. The player sling-loads cargo to a ridge, fights a forest fire with a water bucket and rescues a hiker with a hoist or a long rope, flies tourists on scenic tours and shuttles campers up a windy canyon. A world map shows the medals won in four places, and jobs in one place open jobs in others. One is a harbor city with towers, a loading dock and an oil rig: roof lifts, a police chase, and a pilot lowered onto a moving ship. Jobs earn medals and open a choice of branches and larger helicopters. Hovering, mountain wind, swinging loads and engine limits are the challenge, with sliders to tune the feel. Plays with touch, a controller or a keyboard. Similar in spirit to SnowRunner, as a flight sim.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="src/style.css?v=0.85">
+<link rel="stylesheet" href="src/style.css?v=0.86">
 <script type="importmap">{"imports":{"./vendor/three.min.js":"./vendor/three.min.js?v=0.186.1"}}</script>
 </head>
 <body>
@@ -128,6 +128,7 @@
   <button id="go" class="main" disabled>Loading…</button>
   <button id="goOther" hidden></button>
   <button id="pathBtn" hidden>Saves and backups</button>
+  <button id="courseHome">Pilot license course</button>
   <button id="releaseHome">Release notes</button>
   <details id="howTo" open><summary>How to fly</summary>
   <div class="how touch"><p><b id="leverThumb">Left thumb</b> Slide up or down for collective, sideways for the tail rotor.</p><p><b id="stickThumb">Right thumb</b> Cyclic. Letting go levels you, but you keep drifting.</p></div>
@@ -147,6 +148,7 @@
     <button id="jobsBtn">Jobs and medals</button>
     <button id="schoolBtn">Flight school</button>
     <button id="drillBtn">Practice area</button>
+    <button id="courseBtn">Pilot license course</button>
     <button id="hangarBtn">Hangar</button>
     <button id="codexBtn">Codex</button>
   </div>
@@ -282,6 +284,13 @@
   <button id="practiceDone" class="main">Back</button>
 </section>
 
+<section id="coursePanel" class="sheet" hidden>
+  <h2>Pilot license course</h2>
+  <p>The flying of the FAA checkride for the private helicopter rating, on a training airfield, in knots and feet. It practices what to look at and what to do. It is a game, not a flight simulator approved for training, and no hours count.</p>
+  <div id="courseList" class="rows"></div>
+  <button id="courseDone" class="main">Back</button>
+</section>
+
 <section id="coachPanel" class="sheet" hidden>
   <h2 id="coachTitle">The coach</h2>
   <div id="coachList" class="rows"></div>
@@ -337,6 +346,6 @@
   <div id="testList" class="rows"></div>
   <button id="testDone" class="main">Back</button>
 </section>
-<script type="module" src="play/helicopter.js?v=0.85"></script>
+<script type="module" src="play/helicopter.js?v=0.86"></script>
 </body>
 </html>

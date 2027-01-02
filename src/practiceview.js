@@ -1,6 +1,7 @@
 // Draws what the practice area puts on the ground: the ball and the board to hover by, the signs on the way in to the pad,
 // and a trail of dots where you drifted. Nothing of it is there when no drill is flown.
 import * as THREE from '../vendor/three.min.js';
+import { lineOf } from './license.js';
 import { C, box, cast, mat, pile, put } from './parts.js';
 import { CABINS } from './cabin.js';
 import { groundHeight } from './terrain.js';
@@ -44,6 +45,15 @@ export class PracticeView {
     }
     this.way.add(pile(posts));
   }
+  course(id) {
+    if (this.path) { this.g.remove(this.path); this.path.dispose(); this.path = null; }
+    if (!id) return;
+    const points = lineOf(id).flatMap(s => s.P ? s.P.filter((p, i) => i % 3 === 0) : []);
+    if (!points.length) return;
+    const dots = (this.path = new THREE.InstancedMesh(new THREE.BoxGeometry(1.2, 0.15, 1.2), mat(0xffc861, { emissive: 0x5a3f10 }), points.length));
+    points.forEach((p, i) => dots.setMatrixAt(i, this.m.makeTranslation(p.x, groundHeight(p.x, p.z) + 0.2, p.z)));
+    dots.frustumCulled = false; this.g.add(dots);
+  }
   update(game) {
     const d = game.drill, f = game.field; this.g.visible = !!d; if (!d) return;
     if (!this.built) this.build();
@@ -53,6 +63,8 @@ export class PracticeView {
       for (const o of [this.ball, this.rings]) { o.position.x = x; o.position.y = high; }
       this.poles.forEach(p => { p.position.x = x; p.scale.y = high; p.position.y = high / 2; });
     }
+    // The line of a maneuver of the license course, as marks on the ground below it.
+    if (this.drawn !== f.stages) { this.drawn = f.stages; this.course(d.course ? d.id : null); }
     // One dot for each note the coach made, white where you were still and red where you were fast.
     const log = this.sights.visible ? f.log : [], n = Math.min(DOTS, log.length);
     if (log !== this.log || n < this.seen) { this.log = log; this.seen = 0; }

@@ -34,6 +34,8 @@ A new player starts as a flight instructor: the first job teaches Robin one cont
 
 Pause, then Practice area, has four drills to fly as often as you like, in any of your helicopters: hold a hover, slow down to a hover, line up with the mirror, and lift a load that lies off to the side without a swing. A coach watches your controls and says after each try what your hands could do better. Show me lets the coach fly it first. During a try, Ask the coach stops everything and says what goes wrong, and from there the coach can take over right where you are, in slow motion. How it is done lists the steps of each technique. Every drill has four levels; 80 points bring the next one. Your own flight waits exactly as it was.
 
+Pilot license course, on the main screen and under Pause, has the flying of the FAA checkride for the private helicopter rating (FAA-S-ACS-15) on a training airfield, in knots and feet: hovering, the traffic pattern, takeoffs and approaches, confined area and pinnacle, autorotations and vortex ring recovery, with steep turns and ground reference maneuvers as extras. Each is judged to the test limits, or to twice as wide while learning, with the same coach as the practice area. It lists what the test asks for that the game cannot show.
+
 Between jobs you are always in free flight in the valley. Jobs come to you: Robin calls on the radio, and the main button takes the job. Not now? It waits in the Notebook as long as you like. Four jobs have no call: fly about and look for somebody who needs help, then land and talk to them. Pause, Jobs and medals, still has every job, to start or to fly again.
 
 Some work is done on foot: carrying a box, strapping it down, bringing guests to the door. In VR your hands do it. Squeeze both grips at the sides of a box to lift it and let go to set it down, take the end of the strap and pull, and wave a raised hand.
@@ -122,6 +124,8 @@ Pause, Settings, then Tune the feel, has presets and a slider for almost everyth
 | `src/field.js` | Night search, police chase, orchard frost; drawn by `src/fieldview.js` |
 | `src/school.js` | Flight school: the ten lessons and how they are graded |
 | `src/practice.js` | The practice area: four drills, how each try is judged, what the coach says and how the coach flies it; drawn by `src/practiceview.js` |
+| `src/license.js` | The pilot license course: the checkride maneuvers, how each is judged and how the coach flies it |
+| `src/airfield.js`, `src/airfieldview.js` | The training airfield of the course, and drawing it |
 | `src/saw.js` | Tree saw and power line; drawn by `src/sawview.js` |
 | `src/lineman.js` | Live power line: the lineman, the bond to the wire, exact contact with the wires; drawn by `src/linemanview.js` |
 | `src/weights.js` | What everything on board weighs, for the load bar, and how full the crew makes the tank |

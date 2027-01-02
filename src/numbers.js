@@ -115,6 +115,28 @@ const LIST = {
   822: ['cranetip', 'Is a walkway as wide as your skids a fair landing spot?'],
   823: ['icecave', 'Can you fly in and turn around without the camera getting in your way?'],
   824: ['dryroom', 'There is no hint for this one at all. Would you ever have found it? Is flying through the water fun?'],
+  // The pilot license course (license.js).
+  901: ['lcVertical', 'Do the limits feel like a fair checkride, or hopeless? Try the wider ones too.'],
+  902: ['lcTurns', 'Does it match how you would expect to learn it? Anything unclear about what to do?'],
+  903: ['lcTaxi', 'Does it match how you would expect to learn it? Anything unclear about what to do?'],
+  904: ['lcAirTaxi', 'Does it match how you would expect to learn it? Anything unclear about what to do?'],
+  905: ['lcPattern', 'Can you find your way round the circuit without the coach? Is it clear when to turn?'],
+  906: ['lcTakeoff', 'Does it match how you would expect to learn it? Anything unclear about what to do?'],
+  907: ['lcMaxPerf', 'Does it match how you would expect to learn it? Anything unclear about what to do?'],
+  908: ['lcApproach', 'Does it match how you would expect to learn it? Anything unclear about what to do?'],
+  909: ['lcSteep', 'Does it match how you would expect to learn it? Anything unclear about what to do?'],
+  910: ['lcGoAround', 'Does it match how you would expect to learn it? Anything unclear about what to do?'],
+  911: ['lcConfined', 'Does it match how you would expect to learn it? Anything unclear about what to do?'],
+  912: ['lcPinnacle', 'Does it match how you would expect to learn it? Anything unclear about what to do?'],
+  913: ['lcRunning', 'Does it match how you would expect to learn it? Anything unclear about what to do?'],
+  914: ['lcQuickStop', 'Does it match how you would expect to learn it? Anything unclear about what to do?'],
+  915: ['lcSteepTurns', 'Does it match how you would expect to learn it? Anything unclear about what to do?'],
+  916: ['lcAround', 'Does it match how you would expect to learn it? Anything unclear about what to do?'],
+  917: ['lcSTurns', 'Does it match how you would expect to learn it? Anything unclear about what to do?'],
+  918: ['lcAuto', 'Does it match how you would expect to learn it? Anything unclear about what to do?'],
+  919: ['lcAutoTurn', 'Does it match how you would expect to learn it? Anything unclear about what to do?'],
+  920: ['lcHoverFail', 'Does it match how you would expect to learn it? Anything unclear about what to do?'],
+  921: ['lcVortex', 'Does it match how you would expect to learn it? Anything unclear about what to do?'],
 };
 const NUMBERS = Object.fromEntries(Object.entries(LIST).map(([n, [id]]) => [id, Number(n)]));
 

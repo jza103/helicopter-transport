@@ -2,6 +2,15 @@
 // and keeps the older ones. Each line starts with the mission numbers it is about, so it can be read while play-testing.
 export const RELEASES = [
   {
+    version: '0.86', date: '2027-01-02',
+    notes: [
+      '901 to 921, new: the Pilot license course, on the main screen and under Pause. It is the flying of the FAA checkride for the private helicopter rating, on a training airfield of its own.',
+      '901 to 904 hovering, 905 traffic pattern, 906 to 914 takeoffs, approaches, confined area and pinnacle, 915 to 916 autorotations, 917 engine failure in a hover, 918 vortex ring recovery, 919 to 921 steep turns and ground reference.',
+      'Each one is judged to the test limits where the FAA gives a number, and says what was outside them. Twice as wide limits can be picked while learning. The coach of the practice area works here too: Show me, Ask the coach and How to.',
+      'The course always reads knots, feet and feet a minute, and your own units come back when you leave it. Your own flight waits as it was.',
+    ],
+  },
+  {
     version: '0.85', date: '2027-01-02',
     notes: [
       'Music, fixed: a fault in v0.84 played the eight bars of each part all at once and then fell silent. That was the short burst of notes before a long pause.',

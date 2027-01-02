@@ -14,8 +14,8 @@ const el = (tag, more = {}, ...inside) => { const e = Object.assign(document.cre
 const row = (label, value, onclick) => el('button', { onclick }, el('span', { textContent: label }), el('b', { textContent: value }));
 const SPEEDS = [1, 2, 4, 0.5, 0.25];
 /** The tabs over the missions: every map, then flight school. */
-const TABS = [...MAP_IDS.map(id => [id, MAPS[id].name]), ['school', 'Flight school']];
-export const tabOf = j => (j.kind === 'lesson' || j.drill ? 'school' : j.map);
+const TABS = [...MAP_IDS.map(id => [id, MAPS[id].name]), ['school', 'Flight school'], ['license', 'License course']];
+export const tabOf = j => (j.course ? 'license' : j.kind === 'lesson' || j.drill ? 'school' : j.map);
 export function drawTabs(box, tabs, at, pick) {
   box.replaceChildren(...tabs.map(([id, name]) => { const b = el('button', { textContent: name, onclick: () => pick(id) }); b.setAttribute('aria-pressed', id === at); return b; }));
 }

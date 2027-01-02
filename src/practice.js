@@ -5,8 +5,11 @@ import { newHeli, massOf, powerNeeded } from './flight.js';
 import { specOf } from './aircraft.js';
 import { LOADS } from './jobs.js';
 import { BASE, groundHeight } from './terrain.js';
+import { floorAt } from './maps.js';
+import { useWorld } from './world.js';
 import { rigLine } from './missions.js';
 import { fly, towards } from './student.js';
+import { COURSE, COURSE_RULES } from './license.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), { abs, hypot, max, min, round, sin, cos } = Math;
 const off = (a, b) => Math.atan2(sin(a - b), cos(a - b)); // the short way round, in radians
@@ -286,9 +289,9 @@ const lift = {
   },
 };
 
-const RULES = { drillHover: hover, drillStop: stop, drillMirror: mirror, drillLift: lift };
+const OWN = { drillHover: hover, drillStop: stop, drillMirror: mirror, drillLift: lift }, RULES = { ...OWN, ...COURSE_RULES };
 /** What a game shows as its job while a drill is flown. Drills are no jobs: they have no medal and open nothing. */
-export const DRILLS = Object.entries(RULES).map(([id, r]) => ({ id, kind: 'practice', map: 'valley', title: r.name, about: r.about, needs: [], medal: {}, rig: r.rig }));
+export const DRILLS = Object.entries(OWN).map(([id, r]) => ({ id, kind: 'practice', map: 'valley', title: r.name, about: r.about, needs: [], medal: {}, rig: r.rig }));
 export const LAST = 5; // scores that are remembered
 const blank = () => ({ level: 0, tries: 0, best: 0, last: [] });
 export const recordOf = (g, id) => ({ ...blank(), ...g.drills[id] });
@@ -300,30 +303,34 @@ export function easiest(g, id) { g.drills[id] = { ...recordOf(g, id), level: 0, 
 const PASS = 80, POOR = 45, REST = 10; // points for the next level, points that bring an easier one back the second time, and s to read what the coach says
 /** A full, undamaged helicopter where the drill starts. It hangs in the air until the player moves a control. */
 function prepare(g) {
-  const id = g.drill.id, R = RULES[id], was = g.field ?? {}, f = (g.field = { level: R.levels[recordOf(g, id).level], log: [], t: 0, in: was.in ?? { fwd: 0, right: 0, yaw: 0, lever: 0 }, last: (was.crashes ?? g.crashes) === g.crashes ? was.last ?? null : afterCrash(g, was), crashes: g.crashes, tries: was.tries ?? 0, demo: !!was.demo && !was.help, mind: { x: 0, z: 0, cap: 1 } });
-  const a = R.from(f.level, f), S = specOf(g.craft), v = a.speed ?? 0, ground = groundHeight(a.x, a.z);
+  const id = g.drill.id, R = RULES[id], was = g.field ?? {}, f = (g.field = { level: R.levels[levelOf(g, id)], log: [], t: 0, in: was.in ?? { fwd: 0, right: 0, yaw: 0, lever: 0 }, last: (was.crashes ?? g.crashes) === g.crashes ? was.last ?? null : afterCrash(g, was), crashes: g.crashes, tries: was.tries ?? 0, demo: !!was.demo && !was.help, mind: { x: 0, z: 0, cap: 1 } });
+  useWorld(g.place.world);
+  const a = R.from(f.level, f), S = specOf(g.craft), v = a.speed ?? 0, ground = a.ground ? floorAt(g, a.x, a.z, 999) : groundHeight(a.x, a.z);
   g.rig = R.rig; g.carry = null; g.cargo = []; g.slack = 0; g.lineTaut = false; g.tension = 0; g.held = !f.demo; g.pad = null;
-  const h = (g.heli = Object.assign(newHeli(a.x, a.y ?? ground + a.up, a.z, a.yaw, g.craft), { grounded: false, vx: -sin(a.yaw) * v, vz: -cos(a.yaw) * v, air: g.place.air ?? 1 }));
+  const h = (g.heli = Object.assign(newHeli(a.x, a.y ?? ground + a.up, a.z, a.yaw, g.craft), { grounded: !!a.ground, vx: -sin(a.yaw) * v, vz: -cos(a.yaw) * v, air: g.place.air ?? 1 }));
   Object.assign(g.hook, { x: h.x, y: h.y + 0.25 - rigLine(g), z: h.z, vx: h.vx, vy: 0, vz: h.vz }); R.set?.(g, f);
   const mass = massOf(h) + (R.rig === 'hook' && !g.carry ? T.hookMass : 0);
-  h.lever = h.blade = mass * T.gravity / S.fullThrust / (v ? 1 + T.translationalLift : 1); f.in.lever = h.lever;
+  h.lever = h.blade = a.ground ? 0 : mass * T.gravity / S.fullThrust / (v ? 1 + T.translationalLift : 1); f.in.lever = h.lever;
   h.agl = h.y - ground; h.torque = 0.6; h.power = powerNeeded(mass * T.gravity, v, 0, h.agl, S);
   // Long enough to read what the coach said, and to bring the controls back to the middle.
   g.wait = f.last ? 2 : 0.6;
 }
 export const setDrill = prepare;
+/** Which level is flown. The license course has the one the player picked for all of it. */
+const levelOf = (g, id) => (RULES[id].course ? (g.drills.wide ? 1 : 0) : recordOf(g, id).level);
 
 /** Points from the notes, with what to say about them: one thing that went well, then the two that cost the most. */
 export function grade(r) {
-  const score = round(clamp(100 - r.lost * T.schoolStrict, 0, 100)), tips = r.tips.filter(t => score < 90 || t[0] > 35).sort((a, b) => b[0] - a[0]).slice(0, score < 90 ? 2 : 1).map(t => t[1]);
+  const score = r.exact ? r.score : round(clamp(100 - r.lost * T.schoolStrict, 0, 100)), tips = r.tips.filter(t => score < 90 || t[0] > 35).sort((a, b) => b[0] - a[0]).slice(0, score < 90 ? 2 : 1).map(t => t[1]);
   return { score, text: r.text, good: r.well.slice(0, 2).join(' and '), tips };
 }
 function finish(g, f) {
   const id = g.drill.id, R = RULES[id], r = grade(R.review(g, f));
   f.rest = REST; f.tries++; f.last = r;
   const k = recordOf(g, id), was = k.level; k.tries++; k.best = max(k.best, r.score); k.last = [...k.last, r.score].slice(-LAST); k.low = r.score < POOR ? (k.low ?? 0) + 1 : 0;
-  if (r.score >= PASS && k.level < R.levels.length - 1) k.level++; else if (k.low > 1 && k.level) { k.level--; k.low = 0; }
-  g.drills[id] = k; r.next = k.level > was ? `Next level: ${R.tell(R.levels[k.level])}.` : k.level < was ? `A little easier next: ${R.tell(R.levels[k.level])}.` : '';
+  if (R.course) { if (r.score >= PASS) k.passed = max(k.passed ?? 0, f.level.wide ? 1 : 2); k.level = 0; }
+  else if (r.score >= PASS && k.level < R.levels.length - 1) k.level++; else if (k.low > 1 && k.level) { k.level--; k.low = 0; }
+  g.drills[id] = k; r.next = R.course ? (r.score < PASS ? '' : f.level.wide ? 'Passed with the wider limits. Now try the checkride limits.' : 'Passed, to checkride limits.') : k.level > was ? `Next level: ${R.tell(R.levels[k.level])}.` : k.level < was ? `A little easier next: ${R.tell(R.levels[k.level])}.` : '';
   g.emit('good', ''); g.emit('drill', ''); g.emit('lesson', said(r));
 }
 const points = r => (r.crash ? 'Crashed.' : `${r.score} points.`);
@@ -332,7 +339,7 @@ const said = r => [`${r.score} points. ${r.text}.`, r.good && `Good: ${r.good}.`
 /** The next try, where the helicopter is now or from the start again. */
 function again(g, f) {
   const R = RULES[g.drill.id]; if (R.fresh) return prepare(g);
-  Object.assign(f, { level: R.levels[recordOf(g, g.drill.id).level], log: [], t: 0, rest: undefined, begun: false, spoke: null, recent: [], on: false, helped: false }); R.set?.(g, f);
+  Object.assign(f, { level: R.levels[levelOf(g, g.drill.id)], log: [], t: 0, rest: undefined, begun: false, spoke: null, recent: [], on: false, helped: false }); R.set?.(g, f);
   if (g.heli.fuel < 0.4 * g.spec.fuelMax) g.heli.fuel = 0.9 * g.spec.fuelMax;
 }
 
@@ -402,7 +409,7 @@ export const practice = {
     const R = RULES[g.drill.id];
     if (f.rest !== undefined) { f.rest -= dt; if (f.rest <= 0) again(g, f); return; }
     f.t += dt; speak(g, f, dt); if (f.t - (f.log.at(-1)?.t ?? -1) >= EVERY) { note(g, f, R.at(f)); const few = f.log.slice(-50); f.busy = swings(few.map(l => l.fwd), 0.25).n + swings(few.map(l => l.right), 0.25).n; }
-    if (far(g.heli, R.at(f)) > 480 || (!R.fresh && far(g.heli, SPOT) > 90)) { f.last = null; prepare(g); return g.emit('respawn', 'Too far away. From the start.'); }
+    if (far(g.heli, R.at(f)) > (R.leash ?? 480) || (!R.fresh && far(g.heli, SPOT) > 90)) { f.last = null; prepare(g); return g.emit('respawn', 'Too far away. From the start.'); }
     if (!R.step(g, f, dt)) return;
     // The coach shows it once, and then it is the player's turn.
     if (f.demo) { f.demo = false; f.last = null; f.help = false; prepare(g); return g.emit('respawn', 'Now you. Move any control to start.'); }
@@ -413,7 +420,7 @@ export const practice = {
   dark: () => 0, done: () => false, care: (g, f) => f.last?.score ?? 100, result: () => '',
   target: (g, f) => RULES[g.drill.id].target(f), zone: (g, f) => RULES[g.drill.id].zone(f),
   brief(g, f) {
-    const R = RULES[g.drill.id], n = recordOf(g, g.drill.id).level + 1;
+    const R = RULES[g.drill.id], n = levelOf(g, g.drill.id) + 1;
     // The message has all of it. Here is only what to do about it.
     if (f.rest !== undefined || (g.held && !f.on && f.last)) {
       // In the air it comes in two parts: what happened, then what to do. Short lines are large on the cockpit's strip.
@@ -421,7 +428,7 @@ export const practice = {
       if (cut > 0) return f.rest > REST - 4 ? `${points(r)} ${tip.slice(0, cut)}` : `${tip.slice(cut + 1)} ${r.next}`.trim();
       return `${points(r)} ${r.tips[0] ?? (r.good ? `Good: ${r.good}.` : '')} ${r.next}`.trim(); }
     if (g.held && f.on) return f.spoke ?? upper(R.live(g, f));
-    if (g.held) return `Level ${n} of ${R.levels.length}: ${R.tell(f.level)}. ${R.about}`;
+    if (g.held) return R.course ? `${R.about} Judged to ${R.tell(f.level)}.` : `Level ${n} of ${R.levels.length}: ${R.tell(f.level)}. ${R.about}`;
     return `${f.demo ? `Coach: ${f.does?.toLowerCase() ?? 'hands on'}. ` : ''}${f.spoke ?? upper(R.live(g, f))}`;
   },
   gauge: (g, f) => RULES[g.drill.id].gauge(g, f),
