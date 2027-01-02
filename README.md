@@ -24,7 +24,7 @@ Every mission has a fixed number, listed in `src/numbers.js` and used on screen,
 
 Pause, then Codex, explains every kind of mission: how the work is done in the real world, a true example, what the game changes, and the sources.
 
-Pause, then Music, has three songs for each map, which by themselves follow the map you are on. Any of them can be picked, repeated or stopped. The same screen plays internet radio, a pasted stream address, and, on the flat screen only, a YouTube link.
+Pause, then Music, has three songs for each map, which by themselves follow the map you are on, one running into the next. Any of them can be picked, looped or stopped. The same screen plays internet radio, a pasted stream address, and, on the flat screen only, a YouTube link.
 
 Pause, then Time of day, turns day into night. At night every helicopter can switch on its light (H, the Light button, or hold the right stick button): the Wren has a narrow, long beam, the Mule a wide floodlight. I puts infrared goggles on or takes them off. Twenty-four hidden things are scattered over the maps, some found with the light, some on foot, some by landing. Pause, then Free flight, leaves the job in hand to look for them: only there do odd things in the landscape get a message, and a few never do. Pause, then Notebook, or the main button in free flight, opens the Notebook, which lists the missions you can fly now and keeps the clues.
 

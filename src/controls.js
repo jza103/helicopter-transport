@@ -44,7 +44,7 @@ export const defaults = () => ({
   bind: { cyclic: 's0', look: 's1', ...PEDALS_ON_TRIGGERS, trim: 'b2', trimPedal: 'b1', trimCyclic: 'b10', hook: 'b0', out: '', view: 'b3', sling: '', recentre: 'b11', light: '', heat: '', live: 'b8', pause: 'b9', dev: '', jump: '', again: '', nextTest: '', freeze: '' },
   dpadPedals: true, dualSense: true, medalList: true, slingView: true, slingMirror: false, noseCue: true, callout: true, autoFuel: true, invertX: false, invertY: false, cameraFollows: false, cockpitLevel: false,
   realCenter: false, assistPad: false, assistVR: false, vrLatch: false, vrWrist: false, vrSnap: false, vrLabels: true, vrMirror: true, coachPace: 0.5, vrTablet: false, vrFollow: true, assistOther: true, swapThumbs: false,
-  music: true, musicRepeat: false, musicLevel: 2, musicLinks: [],
+  music: true, musicLevel: 2, musicLinks: [],
   vrCyclic: 'stay', vrPreset: 'standard', vrOwn: null, units: cleanUnits(), panel: cleanPanel(),
   tune: freshTune(),
 });
