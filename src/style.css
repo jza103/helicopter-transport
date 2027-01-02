@@ -130,7 +130,7 @@ body:has(#live:not([hidden])) #notes { right: 366px; }
 [data-device=vr] #howTo { display: none; } #howTo { min-width: 0; }
 button.focus { outline: 3px solid var(--gold); outline-offset: 2px; }
 .rows .card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; text-align: left; padding: 11px 14px; line-height: 1.25; }
-#hangarList, #jobsList, #practiceList { grid-auto-rows: max-content; }
+#hangarList, #jobsList, #practiceList, #courseList { grid-auto-rows: max-content; }
 .card strong { font-size: 21px; }
 .medal { display: inline-block; width: 18px; height: 18px; margin-right: 8px; border-radius: 50%; vertical-align: -2px; border: 3px solid #0003; } .m1 { background: #c98147; } .m2 { background: #d5dbe0; } .m3 { background: var(--gold); }
 .rows .card b { text-align: right; max-width: 170px; }
@@ -305,7 +305,7 @@ body:not(.playing) :is(#trims, #top, #actions, #sight, #sides, #inset, #live, #m
 /* The coach's pages: words to read, then what to do. */
 #coachList .note { background: #fff6e614; border-radius: 8px; padding: 10px 14px 12px; } #coachList .note h3 { margin: 0 0 4px; } #coachList .note p, #coachList .note li { margin: 0 0 8px; line-height: 1.35; } #coachList .note :is(ol, ul) { margin: 0; padding-left: 24px; } #coachList .note :last-child { margin-bottom: 0; }
 #coachList .note :is(p, li) { color: var(--ink); font-size: 17px; } #coachMenu:empty, #coachPace:empty { display: none; } #coachPace { margin: 2px 0; }
-#practiceList .how-to { min-height: 44px; margin-top: -4px; }
+#practiceList .how-to, #courseList .how-to { min-height: 44px; margin-top: -4px; }
 #coachPaceName { margin: 6px 0 0; }
 
 #musicList, #musicOwn { display: grid; gap: 8px; }

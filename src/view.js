@@ -24,6 +24,7 @@ import { floorAt } from './maps.js';
 import { LakeView } from './lakeview.js';
 import { landMesh, valleyPaint, forest, padDecal, shopDecal, windsock, boulders } from './landview.js';
 import { CityView } from './cityview.js';
+import { AirfieldView } from './airfieldview.js';
 import { ArcticView } from './arcticview.js';
 import { JungleView } from './jungleview.js';
 import { RiggingView, jaguar } from './riggingview.js';
@@ -189,7 +190,7 @@ function basketModel() {
 }
 
 // Maps other than the valley, built the first time they are shown.
-const VIEWS = { city: CityView, arctic: ArcticView, jungle: JungleView };
+const VIEWS = { city: CityView, arctic: ArcticView, jungle: JungleView, airfield: AirfieldView };
 const VALLEY_TONES = { haze: C.haze, zenith: C.zenith, sun: C.sun, above: 0xcfe3ee, below: 0x8a6a48, near: 260, far: 1500 };
 
 /** The parts of the valley that never move or hide by themselves, with their middle and reach. */

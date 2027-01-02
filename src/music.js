@@ -12,7 +12,7 @@ export class Jukebox {
 
   /** The next of this map's songs, starting anywhere and then in turn. */
   upNext(map) {
-    const list = songsOf(map), at = list.findIndex(s => s.id === this.last[map]);
+    const own = songsOf(map), list = own.length ? own : songsOf('valley'), at = list.findIndex(s => s.id === this.last[map]);
     return list[at < 0 ? Math.floor(this.random() * list.length) : (at + 1) % list.length];
   }
 

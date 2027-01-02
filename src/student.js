@@ -79,14 +79,16 @@ const THANKS = { lever: 'thanksLever', cyclic: 'thanksCyclic', yaw: 'thanksYaw' 
  */
 export function fly(g, w, m, dt, assist) {
   const h = g.heli, S = g.spec, s = Math.sin(h.yaw), c = Math.cos(h.yaw), most = w.most ?? 0.45;
-  const ex = w.vx - h.vx, ez = w.vz - h.vz, blow = Math.hypot(g.wind.x, g.wind.z), drag = (S.linearDrag + 0.6 * S.flatPlateArea * blow) / (massOf(h) * T.gravity * S.maxTilt);
+  const ex = w.vx - h.vx, ez = w.vz - h.vz, blow = Math.hypot(g.wind.x, g.wind.z), heavy = massOf(h) * T.gravity * S.maxTilt,
+    // Flying fast, most of the lean goes into holding the speed against the air, and in a turn into the turn.
+    own = w.fast ? (S.linearDrag + 0.6 * S.flatPlateArea * Math.hypot(w.vx, w.vz)) / heavy : 0, drag = (S.linearDrag + 0.6 * S.flatPlateArea * blow) / (massOf(h) * T.gravity * S.maxTilt);
   if (!h.grounded && Math.hypot(ex, ez) < 3) { m.x = clamp(m.x + ex * 0.02 * dt, -0.2, 0.2); m.z = clamp(m.z + ez * 0.02 * dt, -0.2, 0.2); }
-  const push = v => clamp(v, -most, most), ax = push(ex * 0.09 + m.x - g.wind.x * drag), az = push(ez * 0.09 + m.z - g.wind.z * drag), lean = w.lean ?? { fwd: -ax * s - az * c, right: ax * c - az * s };
+  const push = v => clamp(v, -most, most), ax = push(ex * 0.09 + m.x - g.wind.x * drag + w.vx * own), az = push(ez * 0.09 + m.z - g.wind.z * drag + w.vz * own), lean = w.lean ?? { fwd: -ax * s - az * c, right: ax * c - az * s };
   // The stick only starts a lean, so watch the attitude and take each correction back out.
   const stick = (want, now, rate) => clamp((T.selfLevel * want + 1.2 * (want - now / S.maxTilt) - 0.15 * rate) / (0.2 + 0.8 * T.selfLevel), -1, 1);
   const turn = w.turn ?? clamp(off(w.yaw, h.yaw) * 1.2, -0.5, 0.5), mass = (massOf(h) + (w.load ?? 0)) * T.gravity;
   m.cap = clamp(m.cap + (h.torque > 0.96 ? -0.3 : 0.1) * dt, 0.3, 1);
-  const lever = w.down ? 0 : clamp(mass / S.fullThrust / (h.air ?? 1) / (1 + T.translationalLift * h.lift) + S.heaveDamping * (w.climb - g.wind.y) / S.fullThrust + (w.climb - h.vy) * 0.08, 0, m.cap);
+  const lever = w.down ? 0 : w.lever ?? clamp(mass / S.fullThrust / (h.air ?? 1) / (1 + T.translationalLift * h.lift) + S.heaveDamping * (w.climb - g.wind.y) / S.fullThrust + (w.climb - h.vy) * 0.08, 0, m.cap);
   // On the ground the skids keep it level until they carry almost nothing.
   const level = h.grounded ? clamp(h.thrust / mass * 3 - 2, 0, 1) : 1;
   // Smoothly, because pulled fast it kicks. Only down on the ground may it drop.
